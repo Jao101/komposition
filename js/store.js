@@ -87,7 +87,12 @@ export async function insertTrip(row, price) {
   }
 }
 
-export async function flushQueue() {
+let flushing = null;
+export function flushQueue() {
+  // Nur ein Lauf gleichzeitig, sonst werden vorgemerkte Fahrten doppelt gesendet (online-Ereignis + Start).
+  return (flushing ||= doFlush().finally(() => (flushing = null)));
+}
+async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
   const all = jget(QUEUE, []), keep = [];
   let n = 0;
