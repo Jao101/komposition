@@ -1,4 +1,4 @@
-import { searchStations, nearbyStations, stationboard, stopsOf, formation } from "../api.js";
+import { searchStations, nearbyStations, stationboard, stopsOf, formation, source } from "../api.js";
 import { S, mine, insertTrip } from "../store.js";
 import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
@@ -62,6 +62,7 @@ export function checkinView(preStation) {
     const kinds = uniq((ck.board || []).map((j) => kind(j.category)));
     return html`<div class="row"><div class="grow"><h2 style="font-size:22px">${ck.st.name}</h2><div class="mu">${ck.when ? "ab " + ck.when.replace("T", " ") : "ab jetzt"}</div></div><button class="chip" data-back>Anderer Bahnhof</button></div>
       <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 min</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 min</button><input id="when" type="datetime-local" value="${ck.when}" style="flex:1 1 100%;padding:8px"></div>
+      ${source.fallback ? html`<div class="mu" style="margin-bottom:10px">Ersatz-Fahrplan von search.ch (der übliche Dienst ist gerade nicht erreichbar).</div>` : ""}
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :

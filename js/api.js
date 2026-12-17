@@ -1,4 +1,5 @@
 import { extractUnits } from "./lib/types.js";
+import { stationsFrom, boardFrom, whenParams } from "./lib/searchch.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -12,13 +13,31 @@ async function getJSON(url, opts) {
   return r.json();
 }
 
-export const searchStations = async (q) => (await getJSON(API + "locations?type=station&query=" + encodeURIComponent(q))).stations.filter((x) => x.id);
-export const nearbyStations = async (lat, lon) => (await getJSON(API + `locations?type=station&x=${lat.toFixed(4)}&y=${lon.toFixed(4)}`)).stations.filter((x) => x.id);
-export async function stationboard(id, datetime, transport = "train") {
-  let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
-  if (datetime) u += "&datetime=" + encodeURIComponent(datetime.replace("T", " "));
-  return (await getJSON(u)).stationboard;
+// Fahrplan: transport.opendata.ch, bei Ausfall automatisch search.ch (gleiche Bahnhofsnummern).
+const SC = "https://search.ch/timetable/api/";
+export const source = { fallback: false }; // true = gerade läuft der Ersatzdienst (für den Hinweis in der Oberfläche)
+let downUntil = 0; // nach einem Ausfall 60 s lang gleich den Ersatz nehmen, statt jedes Mal zu warten
+async function timetable(primary, fallback) {
+  if (Date.now() >= downUntil) {
+    try { const r = await primary(); source.fallback = false; return r; }
+    catch (e) { if (!navigator.onLine) throw e; downUntil = Date.now() + 6e4; }
+  }
+  const r = await fallback(); source.fallback = true; return r;
 }
+const T8 = () => ({ signal: AbortSignal.timeout(8000) });
+export const searchStations = (q) => timetable(
+  async () => (await getJSON(API + "locations?type=station&query=" + encodeURIComponent(q), T8())).stations.filter((x) => x.id),
+  async () => stationsFrom(await getJSON(SC + "completion.json?show_ids=1&show_coordinates=1&nofavorites=1&term=" + encodeURIComponent(q), T8())));
+export const nearbyStations = (lat, lon) => timetable(
+  async () => (await getJSON(API + `locations?type=station&x=${lat.toFixed(4)}&y=${lon.toFixed(4)}`, T8())).stations.filter((x) => x.id),
+  async () => stationsFrom(await getJSON(SC + `completion.json?show_ids=1&show_coordinates=1&latlon=${lat.toFixed(4)},${lon.toFixed(4)}`, T8())));
+export const stationboard = (id, datetime, transport = "train") => timetable(
+  async () => {
+    let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
+    if (datetime) u += "&datetime=" + encodeURIComponent(datetime.replace("T", " "));
+    return (await getJSON(u, T8())).stationboard;
+  },
+  async () => boardFrom(await getJSON(SC + `stationboard.json?limit=30&show_subsequent_stops=1&show_delays=1&show_tracks=1&transportation_types=${encodeURIComponent(transport)}&stop=${encodeURIComponent(id)}` + whenParams(datetime), T8())));
 
 async function fn(name, params) {
   const { data: { session } } = await sb.auth.getSession();
@@ -31,14 +50,4 @@ export async function formation({ evu, date, train }) {
 }
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode }); // mode: rail | road | ship
 
-/** Wandelt eine Stationboard-Zeile in unser Fahrtenmodell. */
-export function stopsOf(j, st) {
-  const P = (j.passList || []).map((p, i) => ({
-    n: p.station?.name || (i ? "" : st.name),
-    c: p.station?.coordinate?.x ? [p.station.coordinate.x, p.station.coordinate.y] : null,
-    t: p.arrival || p.departure,
-    d: p.delay,
-  }));
-  if (P[0] && !P[0].n) P[0].n = st.name;
-  return P;
-}
+export { stopsOf } from "./lib/stops.js";
