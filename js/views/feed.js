@@ -46,7 +46,7 @@ function rankList() {
   });
   const R = Object.values(m).sort((a, b) => b.p - a.p), top = R[0]?.p || 1;
   return html`<div class="seg" style="margin-bottom:12px">${[[7, "7 Tage"], [30, "30 Tage"], [0, "Ewig"]].map(([v, l]) => html`<button class="${period === v ? "on" : ""}" data-period="${v}">${l}</button>`)}</div>
-    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
+    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
     <p class="mu">Punkte wie bei Träwelling: voll von 20 min vor Abfahrt bis 10 min nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 

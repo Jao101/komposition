@@ -20,7 +20,7 @@ export function tripView(id) {
     const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     return html`<div class="stack">
-      <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
+      <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span><b>${hm(x.arr)}</b></div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div></div>
