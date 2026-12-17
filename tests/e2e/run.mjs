@@ -57,7 +57,11 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (p.startsWith("/functions/v1/route")) return json(route, { error: "x" }, 500);
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/trips") {
-      if (m === "GET") return json(route, log.trips);
+      if (m === "GET") { // eq.-Filter der Abfrage beachten (z. B. Doppelt-Prüfung der Warteschlange)
+        let rows = log.trips;
+        for (const [k, v] of u.searchParams) if (v.startsWith("eq.")) rows = rows.filter((t) => String(t[k] ?? "") === v.slice(3));
+        return json(route, rows);
+      }
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
       if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
@@ -280,6 +284,22 @@ await test("Warteschlange sendet nicht doppelt", async () => {
   await page.evaluate(() => { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
   await page.waitForTimeout(800);
   eq(log.posts.filter((p) => p[0] === "trips").length, 1, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Warteschlange: zwei gleiche Handfahrten am selben Tag gehen beide raus", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-v1")) { const r = (at) => ({ uid: me, price: "", at, row: { from_station: "Bern", to_station: "Thun", stops: [], km: 0, rider: "Dilan", train: "", vehicle_type: "", vehicle_numbers: [], delay_min: 0, note: "", is_private: false, details: {}, traveled_on: "2026-12-01" } }); localStorage.setItem("komposition-queue-v1", JSON.stringify([r(1), r(2)])); } }, ME);
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(800);
+  eq(log.posts.filter((p) => p[0] === "trips").length, 2, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Abgelehnte Check-ins sind sichtbar und lassen sich verwerfen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-failed-v1")) localStorage.setItem("komposition-queue-failed-v1", JSON.stringify([{ uid: me, price: "", at: 1, error: "new row violates row-level security policy", row: { from_station: "Bern", to_station: "Thun" } }])); }, ME);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-clearfail]");
+  ok((await page.textContent("main")).includes("Bern → Thun"), "abgelehnter Check-in nicht angezeigt");
+  await page.click("[data-clearfail]"); await page.waitForFunction(() => !document.querySelector("[data-clearfail]"));
+  eq(await page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-failed-v1"))), []); eq(log.errors, []); await ctx.close();
 });
 
 for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"]]) {

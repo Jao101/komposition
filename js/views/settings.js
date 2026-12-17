@@ -1,5 +1,5 @@
 import { sb } from "../api.js";
-import { S, mine, load, pending, flushQueue } from "../store.js";
+import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed } from "../store.js";
 import { html } from "../lib/util.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
 import { searchStations } from "../api.js";
@@ -8,8 +8,9 @@ import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
 
 export function settingsView() {
-  const q = pending().length;
+  const q = pending().length, bad = failedCheckins();
   const page = () => html`<div class="stack">
+    ${bad.length ? html`<div class="card"><b>${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt</b><div class="mu">${bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ")}</div><div class="row" style="margin-top:8px"><button class="btn s" data-retryfail>Nochmals versuchen</button><button class="btn s" data-clearfail>Verwerfen</button></div></div>` : ""}
     ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
@@ -25,6 +26,8 @@ export function settingsView() {
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.out !== undefined) sb.auth.signOut();
+        else if (d.retryfail !== undefined) { retryFailed(); const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Wieder vorgemerkt"); location.hash = "#/einstellungen"; }
+        else if (d.clearfail !== undefined) { clearFailed(); b.closest(".card")?.remove(); toast("Verworfen"); }
         else if (d.flush !== undefined) { const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Nichts gesendet (offline?)"); location.hash = "#/"; }
         else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
         else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
