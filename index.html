@@ -52,7 +52,13 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
   <label for="typ">Fahrzeugtyp</label><input id="typ" list="types" placeholder="z. B. FV-Dosto"><datalist id="types"><option>Re 460</option><option>IC2000</option><option>FV-Dosto</option><option>Giruno</option><option>ICN</option><option>FLIRT</option><option>DTZ</option><option>KISS</option><option>Traverso</option><option>GTW</option><option>Domino</option></datalist>
   <label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
   <label for="note">Notiz (Sitzplatz, Erlebnis …)</label><input id="note" maxlength="300">
+  <label for="d-wagon">Wagen</label><input id="d-wagon" maxlength="20">
+  <label for="d-seat">Sitzplatz</label><input id="d-seat" maxlength="20">
+  <label for="d-class">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
+  <label for="d-ticket">Ticket</label><input id="d-ticket" maxlength="60" placeholder="z. B. GA, Halbtax, FVP">
+  <label for="d-price">Preis in CHF</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal">
   <label for="event">Event</label><select id="event"></select>
+  <p class="mu">Punkte wie bei Träwelling: voll ab 20 min vor Abfahrt bis 10 min nach Ankunft, ein Viertel bis 1 Stunde davor oder danach. Von Hand erfasste Fahrten geben keine.</p>
   <label><input type="checkbox" id="priv">Nur für mich sichtbar</label>
   <button class="b">Einchecken</button><button class="b s" type="button" data-back>Abbrechen</button>
  </form>
@@ -120,8 +126,11 @@ $("invcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("invlin
 $("pwform").onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.updateUser({password:$("newpw").value});if(error)return toast(error.message);e.target.reset();toast("Passwort gespeichert ✓")};
 
 function step(n){[1,2,3].forEach(i=>$("s"+i).hidden=i!=n)}
-document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{draft=null;step(1)});
-let timer,seq=0;
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{draft=null;prevId=null;$("when").value="";step(1)});
+let timer,seq=0,prevId=null;
+async function transfer(t){prevId=t.id;draft=null;step(1);view("checkin");
+ $("when").value=t.arr?new Date(t.arr).toLocaleString("sv").slice(0,16).replace(" ","T"):"";
+ try{const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(t.to_station))).json(),x=d.stations.find(x=>x.id);if(!x)throw 0;departures(x)}catch(e){toast("Bitte den Umsteigebahnhof von Hand suchen.")}}
 $("q").oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const k=++seq,v=$("q").value.trim();if(v.length<2){$("hits").innerHTML="";return}
  try{const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(v))).json();if(k!=seq)return;
  const L=d.stations.filter(x=>x.id).slice(0,6);
@@ -141,7 +150,7 @@ function pickExit(st,j){
  $("stops").innerHTML=P.map((p,i)=>i&&p.n?`<button type="button" class="li" data-i="${i}">${h(p.n)}<i>${p.t?hm(p.t):""}</i></button>`:"").join("")||'<p class="mu">Keine Halte verfügbar, bitte von Hand erfassen.</p>';
  $("stops").querySelectorAll("button").forEach(b=>b.onclick=()=>{const s=P.slice(0,+b.dataset.i+1).filter(p=>p.n||p.c).map(p=>({n:p.n,c:p.c}));
   const no=(j.name||"").match(/\d+/);
-  draft={from_station:st.name,to_station:P[b.dataset.i].n,stops:s,dep:j.stop.departure,arr:P[b.dataset.i].t||null,operator:j.operator||"",traveled_on:new Date(j.stop.departure).toLocaleDateString("sv",{timeZone:"Europe/Zurich"})};
+  draft={from_station:st.name,to_station:P[b.dataset.i].n,stops:s,dep:j.stop.departure,arr:P[b.dataset.i].t||null,operator:j.operator||"",category:j.category||"",previous_id:prevId,traveled_on:new Date(j.stop.departure).toLocaleDateString("sv",{timeZone:"Europe/Zurich"})};
   const o=(j.operator||"").toUpperCase();
   $("evu").value=/BLS/.test(o)?"BLSP":/SOB/.test(o)?"SOB":/THURBO|^THU/.test(o)?"THURBO":/RHB/.test(o)?"RhB":/^ZB|ZENTRAL/.test(o)?"ZB":/TPF/.test(o)?"TPF":"SBBP";
   $("zug").value=no?String(+no[0]):"";$("delay").value=Math.max(0,+P[b.dataset.i].d||+j.stop.delay||0);
@@ -167,11 +176,13 @@ $("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
  if(d.manual){const f=$("mfrom").value.trim(),t=$("mto").value.trim();if(!f||!t||!$("mdate").value)return toast("Von, Nach und Datum ausfüllen.");
   let s=[{n:f,c:null},{n:t,c:null}];try{s=await Promise.all([geo(f),geo(t)])}catch(x){}
   d={from_station:s[0].n,to_station:s[1].n,stops:s,traveled_on:$("mdate").value}}
- const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null});
+ const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null,details:Object.fromEntries(["wagon","seat","class","ticket","price"].map(k=>[k,$("d-"+k).value.trim()]).filter(x=>x[1]))});
  if(error)return toast(error.message);
- $("s3").reset();draft=null;step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
+ $("s3").reset();draft=null;prevId=null;$("when").value="";step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
  }finally{btn.disabled=false}};
 
+function detail(t){const d=t.details||{},L=[d.wagon&&"Wagen "+d.wagon,d.seat&&"Platz "+d.seat,d.class,d.ticket,d.price&&t.user_id==me.id&&"CHF "+d.price].filter(Boolean),p=all.find(o=>o.id==t.previous_id);
+ return (p?`<div class="mu">↪ Anschluss von ${h(p.from_station)}</div>`:"")+(L.length?`<div class="mu">${h(L.join(" · "))}</div>`:"")}
 function count(L){const m={};L.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
 function draw(){
  const ev=$("event").value;
@@ -183,14 +194,14 @@ function draw(){
   <b>${h(t.from_station)} → ${h(t.to_station)}</b>
   <div class="mu">${h([t.train,t.vehicle_type,t.km?t.km+" km":"",t.delay_min?"+"+t.delay_min+" min":""].filter(Boolean).join(" · "))}</div>
   ${t.event_id?`<div class="mu">📅 ${h(events.find(x=>x.id==t.event_id)?.name||"")}</div>`:""}
-  ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${t.note?`<div>${h(t.note)}</div>`:""}
+  ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${detail(t)}${t.note?`<div>${h(t.note)}</div>`:""}
   ${same.length?`<div class="mu">🤝 ${h(same.join(", "))} fuhr auch schon mit einem dieser Fahrzeuge</div>`:""}
   ${C.map(c=>`<div class="mu"><b>${h(c.author)}:</b> ${h(c.body)}</div>`).join("")}
-  <div class="act"><button data-like="${t.id}" class="${L.some(l=>l.user_id==me.id)?"on":""}">♥ ${L.length}</button><button data-com="${t.id}">💬 ${C.length}</button>${t.user_id==me.id?`<button data-del="${t.id}">Löschen</button>`:""}</div>
+  <div class="act"><button data-like="${t.id}" class="${L.some(l=>l.user_id==me.id)?"on":""}">♥ ${L.length}</button><button data-com="${t.id}">💬 ${C.length}</button>${t.user_id==me.id&&t.arr&&Math.abs(Date.now()-new Date(t.arr))<6*36e5?`<button data-next="${t.id}">Umsteigen</button>`:""}${t.user_id==me.id?`<button data-del="${t.id}">Löschen</button>`:""}</div>
   <form data-form="${t.id}" hidden><label>Kommentar</label><input maxlength="500" required><button class="b">Senden</button></form></div>`}).join(""):'<div class="c">Noch keine Fahrten. Tippe unten auf Check-in.</div>';
  drawColl();
  const km=mine.reduce((n,t)=>n+t.km,0),min=mine.reduce((n,t)=>n+mins(t),0),V=count(mine.flatMap(t=>t.vehicle_numbers)),S=count(mine.flatMap(t=>t.stops.map(s=>s.n)));
- $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
+ $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"],[Math.round(mine.reduce((n,t)=>n+(+t.details?.price||0),0)),"CHF ausgegeben"],[km?(mine.reduce((n,t)=>n+(+t.details?.price||0),0)/km*100).toFixed(0):0,"Rappen pro km"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
  const top=(T,L)=>L.length?`<div class="c"><h3>${T}</h3>${L.slice(0,5).map(([k,n])=>`<div class="li">${h(k)}<i>${n}×</i></div>`).join("")}</div>`:"";
  $("tops").innerHTML=top("Meistgefahrene Fahrzeuge",V)+top("Bahnhöfe",S)+top("Fahrzeugtypen",count(mine.map(t=>t.vehicle_type)))+top("Betreiber",count(mine.map(t=>t.operator)));
  const B=[["🎫 Erste Fahrt",mine.length>=1],["🔟 10 Fahrten",mine.length>=10],["💯 100 Fahrten",mine.length>=100],["🛤️ 1000 km",km>=1000],["🚆 25 Fahrzeuge",V.length>=25],["🔁 Stammfahrzeug (5× dasselbe)",V[0]?.[1]>=5],["🏙️ 50 Bahnhöfe",S.length>=50],["🐌 60 min Verspätung überlebt",mine.some(t=>t.delay_min>=60)],["🌙 Nachteule (nach 23 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()>=23)],["🌅 Frühzug (vor 6 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()<6)]];
@@ -211,6 +222,7 @@ $("feed").onclick=async e=>{const b=e.target.closest(".act button");if(!b)return
  let r;
  if(b.dataset.like){const id=+b.dataset.like;r=b.classList.contains("on")?await sb.from("likes").delete().match({trip_id:id,user_id:me.id}):await sb.from("likes").insert({trip_id:id})}
  else if(b.dataset.com){const f=document.querySelector(`[data-form="${b.dataset.com}"]`);f.hidden=!f.hidden;return}
+ else if(b.dataset.next){return transfer(all.find(t=>t.id==b.dataset.next))}
  else if(b.dataset.del){if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Wirklich löschen?";return}r=await sb.from("trips").delete().eq("id",+b.dataset.del)}
  if(r?.error)toast(r.error.message);load()};
 $("feed").onsubmit=async e=>{e.preventDefault();const f=e.target,body=f.querySelector("input").value.trim();if(!body)return;
