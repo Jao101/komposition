@@ -92,7 +92,7 @@ export function checkinView(preStation) {
     try {
       const r = await formation({ evu: ck.evu, date, train: no });
       if (seq !== ck.seq) return;
-      ck.units = r.units; ck.coaches = r.coaches; ck.lookup = r.units.length || r.coaches ? "ok" : "none";
+      ck.raw = r.raw; ck.units = r.units; ck.coaches = r.coaches; ck.lookup = r.units.length || r.coaches ? "ok" : "none";
       if (r.units.length === 1) ck.picked = new Set(r.units);
     } catch { if (seq === ck.seq) ck.lookup = "fail"; }
     if (ck.step === "confirm") fillVehicles();
@@ -128,6 +128,7 @@ export function checkinView(preStation) {
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>
         ${typeFor([...ck.picked], ck.j?.operator) ? html`<div class="mu" style="margin-top:8px">${typeFor([...ck.picked], ck.j.operator)}</div>` : ""}` :
         !busy ? html`<div class="mu">${ck.lookup === "fail" ? "Fahrzeugsuche gerade nicht möglich." : ck.coaches ? "Nur Wagen gemeldet, kein Triebfahrzeug." : "Keine Formationsdaten für diesen Zug."}</div>` : ""}
+      ${ck.raw ? html`<button type="button" class="btn g" data-raw style="padding:4px 0;text-align:left;font-size:13px">Rohdaten der Fahrzeugsuche kopieren (falls etwas nicht stimmt)</button>` : ""}
       <label class="f">Fahrzeugnummern von Hand (mit Komma)</label><input id="nr" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`);
   }
 
@@ -224,6 +225,7 @@ export function checkinView(preStation) {
         else if (d.now !== undefined) { ck.when = ""; loadBoard(); }
         else if (d.shift) { const base = ck.when ? new Date(ck.when) : new Date(); ck.when = zurichLocalInput(+base + d.shift * 6e4); loadBoard(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
+        else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
         else if (d.send !== undefined) send(b);
       });
       m.addEventListener("input", (e) => { if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });

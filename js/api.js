@@ -26,7 +26,8 @@ async function fn(name, params) {
   return getJSON(`${SB_URL}/functions/v1/${name}?` + new URLSearchParams(params), { headers: { Authorization: "Bearer " + session.access_token } });
 }
 export async function formation({ evu, date, train }) {
-  return extractUnits(await fn("formation", { evu, date, train }));
+  const raw = await fn("formation", { evu, date, train });
+  return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
 }
 export const railRoute = (points) => fn("route", { points });
 

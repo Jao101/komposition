@@ -32,6 +32,7 @@ main{padding:4px 14px}
 .grow{flex:1;min-width:0}
 .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .right{margin-left:auto;text-align:right;white-space:nowrap}
+.val{margin-left:auto;min-width:0;text-align:right;overflow-wrap:anywhere}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 
 /* Formulare */

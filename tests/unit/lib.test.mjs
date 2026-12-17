@@ -25,6 +25,13 @@ test("extractUnits ignoriert Wagen", () => {
   assert.deepEqual(extractUnits(j), { units: ["502 015", "460 012"], coaches: 2 });
 });
 
+test("extractUnits: Parent-EVN hat Vorrang vor generierter EVN (Form nur aus der Doku abgeleitet, nicht verifiziert)", () => {
+  const j = { vehicles: [{ evn: "948505029991", parentEvn: "948505020152" }, { evn: "948505029992", parentEvn: "948505020152" }, { evn: "508520733014" }] };
+  assert.deepEqual(extractUnits(j), { units: ["502 015"], coaches: 1 });
+  assert.deepEqual(extractUnits({ a: [{ parentEVN: "918544600123" }] }).units, ["460 012"]);
+  assert.deepEqual(extractUnits({ a: [] }), { units: [], coaches: 0 });
+});
+
 test("Typen", () => {
   assert.equal(typeOf("502 015"), "FV-Dosto");
   assert.equal(typeOf("526 650", "THURBO"), "GTW");

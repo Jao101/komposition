@@ -31,10 +31,19 @@ export function parseEvn(raw) {
   return { kind, uic: d.slice(0, 2), series: d.slice(5, 8), number: `${d.slice(5, 8)} ${d.slice(8, 11)}`, evn: d };
 }
 
-/** Sucht alle EVNs in einer beliebigen OTD-Antwort. */
+/**
+ * Sucht alle EVNs in einer beliebigen OTD-Antwort.
+ * Laut Dokumentation haben Teile eines Gliederzugs oft nur eine «generierte» EVN und verweisen mit einer
+ * Parent-EVN auf die echte. Darum: Felder mit «parent…evn» zählen zuerst; gibt es keine, gelten die normalen «evn»-Felder.
+ * Die genauen Feldnamen der echten Antwort sind NICHT verifiziert (kein API-Schlüssel); deshalb bewusst tolerant.
+ */
 export function extractUnits(json) {
   const text = typeof json === "string" ? json : JSON.stringify(json);
-  const evns = [...text.matchAll(/"(?:evn|vehicleNumber)"\s*:\s*"?([^",}]+)/gi)].map((m) => parseEvn(m[1])).filter(Boolean);
+  const grab = (re) => [...text.matchAll(re)].map((m) => parseEvn(m[1])).filter(Boolean);
+  const parents = grab(/"[A-Za-z]*parent[A-Za-z]*evn[A-Za-z]*"\s*:\s*"?([^",}]+)/gi);
+  const plain = grab(/"(?:evn|vehicleNumber)"\s*:\s*"?([^",}]+)/gi);
+  const parentUnits = parents.filter((e) => e.kind === "unit");
+  const evns = parentUnits.length ? [...parentUnits, ...plain.filter((e) => e.kind === "coach")] : [...plain, ...parents];
   const units = [...new Set(evns.filter((e) => e.kind === "unit").map((e) => e.number))];
   const coaches = new Set(evns.filter((e) => e.kind === "coach").map((e) => e.evn)).size;
   return { units, coaches };
