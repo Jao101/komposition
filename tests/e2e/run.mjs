@@ -174,6 +174,10 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   ok((await page.evaluate(() => localStorage.getItem("komposition-delay-limit"))) === "1", "Schwelle nicht gespeichert");
   ok(/Verspätet ab/.test(await page.textContent("main")) && (await page.textContent("main")).includes("pünktlich"), "Karte fehlt");
   await page.locator("[data-plim]").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
+  await page.waitForSelector(".cal i"); ok((await page.locator(".cal i").count()) > 300, "Kalender-Raster fehlt");
+  await page.selectOption("[data-calm]", "km"); await page.waitForSelector(".cal i[title*=' km']");
+  ok((await page.evaluate(() => localStorage.getItem("komposition-cal-metric"))) === "km", "Anzeige nicht gespeichert");
+  await page.locator(".cal").scrollIntoViewIfNeeded(); await shot(page, "18-kalender");
   await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector(".was"); await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "17-fahrt-soll-ist");
   ok((await page.textContent(".times")).includes("08:40"), "Plan-Ankunft fehlt");
   eq(log.errors, []); await ctx.close();
