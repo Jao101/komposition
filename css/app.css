@@ -154,3 +154,11 @@ nav.tabs a.fab{color:var(--ac)}
 .ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--card,var(--bg))}
 .ring b{position:relative;font-size:15px}
 .was{text-decoration:line-through;color:var(--mu);font-weight:400}
+
+.cal,.cal-m{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;margin-top:8px}
+.cal{grid-auto-flow:column;grid-template-rows:repeat(7,auto)}
+.cal i,.cal b{display:block;aspect-ratio:1;border-radius:2px;background:var(--soft)}
+.cal b{background:none}
+.cal .l1{background:color-mix(in srgb,var(--ac) 28%,var(--soft))}.cal .l2{background:color-mix(in srgb,var(--ac) 50%,var(--soft))}
+.cal .l3{background:color-mix(in srgb,var(--ac) 75%,var(--soft))}.cal .l4{background:var(--ac)}
+.cal-m{margin-top:10px;font-size:10px;color:var(--mu);line-height:1;gap:0}.cal-m span{white-space:nowrap;overflow:visible}

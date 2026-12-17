@@ -175,8 +175,28 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   ok((await page.evaluate(() => localStorage.getItem("komposition-delay-limit"))) === "1", "Schwelle nicht gespeichert");
   ok(/Verspätet ab/.test(await page.textContent("main")) && (await page.textContent("main")).includes("pünktlich"), "Karte fehlt");
   await page.locator("[data-plim]").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
+  await page.waitForSelector(".cal i"); ok((await page.locator(".cal i").count()) > 300, "Kalender-Raster fehlt");
+  await page.selectOption("[data-calm]", "km"); await page.waitForSelector(".cal i[title*=' km']");
+  ok((await page.evaluate(() => localStorage.getItem("komposition-cal-metric"))) === "km", "Anzeige nicht gespeichert");
+  await page.locator(".cal").scrollIntoViewIfNeeded(); await shot(page, "18-kalender");
   await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector(".was"); await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "17-fahrt-soll-ist");
   ok((await page.textContent(".times")).includes("08:40"), "Plan-Ankunft fehlt");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuerst", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.click("#late summary"); await page.fill("#qwhen", "2026-12-01T08:15"); await page.fill("#qto", "zürich hb"); await shot(page, "19-nachtragen-start");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await shot(page, "20-nachtragen-board");
+  ok(boards.some((u) => u.includes("2026-12-01") && u.includes("08:15")), "Datum/Zeit nicht an die Abfahrtstafel gegeben: " + boards.join(" | "));
+  eq(await page.locator("[data-j]").count(), 4, "nur Züge mit Halt in Zürich HB");
+  ok((await page.textContent("main")).includes("Hält in Zürich HB"), "Filter-Chip fehlt");
+  await page.click("[data-filter='alle']"); eq(await page.locator("[data-j]").count(), 8, "alle Züge");
+  ok((await page.textContent("main")).includes("letzten 7 Tage"), "Hinweis zu alten Fahrten fehlt"); // 2026-12-01 ist mehr als 7 Tage her ab heute (17.12.)
+  await page.fill("#when", new Date(Date.now() - 36e5).toISOString().slice(0, 16)); await page.waitForFunction(() => !document.body.textContent.includes("letzten 7 Tage"));
   eq(log.errors, []); await ctx.close();
 });
 
