@@ -165,7 +165,7 @@ async function lookup(){
  const r=await fetch(URL_+"/functions/v1/formation?"+new URLSearchParams({evu:$("evu").value,date,train:no}),{headers:{Authorization:"Bearer "+session.access_token}});
  if(!r.ok)throw 0;const t=JSON.stringify(await r.json());if(k!=lseq)return;
  const u=[...new Set([...t.matchAll(/"evn":"?([^",}]+)/gi)].map(x=>{const d=x[1].replace(/\D/g,"");return d.length==12?d.slice(5,8)+" "+d.slice(8,11):x[1]}))];
- if(u.length)$("nr").value=u.join(", ");toast(u.length?"Fahrzeuge gefunden: "+u.join(", "):"Keine Formationsdaten für diesen Zug.")
+ if(u.length){$("nr").value=u.join(", ");const ty=typeFor(u,$("evu").value);if(ty&&(!$("typ").value||$("typ").value==lookup.auto))$("typ").value=lookup.auto=ty}toast(u.length?"Fahrzeuge gefunden: "+u.join(", "):"Keine Formationsdaten für diesen Zug.")
  }catch(e){if(k==lseq)toast("Keine Fahrzeuge gefunden. Du kannst sie von Hand eintragen.")}
  if(k==lseq)$("look").textContent="Fahrzeuge suchen"}
 $("look").onclick=lookup;
@@ -176,13 +176,16 @@ $("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
  if(d.manual){const f=$("mfrom").value.trim(),t=$("mto").value.trim();if(!f||!t||!$("mdate").value)return toast("Von, Nach und Datum ausfüllen.");
   let s=[{n:f,c:null},{n:t,c:null}];try{s=await Promise.all([geo(f),geo(t)])}catch(x){}
   d={from_station:s[0].n,to_station:s[1].n,stops:s,traveled_on:$("mdate").value}}
- const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null,details:Object.fromEntries(["wagon","seat","class","ticket","price"].map(k=>[k,$("d-"+k).value.trim()]).filter(x=>x[1]))});
+ const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim()||typeFor($("nr").value.split(",").map(x=>x.trim()),$("evu").value),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null,details:Object.fromEntries(["wagon","seat","class","ticket","price"].map(k=>[k,$("d-"+k).value.trim()]).filter(x=>x[1]))});
  if(error)return toast(error.message);
  $("s3").reset();draft=null;prevId=null;$("when").value="";step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
  }finally{btn.disabled=false}};
 
 function detail(t){const d=t.details||{},L=[d.wagon&&"Wagen "+d.wagon,d.seat&&"Platz "+d.seat,d.class,d.ticket,d.price&&t.user_id==me.id&&"CHF "+d.price].filter(Boolean),p=all.find(o=>o.id==t.previous_id);
  return (p?`<div class="mu">↪ Anschluss von ${h(p.from_station)}</div>`:"")+(L.length?`<div class="mu">${h(L.join(" · "))}</div>`:"")}
+const SER={420:"Re 420",450:"Re 450",460:"Re 460",465:"Re 465",475:"Re 475",485:"Re 485",500:"ICN",501:"Giruno",502:"FV-Dosto",503:"Astoro",511:"KISS",514:"DTZ",520:"GTW",521:"FLIRT",522:"FLIRT",523:"FLIRT",524:"FLIRT",525:"NINA",528:"MIKA",535:"Lötschberger",560:"Domino"};
+function typeOf(n,op){const m=String(n).match(/^(\d{3}) \d{3}$/);if(!m)return"";if(m[1]=="526"){op=String(op||"").toUpperCase();return /THU/.test(op)?"GTW":/SOB/.test(op)?"Traverso / FLIRT":"RABe 526"}return SER[m[1]]||""}
+const typeFor=(L,op)=>[...new Set(L.map(n=>typeOf(n,op)).filter(Boolean))].join(" + ");
 function count(L){const m={};L.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
 function draw(){
  const ev=$("event").value;
@@ -192,7 +195,7 @@ function draw(){
   const same=t.user_id==me.id?[...new Set(all.filter(o=>o.user_id!=me.id&&o.vehicle_numbers.some(n=>t.vehicle_numbers.includes(n))).map(o=>o.rider))]:[];
   return `<div class="c"><div class="mu">${h(t.rider||name)} · ${new Date(t.traveled_on).toLocaleDateString("de-CH")}${t.is_private?" · 🔒":""}</div>
   <b>${h(t.from_station)} → ${h(t.to_station)}</b>
-  <div class="mu">${h([t.train,t.vehicle_type,t.km?t.km+" km":"",t.delay_min?"+"+t.delay_min+" min":""].filter(Boolean).join(" · "))}</div>
+  <div class="mu">${h([t.train,t.vehicle_type||typeFor(t.vehicle_numbers,t.operator),t.km?t.km+" km":"",t.delay_min?"+"+t.delay_min+" min":""].filter(Boolean).join(" · "))}</div>
   ${t.event_id?`<div class="mu">📅 ${h(events.find(x=>x.id==t.event_id)?.name||"")}</div>`:""}
   ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${detail(t)}${t.note?`<div>${h(t.note)}</div>`:""}
   ${same.length?`<div class="mu">🤝 ${h(same.join(", "))} fuhr auch schon mit einem dieser Fahrzeuge</div>`:""}
@@ -203,13 +206,13 @@ function draw(){
  const km=mine.reduce((n,t)=>n+t.km,0),min=mine.reduce((n,t)=>n+mins(t),0),V=count(mine.flatMap(t=>t.vehicle_numbers)),S=count(mine.flatMap(t=>t.stops.map(s=>s.n)));
  $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"],[Math.round(mine.reduce((n,t)=>n+(+t.details?.price||0),0)),"CHF ausgegeben"],[km?(mine.reduce((n,t)=>n+(+t.details?.price||0),0)/km*100).toFixed(0):0,"Rappen pro km"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
  const top=(T,L)=>L.length?`<div class="c"><h3>${T}</h3>${L.slice(0,5).map(([k,n])=>`<div class="li">${h(k)}<i>${n}×</i></div>`).join("")}</div>`:"";
- $("tops").innerHTML=top("Meistgefahrene Fahrzeuge",V)+top("Bahnhöfe",S)+top("Fahrzeugtypen",count(mine.map(t=>t.vehicle_type)))+top("Betreiber",count(mine.map(t=>t.operator)));
+ $("tops").innerHTML=top("Meistgefahrene Fahrzeuge",V)+top("Bahnhöfe",S)+top("Fahrzeugtypen",count(mine.flatMap(t=>{const a=[...new Set(t.vehicle_numbers.map(n=>typeOf(n,t.operator)).filter(Boolean))];return a.length?a:[t.vehicle_type]})))+top("Betreiber",count(mine.map(t=>t.operator)));
  const B=[["🎫 Erste Fahrt",mine.length>=1],["🔟 10 Fahrten",mine.length>=10],["💯 100 Fahrten",mine.length>=100],["🛤️ 1000 km",km>=1000],["🚆 25 Fahrzeuge",V.length>=25],["🔁 Stammfahrzeug (5× dasselbe)",V[0]?.[1]>=5],["🏙️ 50 Bahnhöfe",S.length>=50],["🐌 60 min Verspätung überlebt",mine.some(t=>t.delay_min>=60)],["🌙 Nachteule (nach 23 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()>=23)],["🌅 Frühzug (vor 6 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()<6)]];
  $("badges").innerHTML=B.map(([n,ok])=>`<div class="li ${ok?"":"off"}">${n}<i>${ok?"✓":""}</i></div>`).join("");
  drawRank();if(!$("v-karte").hidden)drawMap()}
 function drawColl(){
  const f=$("find").value.toLowerCase(),m={};
- mine.forEach(t=>t.vehicle_numbers.forEach(n=>{const x=m[n]||(m[n]={n:0,km:0,typ:"",last:t.traveled_on});x.n++;x.km+=t.km;x.typ=x.typ||t.vehicle_type;if(t.traveled_on>x.last)x.last=t.traveled_on}));
+ mine.forEach(t=>t.vehicle_numbers.forEach(n=>{const x=m[n]||(m[n]={n:0,km:0,typ:"",last:t.traveled_on});x.n++;x.km+=t.km;x.typ=x.typ||typeOf(n,t.operator)||t.vehicle_type;if(t.traveled_on>x.last)x.last=t.traveled_on}));
  const L=Object.entries(m).filter(([k,x])=>(k+" "+x.typ).toLowerCase().includes(f)).sort((a,b)=>b[1].n-a[1].n);
  $("coll").innerHTML=L.map(([k,x])=>`<div class="li"><span class="ln">${h(k)}</span><span>${h(x.typ||"Typ unbekannt")}<br><span class="mu">zuletzt ${new Date(x.last).toLocaleDateString("de-CH")} · ${Math.round(x.km)} km</span></span><i>${x.n}×</i></div>`).join("")||'<p class="mu">Noch keine Fahrzeuge.</p>'}
 $("find").oninput=drawColl;
