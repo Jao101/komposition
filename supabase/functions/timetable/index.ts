@@ -1,7 +1,7 @@
 // Edge Function «timetable»: Abfahrtstafel aus OJP 2.0 (opentransportdata.swiss).
 //   GET ?stop=<Bahnhofsnummer>&when=<ISO-Zeit, optional>&transport=<train|tram|bus|ship|cableway, optional>
 // Antwort: { stationboard: [...] } im Format von transport.opendata.ch. Nur für Mitglieder (members, RLS).
-// Der Schlüssel OTD_API_KEY liegt nur als Secret in Supabase, nie im Browser.
+// Der Schlüssel OTD_OJP_KEY (sonst OTD_API_KEY) liegt nur als Secret in Supabase, nie im Browser.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { requestXML, parseBoard } from './ojp.js';
 
@@ -18,8 +18,8 @@ Deno.serve(async (req: Request) => {
   const when = q.get('when') || new Date().toISOString();
   const transport = q.get('transport') || 'train';
   if (!/^\d{4,9}$/.test(stop) || Number.isNaN(Date.parse(when)) || !['train', 'tram', 'bus', 'ship', 'cableway'].includes(transport)) return json({ error: 'bad_request' }, 400);
-  const key = Deno.env.get('OTD_API_KEY');
-  if (!key) return json({ error: 'OTD_API_KEY_missing' }, 500);
+  const key = Deno.env.get('OTD_OJP_KEY') ?? Deno.env.get('OTD_API_KEY');
+  if (!key) return json({ error: 'OTD_OJP_KEY_missing' }, 500);
   let r: Response;
   try {
     r = await fetch('https://api.opentransportdata.swiss/ojp20', {
