@@ -1,6 +1,6 @@
 import { S, visibleTo } from "../store.js";
 import { html } from "../lib/util.js";
-import { summarize, years, badges } from "../lib/stats.js";
+import { summarize, years, badges, punctuality, DELAY_LIMITS } from "../lib/stats.js";
 import { num, duration } from "../lib/format.js";
 import { avatar, bars, topList, emptyBox, icon } from "../ui.js";
 import { profileOf, editProfile } from "../profiles.js";
@@ -8,6 +8,16 @@ import { following, toggleFollow, followerCount, followingCount } from "../follo
 import { tripCard, bindCards } from "./cards.js";
 
 let year = "";
+const LIM = "komposition-delay-limit";
+const limit = () => { const v = +localStorage.getItem(LIM); return DELAY_LIMITS.includes(v) ? v : 5; };
+const nf = (v) => String(v).replace(".", ",");
+function punctualityCard(T) {
+  const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
+  return html`<div class="card"><div class="row"><h3 class="grow">Pünktlichkeit</h3><label class="mu" for="plim">Verspätet ab</label><select id="plim" data-plim style="width:auto;margin-left:6px">${DELAY_LIMITS.map((m) => html`<option value="${m}" ${m === limit() ? "selected" : ""}>${m} Min.</option>`)}</select></div>
+    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} Fahrten pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.</div></div>
+    ${p.buckets.map((b) => html`<div style="margin:8px 0"><div class="row"><span class="grow">${b.label}</span><b>${b.value}</b></div><div class="meter"><i style="width:${Math.round(b.value / max * 100)}%"></i></div></div>`)}
+    ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} Fahrten · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
+}
 
 export function profileView(uid, isMe) {
   const page = () => {
@@ -25,6 +35,7 @@ export function profileView(uid, isMe) {
         <div class="kpi"><b>${s.delay}</b><span>Min. Verspätung</span></div><div class="kpi"><b>${s.streak}</b><span>Tage am Stück</span></div>${isMe ? html`<div class="kpi"><b>${num(s.price)}</b><span>CHF ausgegeben</span></div>` : html`<div class="kpi"><b>${s.operators.length}</b><span>Bahnen</span></div>`}</div>
         <div class="card"><h3>km pro Monat${year ? " " + year : ""}</h3>${bars(s.perMonth)}</div>
         <div class="card"><h3>Fahrten pro Wochentag</h3>${bars(s.perDay)}</div>
+        ${punctualityCard(s.trips)}
         ${s.longest ? html`<div class="card list"><a class="li tap" href="#/fahrt/${s.longest.id}"><span style="flex:none">🏆 Längste Fahrt</span><b class="val">${num(s.longest.km)} km · ${s.longest.from_station} → ${s.longest.to_station}</b></a>${s.worstDelay?.delay_min ? html`<a class="li tap" href="#/fahrt/${s.worstDelay.id}"><span style="flex:none">🐌 Grösste Verspätung</span><b class="val">+${s.worstDelay.delay_min} min</b></a>` : ""}</div>` : ""}
         ${topList("Meistgefahrene Fahrzeuge", s.vehicles, { link: (k) => "#/fahrzeug/" + encodeURIComponent(k) })}${topList("Fahrzeugtypen", s.types)}${topList("Strecken", s.routes)}${topList("Bahnhöfe", s.stations)}${topList("Betreiber", s.operators.map(([k, v]) => [k.replace(/-.*/, ""), v]))}
         <div class="card"><h3>Abzeichen · ${b.filter((x) => x.ok).length} von ${b.length}</h3><div class="badges">${b.map((x) => html`<div class="badge ${x.ok ? "" : "off"}"><b>${x.icon}</b>${x.name}</div>`)}</div></div>
@@ -35,6 +46,6 @@ export function profileView(uid, isMe) {
     back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
     action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen">${icon.gear}</a>` : "",
     refresh(main) { main.innerHTML = String(page()); },
-    mount(main) { bindCards(main); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
+    mount(main) { bindCards(main); main.addEventListener("change", (e) => { if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); main.innerHTML = String(page()); } }); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
   };
 }

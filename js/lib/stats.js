@@ -65,3 +65,24 @@ export function badges(trips) {
     ["🔥", "5 Tage in Folge", s.streak >= 5],
   ].map(([icon, name, ok]) => ({ icon, name, ok }));
 }
+
+// ---- Pünktlichkeit ----
+export const DELAY_LIMITS = [1, 3, 5, 10, 15];
+const BUCKETS = [["Pünktlich", 0, 0], ["1–4 min", 1, 4], ["5–9 min", 5, 9], ["10–14 min", 10, 14], ["15–29 min", 15, 29], ["30–59 min", 30, 59], ["60+ min", 60, Infinity]];
+const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
+
+/** Pünktlichkeits-Wert: Anteil der Fahrten, die weniger als `limit` Minuten Verspätung hatten. */
+export function punctuality(trips, limit = 5) {
+  const D = trips.map((t) => Math.max(0, +t.delay_min || 0));
+  const late = D.filter((d) => d >= limit).length;
+  const ops = new Map();
+  trips.forEach((t, i) => {
+    const k = String(t.operator || "").replace(/-.*/, "") || "Unbekannt", o = ops.get(k) || { name: k, n: 0, late: 0, sum: 0 };
+    o.n++; o.sum += D[i]; if (D[i] >= limit) o.late++; ops.set(k, o);
+  });
+  return {
+    n: trips.length, late, score: pct(trips.length - late, trips.length),
+    buckets: BUCKETS.map(([label, lo, hi]) => ({ label, value: D.filter((d) => d >= lo && d <= hi).length })),
+    operators: [...ops.values()].map((o) => ({ ...o, score: pct(o.n - o.late, o.n), avg: Math.round((o.sum / o.n) * 10) / 10 })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
+  };
+}

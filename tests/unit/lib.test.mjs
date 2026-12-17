@@ -5,9 +5,9 @@ import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
-import { summarize, longestStreak, badges } from "../../js/lib/stats.js";
+import { summarize, longestStreak, badges, punctuality } from "../../js/lib/stats.js";
 import { html, esc } from "../../js/lib/util.js";
-import { duration, ago } from "../../js/lib/format.js";
+import { duration, ago, actualArr } from "../../js/lib/format.js";
 
 test("Distanz Zürich–Bern ~ 95 km Luftlinie", () => {
   const d = dist([47.378, 8.54], [46.949, 7.439]);
@@ -95,4 +95,22 @@ test("CSV: Leerzeichen vor dem Anführungszeichen, Tab-Zellen, Abfahrtsort", () 
   assert.deepEqual(parseCSV(toCSV([["\tx"], ["-5"], ["=1+1"]])).map((r) => unCell(r[0])), ["\tx", "-5", "=1+1"]);
   const g = guessColumns(["Abfahrtsort", "Ankunftsort", "Datum"]);
   assert.equal(g.from, 0); assert.equal(g.date, 2);
+});
+
+test("Pünktlichkeit mit eigener Schwelle", () => {
+  const T = [0, 0, 2, 4, 5, 12, 61].map((d, i) => ({ delay_min: d, operator: i < 4 ? "SBB" : "SOB-x" }));
+  const p5 = punctuality(T, 5), p1 = punctuality(T, 1);
+  assert.equal(p5.late, 3); assert.equal(p5.score, 57.1);
+  assert.equal(p1.late, 5); assert.equal(p1.score, 28.6);
+  assert.deepEqual(p5.buckets.map((b) => b.value), [2, 2, 1, 1, 0, 0, 1]);
+  assert.equal(p5.buckets.reduce((n, b) => n + b.value, 0), 7);
+  assert.deepEqual(p5.operators.map((o) => [o.name, o.n, o.late, o.score]), [["SBB", 4, 0, 100], ["SOB", 3, 3, 0]]);
+  assert.equal(punctuality([], 5).score, null);
+  assert.equal(punctuality([{ delay_min: -3 }, { delay_min: null }], 1).score, 100);
+});
+
+test("Tatsächliche Ankunft", () => {
+  assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 7 }), "2026-01-01T10:07:00.000Z");
+  assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 0 }), null);
+  assert.equal(actualArr({ arr: null, delay_min: 7 }), null);
 });

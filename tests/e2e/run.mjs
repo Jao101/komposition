@@ -165,6 +165,20 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-plim]");
+  const label = () => page.getAttribute(".ring", "aria-label");
+  const a = await label(); await page.selectOption("[data-plim]", "1");
+  await page.waitForFunction((x) => document.querySelector(".ring")?.getAttribute("aria-label") !== x, a).catch(() => {});
+  ok((await page.evaluate(() => localStorage.getItem("komposition-delay-limit"))) === "1", "Schwelle nicht gespeichert");
+  ok(/Verspätet ab/.test(await page.textContent("main")) && (await page.textContent("main")).includes("pünktlich"), "Karte fehlt");
+  await page.locator("[data-plim]").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
+  await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector(".was"); await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "17-fahrt-soll-ist");
+  ok((await page.textContent(".times")).includes("08:40"), "Plan-Ankunft fehlt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in per Standort", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");
