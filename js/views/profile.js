@@ -1,0 +1,38 @@
+import { S, visibleTo } from "../store.js";
+import { html } from "../lib/util.js";
+import { summarize, years, badges } from "../lib/stats.js";
+import { num, duration } from "../lib/format.js";
+import { avatar, bars, topList, emptyBox, icon } from "../ui.js";
+import { tripCard, bindCards } from "./cards.js";
+
+let year = "";
+
+export function profileView(uid, isMe) {
+  const page = () => {
+    const T = visibleTo(uid);
+    const name = isMe ? S.name : T[0]?.rider || S.trips.find((t) => t.user_id === uid)?.rider || "Unbekannt";
+    if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
+    const s = summarize(T, year), Y = years(T), b = badges(T);
+    const points = s.points;
+    return html`<div class="stack">
+      <div class="card" style="text-align:center">${avatar(name, "lg")}<h2 style="margin-top:8px">${name}</h2><div class="mu">${isMe ? "Das bist du" : `${T.length} öffentliche Fahrten`}</div></div>
+      ${Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
+      ${s.n ? html`<div class="kpis">
+        <div class="kpi"><b>${s.n}</b><span>Fahrten</span></div><div class="kpi"><b>${num(s.km)}</b><span>km (ca.)</span></div><div class="kpi"><b>${num(s.min / 60, 1)}</b><span>Stunden</span></div>
+        <div class="kpi"><b>${points}</b><span>Punkte</span></div><div class="kpi"><b>${s.vehicles.length}</b><span>Fahrzeuge</span></div><div class="kpi"><b>${s.stations.length}</b><span>Bahnhöfe</span></div>
+        <div class="kpi"><b>${s.delay}</b><span>Min. Verspätung</span></div><div class="kpi"><b>${s.streak}</b><span>Tage am Stück</span></div>${isMe ? html`<div class="kpi"><b>${num(s.price)}</b><span>CHF ausgegeben</span></div>` : html`<div class="kpi"><b>${s.operators.length}</b><span>Bahnen</span></div>`}</div>
+        <div class="card"><h3>km pro Monat${year ? " " + year : ""}</h3>${bars(s.perMonth)}</div>
+        <div class="card"><h3>Fahrten pro Wochentag</h3>${bars(s.perDay)}</div>
+        ${s.longest ? html`<div class="card list"><a class="li tap" href="#/fahrt/${s.longest.id}"><span>🏆 Längste Fahrt</span><b class="right">${num(s.longest.km)} km · ${s.longest.from_station} → ${s.longest.to_station}</b></a>${s.worstDelay?.delay_min ? html`<a class="li tap" href="#/fahrt/${s.worstDelay.id}"><span>🐌 Grösste Verspätung</span><b class="right">+${s.worstDelay.delay_min} min</b></a>` : ""}</div>` : ""}
+        ${topList("Meistgefahrene Fahrzeuge", s.vehicles, { link: (k) => "#/fahrzeug/" + encodeURIComponent(k) })}${topList("Fahrzeugtypen", s.types)}${topList("Strecken", s.routes)}${topList("Bahnhöfe", s.stations)}${topList("Betreiber", s.operators.map(([k, v]) => [k.replace(/-.*/, ""), v]))}
+        <div class="card"><h3>Abzeichen · ${b.filter((x) => x.ok).length} von ${b.length}</h3><div class="badges">${b.map((x) => html`<div class="badge ${x.ok ? "" : "off"}"><b>${x.icon}</b>${x.name}</div>`)}</div></div>
+        <div class="sec">Fahrten</div>${s.trips.slice(0, 15).map((t) => tripCard(t, { showUser: false }))}` : html`<div class="card">${emptyBox("🚆", "Noch keine Fahrten.")}</div>`}
+    </div>`;
+  };
+  return {
+    back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
+    action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen">${icon.gear}</a>` : "",
+    refresh(main) { main.innerHTML = String(page()); },
+    mount(main) { bindCards(main); main.addEventListener("click", (e) => { const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
+  };
+}

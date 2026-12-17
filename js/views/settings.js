@@ -1,0 +1,70 @@
+import { sb } from "../api.js";
+import { S, mine, load, pending, flushQueue } from "../store.js";
+import { html } from "../lib/util.js";
+import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
+import { searchStations } from "../api.js";
+import { pathKm } from "../lib/geo.js";
+import { sleep } from "../lib/util.js";
+import { toast } from "../ui.js";
+
+export function settingsView() {
+  const q = pending().length;
+  const page = () => html`<div class="stack">
+    ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
+    <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
+      <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
+    <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt"><div id="mapping"></div></div>
+    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button></div>
+    <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
+    <button class="btn s" data-out>Abmelden</button>
+    <p class="mu" style="text-align:center">Komposition · Fahrplandaten: transport.opendata.ch, opentransportdata.swiss · Karte: © OpenStreetMap</p></div>`;
+  return {
+    back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
+    mount(main) {
+      let rows = [];
+      main.addEventListener("click", async (e) => {
+        const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+        if (d.out !== undefined) sb.auth.signOut();
+        else if (d.flush !== undefined) { const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Nichts gesendet (offline?)"); location.hash = "#/"; }
+        else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
+        else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
+        else if (d.export !== undefined) {
+          const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note])];
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
+        } else if (d.doimport !== undefined) doImport(b);
+      });
+      main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
+      main.querySelector("#file").onchange = async (e) => {
+        const f = e.target.files[0], map = main.querySelector("#mapping"); if (!f) return;
+        rows = parseCSV(await f.text());
+        if (rows.length < 2) { map.innerHTML = '<p class="mu">In der Datei stehen keine Fahrten.</p>'; return; }
+        const g = guessColumns(rows[0]);
+        map.innerHTML = String(html`${FIELDS.map(([k, n]) => html`<label class="f">${n}</label><select data-k="${k}"><option value="-1">– nicht importieren –</option>${rows[0].map((c, i) => html`<option value="${i}" ${i === g[k] ? "selected" : ""}>${c}</option>`)}</select>`)}
+          <p class="mu">${rows.length - 1} Zeilen gefunden. Prüfe die Spalten.</p><button type="button" class="btn" data-doimport>Importieren</button>`);
+      };
+      async function doImport(btn) {
+        const M = {}; main.querySelectorAll("#mapping select").forEach((s) => (M[s.dataset.k] = +s.value));
+        if (M.date < 0 || M.from < 0 || M.to < 0) return toast("Datum, Von und Nach müssen zugeordnet sein.");
+        btn.disabled = true;
+        const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = []; let skip = 0, dup = 0;
+        const key = (t) => [t.traveled_on, t.from_station, t.to_station, t.train].join("|").toLowerCase(), have = new Set(mine().map(key));
+        const data = rows.slice(1);
+        for (const [i, r] of data.entries()) {
+          btn.textContent = `Lese ${i + 1} / ${data.length} …`;
+          const d = parseDate(g(r, "date")), a = g(r, "from"), bb = g(r, "to");
+          if (!d || !a || !bb) { skip++; continue; }
+          const s = [];
+          for (const n of [a, bb]) {
+            if (!(n in C)) { try { const x = (await searchStations(n))[0]; C[n] = x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; } catch { C[n] = { n, c: null }; } await sleep(350); }
+            s.push(C[n]);
+          }
+          const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: g(r, "train"), vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => x.trim()).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
+          if (have.has(key(t))) { dup++; continue; } have.add(key(t)); T.push(t);
+        }
+        if (T.length) { const { error } = await sb.from("trips").insert(T); if (error) { btn.disabled = false; btn.textContent = "Importieren"; return toast(error.message); } }
+        main.querySelector("#mapping").innerHTML = `<p>${T.length} Fahrten importiert${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.</p>`;
+        main.querySelector("#file").value = ""; await load();
+      }
+    },
+  };
+}

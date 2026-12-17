@@ -1,1 +1,19 @@
-{"name": "Komposition", "short_name": "Komposition", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#c60018", "theme_color": "#c60018", "icons": [{"src": "icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+{
+  "name": "Komposition",
+  "short_name": "Komposition",
+  "description": "Zug-Check-in mit Fahrzeugerkennung",
+  "lang": "de-CH",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c60018",
+  "theme_color": "#c60018",
+  "icons": [
+    {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name": "Check-in", "url": "./#/checkin", "icons": [{"src": "icon-180.png", "sizes": "180x180"}]},
+    {"name": "Karte", "url": "./#/karte", "icons": [{"src": "icon-180.png", "sizes": "180x180"}]}
+  ]
+}

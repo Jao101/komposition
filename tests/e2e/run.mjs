@@ -1,0 +1,205 @@
+// Browser-Tests mit simulierter Datenbank und echten (aufgezeichneten) Fahrplan-Antworten.
+// Start: node tests/e2e/run.mjs   (optional: SHOTS=ordner für Screenshots)
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const FX = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures", f), "utf8"));
+const SHOTS = process.env.SHOTS;
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+// ---------- statischer Server ----------
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split("?")[0]); if (p.endsWith("/")) p += "index.html";
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); res.end(fs.readFileSync(f));
+});
+await new Promise((r) => server.listen(0, r));
+const BASE = `http://localhost:${server.address().port}/`;
+
+// ---------- Testdaten ----------
+const ME = "11111111-1111-4111-8111-111111111111", FRIEND = "22222222-2222-4222-8222-222222222222";
+const st = (n, x, y, t) => ({ n, c: [x, y], t });
+const today = new Date().toLocaleDateString("sv");
+const mk = (o) => ({ user_id: ME, from_station: "Rapperswil", to_station: "Zürich HB", train: "18566", vehicle_type: "", vehicle_numbers: [], delay_min: 0, traveled_on: today, created_at: new Date().toISOString(), rider: "Dilan", stops: [], dep: null, arr: null, km: 0, operator: "SBB", note: "", is_private: false, event_id: null, route: null, points: 0, category: "S", details: {}, previous_id: null, ...o });
+const TRIPS = [
+  mk({ id: 3, user_id: FRIEND, rider: "Mia", from_station: "Bern", to_station: "Zürich HB", train: "1021", category: "IC", operator: "SBB", vehicle_numbers: ["502 015"], vehicle_type: "FV-Dosto", km: 95, points: 14, delay_min: 4, traveled_on: "2026-11-30", dep: "2026-11-30T08:02:00Z", arr: "2026-11-30T09:00:00Z", note: "Oberdeck!", stops: [st("Bern", 46.9488, 7.4391), st("Olten", 47.3519, 7.9077), st("Zürich HB", 47.3779, 8.5403)] }),
+  mk({ id: 2, from_station: "Zürich HB", to_station: "Chur", train: "563", category: "IC", vehicle_numbers: ["502 015", "502 004"], vehicle_type: "FV-Dosto", km: 118, points: 18, traveled_on: "2026-11-30", dep: "2026-11-30T10:00:00Z", arr: "2026-11-30T11:30:00Z", details: { wagon: "7", class: "2. Klasse" }, stops: [st("Zürich HB", 47.3779, 8.5403, "2026-11-30T10:00:00Z"), st("Sargans", 47.0451, 9.4417, "2026-11-30T11:00:00Z"), st("Chur", 46.853, 9.5293, "2026-11-30T11:30:00Z")], price: 28.4 }),
+  mk({ id: 1, from_station: "Rapperswil", to_station: "Zürich HB", km: 33, points: 9, traveled_on: "2026-10-12", dep: "2026-10-12T06:00:00Z", arr: "2026-10-12T06:40:00Z", delay_min: 61, vehicle_numbers: ["511 042"], stops: [st("Rapperswil", 47.2249, 8.8167), st("Zürich HB", 47.3779, 8.5403)] }),
+];
+const PRICES = [{ trip_id: 2, user_id: ME, price: 28.4 }];
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authenticated", exp: 4102444800, email: "test@example.invalid" })}.sig`;
+const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+
+async function setup(browser, { dark = false, offline = false, noMember = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: ["geolocation"], serviceWorkers: "block" });
+  await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
+  const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => log.errors.push("pageerror: " + e.message + " " + (e.stack || "").split("\n").slice(1, 14).join(" | ")));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|tile\.openstreetmap|net::ERR/.test(m.text())) log.errors.push("console: " + m.text()); });
+  const json = (route, body, status = 200) => route.fulfill({ status, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  await page.route("https://tile.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64") }));
+  await page.route("https://yxqvgmqafgfdzpvdlvhe.supabase.co/**", async (route) => {
+    const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
+    if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    const one = (req.headers().accept || "").includes("vnd.pgrst.object");
+    if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
+    if (p.startsWith("/functions/v1/route")) return json(route, { error: "x" }, 500);
+    if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
+    if (p === "/rest/v1/trips") {
+      if (m === "GET") return json(route, log.trips);
+      if (m === "POST" && log.failNet) return route.abort("failed");
+      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
+      if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
+      if (m === "DELETE") { log.posts.push(["trips-delete", u.search]); return route.fulfill({ status: 204, headers: CORS }); }
+    }
+    if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/likes") { if (m === "GET") return json(route, log.likes); log.posts.push(["like-" + m, req.postData() || u.search]); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/events") return json(route, [{ id: 5, user_id: ME, name: "Lehrlingsausflug", starts_on: "2026-01-01", ends_on: "2030-01-01", created_at: "2026-01-01T00:00:00Z" }]);
+    if (p.startsWith("/auth/v1")) return json(route, p.includes("user") ? SESSION.user : SESSION);
+    return json(route, {});
+  });
+  await page.route("https://transport.opendata.ch/**", (route) => {
+    const u = new URL(route.request().url());
+    const body = u.pathname.endsWith("/stationboard") ? FX("board-rapperswil.json") : u.searchParams.get("x") ? FX("loc-near.json") : FX("loc-rapperswil.json");
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
+  if (offline) await ctx.setOffline(true);
+  return { ctx, page, log };
+}
+
+// ---------- Mini-Testrahmen ----------
+let failed = 0, passed = 0;
+const shot = (page, n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + ".png") });
+async function test(name, fn) {
+  try { await fn(); passed++; console.log("ok   " + name); }
+  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     ")); }
+}
+const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)}`); };
+const ok = (c, m) => { if (!c) throw new Error(m); };
+
+const browser = await chromium.launch();
+
+await test("Feed zeigt Fahrten, Fahrzeuge und eigene Preise nicht bei anderen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  eq(await page.locator(".trip").count(), 3);
+  ok((await page.textContent("main")).includes("Oberdeck!"), "Notiz von Mia fehlt");
+  ok(await page.locator("a.tag", { hasText: "502 015" }).count() >= 1, "Fahrzeug-Link fehlt");
+  await shot(page, "01-feed");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Dunkelmodus rendert", async () => {
+  const { ctx, page } = await setup(browser, { dark: true });
+  await page.goto(BASE); await page.waitForSelector(".trip"); await shot(page, "02-feed-dark"); await ctx.close();
+});
+
+await test("Fahrt-Detail: Karte, Halte, Kommentar senden", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap .leaflet-tile-pane", { state: "attached" });
+  ok((await page.textContent("main")).includes("Sargans"), "Halt fehlt");
+  ok((await page.textContent("main")).includes("CHF 28.4"), "eigener Preis fehlt");
+  await page.fill("[data-com] input", "Schöne Fahrt"); await page.click("[data-com] button");
+  await page.waitForFunction(() => document.body.textContent.includes("Schöne Fahrt"));
+  eq(log.posts.find((p) => p[0] === "comment")[1], { trip_id: 2, author: "Dilan", body: "Schöne Fahrt" });
+  await shot(page, "03-trip"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Preis fremder Fahrt wird nicht angezeigt", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
+  ok(!(await page.textContent("main")).includes("CHF"), "Preis sichtbar"); await ctx.close();
+});
+
+await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → speichern", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await shot(page, "04-checkin-start");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await shot(page, "05-checkin-board");
+  eq(await page.locator("[data-j]").count(), 8);
+  await page.locator("[data-filter='fern']").count() === 0 || ok(false, "Filter dürfte bei reinem S/IR-Board nicht Fernverkehr zeigen");
+  await page.click("[data-j='4']"); // IR 32 St. Gallen
+  await page.waitForSelector("[data-x]"); await shot(page, "06-checkin-exit");
+  await page.fill("#xq", "Wattw"); await page.waitForSelector("[data-x]");
+  await page.click("[data-x]");
+  await page.waitForSelector("[data-send]"); await page.waitForSelector("[data-u='502 015']");
+  await page.click("[data-u='502 015']");
+  ok((await page.textContent("#veh")).includes("FV-Dosto"), "Typ nicht erkannt");
+  ok(!(await page.textContent("#veh")).includes("508"), "Wagen darf nicht als Fahrzeug erscheinen");
+  await shot(page, "07-checkin-confirm");
+  await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.vehicle_numbers, ["502 015"]); eq(row.from_station, "Rapperswil SG"); eq(row.category, "IR"); eq(row.train, "2031");
+  ok(row.stops.length >= 2 && row.stops.every((s) => s.n), "Halte unvollständig"); ok(row.km > 0, "km fehlt");
+  eq(row.event_id, 5, "Event-Vorbelegung");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in per Standort", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");
+  await page.waitForSelector("[data-j], [data-hit]"); await ctx.close();
+});
+
+await test("Check-in ohne Netz wird vorgemerkt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-manual]");
+  await page.click("[data-manual]"); await page.fill("#mfrom", "Bern"); await page.fill("#mto", "Thun");
+  log.failNet = true;
+  await page.click("[data-send]"); await page.waitForFunction(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]").length > 0, null, { timeout: 5000 }).catch(async () => { throw new Error("nicht vorgemerkt; Toast: " + (await page.textContent("#toast")) + " | " + log.errors.join(";")); });
+  const q = await page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]"));
+  eq(q.length, 1); ok(q[0].row.from_station && q[0].row.to_station, "Orte"); await ctx.close();
+});
+
+await test("Fahrzeugseite und Flottenalbum", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "#/fahrzeug/502%20015"); await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Mia"));
+  ok((await page.textContent("main")).includes("Mia"), "Mia fehlt in Fahrerliste");
+  await shot(page, "08-vehicle");
+  await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector(".list a.li"); await shot(page, "09-fleet");
+  await page.click("[data-tab='album']"); ok((await page.textContent("main")).includes("Giruno"), "Album"); await ctx.close();
+});
+
+await test("Profil, Statistik, Karte, Einstellungen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".kpis"); await shot(page, "10-profile");
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".kpis"); ok((await page.textContent("main")).includes("Mia"), "Name");
+  await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-overlay-pane path"); await shot(page, "11-map");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pwform"); await shot(page, "12-settings");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Rangliste und Events", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-tab='rang']"); await page.waitForSelector(".meter"); await shot(page, "13-rank");
+  await page.click("[data-tab='ev']"); ok((await page.textContent("main")).includes("Lehrlingsausflug"), "Event"); await ctx.close();
+});
+
+await test("Like wird gesendet", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-like='3']");
+  await page.waitForFunction(() => document.querySelector("[data-like='3']").classList.contains("on"));
+  await page.waitForTimeout(200); ok(log.posts.some((p) => p[0] === "like-POST"), "kein POST"); await ctx.close();
+});
+
+await test("Anmeldeseite ohne Session", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();
+});
+
+await browser.close(); server.close();
+console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
+process.exit(failed ? 1 : 0);

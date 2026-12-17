@@ -1,0 +1,34 @@
+import { sb, railRoute } from "./api.js";
+import { S } from "./store.js";
+import { pathKm } from "./lib/geo.js";
+import { sleep } from "./lib/util.js";
+
+export function makeMap(el) {
+  const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([46.85, 8.2], 7);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 18 }).addTo(map);
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  let dead = false; map.on("unload", () => (dead = true));
+  setTimeout(() => { if (!dead) map.invalidateSize(); }, 50);
+  return map;
+}
+
+export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((s) => s.c);
+
+const tried = new Set();
+/** Holt einmal pro Sitzung die Gleisroute (BRouter) und speichert sie, nur für eigene Fahrten. */
+export async function ensureRoute(t) {
+  const P = (t.stops || []).filter((s) => s.c);
+  if (t.route || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;
+  tried.add(t.id);
+  try {
+    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"));
+    const direct = pathKm(P);
+    if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
+    const { error } = await sb.from("trips").update({ route: g.line, km: g.km }).eq("id", t.id);
+    if (error) return false;
+    t.route = g.line; t.km = g.km; return true;
+  } catch { return false; }
+}
+export async function ensureRoutes(list, onOne) {
+  for (const t of list) { if (await ensureRoute(t)) onOne?.(t); await sleep(1200); }
+}
