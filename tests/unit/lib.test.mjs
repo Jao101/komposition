@@ -5,7 +5,7 @@ import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
-import { summarize, longestStreak, badges, punctuality } from "../../js/lib/stats.js";
+import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
 import { html, esc } from "../../js/lib/util.js";
 import { duration, ago, actualArr } from "../../js/lib/format.js";
 
@@ -113,4 +113,20 @@ test("Tatsächliche Ankunft", () => {
   assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 7 }), "2026-01-01T10:07:00.000Z");
   assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 0 }), null);
   assert.equal(actualArr({ arr: null, delay_min: 7 }), null);
+});
+
+test("Kalender-Raster", () => {
+  const T = [{ traveled_on: "2026-03-02", km: 30 }, { traveled_on: "2026-03-02", km: 10 }, { traveled_on: "2026-03-05", km: 5 }, { traveled_on: "2025-12-31", km: 7 }];
+  const c = calendar(T, { year: "2026", metric: "n" });
+  assert.equal(c.weeks.length, 53); assert.ok(c.weeks.every((w) => w.length === 7));
+  assert.equal(c.weeks[0][0], null); assert.equal(c.weeks[0][3].date, "2026-01-01"); // Do
+  const cells = c.weeks.flat().filter(Boolean);
+  assert.equal(cells.length, 365); assert.equal(c.total, 3); assert.equal(c.active, 2); assert.equal(c.max, 2);
+  assert.equal(cells.find((x) => x.date === "2026-03-02").level, 4); assert.equal(cells.find((x) => x.date === "2026-03-05").level, 2);
+  assert.equal(cells.find((x) => x.date === "2026-03-03").level, 0);
+  assert.equal(calendar(T, { year: "2026", metric: "km" }).total, 45);
+  assert.equal(c.months.length, 12); assert.equal(c.months[0].label, "Jan");
+  const r = calendar(T, { metric: "n", today: "2026-03-10" }); // ohne Jahr: letzte 53 Wochen, keine Zukunft
+  assert.ok([53, 54].includes(r.weeks.length)); assert.ok(r.months.every((m, i) => !i || m.col - r.months[i - 1].col >= 4), "Monatsnamen überlappen"); assert.equal(r.weeks.flat().filter(Boolean).at(-1).date, "2026-03-10");
+  assert.equal(r.weeks.flat().filter(Boolean).length, 371); assert.equal(r.total, 4);
 });

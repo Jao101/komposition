@@ -1,7 +1,7 @@
 import { S, visibleTo } from "../store.js";
 import { html } from "../lib/util.js";
-import { summarize, years, badges, punctuality, DELAY_LIMITS } from "../lib/stats.js";
-import { num, duration } from "../lib/format.js";
+import { summarize, years, badges, punctuality, DELAY_LIMITS, calendar, CAL_METRICS } from "../lib/stats.js";
+import { num, duration, zurichDate } from "../lib/format.js";
 import { avatar, bars, topList, emptyBox, icon } from "../ui.js";
 import { profileOf, editProfile } from "../profiles.js";
 import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
@@ -10,6 +10,16 @@ import { tripCard, bindCards } from "./cards.js";
 let year = "";
 const LIM = "komposition-delay-limit";
 const limit = () => { const v = +localStorage.getItem(LIM); return DELAY_LIMITS.includes(v) ? v : 5; };
+const CALM = "komposition-cal-metric";
+const calMetric = () => { const v = localStorage.getItem(CALM); return CAL_METRICS.some((m) => m[0] === v) ? v : "n"; };
+const UNIT = { n: (v) => `${v} Fahrt${v === 1 ? "" : "en"}`, km: (v) => `${v} km`, min: (v) => `${v} min` };
+function calendarCard(T, year) {
+  const m = calMetric(), c = calendar(T, { year, metric: m, today: zurichDate() }), N = c.weeks.length;
+  return html`<div class="card"><div class="row"><h3 class="grow">Aktivität${year ? " " + year : ""}</h3><select data-calm aria-label="Anzeige" style="width:auto">${CAL_METRICS.map(([k, l]) => html`<option value="${k}" ${k === m ? "selected" : ""}>${l}</option>`)}</select></div>
+    <div class="cal-m" style="--n:${N}">${c.months.map((x) => html`<span style="grid-column:${x.col + 1}">${x.label}</span>`)}</div>
+    <div class="cal" style="--n:${N}" role="img" aria-label="Aktivität pro Tag">${c.weeks.map((w) => w.map((d) => d ? html`<i class="l${d.level}" title="${d.date}: ${UNIT[m](d.v)}"></i>` : html`<b></b>`))}</div>
+    <div class="mu" style="margin-top:8px">${c.active} aktive Tage · ${UNIT[m](c.total)}</div></div>`;
+}
 const nf = (v) => String(v).replace(".", ",");
 function punctualityCard(T) {
   const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
@@ -33,6 +43,7 @@ export function profileView(uid, isMe) {
         <div class="kpi"><b>${s.n}</b><span>Fahrten</span></div><div class="kpi"><b>${num(s.km)}</b><span>km (ca.)</span></div><div class="kpi"><b>${num(s.min / 60, 1)}</b><span>Stunden</span></div>
         <div class="kpi"><b>${points}</b><span>Punkte</span></div><div class="kpi"><b>${s.vehicles.length}</b><span>Fahrzeuge</span></div><div class="kpi"><b>${s.stations.length}</b><span>Bahnhöfe</span></div>
         <div class="kpi"><b>${s.delay}</b><span>Min. Verspätung</span></div><div class="kpi"><b>${s.streak}</b><span>Tage am Stück</span></div>${isMe ? html`<div class="kpi"><b>${num(s.price)}</b><span>CHF ausgegeben</span></div>` : html`<div class="kpi"><b>${s.operators.length}</b><span>Bahnen</span></div>`}</div>
+        ${calendarCard(s.trips, year)}
         <div class="card"><h3>km pro Monat${year ? " " + year : ""}</h3>${bars(s.perMonth)}</div>
         <div class="card"><h3>Fahrten pro Wochentag</h3>${bars(s.perDay)}</div>
         ${punctualityCard(s.trips)}
@@ -46,6 +57,6 @@ export function profileView(uid, isMe) {
     back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
     action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen">${icon.gear}</a>` : "",
     refresh(main) { main.innerHTML = String(page()); },
-    mount(main) { bindCards(main); main.addEventListener("change", (e) => { if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); main.innerHTML = String(page()); } }); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
+    mount(main) { bindCards(main); main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); main.innerHTML = String(page()); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); main.innerHTML = String(page()); } }); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
   };
 }

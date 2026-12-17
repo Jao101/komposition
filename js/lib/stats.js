@@ -86,3 +86,36 @@ export function punctuality(trips, limit = 5) {
     operators: [...ops.values()].map((o) => ({ ...o, score: pct(o.n - o.late, o.n), avg: Math.round((o.sum / o.n) * 10) / 10 })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
   };
 }
+
+// ---- Kalender-Raster (Aktivität pro Tag) ----
+export const CAL_METRICS = [["n", "Fahrten"], ["km", "Kilometer"], ["min", "Zeit"]];
+const DAY = 864e5, utc = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** Raster Mo–So in Wochenspalten. Mit Jahr: ganzes Jahr, sonst die letzten 53 Wochen bis `today` (YYYY-MM-DD). */
+export function calendar(trips, { year = "", metric = "n", today } = {}) {
+  const end = year ? utc(`${year}-12-31`) : utc(today), start = year ? utc(`${year}-01-01`) : end - (53 * 7 - 1) * DAY;
+  const by = new Map();
+  for (const t of trips) {
+    const o = by.get(t.traveled_on) || { n: 0, km: 0, min: 0 };
+    o.n++; o.km += +t.km || 0; o.min += minutes(t); by.set(t.traveled_on, o);
+  }
+  const gridStart = start - ((new Date(start).getUTCDay() + 6) % 7) * DAY, weeks = [], months = [];
+  let max = 0, total = 0, active = 0;
+  const limit = year ? end : Math.min(end, utc(today));
+  for (let w = 0, ms = gridStart; ms <= end; w++, ms += 7 * DAY) {
+    const col = [];
+    for (let d = 0; d < 7; d++) {
+      const day = ms + d * DAY;
+      if (day < start || day > limit) { col.push(null); continue; }
+      const date = iso(day), o = by.get(date), v = o ? Math.round(o[metric]) : 0;
+      if (o) active++; total += v; max = Math.max(max, v);
+      col.push({ date, v });
+      if (date.slice(8) === "01" || (day === start && !months.length)) months.push({ col: w, label: MONTHS[+date.slice(5, 7) - 1] });
+    }
+    weeks.push(col);
+  }
+  if (months.length > 1 && months[1].col - months[0].col < 4) months.shift(); // erste Beschriftung würde die nächste überdecken
+  for (const c of weeks.flat()) if (c) c.level = c.v ? Math.min(4, Math.max(1, Math.ceil((4 * c.v) / max))) : 0;
+  return { weeks, months, max, total, active };
+}
