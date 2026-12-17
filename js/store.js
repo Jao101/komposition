@@ -123,17 +123,24 @@ async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
   if (!jget(QUEUE, []).some((q) => q.uid === S.me.id)) return 0;
   if (!takeLock()) return 0;
-  const done = new Set(), failed = [];
+  const done = new Set(), failed = [], retryPrice = [];
   let n = 0;
   try {
     for (const q of jget(QUEUE, [])) {
       if (q.uid !== S.me.id) continue;
       try {
-        if (!(await alreadySaved(q).catch(() => false))) {
+        if (q.priceFor) { // nur noch der Preis einer schon gespeicherten Fahrt
+          const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
+          if (error) throw error;
+        } else if (!(await alreadySaved(q).catch(() => false))) {
           const { data, error } = await sb.from("trips").insert(q.row).select("id");
           if (error) throw error;
-          if (q.price !== "" && q.price != null && data?.[0]) await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
           n++;
+          if (q.price !== "" && q.price != null && data?.[0]) {
+            // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
+            const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
+            if (r.error) retryPrice.push({ id: newId(), uid: q.uid, priceFor: data[0].id, price: q.price, at: Date.now() });
+          }
         }
         done.add(qkey(q));
       } catch (e) {
@@ -143,7 +150,7 @@ async function doFlush() {
     }
   } finally {
     // Neu lesen: Check-ins, die während des Laufs vorgemerkt wurden, dürfen nicht überschrieben werden.
-    jset(QUEUE, jget(QUEUE, []).filter((q) => !done.has(qkey(q))));
+    jset(QUEUE, [...jget(QUEUE, []).filter((q) => !done.has(qkey(q))), ...retryPrice]);
     if (failed.length) jset(FAILED, [...jget(FAILED, []), ...failed]);
     freeLock();
   }
