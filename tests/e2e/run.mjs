@@ -190,6 +190,8 @@ await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuers
   eq(await page.locator("[data-j]").count(), 4, "nur Züge mit Halt in Zürich HB");
   ok((await page.textContent("main")).includes("Hält in Zürich HB"), "Filter-Chip fehlt");
   await page.click("[data-filter='alle']"); eq(await page.locator("[data-j]").count(), 8, "alle Züge");
+  ok((await page.textContent("main")).includes("letzten 7 Tage"), "Hinweis zu alten Fahrten fehlt"); // 2026-12-01 ist mehr als 7 Tage her ab heute (17.12.)
+  await page.fill("#when", new Date(Date.now() - 36e5).toISOString().slice(0, 16)); await page.waitForFunction(() => !document.body.textContent.includes("letzten 7 Tage"));
   eq(log.errors, []); await ctx.close();
 });
 

@@ -35,7 +35,7 @@ export function checkinView(preStation) {
         <details id="late" style="margin-top:12px" ${ck.when || ck.to ? "open" : ""}><summary style="font-weight:600;cursor:pointer">Fahrt nachtragen (anderes Datum, Ziel)</summary>
           <label class="f" for="qwhen">Abfahrt am (leer = jetzt)</label><input id="qwhen" type="datetime-local" value="${ck.when}">
           <label class="f" for="qto">Nach (optional)</label><input id="qto" placeholder="z. B. Zürich HB" value="${ck.to}" autocomplete="off" maxlength="60">
-          <p class="mu" style="margin:8px 0 0">Dann Bahnhof wählen: du siehst die Abfahrten zu dieser Zeit${""}, Züge die im Ziel halten stehen zuoberst. Nachträglich gibt es nur 1 Punkt.</p></details></div>
+          <p class="mu" style="margin:8px 0 0">Dann Bahnhof wählen: du siehst die Abfahrten zu dieser Zeit${""}, Züge die im Ziel halten stehen zuoberst. Nachträglich gibt es nur 1 Punkt. Der Fahrplan reicht etwa 7 Tage zurück, ältere Fahrten gehen nur von Hand.</p></details></div>
       ${recent.length ? html`<div><div class="sec">Zuletzt</div><div class="chips scroll">${recent.map((n) => html`<button class="chip" data-st="${n}">${n}</button>`)}</div></div>` : ""}
       ${routes.length ? html`<div><div class="sec">Meine Strecken</div><div class="card list">${routes.map(([r]) => { const [a, b] = r.split("→"); return html`<button class="li tap" data-st="${a}" data-hint="${b}"><div class="grow"><b>${a}</b> → ${b}</div><span class="chev">›</span></button>`; })}</div></div>` : ""}
       <button class="btn g" data-manual>Fahrt von Hand erfassen</button>`;
@@ -60,10 +60,12 @@ export function checkinView(preStation) {
     const kinds = uniq((ck.board || []).map((j) => kind(j.category)));
     return html`<div class="row"><div class="grow"><h2 style="font-size:22px">${ck.st.name}</h2><div class="mu">${ck.when ? "ab " + ck.when.replace("T", " ") : "ab jetzt"}</div></div><button class="chip" data-back>Anderer Bahnhof</button></div>
       <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 min</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 min</button><input id="when" type="datetime-local" value="${ck.when}" style="flex:1 1 100%;padding:8px"></div>
+      ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
       ${kinds.length > 1 || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
         L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
   }
+  const old7 = () => ck.when && Date.now() - new Date(ck.when) > 7 * 864e5;
   const load2 = (j) => { const c = j.stop?.prognosis?.capacity2nd; return c >= 1 && c <= 3 ? " · " + ["wenig besetzt", "mittel besetzt", "stark besetzt"][c - 1] : ""; };
   const sameName = (a, b) => !!a && !!b && String(a).toLowerCase().includes(String(b).toLowerCase());
   const hintName = () => { for (const j of ck.board || []) { const p = (j.passList || []).slice(1).find((p) => sameName(p.station?.name, ck.hint)); if (p) return p.station.name; } return ck.hint; };
