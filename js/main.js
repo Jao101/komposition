@@ -116,8 +116,7 @@ async function show(session) {
   if (!S.name) return authView(invite ? "join" : "pending");
   if (invite) forgetInvite();
   cached(); route();
-  try { await flushQueue(); await load(); } catch (e) { toast(e.message); }
-  route();
+  try { await flushQueue(); await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
 }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 

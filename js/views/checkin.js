@@ -205,7 +205,8 @@ export function checkinView(preStation) {
   }
 
   return {
-    title: "Check-in", noQueue: false, busy: () => ck.step === "confirm",
+    title: "Check-in", noQueue: false,
+    refresh() { if (ck.step === "start" && !el("#q")?.value) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen busy: () => ck.step === "confirm",
     html: () => html`<div class="stack" id="ck"></div>`,
     mount(m) {
       main = m;

@@ -4,6 +4,7 @@ import { summarize, years, badges } from "../lib/stats.js";
 import { num, duration } from "../lib/format.js";
 import { avatar, bars, topList, emptyBox, icon } from "../ui.js";
 import { profileOf, editProfile } from "../profiles.js";
+import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
 
 let year = "";
@@ -16,7 +17,7 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T);
     const points = s.points;
     return html`<div class="stack">
-      <div class="card" style="text-align:center">${avatar(name, "lg", uid)}<h2 style="margin-top:8px">${name}</h2><div class="mu">${isMe ? "Das bist du" : `${T.length} öffentliche Fahrten`}</div>${profileOf(uid)?.bio ? html`<p style="margin:10px 0 0">${profileOf(uid).bio}</p>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile style="margin-top:12px">Profil bearbeiten</button>` : ""}</div>
+      <div class="card" style="text-align:center">${avatar(name, "lg", uid)}<h2 style="margin-top:8px">${name}</h2><div class="mu">${isMe ? "Das bist du" : `${T.length} öffentliche Fahrten`}</div>${profileOf(uid)?.bio ? html`<p style="margin:10px 0 0">${profileOf(uid).bio}</p>` : ""}${S.followsOk ? (isMe ? html`<div class="mu" style="margin-top:8px">${followerCount()} Follower · folgt ${followingCount()}</div>` : html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}" style="margin-top:12px">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>`) : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile style="margin-top:12px">Profil bearbeiten</button>` : ""}</div>
       ${Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
       ${s.n ? html`<div class="kpis">
         <div class="kpi"><b>${s.n}</b><span>Fahrten</span></div><div class="kpi"><b>${num(s.km)}</b><span>km (ca.)</span></div><div class="kpi"><b>${num(s.min / 60, 1)}</b><span>Stunden</span></div>
@@ -34,6 +35,6 @@ export function profileView(uid, isMe) {
     back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
     action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen">${icon.gear}</a>` : "",
     refresh(main) { main.innerHTML = String(page()); },
-    mount(main) { bindCards(main); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
+    mount(main) { bindCards(main); main.addEventListener("click", (e) => { if (e.target.closest("[data-editprofile]")) return editProfile(); const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow); const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; main.innerHTML = String(page()); } }); },
   };
 }

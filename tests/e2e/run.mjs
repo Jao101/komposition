@@ -70,6 +70,12 @@ async function setup(browser, { dark = false, offline = false, noMember = false 
       if (m === "GET") return json(route, log.profiles);
       const b = JSON.parse(req.postData()); log.posts.push(["profile", b]); log.profiles = [b]; return route.fulfill({ status: 201, headers: CORS });
     }
+    if (p === "/rest/v1/follows") {
+      if (!log.follows) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
+      if (m === "GET") return json(route, log.follows);
+      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+      log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
+    }
     if (p === "/rest/v1/events") return json(route, [{ id: 5, user_id: ME, name: "Lehrlingsausflug", starts_on: "2026-01-01", ends_on: "2030-01-01", created_at: "2026-01-01T00:00:00Z" }]);
     if (p.startsWith("/auth/v1")) return json(route, p.includes("user") ? SESSION.user : SESSION);
     return json(route, {});
@@ -245,6 +251,25 @@ await test("Profil mit Migration: Bio sichtbar, Bio speichern", async () => {
   await page.waitForFunction(() => !document.querySelector(".sheet"));
   eq(log.posts.find((p) => p[0] === "profile")[1], { user_id: ME, bio: "Zugfan aus Rapperswil", avatar_path: null });
   await page.waitForFunction(() => document.body.textContent.includes("Zugfan aus Rapperswil")); eq(log.errors, []); await ctx.close();
+});
+
+await test("Folgen ohne Migration: keine Folgen-Knöpfe", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForFunction(() => document.body.textContent.includes("Mia")); await page.waitForTimeout(300);
+  eq(await page.locator("[data-follow],[data-scope=folge]").count(), 0); eq(log.errors, []); await ctx.close();
+});
+
+await test("Folgen mit Migration: folgen, Feed-Filter, entfolgen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.follows = [];
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector("[data-follow]");
+  await page.click("[data-follow]"); await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.includes("Folge ich"));
+  await page.waitForTimeout(300); eq(log.posts.find((p) => p[0] === "follow")[1], { followee_id: FRIEND });
+  await page.goto(BASE); await page.waitForSelector("[data-scope=folge]"); await page.click("[data-scope=folge]");
+  eq(await page.locator(".trip").count(), 3); // Mia + meine
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector("[data-follow]"); await page.click("[data-follow]");
+  await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.trim() === "Folgen");
+  await page.waitForTimeout(300); ok(log.posts.some((p) => p[0] === "unfollow"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
 await test("Anmeldeseite ohne Session", async () => {
