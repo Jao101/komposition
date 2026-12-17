@@ -5,7 +5,7 @@ Angesehen am 17.12.2026 auf einem Desktop-Browser, nur lesen: nichts erfasst, ge
 Screenshots liegen bewusst nicht im Repo (fremdes Design, persönliche Fahrten).
 
 **Nicht geprüft:** die Handy-Ansicht. Die Fenstergrösse liess sich im Browser-Werkzeug nicht ändern, die Seite blieb in Desktop-Breite. Aussagen zum Handy fehlen deshalb.
-Nicht angesehen wurden ausserdem: Profil und Einstellungen, Freunde und Sichtbarkeit, Import und Export, Rückblick-Jahresbericht, Suche, Benachrichtigungen.
+Nicht angesehen: Jahresrückblick, Suche, Benachrichtigungen, Fahrkarten, Data check, Meilenstein-Seite, Bezahl-Bereich.
 
 ## 1. Aufbau und Navigation
 
@@ -49,6 +49,23 @@ Eine einzige Seite mit Karte links, Formular rechts. Die Bereiche sind zuerst au
 
 Auffällig: Alles liegt auf einer Seite, die meisten Felder sind optional, der Fahrplan füllt vieles vor.
 
+## 3b. Profil, Freunde, Sichtbarkeit, Import und Export
+
+**Konto-Menü:** Profil, Gespeichert, Freunde, Einstellungen, Meilensteine, Jahresrückblick, Tags, Fahrkarten, Fahrten importieren, Datenprüfung, Bezahl-Angebote, Wunschliste, Änderungsliste, Abmelden.
+
+**Einstellungen (links Unterseiten):** Profil, Präferenzen, Darstellung, Datenschutz, Sprache und Region, Benachrichtigungen; dazu Fahrtvorlagen, eigene Punkte, Abrechnung, Daten exportieren, Konto.
+- *Profil:* Bild (jpg/png/webp, bis 5 MB), Nutzername, Webseite, Bio (bis 400 Zeichen).
+- *Präferenzen:* Standardwerte für neue Fahrten (Verkehrsmittel, Klasse, Grund, bevorzugte Bahnhöfe) und **schaltbare Zusatzfelder**: Fahrtstatus, Zugname, Wagennummer, Sitzplatz und Sitztyp, Fahrzeuginfos, Verspätungsgrund, WLAN an Bord, «Ticket kontrolliert». So bleibt das Formular schlank, wer mehr will, schaltet es ein. Dazu «intelligente Bahnhofsvorschläge» (letzte Fahrten und beliebte Strecken) und ein gespeicherter Standardfilter.
+- *Fahrtvorlagen:* Eine Fahrt als Vorlage speichern (z. B. Arbeitsweg) und später mit einem Tippen hinzufügen.
+
+**Freunde und Sichtbarkeit:**
+- Das Profil ist standardmässig **privat**. Drei Stufen: privat, nur Freunde, öffentlich. Gleiches pro Reise (Standard einstellbar). Als «privat» markierte Reisen bleiben auch bei öffentlichem Profil verborgen. Einzelne Reisen lassen sich per Link teilen.
+- Freunde statt Folgen: Einladung per E-Mail oder QR-Code. Niemand sonst sieht, wer befreundet ist. Man kann sich zusätzlich in der Personensuche auffindbar machen.
+
+**Import:** Quellen: Ticket oder Buchung (Foto, Screenshot, PDF), CSV, Interrail-Planer, Träwelling, travelynx, Trainlog, RailMiles. Liste bisheriger Importe. Eine Vorschau mit Prüfung vor dem Speichern gehört zum Ablauf (Hinweis in den Einstellungen).
+
+**Export:** CSV einzeln für Fahrten, Reisen, Tags, Fahrzeuge, Reisepässe, Reisefotos, Freunde. Routen als GPX, GeoJSON oder KML sind dort ein Bezahl-Angebot.
+
 ## 4. Was fehlt in Komposition (nach Nutzen sortiert)
 
 Komposition hat schon: schnellen Check-in mit Standort, Umsteigen, Offline-Warteschlange, Fahrzeugerkennung, Profil, Folgen, Statistik, Karte, CSV, Dunkelmodus.
@@ -66,8 +83,13 @@ Komposition hat schon: schnellen Check-in mit Standort, Umsteigen, Offline-Warte
 11. **Kennzahl «Nächte im Zug»**, **Reisetage**, **Meilensteine** (Abzeichen gibt es teils schon).
 12. **Fahrtstatus** (geplant, gebucht, abgesagt, Entwurf) und **Grund der Fahrt** (Freizeit, Beruf, Pendeln).
 13. **Nebel-Karte** (Spielidee: aufgedeckte Gebiete).
-14. **Fahrt aus Bild oder PDF** (Ticket einlesen). Aufwendig, Datenschutz prüfen.
-15. **Öffentliche Wunschliste mit Abstimmung** für Rückmeldungen der Freunde.
+14. **Import aus anderen Apps** (z. B. Träwelling-Export). Komposition kann nur CSV. Ein Reader für das JSON anderer Dienste wäre ein klarer Gewinn beim Wechsel.
+15. **Zusatzfelder ein- und ausschaltbar** (Sitzplatz, Wagennummer, WLAN, Verspätungsgrund; «Ticket kontrolliert» und Tags gibt es in Komposition schon) statt alles immer anzuzeigen. Passt zum schlanken Check-in.
+16. **Fahrtvorlagen** (Arbeitsweg mit einem Tippen).
+17. **Sichtbarkeit in drei Stufen** (privat, Freunde, öffentlich) pro Fahrt und als Standard. Komposition hat nur «privat» ja/nein.
+18. **Route als GPX/GeoJSON exportieren.**
+19. **Fahrt aus Bild oder PDF** (Ticket einlesen). Aufwendig, Datenschutz prüfen.
+20. **Öffentliche Wunschliste mit Abstimmung** für Rückmeldungen der Freunde.
 
 **Eher nicht:** Shop, Poster, Unterstützungs-Werbung, Videos, weltweite Kontinent-Auswahl. Passt nicht zu einem privaten Freundeskreis.
 
