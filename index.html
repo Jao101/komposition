@@ -28,6 +28,10 @@ input[type=checkbox]{width:auto;margin-right:8px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--ln);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu);font-size:11px}nav button.on{color:var(--ac);font-weight:600}
 #toast{position:fixed;left:14px;right:14px;bottom:72px;max-width:532px;margin:auto;background:var(--tx);color:var(--bg);border-radius:12px;padding:12px;z-index:20}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{border:1px solid var(--ln);background:var(--bg);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}.chips button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:5px;margin-top:10px}.tiles span{border-radius:8px;padding:6px 0;text-align:center;font-size:12px;background:var(--bg);color:var(--mu);opacity:.55}.tiles span.on{background:var(--ac);color:#fff;opacity:1}
+details summary{padding:10px 0;cursor:pointer}
+.live{border-color:var(--ac)}
 </style></head><body>
 <div class="w">
 <header><b>Komposition</b><small id="who">Zug-Check-in</small></header>
@@ -36,9 +40,20 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
 <button class="b" value="in">Anmelden</button><button class="b s" value="up" id="signup" hidden>Neues Konto erstellen</button><button class="b s" value="link">Login-Link per Mail</button></form>
 <form class="c" id="join" hidden><h3>Du bist eingeladen 🎉</h3><label for="jname">Dein Vorname (für Feed und Rangliste)</label><input id="jname" maxlength="40" required><button class="b">Beitreten</button></form>
 <div id="app" hidden>
-<section id="v-feed"><div id="feed"></div></section>
+<section id="v-feed"><div id="live"></div><form class="c" id="edit" hidden><h3>Fahrt bearbeiten</h3>
+ <label for="e-nr">Fahrzeuge (mit Komma trennen)</label><input id="e-nr">
+ <label for="e-typ">Fahrzeugtyp</label><input id="e-typ">
+ <label for="e-delay">Verspätung in Minuten</label><input id="e-delay" type="number" min="0">
+ <label for="e-note">Notiz</label><input id="e-note" maxlength="300">
+ <label for="e-wagon">Wagen</label><input id="e-wagon" maxlength="20">
+ <label for="e-seat">Sitzplatz</label><input id="e-seat" maxlength="20">
+ <label for="e-class">Klasse</label><select id="e-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
+ <label for="e-ticket">Ticket</label><input id="e-ticket" maxlength="60">
+ <label for="e-price">Preis in CHF (sieht nur du)</label><input id="e-price" type="number" min="0" step="0.05">
+ <label><input type="checkbox" id="e-priv">Nur für mich sichtbar</label>
+ <button class="b">Speichern</button><button class="b s" type="button" id="e-cancel">Abbrechen</button></form><div id="feed"></div></section>
 <section id="v-checkin" hidden>
- <div class="c" id="s1"><h3>Wo steigst du ein?</h3><input id="q" placeholder="Bahnhof suchen, z. B. Rapperswil"><div id="hits"></div>
+ <div class="c" id="s1"><h3>Wo steigst du ein?</h3><div class="chips" id="quick"></div><button class="b s" type="button" id="gps">📍 Bahnhof in meiner Nähe</button><label for="q">oder suchen</label><input id="q" placeholder="Bahnhof suchen, z. B. Rapperswil"><div id="hits"></div>
   <label for="when">Abfahrten ab (leer = jetzt)</label><input id="when" type="datetime-local"><div id="deps"></div>
   <button class="b s" id="manual">Fahrt von Hand erfassen</button></div>
  <div class="c" id="s2" hidden><h3>Wo steigst du aus?</h3><div id="stops"></div><button class="b s" data-back>Zurück</button></div>
@@ -49,6 +64,7 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
   <label for="zug">Zugnummer</label><input id="zug" required>
   <button class="b s" type="button" id="look">Fahrzeuge suchen</button>
   <label for="nr">Fahrzeuge (mit Komma trennen)</label><input id="nr" placeholder="z. B. 502 015, 502 004">
+  <div id="units" hidden><label>In welchem sitzt du? Nur das zählt für deine Sammlung.</label><div class="chips" id="unitchips"></div></div>
   <label for="typ">Fahrzeugtyp</label><input id="typ" list="types" placeholder="z. B. FV-Dosto"><datalist id="types"><option>Re 460</option><option>IC2000</option><option>FV-Dosto</option><option>Giruno</option><option>ICN</option><option>FLIRT</option><option>DTZ</option><option>KISS</option><option>Traverso</option><option>GTW</option><option>Domino</option></datalist>
   <label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
   <label for="note">Notiz (Sitzplatz, Erlebnis …)</label><input id="note" maxlength="300">
@@ -63,7 +79,7 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
   <button class="b">Einchecken</button><button class="b s" type="button" data-back>Abbrechen</button>
  </form>
 </section>
-<section id="v-sammlung" hidden><div class="c"><input id="find" placeholder="Fahrzeug suchen"><div id="coll"></div></div></section>
+<section id="v-sammlung" hidden><div class="c"><h3>Flottenalbum</h3><div id="album"></div></div><div class="c"><input id="find" placeholder="Fahrzeug suchen"><div id="coll"></div></div></section>
 <section id="v-karte" hidden><div id="map"></div></section>
 <section id="v-stats" hidden><div class="g" id="kpi"></div><div id="tops"></div><div class="c"><h3>Abzeichen</h3><div id="badges"></div></div></section>
 <section id="v-rang" hidden><div class="c"><select id="period"><option value="7">Letzte 7 Tage</option><option value="30">Letzte 30 Tage</option><option value="0">Ewig</option></select><div id="rank"></div></div>
@@ -100,11 +116,11 @@ function view(v){document.querySelectorAll("nav button").forEach(x=>x.classList.
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>view(b.dataset.v));
 
 async function load(){
- const [a,b,c,d]=await Promise.all([sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id"),sb.from("events").select("*").order("starts_on",{ascending:false})]);
+ const [a,b,c,d,pr]=await Promise.all([sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id"),sb.from("events").select("*").order("starts_on",{ascending:false}),sb.from("trip_prices").select("*")]);
  /*sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id")]);*/
- const e=a.error||b.error||c.error||d.error;if(e)return toast(e.message);
+ const e=a.error||b.error||c.error||d.error||pr.error;if(e)return toast(e.message);
  all=a.data.map(t=>{if(!t.stops.length&&OLD[t.from_station]&&OLD[t.to_station]){t.stops=[{n:t.from_station,c:OLD[t.from_station]},{n:t.to_station,c:OLD[t.to_station]}]}t.km=+t.km||len(t.stops);return t});
- likes=b.data;comments=c.data;events=d.data;mine=all.filter(t=>t.user_id==me.id);draw()}
+ likes=b.data;comments=c.data;events=d.data;all.forEach(t=>{const x=pr.data.find(p=>p.trip_id==t.id);t.price=x?+x.price:null});mine=all.filter(t=>t.user_id==me.id);draw()}
 async function show(s){
  const u=s?.user||null;if(u&&u.id==uid&&name)return;
  me=u;uid=u?.id||null;name="";all=[];mine=[];
@@ -148,14 +164,14 @@ function pickExit(st,j){
  if(P[0]&&!P[0].n)P[0].n=st.name;
  step(2);
  $("stops").innerHTML=P.map((p,i)=>i&&p.n?`<button type="button" class="li" data-i="${i}">${h(p.n)}<i>${p.t?hm(p.t):""}</i></button>`:"").join("")||'<p class="mu">Keine Halte verfügbar, bitte von Hand erfassen.</p>';
- $("stops").querySelectorAll("button").forEach(b=>b.onclick=()=>{const s=P.slice(0,+b.dataset.i+1).filter(p=>p.n||p.c).map(p=>({n:p.n,c:p.c}));
+ $("stops").querySelectorAll("button").forEach(b=>b.onclick=()=>{const s=P.slice(0,+b.dataset.i+1).filter(p=>p.n||p.c).map(p=>({n:p.n,c:p.c,t:p.t||null}));
   const no=(j.name||"").match(/\d+/);
   draft={from_station:st.name,to_station:P[b.dataset.i].n,stops:s,dep:j.stop.departure,arr:P[b.dataset.i].t||null,operator:j.operator||"",category:j.category||"",previous_id:prevId,traveled_on:new Date(j.stop.departure).toLocaleDateString("sv",{timeZone:"Europe/Zurich"})};
   const o=(j.operator||"").toUpperCase();
   $("evu").value=/BLS/.test(o)?"BLSP":/SOB/.test(o)?"SOB":/THURBO|^THU/.test(o)?"THURBO":/RHB/.test(o)?"RhB":/^ZB|ZENTRAL/.test(o)?"ZB":/TPF/.test(o)?"TPF":"SBBP";
   $("zug").value=no?String(+no[0]):"";$("delay").value=Math.max(0,+P[b.dataset.i].d||+j.stop.delay||0);
-  $("nr").value="";$("man").hidden=true;$("sum").textContent=draft.from_station+" → "+draft.to_station;step(3);if($("zug").value)lookup()})}
-$("manual").onclick=()=>{draft={manual:true};$("man").hidden=false;$("sum").textContent="";$("mdate").value=new Date().toLocaleDateString("sv");step(3)};
+  $("nr").value="";$("typ").value="";units([]);$("man").hidden=true;$("sum").textContent=draft.from_station+" → "+draft.to_station;step(3);if($("zug").value)lookup()})}
+$("manual").onclick=()=>{units([]);draft={manual:true};$("man").hidden=false;$("sum").textContent="";$("mdate").value=new Date().toLocaleDateString("sv");step(3)};
 let lseq=0;
 async function lookup(){
  const k=++lseq,date=draft?.manual?$("mdate").value:draft?.traveled_on,no=$("zug").value.replace(/\D/g,"");
@@ -165,10 +181,16 @@ async function lookup(){
  const r=await fetch(URL_+"/functions/v1/formation?"+new URLSearchParams({evu:$("evu").value,date,train:no}),{headers:{Authorization:"Bearer "+session.access_token}});
  if(!r.ok)throw 0;const t=JSON.stringify(await r.json());if(k!=lseq)return;
  const u=[...new Set([...t.matchAll(/"evn":"?([^",}]+)/gi)].map(x=>{const d=x[1].replace(/\D/g,"");return d.length==12?d.slice(5,8)+" "+d.slice(8,11):x[1]}))];
- if(u.length){$("nr").value=u.join(", ");const ty=typeFor(u,$("evu").value);if(ty&&(!$("typ").value||$("typ").value==lookup.auto))$("typ").value=lookup.auto=ty}toast(u.length?"Fahrzeuge gefunden: "+u.join(", "):"Keine Formationsdaten für diesen Zug.")
+ units(u);if(u.length){$("nr").value=(u.length>1&&!$("units").hidden)?"":u.join(", ");const ty=typeFor(u,$("evu").value);if(ty&&(!$("typ").value||$("typ").value==lookup.auto))$("typ").value=lookup.auto=ty}toast(u.length?"Fahrzeuge gefunden: "+u.join(", "):"Keine Formationsdaten für diesen Zug.")
  }catch(e){if(k==lseq)toast("Keine Fahrzeuge gefunden. Du kannst sie von Hand eintragen.")}
  if(k==lseq)$("look").textContent="Fahrzeuge suchen"}
 $("look").onclick=lookup;
+function units(u){const L=u.filter(n=>/^\d{3} \d{3}$/.test(n)),show=L.length>1&&L.length<=8;if(u.length>1&&!show)$("nr").dataset.all=u.join(", ");
+ $("units").hidden=!show;$("unitchips").innerHTML=show?L.map(n=>`<button type="button">${h(n)}</button>`).join("")+'<button type="button" data-none>Weiss nicht</button>':"";}
+$("unitchips").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.none!==undefined)$("unitchips").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x==b));
+ else{b.classList.toggle("on");$("unitchips").querySelector("[data-none]").classList.remove("on")}
+ $("nr").value=[...$("unitchips").querySelectorAll(".on:not([data-none])")].map(x=>x.textContent).join(", ")};
 async function geo(q){const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(q))).json(),x=d.stations.find(x=>x.id);return x?{n:x.name,c:[x.coordinate.x,x.coordinate.y]}:{n:q,c:null}}
 $("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
  const btn=e.submitter;btn.disabled=true;
@@ -176,14 +198,16 @@ $("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
  if(d.manual){const f=$("mfrom").value.trim(),t=$("mto").value.trim();if(!f||!t||!$("mdate").value)return toast("Von, Nach und Datum ausfüllen.");
   let s=[{n:f,c:null},{n:t,c:null}];try{s=await Promise.all([geo(f),geo(t)])}catch(x){}
   d={from_station:s[0].n,to_station:s[1].n,stops:s,traveled_on:$("mdate").value}}
- const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim()||typeFor($("nr").value.split(",").map(x=>x.trim()),$("evu").value),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null,details:Object.fromEntries(["wagon","seat","class","ticket","price"].map(k=>[k,$("d-"+k).value.trim()]).filter(x=>x[1]))});
+ const price=$("d-price").value;
+ const{data:made,error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim()||typeFor($("nr").value.split(",").map(x=>x.trim()),$("evu").value),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null,details:Object.fromEntries(["wagon","seat","class","ticket"].map(k=>[k,$("d-"+k).value.trim()]).filter(x=>x[1]))}).select("id");
  if(error)return toast(error.message);
+ if(price!==""&&made?.[0]){const r=await sb.from("trip_prices").insert({trip_id:made[0].id,price:+price});if(r.error)toast("Fahrt gespeichert, Preis nicht: "+r.error.message)}
  $("s3").reset();draft=null;prevId=null;$("when").value="";step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
  }finally{btn.disabled=false}};
 
-function detail(t){const d=t.details||{},L=[d.wagon&&"Wagen "+d.wagon,d.seat&&"Platz "+d.seat,d.class,d.ticket,d.price&&t.user_id==me.id&&"CHF "+d.price].filter(Boolean),p=all.find(o=>o.id==t.previous_id);
+function detail(t){const d=t.details||{},L=[d.wagon&&"Wagen "+d.wagon,d.seat&&"Platz "+d.seat,d.class,d.ticket,t.price!=null&&t.user_id==me.id&&"CHF "+t.price].filter(Boolean),p=all.find(o=>o.id==t.previous_id);
  return (p?`<div class="mu">↪ Anschluss von ${h(p.from_station)}</div>`:"")+(L.length?`<div class="mu">${h(L.join(" · "))}</div>`:"")}
-const SER={420:"Re 420",450:"Re 450",460:"Re 460",465:"Re 465",475:"Re 475",485:"Re 485",500:"ICN",501:"Giruno",502:"FV-Dosto",503:"Astoro",511:"KISS",514:"DTZ",520:"GTW",521:"FLIRT",522:"FLIRT",523:"FLIRT",524:"FLIRT",525:"NINA",528:"MIKA",535:"Lötschberger",560:"Domino"};
+const SER={420:"Re 420",450:"Re 450",460:"Re 460",465:"Re 465",475:"Re 475",485:"Re 485",500:"ICN",501:"Giruno",502:"FV-Dosto",503:"Astoro",511:"KISS",512:"KISS",514:"DTZ",520:"GTW",521:"FLIRT",522:"FLIRT",523:"FLIRT",524:"FLIRT",525:"NINA",528:"MIKA",535:"Lötschberger",560:"Domino"};
 function typeOf(n,op){const m=String(n).match(/^(\d{3}) \d{3}$/);if(!m)return"";if(m[1]=="526"){op=String(op||"").toUpperCase();return /THU/.test(op)?"GTW":/SOB/.test(op)?"Traverso / FLIRT":"RABe 526"}return SER[m[1]]||""}
 const typeFor=(L,op)=>[...new Set(L.map(n=>typeOf(n,op)).filter(Boolean))].join(" + ");
 function count(L){const m={};L.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
@@ -200,11 +224,11 @@ function draw(){
   ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${detail(t)}${t.note?`<div>${h(t.note)}</div>`:""}
   ${same.length?`<div class="mu">🤝 ${h(same.join(", "))} fuhr auch schon mit einem dieser Fahrzeuge</div>`:""}
   ${C.map(c=>`<div class="mu"><b>${h(c.author)}:</b> ${h(c.body)}</div>`).join("")}
-  <div class="act"><button data-like="${t.id}" class="${L.some(l=>l.user_id==me.id)?"on":""}">♥ ${L.length}</button><button data-com="${t.id}">💬 ${C.length}</button>${t.user_id==me.id&&t.arr&&Math.abs(Date.now()-new Date(t.arr))<6*36e5?`<button data-next="${t.id}">Umsteigen</button>`:""}${t.user_id==me.id?`<button data-del="${t.id}">Löschen</button>`:""}</div>
+  <div class="act"><button data-like="${t.id}" class="${L.some(l=>l.user_id==me.id)?"on":""}">♥ ${L.length}</button><button data-com="${t.id}">💬 ${C.length}</button>${t.user_id==me.id&&t.arr&&Math.abs(Date.now()-new Date(t.arr))<6*36e5?`<button data-next="${t.id}">Umsteigen</button>`:""}${t.user_id==me.id?`<button data-edit="${t.id}">Bearbeiten</button>`:""}${t.user_id==me.id?`<button data-del="${t.id}">Löschen</button>`:""}</div>
   <form data-form="${t.id}" hidden><label>Kommentar</label><input maxlength="500" required><button class="b">Senden</button></form></div>`}).join(""):'<div class="c">Noch keine Fahrten. Tippe unten auf Check-in.</div>';
- drawColl();
+ drawColl();drawAlbum();drawQuick();drawLive();
  const km=mine.reduce((n,t)=>n+t.km,0),min=mine.reduce((n,t)=>n+mins(t),0),V=count(mine.flatMap(t=>t.vehicle_numbers)),S=count(mine.flatMap(t=>t.stops.map(s=>s.n)));
- $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"],[Math.round(mine.reduce((n,t)=>n+(+t.details?.price||0),0)),"CHF ausgegeben"],[km?(mine.reduce((n,t)=>n+(+t.details?.price||0),0)/km*100).toFixed(0):0,"Rappen pro km"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
+ $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"],[Math.round(mine.reduce((n,t)=>n+(t.price||0),0)),"CHF ausgegeben"],[km?(mine.reduce((n,t)=>n+(t.price||0),0)/km*100).toFixed(0):0,"Rappen pro km"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
  const top=(T,L)=>L.length?`<div class="c"><h3>${T}</h3>${L.slice(0,5).map(([k,n])=>`<div class="li">${h(k)}<i>${n}×</i></div>`).join("")}</div>`:"";
  $("tops").innerHTML=top("Meistgefahrene Fahrzeuge",V)+top("Bahnhöfe",S)+top("Fahrzeugtypen",count(mine.flatMap(t=>{const a=[...new Set(t.vehicle_numbers.map(n=>typeOf(n,t.operator)).filter(Boolean))];return a.length?a:[t.vehicle_type]})))+top("Betreiber",count(mine.map(t=>t.operator)));
  const B=[["🎫 Erste Fahrt",mine.length>=1],["🔟 10 Fahrten",mine.length>=10],["💯 100 Fahrten",mine.length>=100],["🛤️ 1000 km",km>=1000],["🚆 25 Fahrzeuge",V.length>=25],["🔁 Stammfahrzeug (5× dasselbe)",V[0]?.[1]>=5],["🏙️ 50 Bahnhöfe",S.length>=50],["🐌 60 min Verspätung überlebt",mine.some(t=>t.delay_min>=60)],["🌙 Nachteule (nach 23 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()>=23)],["🌅 Frühzug (vor 6 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()<6)]];
@@ -225,6 +249,7 @@ $("feed").onclick=async e=>{const b=e.target.closest(".act button");if(!b)return
  let r;
  if(b.dataset.like){const id=+b.dataset.like;r=b.classList.contains("on")?await sb.from("likes").delete().match({trip_id:id,user_id:me.id}):await sb.from("likes").insert({trip_id:id})}
  else if(b.dataset.com){const f=document.querySelector(`[data-form="${b.dataset.com}"]`);f.hidden=!f.hidden;return}
+ else if(b.dataset.edit){return openEdit(all.find(t=>t.id==b.dataset.edit))}
  else if(b.dataset.next){return transfer(all.find(t=>t.id==b.dataset.next))}
  else if(b.dataset.del){if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Wirklich löschen?";return}r=await sb.from("trips").delete().eq("id",+b.dataset.del)}
  if(r?.error)toast(r.error.message);load()};
@@ -288,6 +313,49 @@ async function doImport(){const M={};$("mapping").querySelectorAll("select").for
   if(have.has(key(t))){dup++;continue}have.add(key(t));T.push(t)}
  if(T.length){const{error}=await sb.from("trips").insert(T);if(error){btn.disabled=false;btn.textContent="Importieren";return toast(error.message)}}
  $("mapping").innerHTML=`<p>${T.length} Fahrten importiert${dup?`, ${dup} waren schon da`:""}${skip?`, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)`:""}.</p>`;$("file").value="";load()}
+$("gps").onclick=()=>{if(!navigator.geolocation)return toast("Dein Browser kann keinen Standort liefern.");
+ $("gps").textContent="Suche…";
+ const done=()=>$("gps").textContent="📍 Bahnhof in meiner Nähe";
+ navigator.geolocation.getCurrentPosition(async p=>{try{const d=await(await fetch(API+`locations?type=station&x=${p.coords.latitude.toFixed(4)}&y=${p.coords.longitude.toFixed(4)}`)).json(),L=d.stations.filter(x=>x.id).slice(0,5);
+  $("hits").innerHTML=L.map((x,i)=>`<button type="button" class="li" data-i="${i}">${h(x.name)}</button>`).join("")||'<p class="mu">Nichts gefunden.</p>';
+  $("hits").querySelectorAll("button").forEach(b=>b.onclick=()=>departures(L[b.dataset.i]))}catch(e){toast("Bahnhofsuche geht gerade nicht.")}done()},
+  ()=>{toast("Standort nicht verfügbar. Such den Bahnhof von Hand.");done()},{timeout:10000,maximumAge:60000})};
+function drawQuick(){const C=count(mine.filter(t=>t.dep).map(t=>t.from_station+"\u2192"+t.to_station)).slice(0,3);
+ $("quick").innerHTML=C.map(([k])=>`<button type="button" data-r="${h(k)}">${h(k.replace("\u2192"," → "))}</button>`).join("")}
+$("quick").onclick=async e=>{const b=e.target.closest("button");if(!b)return;const[f,to]=b.dataset.r.split("\u2192");$("when").value="";
+ try{const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(f))).json(),x=d.stations.find(x=>x.id);if(!x)throw 0;departures(x);toast("Wähle deinen Zug Richtung "+to)}catch(e){toast("Bitte den Bahnhof von Hand suchen.")}};
+const FLEET=[["KISS (RABe 511)",511,[[1,69],[101,124]]],["KISS IR (RABe 512)",512,[[1,60]]],["FV-Dosto",502,[[1,23],[201,230],[401,409]]],["Giruno",501,[[1,41]]],["ICN",500,[[0,43]]],["DTZ",514,[[1,61]]]];
+function drawAlbum(){const own=new Set(mine.flatMap(t=>t.vehicle_numbers)),open_=new Set([...$("album").querySelectorAll("details[open]")].map(d=>d.dataset.s));
+ $("album").innerHTML=FLEET.map(([name_,s,R])=>{const N=R.flatMap(([a,b])=>Array.from({length:b-a+1},(_,i)=>String(a+i).padStart(3,"0"))),g=N.filter(n=>own.has(s+" "+n)).length;
+  return `<details data-s="${s}" ${open_.has(String(s))?"open":""}><summary>${name_} <span class="mu">· ${g} von ${N.length}</span></summary><div class="tiles">${N.map(n=>`<span class="${own.has(s+" "+n)?"on":""}">${n}</span>`).join("")}</div></details>`}).join("")}
+let editId=null;
+function openEdit(t){editId=t.id;const d=t.details||{};$("e-nr").value=t.vehicle_numbers.join(", ");$("e-typ").value=t.vehicle_type;$("e-delay").value=t.delay_min;$("e-note").value=t.note;["wagon","seat","class","ticket"].forEach(k=>$("e-"+k).value=d[k]||"");$("e-price").value=t.price??"";$("e-priv").checked=t.is_private;$("edit").hidden=false;$("edit").scrollIntoView()}
+$("e-cancel").onclick=()=>{$("edit").hidden=true;editId=null};
+$("edit").onsubmit=async e=>{e.preventDefault();if(!editId)return;
+ const{error}=await sb.from("trips").update({vehicle_numbers:$("e-nr").value.split(",").map(x=>x.trim()).filter(Boolean),vehicle_type:$("e-typ").value.trim(),delay_min:Math.max(0,parseInt($("e-delay").value)||0),note:$("e-note").value.trim(),is_private:$("e-priv").checked,details:Object.fromEntries(["wagon","seat","class","ticket"].map(k=>[k,$("e-"+k).value.trim()]).filter(x=>x[1]))}).eq("id",editId);
+ if(error)return toast(error.message);
+ const v=$("e-price").value,r=v===""?await sb.from("trip_prices").delete().eq("trip_id",editId):await sb.from("trip_prices").upsert({trip_id:editId,price:+v});
+ if(r.error)return toast(r.error.message);
+ $("edit").hidden=true;editId=null;toast("Gespeichert ✓");load()};
+let liveDelay={},liveAt=0;
+function drawLive(){const now=Date.now(),t=mine.find(t=>t.dep&&t.arr&&now>=new Date(t.dep)-6e5&&now<=+new Date(t.arr)+(t.delay_min+(liveDelay[t.id]||0)+5)*6e4);
+ if(!t){$("live").innerHTML="";return}
+ const dl=liveDelay[t.id]??t.delay_min,next=t.stops.slice(1).find(s=>s.t&&+new Date(s.t)+dl*6e4>now);
+ const mates=[...new Set(all.filter(o=>o.user_id!=me.id&&o.train&&o.train==t.train&&o.traveled_on==t.traveled_on).map(o=>o.rider))];
+ $("live").innerHTML=`<div class="c live"><div class="mu">🔴 Deine Fahrt läuft</div><b>${h(t.from_station)} → ${h(t.to_station)}</b>
+ ${next?`<div>Nächster Halt: <b>${h(next.n)}</b> um ${hm(+new Date(next.t)+dl*6e4)}</div>`:""}
+ <div>Ankunft ${hm(+new Date(t.arr)+dl*6e4)} ${dl>0?"(+"+dl+" min)":"(pünktlich)"}</div>
+ ${mates.length?`<div>🤝 ${h(mates.join(", "))} sitzt im selben Zug</div>`:""}</div>`;
+ if(now-liveAt>6e4){liveAt=now;refreshDelay(t)}}
+async function refreshDelay(t){try{
+ const q=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(t.from_station))).json(),x=q.stations.find(x=>x.id);if(!x)return;
+ const when=new Date(new Date(t.dep)-6e4).toLocaleString("sv",{timeZone:"Europe/Zurich"}).slice(0,16);
+ const d=await(await fetch(API+"stationboard?limit=15&id="+encodeURIComponent(x.id)+"&datetime="+encodeURIComponent(when))).json();
+ const j=d.stationboard.find(j=>String(+((j.name||"").match(/\d+/)||[NaN])[0])==t.train);if(!j)return;
+ const p=j.passList.find(p=>p.station?.name==t.to_station),v=p?.delay??j.stop.delay;
+ if(v!=null){liveDelay[t.id]=Math.max(0,+v||0);drawLive()}}catch(e){}}
+setInterval(()=>{if(name&&!document.hidden)drawLive()},30000);
+setInterval(()=>{if(name&&!document.hidden&&!editId)load()},120000);
 $("csv").onclick=()=>{const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
  const rows=[["Datum","Von","Nach","Zug","Typ","Fahrzeuge","km","Verspätung","Notiz"],...mine.map(t=>[t.traveled_on,t.from_station,t.to_station,t.train,t.vehicle_type,t.vehicle_numbers.join(" / "),t.km,t.delay_min,t.note])];
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(";")).join("\n")],{type:"text/csv"}));a.download="komposition-fahrten.csv";a.click()};
