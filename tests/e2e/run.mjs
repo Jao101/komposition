@@ -200,6 +200,28 @@ await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuers
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const hits = [];
+  await page.route("https://transport.opendata.ch/**", (r) => r.abort("connectionreset"));
+  await page.route("https://search.ch/**", (route) => {
+    const u = new URL(route.request().url()); hits.push(u.pathname);
+    const body = u.pathname.endsWith("stationboard.json") ? FX("sc-board.json") : u.searchParams.get("latlon") ? FX("sc-near.json") : FX("sc-loc.json");
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]");
+  ok((await page.textContent("main")).includes("Ersatz-Fahrplan"), "Hinweis auf den Ersatzdienst fehlt");
+  ok(hits.some((h) => h.endsWith("completion.json")) && hits.some((h) => h.endsWith("stationboard.json")), "Ersatzdienst nicht benutzt: " + hits.join(","));
+  await page.click("[data-j='0']"); await page.waitForSelector("[data-x]"); await page.click("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.from_station, "Rapperswil SG"); ok(row.stops.length >= 2 && row.stops.every((x) => x.n), "Halte unvollständig"); ok(/\+0[12]:00$/.test(row.dep), "Abfahrtszeit: " + row.dep);
+  eq(row.category, "S"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in per Standort", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");

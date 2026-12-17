@@ -1,0 +1,11 @@
+/** Wandelt eine Stationboard-Zeile in unser Fahrtenmodell. */
+export function stopsOf(j, st) {
+  const P = (j.passList || []).map((p, i) => ({
+    n: p.station?.name || (i ? "" : st.name),
+    c: p.station?.coordinate?.x ? [p.station.coordinate.x, p.station.coordinate.y] : null,
+    t: p.arrival || p.departure,
+    d: p.delay,
+  }));
+  if (P[0] && !P[0].n) P[0].n = st.name;
+  return P;
+}
