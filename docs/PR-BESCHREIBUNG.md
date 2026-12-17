@@ -10,7 +10,7 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 - **Gerade unterwegs:** Freunde mit laufender Fahrt im Feed, Live-Fortschritt der eigenen Fahrt.
 - **Offline:** Service Worker, letzter Datenstand lokal, Check-ins ohne Netz werden vorgemerkt und später gesendet.
 - **Fahrzeugerkennung:** Wagen (UIC-Typ 5x–7x) werden nicht mehr als Triebzug angezeigt, mehr Baureihen.
-- **Tests:** 9 Unit-Tests (`npm test`), 12 Browser-Tests (`npm run e2e`).
+- **Tests:** 9 Unit-Tests (`npm test`), 15 Browser-Tests (`npm run e2e`).
 
 ## Screenshots (390 px, simulierte Daten)
 
@@ -34,9 +34,9 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 
 ## Ehrlich: was ist getestet, was nicht
 
-**Getestet** (Browser mit simulierter Datenbank und aufgezeichneten echten Fahrplan-Antworten): Feed, Check-in bis Speichern (Suche, Abfahrt, Ausstieg, Fahrzeugwahl, gesendete Daten), Standort-Knopf, Fahrt-/Fahrzeug-/Profilseite, Karte, Rangliste, Events, Likes, Kommentar, Preis nur beim Besitzer, Offline-Warteschlange, Login-Seite.
+**Getestet** (Browser mit simulierter Datenbank und aufgezeichneten echten Fahrplan-Antworten): Feed, Check-in bis Speichern (Suche, Abfahrt, Ausstieg, Fahrzeugwahl, gesendete Daten), Standort-Knopf, Fahrt-/Fahrzeug-/Profilseite, Karte, Rangliste, Events, Likes, Kommentar, Bearbeiten, Löschen, Umsteigen, Preis nur beim Besitzer, Offline-Warteschlange, Login-Seite.
 
-**Nicht getestet gegen die echte Datenbank oder in echt:** Magic-Link/Passwort-Login, Einladung mit zweitem Konto, echter CSV-Import, Gleisrouten (BRouter), Live-Verspätung unterwegs, echte GPS-Position, Service Worker auf dem Handy, die Anzeige auf echten iOS/Android-Geräten. Die Fahrzeugsuche ist nur mit einer nachgebauten Antwort getestet; das echte Format der OTD-Formation kenne ich nur aus dem bestehenden Parsing-Code.
+**Nicht getestet gegen die echte Datenbank oder in echt:** Magic-Link/Passwort-Login, Einladung mit zweitem Konto, echter CSV-Import, Gleisrouten (BRouter), Live-Verspätung unterwegs, echte GPS-Position, Service Worker auf dem Handy, die Anzeige auf echten iOS/Android-Geräten. Neu ausserdem: Auslastung in den Abfahrten, Teilen-Knopf. Die Fahrzeugsuche ist nur mit einer nachgebauten Antwort getestet; das echte Format der OTD-Formation kenne ich nur aus dem bestehenden Parsing-Code.
 
 **Bekannte Grenzen:**
 - Offline vorgemerkte Check-ins geben nachträglich nur 1 Punkt (der Server rechnet bei Eingang, das soll so bleiben).

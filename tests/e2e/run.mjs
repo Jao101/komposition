@@ -195,6 +195,36 @@ await test("Like wird gesendet", async () => {
   await page.waitForTimeout(200); ok(log.posts.some((p) => p[0] === "like-POST"), "kein POST"); await ctx.close();
 });
 
+await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "neu"); await page.fill(".sheet [name=price]", "");
+  await page.click(".sheet .btn");
+  await page.waitForFunction(() => !document.querySelector(".sheet"));
+  const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
+  eq(patch.note, "neu"); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
+  await page.click("[data-del]"); await page.click(".sheet [data-y]");
+  await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
+  ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Fremde Fahrt hat keine Bearbeiten-/Lösch-Knöpfe", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
+  eq(await page.locator("[data-edit],[data-del]").count(), 0); await ctx.close();
+});
+
+await test("Umsteigen: frisch angekommene Fahrt bietet Weiterfahrt an", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now();
+  log.trips = [mk({ id: 9, to_station: "Rapperswil", from_station: "Zürich HB", dep: new Date(now - 36e5).toISOString(), arr: new Date(now - 6e5).toISOString() }), ...log.trips];
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-transfer]");
+  await page.click("[data-transfer]"); await page.waitForSelector("[data-j]"); await page.click("[data-j='0']");
+  await page.waitForSelector("[data-x]"); await page.click("[data-x]"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  eq(log.posts.find((p) => p[0] === "trips")[1].previous_id, 9); eq(log.errors, []); await ctx.close();
+});
+
 await test("Anmeldeseite ohne Session", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();
