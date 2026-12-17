@@ -1,4 +1,5 @@
 import test from "node:test";
+import { parseTags, tagsOf, buildDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
@@ -77,4 +78,14 @@ test("Statistik", () => {
 test("Formate", () => {
   assert.equal(duration(75), "1 h 15 min");
   assert.equal(ago(new Date(Date.now() - 5 * 60000)), "vor 5 Min.");
+});
+
+test("Tags und Zusatzangaben", () => {
+  assert.deepEqual(parseTags("Pendeln, #Nachtzug  ferien;pendeln"), ["pendeln", "nachtzug", "ferien"]);
+  assert.deepEqual(parseTags(""), []); assert.deepEqual(parseTags(null), []);
+  assert.equal(parseTags("a b c d e f g h i j").length, 8);
+  assert.equal(parseTags("x".repeat(50))[0].length, 20);
+  assert.deepEqual(tagsOf({ details: { tags: ["a", 3, "b"] } }), ["a", "b"]); assert.deepEqual(tagsOf({}), []);
+  assert.deepEqual(buildDetails({ seat: " 12 ", class: "", tags: "A, b", checked: true }), { seat: "12", tags: ["a", "b"], checked: true });
+  assert.deepEqual(buildDetails({}), {});
 });

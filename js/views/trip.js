@@ -5,6 +5,7 @@ import { ago, hm, dateDe, duration, minutes, num, zurichDate } from "../lib/form
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
 import { makeMap, lineOf, ensureRoute } from "../maps.js";
 import { bindCards, toggleLike } from "./cards.js";
+import { tagsOf, buildDetails } from "../lib/tags.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -17,7 +18,7 @@ export function tripView(id) {
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
     const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert ✓"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     return html`<div class="stack">
       <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
@@ -28,6 +29,7 @@ export function tripView(id) {
       ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
       ${x.vehicle_numbers.length ? html`<div class="card"><h3>Fahrzeug${x.vehicle_numbers.length > 1 ? "e" : ""}${vtype(x) ? " · " + vtype(x) : ""}</h3><div class="tags" style="margin-top:0">${vehicleLinks(x.vehicle_numbers)}</div>${same.length ? html`<div class="mu" style="margin-top:8px">🤝 ${uniq(same.map((o) => o.rider)).join(", ")} ${same.length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}</div>` : ""}
       ${mates.length ? html`<div class="card">🤝 <b>${mates.join(", ")}</b> sass im selben Zug.</div>` : ""}
+      ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
       ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t)}</span>` : ""}</div>`)}</div></div>` : ""}
@@ -95,13 +97,15 @@ function edit(t) {
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
     <label class="f">Ticket</label><input name="ticket" maxlength="60" value="${d.ticket || ""}">
+    <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
+    <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
     <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" value="${t.price ?? ""}">
     <label class="chk"><input type="checkbox" name="priv" ${t.is_private ? "checked" : ""}>Nur für mich sichtbar</label>
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
   s.el.querySelector("form").onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target), v = (k) => String(f.get(k) || "").trim();
     const { error } = await sb.from("trips").update({ vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: Object.fromEntries(["wagon", "seat", "class", "ticket"].map((k) => [k, v(k)]).filter((x) => x[1])) }).eq("id", t.id);
+      details: buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }) }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);

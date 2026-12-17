@@ -151,12 +151,13 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
   ok((await page.textContent("#veh")).includes("FV-Dosto"), "Typ nicht erkannt");
   ok(!(await page.textContent("#veh")).includes("508"), "Wagen darf nicht als Fahrzeug erscheinen");
   await shot(page, "07-checkin-confirm");
+  await page.click("#more summary"); await page.fill("#d-tags", "Pendeln, #Ferien"); await page.check("#d-checked");
   await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.vehicle_numbers, ["502 015"]); eq(row.from_station, "Rapperswil SG"); eq(row.category, "IR"); eq(row.train, "2031");
   ok(row.stops.length >= 2 && row.stops.every((s) => s.n), "Halte unvollständig"); ok(row.km > 0, "km fehlt");
-  eq(row.event_id, 5, "Event-Vorbelegung");
+  eq(row.event_id, 5, "Event-Vorbelegung"); eq(row.details.tags, ["pendeln", "ferien"]); eq(row.details.checked, true);
   eq(log.errors, []); await ctx.close();
 });
 
@@ -211,10 +212,11 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
   await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "neu"); await page.fill(".sheet [name=price]", "");
+  await page.fill(".sheet [name=tags]", "Alltag"); await page.check(".sheet [name=checked]");
   await page.click(".sheet .btn");
   await page.waitForFunction(() => !document.querySelector(".sheet"));
   const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
-  eq(patch.note, "neu"); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
+  eq(patch.note, "neu"); eq(patch.details.tags, ["alltag"]); eq(patch.details.checked, true); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
   await page.click("[data-del]"); await page.click(".sheet [data-y]");
   await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
