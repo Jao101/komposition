@@ -10,7 +10,7 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 - **Gerade unterwegs:** Freunde mit laufender Fahrt im Feed, Live-Fortschritt der eigenen Fahrt.
 - **Offline:** Service Worker, letzter Datenstand lokal, Check-ins ohne Netz werden vorgemerkt und später gesendet.
 - **Fahrzeugerkennung:** Wagen (UIC-Typ 5x–7x) werden nicht mehr als Triebzug angezeigt, mehr Baureihen.
-- **Tests:** 9 Unit-Tests (`npm test`), 19 Browser-Tests (`npm run e2e`).
+- **Tests:** 10 Unit-Tests (`npm test`), 20 Browser-Tests (`npm run e2e`).
 
 ## Screenshots (390 px, simulierte Daten)
 
@@ -58,7 +58,9 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 - Getestet auf lokalem Wegwerf-Postgres 16 mit nachgebauten Schemas: alle obigen Regeln inklusive «fremde Einträge löschen/ändern ergibt 0 Zeilen», zweiter Lauf ohne Fehler. Nicht gegen das echte Supabase.
 - Reihenfolge ist egal, beide Migrationen sind unabhängig.
 
-**Gefundener und behobener Fehler:** Nach dem Laden der Daten wurde die Seite neu aufgebaut und löschte dabei Eingetipptes (z. B. im Suchfeld des Check-ins). Jetzt aktualisiert sich nur der Inhalt. Aufgefallen durch einen flackernden Test. Beim Lesen aufgefallen (nicht angefasst): `private.invites` hat RLS aus. Das Schema `private` ist nicht über die API freigegeben, trotzdem wäre `ALTER TABLE private.invites ENABLE ROW LEVEL SECURITY;` sauberer. Entscheid beim Besitzer.
+**Gefundener und behobener Fehler:** Nach dem Laden der Daten wurde die Seite neu aufgebaut und löschte dabei Eingetipptes (z. B. im Suchfeld des Check-ins). Jetzt aktualisiert sich nur der Inhalt. Aufgefallen durch einen flackernden Test.
+
+**Zweiter behobener Fehler:** Die Offline-Warteschlange konnte eine vorgemerkte Fahrt doppelt senden (Start und «online»-Ereignis gleichzeitig). Jetzt läuft nur ein Sendevorgang auf einmal, mit Test (schlägt ohne den Fix fehl). Dazu ein Test, dass die Offline-Dateiliste des Service Workers vollständig ist. Beim Lesen aufgefallen (nicht angefasst): `private.invites` hat RLS aus. Das Schema `private` ist nicht über die API freigegeben, trotzdem wäre `ALTER TABLE private.invites ENABLE ROW LEVEL SECURITY;` sauberer. Entscheid beim Besitzer.
 
 ## Lizenzen
 

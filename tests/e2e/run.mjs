@@ -272,6 +272,15 @@ await test("Folgen mit Migration: folgen, Feed-Filter, entfolgen", async () => {
   await page.waitForTimeout(300); ok(log.posts.some((p) => p[0] === "unfollow"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Warteschlange sendet nicht doppelt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-v1")) localStorage.setItem("komposition-queue-v1", JSON.stringify([{ uid: me, price: "", at: 1, row: { from_station: "Bern", to_station: "Thun", stops: [], km: 0, rider: "Dilan", train: "", vehicle_type: "", vehicle_numbers: [], delay_min: 0, note: "", is_private: false, details: {}, traveled_on: "2026-12-01" } }])); }, ME);
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.evaluate(() => { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
+  await page.waitForTimeout(800);
+  eq(log.posts.filter((p) => p[0] === "trips").length, 1, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Anmeldeseite ohne Session", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();
