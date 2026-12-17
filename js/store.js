@@ -8,8 +8,10 @@ export const emit = () => listeners.forEach((f) => f());
 
 const CACHE = "komposition-cache-v2";
 const QUEUE = "komposition-queue-v1";
+const FAILED = "komposition-queue-failed-v1"; // abgelehnte Check-ins bleiben hier erhalten statt still zu verschwinden
+const LOCK = "komposition-queue-lock";
 const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* voll */ } };
+const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* voll */ } };
 
 export const mine = () => S.trips.filter((t) => t.user_id === S.me?.id);
 export const tripById = (id) => S.trips.find((t) => t.id == id);
@@ -82,30 +84,85 @@ export async function insertTrip(row, price) {
     return { id: data[0].id, points: data[0].points, priceError };
   } catch (e) {
     if (!isNetErr(e)) throw e;
-    jset(QUEUE, [...jget(QUEUE, []), { uid: S.me.id, row, price, at: Date.now() }]);
+    // Der Insert kann trotz Netzfehler angekommen sein; flushQueue prüft vor dem Senden, ob die Fahrt schon existiert.
+    const ok = jset(QUEUE, [...jget(QUEUE, []), { id: newId(), uid: S.me.id, row, price, at: Date.now() }]);
+    if (!ok) throw new Error("Speicher voll: Check-in konnte nicht vorgemerkt werden.");
     return { queued: true };
   }
 }
+
+const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const qkey = (q) => q.id || `${q.uid}|${q.at}`;
+// DB-Fehler mit SQL-Code (RLS, Check-Constraint …) sind endgültig; alles andere (Gateway, Timeout) wird später nochmals versucht.
+const isFinalErr = (e) => !!e?.code && !isNetErr(e);
 
 let flushing = null;
 export function flushQueue() {
   // Nur ein Lauf gleichzeitig, sonst werden vorgemerkte Fahrten doppelt gesendet (online-Ereignis + Start).
   return (flushing ||= doFlush().finally(() => (flushing = null)));
 }
+// Sperre über mehrere Tabs (localStorage ist geteilt). Läuft nach 60 s ab, falls ein Tab mitten im Lauf schliesst.
+function takeLock() {
+  const t = +localStorage.getItem(LOCK) || 0;
+  if (Date.now() - t < 6e4) return false;
+  try { localStorage.setItem(LOCK, String(Date.now())); } catch { /* */ }
+  return true;
+}
+const freeLock = () => { try { localStorage.removeItem(LOCK); } catch { /* */ } };
+
+async function alreadySaved(q) {
+  const r = q.row;
+  // Von Hand erfasste Fahrten haben keine Abfahrtszeit: nicht prüfen, sonst würde eine zweite gleiche Strecke am Tag verschluckt.
+  // Dann lieber eine seltene Doppelfahrt (lässt sich löschen) als eine verlorene.
+  if (!r.dep) return false;
+  const { data, error } = await sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station).eq("dep", r.dep).limit(1);
+  if (error) throw error;
+  return !!data?.length;
+}
+
 async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
-  const all = jget(QUEUE, []), keep = [];
+  if (!jget(QUEUE, []).some((q) => q.uid === S.me.id)) return 0;
+  if (!takeLock()) return 0;
+  const done = new Set(), failed = [], retryPrice = [];
   let n = 0;
-  for (const q of all) {
-    if (q.uid !== S.me.id) { keep.push(q); continue; }
-    try {
-      const { data, error } = await sb.from("trips").insert(q.row).select("id");
-      if (error) throw error;
-      if (q.price !== "" && q.price != null && data?.[0]) await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
-      n++;
-    } catch (e) { if (isNetErr(e)) keep.push(q); /* anderer Fehler (z. B. RLS): verwerfen, sonst hängt die Queue für immer */ }
+  try {
+    for (const q of jget(QUEUE, [])) {
+      if (q.uid !== S.me.id) continue;
+      try {
+        if (q.priceFor) { // nur noch der Preis einer schon gespeicherten Fahrt
+          const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
+          if (error) throw error;
+        } else if (!(await alreadySaved(q).catch(() => false))) {
+          const { data, error } = await sb.from("trips").insert(q.row).select("id");
+          if (error) throw error;
+          n++;
+          if (q.price !== "" && q.price != null && data?.[0]) {
+            // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
+            const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
+            if (r.error) retryPrice.push({ id: newId(), uid: q.uid, priceFor: data[0].id, price: q.price, at: Date.now() });
+          }
+        }
+        done.add(qkey(q));
+      } catch (e) {
+        if (isFinalErr(e)) { done.add(qkey(q)); failed.push({ ...q, error: String(e.message || e) }); }
+        // sonst bleibt der Eintrag in der Warteschlange
+      }
+    }
+  } finally {
+    // Neu lesen: Check-ins, die während des Laufs vorgemerkt wurden, dürfen nicht überschrieben werden.
+    jset(QUEUE, [...jget(QUEUE, []).filter((q) => !done.has(qkey(q))), ...retryPrice]);
+    if (failed.length) jset(FAILED, [...jget(FAILED, []), ...failed]);
+    freeLock();
   }
-  jset(QUEUE, keep);
   if (n) await load();
   return n;
 }
+export const failedCheckins = () => jget(FAILED, []).filter((q) => q.uid === S.me?.id);
+// Abgelehnte Check-ins: nochmals versuchen (zurück in die Warteschlange) oder verwerfen.
+export function retryFailed() {
+  const mineF = failedCheckins();
+  jset(QUEUE, [...jget(QUEUE, []), ...mineF.map(({ error, ...q }) => q)]);
+  jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit();
+}
+export function clearFailed() { jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit(); }

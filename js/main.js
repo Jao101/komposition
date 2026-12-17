@@ -124,7 +124,7 @@ sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 const reload = () => { if (S.name && !document.hidden && !document.querySelector(".sheet-bg") && !current?.busy?.()) load().catch(() => {}); };
 setInterval(reload, 120000);
 document.addEventListener("visibilitychange", reload);
-window.addEventListener("online", async () => { S.offline = false; await flushQueue(); reload(); emit(); });
+window.addEventListener("online", async () => { S.offline = false; try { await flushQueue(); } catch { /* load() meldet sich selbst */ } reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
