@@ -2,7 +2,7 @@ import { sb } from "../api.js";
 import { S, emit, load } from "../store.js";
 import { html } from "../lib/util.js";
 import { tagsOf } from "../lib/tags.js";
-import { ago, hm, dateShort, duration, minutes, num } from "../lib/format.js";
+import { ago, hm, dateShort, duration, minutes, num, actualArr } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
 
 export function tripCard(t, { showUser = true } = {}) {
@@ -15,7 +15,7 @@ export function tripCard(t, { showUser = true } = {}) {
         <div class="mu">${showUser ? dateShort(t.traveled_on) + " · " : ""}${ago(t.created_at)}${t.is_private ? " · 🔒" : ""}</div></div>
         ${t.points ? html`<span class="tag pt">+${t.points}</span>` : ""}</div>
       <div class="row">${lineBadge(t)}<div class="route grow ell">${t.from_station} → ${t.to_station}</div></div>
-      ${t.dep && t.arr ? html`<div class="times"><b>${hm(t.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span><b>${hm(t.arr)}</b></div>` : ""}
+      ${t.dep && t.arr ? html`<div class="times"><b>${hm(t.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(t) ? html`<span><span class="was">${hm(t.arr)}</span> <b class="bad">${hm(actualArr(t))}</b></span>` : html`<b>${hm(t.arr)}</b>`}</div>` : ""}
     </a>
     <div class="tags">
       ${t.km ? html`<span class="tag">📏 ${num(t.km)} km</span>` : ""}

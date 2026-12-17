@@ -8,6 +8,8 @@ export const zurichLocalInput = (d) => new Date(d).toLocaleString("sv", { timeZo
 export function minutes(t) {
   return t.dep && t.arr ? Math.max(0, Math.round((new Date(t.arr) - new Date(t.dep)) / 6e4)) : 0;
 }
+/** Tatsächliche Ankunft = geplante Ankunft + Verspätung (null ohne Ankunftszeit oder ohne Verspätung). */
+export const actualArr = (t) => (t.arr && t.delay_min > 0 ? new Date(+new Date(t.arr) + t.delay_min * 6e4).toISOString() : null);
 export function duration(min) {
   if (!min) return "";
   const h = Math.floor(min / 60), m = min % 60;

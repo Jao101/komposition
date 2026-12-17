@@ -1,7 +1,7 @@
 import { sb } from "../api.js";
 import { S, tripById, load, mine, flushQueue } from "../store.js";
 import { html, uniq } from "../lib/util.js";
-import { ago, hm, dateDe, duration, minutes, num, zurichDate } from "../lib/format.js";
+import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
 import { makeMap, lineOf, ensureRoute } from "../maps.js";
 import { bindCards, toggleLike } from "./cards.js";
@@ -23,7 +23,7 @@ export function tripView(id) {
     return html`<div class="stack">
       <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
-        ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span><b>${hm(x.arr)}</b></div>` : ""}
+        ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr)}</span> <b class="bad">${hm(actualArr(x))}</b></span>` : html`<b>${hm(x.arr)}</b>`}</div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div></div>
       <div class="map sm" id="tmap"></div>
       ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
