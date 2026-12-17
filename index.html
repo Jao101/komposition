@@ -48,6 +48,7 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
   <label for="typ">Fahrzeugtyp</label><input id="typ" list="types" placeholder="z. B. FV-Dosto"><datalist id="types"><option>Re 460</option><option>IC2000</option><option>FV-Dosto</option><option>Giruno</option><option>ICN</option><option>FLIRT</option><option>DTZ</option><option>KISS</option><option>Traverso</option><option>GTW</option><option>Domino</option></datalist>
   <label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
   <label for="note">Notiz (Sitzplatz, Erlebnis …)</label><input id="note" maxlength="300">
+  <label for="event">Event</label><select id="event"></select>
   <label><input type="checkbox" id="priv">Nur für mich sichtbar</label>
   <button class="b">Einchecken</button><button class="b s" type="button" data-back>Abbrechen</button>
  </form>
@@ -56,6 +57,9 @@ nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu)
 <section id="v-karte" hidden><div id="map"></div></section>
 <section id="v-stats" hidden><div class="g" id="kpi"></div><div id="tops"></div><div class="c"><h3>Abzeichen</h3><div id="badges"></div></div></section>
 <section id="v-rang" hidden><div class="c"><select id="period"><option value="7">Letzte 7 Tage</option><option value="30">Letzte 30 Tage</option><option value="0">Ewig</option></select><div id="rank"></div></div>
+ <div class="c"><h3>Events</h3><div id="events"></div>
+  <form id="evform"><label for="evname">Neues Event</label><input id="evname" maxlength="100" placeholder="z. B. Lehrlingsausflug" required><label for="evfrom">Von</label><input id="evfrom" type="date" required><label for="evto">Bis</label><input id="evto" type="date" required><button class="b">Event erstellen</button></form></div>
+ <div class="c"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder deinem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt"><div id="mapping"></div></div>
  <button class="b s" id="csv">Meine Fahrten exportieren (CSV)</button><button class="b s" id="out">Abmelden</button></section>
 </div></div>
 <nav hidden><button data-v="feed" class="on">Feed</button><button data-v="checkin">Check-in</button><button data-v="sammlung">Sammlung</button><button data-v="karte">Karte</button><button data-v="stats">Statistik</button><button data-v="rang">Rangliste</button></nav>
@@ -68,7 +72,7 @@ const sb=supabase.createClient(URL_,"sb_publishable_k92rls3cl_FDU40dCSXaQg_CcmQX
 const API="https://transport.opendata.ch/v1/";
 const $=i=>document.getElementById(i);
 const h=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let me=null,name="",all=[],mine=[],likes=[],comments=[],draft=null,uid=null;
+let me=null,name="",all=[],mine=[],likes=[],comments=[],events=[],draft=null,uid=null;
 function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").hidden=true,3500)}
 const hm=d=>new Date(d).toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit"});
 const dist=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
@@ -81,10 +85,11 @@ function view(v){document.querySelectorAll("nav button").forEach(x=>x.classList.
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>view(b.dataset.v));
 
 async function load(){
- const [a,b,c]=await Promise.all([sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id")]);
- const e=a.error||b.error||c.error;if(e)return toast(e.message);
+ const [a,b,c,d]=await Promise.all([sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id"),sb.from("events").select("*").order("starts_on",{ascending:false})]);
+ /*sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id")]);*/
+ const e=a.error||b.error||c.error||d.error;if(e)return toast(e.message);
  all=a.data.map(t=>{if(!t.stops.length&&OLD[t.from_station]&&OLD[t.to_station]){t.stops=[{n:t.from_station,c:OLD[t.from_station]},{n:t.to_station,c:OLD[t.to_station]}]}t.km=+t.km||len(t.stops);return t});
- likes=b.data;comments=c.data;mine=all.filter(t=>t.user_id==me.id);draw()}
+ likes=b.data;comments=c.data;events=d.data;mine=all.filter(t=>t.user_id==me.id);draw()}
 async function show(s){
  const u=s?.user||null;if(u&&u.id==uid&&name)return;
  me=u;uid=u?.id||null;name="";all=[];mine=[];
@@ -144,18 +149,22 @@ $("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
  if(d.manual){const f=$("mfrom").value.trim(),t=$("mto").value.trim();if(!f||!t||!$("mdate").value)return toast("Von, Nach und Datum ausfüllen.");
   let s=[{n:f,c:null},{n:t,c:null}];try{s=await Promise.all([geo(f),geo(t)])}catch(x){}
   d={from_station:s[0].n,to_station:s[1].n,stops:s,traveled_on:$("mdate").value}}
- const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked});
+ const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked,event_id:+$("event").value||null});
  if(error)return toast(error.message);
  $("s3").reset();draft=null;step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
  }finally{btn.disabled=false}};
 
 function count(L){const m={};L.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
 function draw(){
+ const ev=$("event").value;
+ $("event").innerHTML='<option value="">Kein Event</option>'+events.map(x=>`<option value="${x.id}">${h(x.name)}</option>`).join("");$("event").value=events.some(x=>x.id==ev)?ev:"";
+ $("events").innerHTML=events.map(x=>{const T=all.filter(t=>t.event_id==x.id);return `<div class="li"><span>${h(x.name)}<br><span class="mu">${new Date(x.starts_on).toLocaleDateString("de-CH")} – ${new Date(x.ends_on).toLocaleDateString("de-CH")} · ${T.length} Fahrten${T.length?" · "+h([...new Set(T.map(t=>t.rider))].join(", ")):""}</span></span>${x.user_id==me.id?`<i><button type="button" data-ev="${x.id}">✕</button></i>`:""}</div>`}).join("")||'<p class="mu">Noch keine Events.</p>';
  $("feed").innerHTML=all.length?all.map(t=>{const L=likes.filter(l=>l.trip_id==t.id),C=comments.filter(c=>c.trip_id==t.id);
   const same=t.user_id==me.id?[...new Set(all.filter(o=>o.user_id!=me.id&&o.vehicle_numbers.some(n=>t.vehicle_numbers.includes(n))).map(o=>o.rider))]:[];
   return `<div class="c"><div class="mu">${h(t.rider||name)} · ${new Date(t.traveled_on).toLocaleDateString("de-CH")}${t.is_private?" · 🔒":""}</div>
   <b>${h(t.from_station)} → ${h(t.to_station)}</b>
   <div class="mu">${h([t.train,t.vehicle_type,t.km?t.km+" km":"",t.delay_min?"+"+t.delay_min+" min":""].filter(Boolean).join(" · "))}</div>
+  ${t.event_id?`<div class="mu">📅 ${h(events.find(x=>x.id==t.event_id)?.name||"")}</div>`:""}
   ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${t.note?`<div>${h(t.note)}</div>`:""}
   ${same.length?`<div class="mu">🤝 ${h(same.join(", "))} fuhr auch schon mit einem dieser Fahrzeuge</div>`:""}
   ${C.map(c=>`<div class="mu"><b>${h(c.author)}:</b> ${h(c.body)}</div>`).join("")}
@@ -195,8 +204,57 @@ function drawMap(){
   layer=L.layerGroup().addTo(map)}
  setTimeout(()=>map.invalidateSize());layer.clearLayers();
  const seen={};
- mine.forEach(t=>{const P=t.stops.filter(s=>s.c);if(P.length>1)L.polyline(P.map(s=>s.c),{color:"#c60018",weight:4,opacity:.55}).addTo(layer);P.forEach(s=>seen[s.n]=s.c)});
+ mine.forEach(t=>{const P=t.stops.filter(s=>s.c);if(P.length>1)L.polyline(t.route||P.map(s=>s.c),{color:"#c60018",weight:4,opacity:.55}).addTo(layer);P.forEach(s=>seen[s.n]=s.c)});
+ routes();
  for(const n in seen)L.circleMarker(seen[n],{radius:5,color:"#c60018",fillColor:"#fff",fillOpacity:1,weight:2}).bindTooltip(h(n)).addTo(layer)}
+const tried=new Set();let routing=false;
+async function routes(){if(routing)return;routing=true;let n=0;
+ try{for(const t of mine){const P=t.stops.filter(s=>s.c);if(t.route||P.length<2||P.length>60||tried.has(t.id))continue;
+  tried.add(t.id);
+  const{data:{session}}=await sb.auth.getSession();if(!session)break;
+  try{const r=await fetch(URL_+"/functions/v1/route?"+new URLSearchParams({points:P.map(s=>s.c.join(",")).join("|")}),{headers:{Authorization:"Bearer "+session.access_token}});
+  if(!r.ok)continue;const g=await r.json();
+  const direct=len(P);if(g.km>Math.max(direct*2.5,direct+15))continue;
+  const{error}=await sb.from("trips").update({route:g.line,km:g.km}).eq("id",t.id);if(!error){t.route=g.line;t.km=g.km;n++}
+  }catch(e){}
+  await new Promise(r=>setTimeout(r,1200))}
+ }finally{routing=false}
+ if(n)draw()}
+$("evform").onsubmit=async e=>{e.preventDefault();if($("evto").value<$("evfrom").value)return toast("«Bis» liegt vor «Von».");
+ const{error}=await sb.from("events").insert({name:$("evname").value.trim(),starts_on:$("evfrom").value,ends_on:$("evto").value});if(error)return toast(error.message);e.target.reset();load()};
+$("events").onclick=async e=>{const b=e.target.closest("[data-ev]");if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Löschen?";return}
+ const{error}=await sb.from("events").delete().eq("id",+b.dataset.ev);if(error)toast(error.message);load()};
+function parseCSV(x){x=x.replace(/^\ufeff/,"");const l=x.split(/\r?\n/)[0],d=[";","\t",","].sort((a,b)=>l.split(b).length-l.split(a).length)[0];
+ const R=[];let r=[],f="",q=false;
+ for(let i=0;i<x.length;i++){const c=x[i];
+  if(q){if(c=='"'){if(x[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c=='"'&&!f)q=true;else if(c==d){r.push(f);f=""}
+  else if(c=="\n"||c=="\r"){if(c=="\r"&&x[i+1]=="\n")i++;r.push(f);f="";if(r.some(v=>v.trim()))R.push(r);r=[]}
+  else f+=c}
+ r.push(f);if(r.some(v=>v.trim()))R.push(r);return R}
+function pDate(v){v=String(v||"").trim();let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),y,mo,da;
+ if(m)[,y,mo,da]=m;else if(m=v.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/))[,da,mo,y]=m;else return null;
+ const s=y+"-"+String(mo).padStart(2,"0")+"-"+String(da).padStart(2,"0"),t=new Date(s);return !isNaN(t)&&t.toISOString().startsWith(s)?s:null}
+const F=[["date","Datum *",/datum|date|depart|abfahrt|start.*(time|zeit)/i],["from","Von *",/^von|from|origin|start|abfahrtsort/i],["to","Nach *",/^nach|^to|dest|ziel|arrival|ankunft/i],["train","Zug",/^zug|line|linie|train|number/i],["typ","Fahrzeugtyp",/typ|category|rolling/i],["nrs","Fahrzeuge",/fahrzeuge|vehicle|unit/i],["note","Notiz",/notiz|note|body|text/i]];
+let rows=[];
+$("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;rows=parseCSV(await f.text());
+ if(rows.length<2){$("mapping").innerHTML='<p class="mu">In der Datei stehen keine Fahrten.</p>';return}
+ const H=rows[0];
+ $("mapping").innerHTML=F.map(([k,n,re])=>{const g=H.findIndex(c=>re.test(c.trim()));return `<label>${n}</label><select data-k="${k}"><option value="-1">– nicht importieren –</option>${H.map((c,i)=>`<option value="${i}" ${i==g?"selected":""}>${h(c)}</option>`).join("")}</select>`}).join("")+`<p class="mu">${rows.length-1} Zeilen gefunden. Prüfe die Spalten.</p><button type="button" class="b" id="doimport">Importieren</button>`;
+ $("doimport").onclick=doImport};
+async function doImport(){const M={};$("mapping").querySelectorAll("select").forEach(s=>M[s.dataset.k]=+s.value);
+ if(M.date<0||M.from<0||M.to<0)return toast("Datum, Von und Nach müssen zugeordnet sein.");
+ const btn=$("doimport");btn.disabled=true;
+ const g=(r,k)=>M[k]<0?"":String(r[M[k]]??"").trim().replace(/^'(?=[=+\-@])/,""),C={},T=[];let skip=0,dup=0;
+ const key=t=>[t.traveled_on,t.from_station,t.to_station,t.train].join("|").toLowerCase(),have=new Set(mine.map(key));
+ const data=rows.slice(1);
+ for(const [i,r] of data.entries()){btn.textContent=`Lese ${i+1} / ${data.length}…`;
+  const d=pDate(g(r,"date")),a=g(r,"from"),b=g(r,"to");if(!d||!a||!b){skip++;continue}
+  const s=[];for(const n of [a,b]){if(!(n in C)){try{C[n]=await geo(n)}catch(e){C[n]={n,c:null}}await new Promise(r=>setTimeout(r,350))}s.push(C[n])}
+  const t={traveled_on:d,from_station:s[0].n,to_station:s[1].n,stops:s,km:len(s),rider:name,train:g(r,"train"),vehicle_type:g(r,"typ"),vehicle_numbers:g(r,"nrs").split(/[,\/]/).map(x=>x.trim()).filter(Boolean),note:g(r,"note").slice(0,300),is_private:true};
+  if(have.has(key(t))){dup++;continue}have.add(key(t));T.push(t)}
+ if(T.length){const{error}=await sb.from("trips").insert(T);if(error){btn.disabled=false;btn.textContent="Importieren";return toast(error.message)}}
+ $("mapping").innerHTML=`<p>${T.length} Fahrten importiert${dup?`, ${dup} waren schon da`:""}${skip?`, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)`:""}.</p>`;$("file").value="";load()}
 $("csv").onclick=()=>{const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
  const rows=[["Datum","Von","Nach","Zug","Typ","Fahrzeuge","km","Verspätung","Notiz"],...mine.map(t=>[t.traveled_on,t.from_station,t.to_station,t.train,t.vehicle_type,t.vehicle_numbers.join(" / "),t.km,t.delay_min,t.note])];
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(";")).join("\n")],{type:"text/csv"}));a.download="komposition-fahrten.csv";a.click()};
