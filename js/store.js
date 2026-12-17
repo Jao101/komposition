@@ -2,7 +2,7 @@ import { sb } from "./api.js";
 import { OLD_STATIONS, pathKm } from "./lib/geo.js";
 
 const listeners = new Set();
-export const S = { profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, offline: !navigator.onLine, pending: [] };
+export const S = { follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, offline: !navigator.onLine, pending: [] };
 export const on = (f) => (listeners.add(f), () => listeners.delete(f));
 export const emit = () => listeners.forEach((f) => f());
 
@@ -50,6 +50,7 @@ export async function load() {
     S.trips = prepare(trips, pr.data); S.likes = b.data; S.comments = c.data; S.events = d.data;
     S.loaded = true; S.offline = false;
     try { const { loadProfiles } = await import("./profiles.js"); await loadProfiles(); } catch { S.profilesOk = false; }
+    try { const { loadFollows } = await import("./follows.js"); await loadFollows(); } catch { S.followsOk = false; }
     jset(CACHE, { uid: S.me.id, trips: S.trips, likes: S.likes, comments: S.comments, events: S.events });
   } catch (err) {
     const c = jget(CACHE, null);

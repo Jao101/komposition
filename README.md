@@ -39,4 +39,4 @@ npm run e2e                      # Browser-Tests (Playwright + Chromium nötig),
 
 ## Backend
 
-Supabase (Projekt `komposition`). Tabellen `members, trips, trip_prices, likes, comments, events`, RPCs `create_invite`, `redeem_invite`, Edge Functions `formation` und `route`. Das Schema ändert dieses Repo nicht von selbst. Optionale Migration (Profilbild, Bio): `supabase/migrations/`, von Hand einspielen.
+Supabase (Projekt `komposition`). Tabellen `members, trips, trip_prices, likes, comments, events`, RPCs `create_invite`, `redeem_invite`, Edge Functions `formation` und `route`. Das Schema ändert dieses Repo nicht von selbst. Optionale Migrationen (Profilbild/Bio, Folgen): `supabase/migrations/`, von Hand einspielen.

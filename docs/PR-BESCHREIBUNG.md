@@ -10,7 +10,7 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 - **Gerade unterwegs:** Freunde mit laufender Fahrt im Feed, Live-Fortschritt der eigenen Fahrt.
 - **Offline:** Service Worker, letzter Datenstand lokal, Check-ins ohne Netz werden vorgemerkt und später gesendet.
 - **Fahrzeugerkennung:** Wagen (UIC-Typ 5x–7x) werden nicht mehr als Triebzug angezeigt, mehr Baureihen.
-- **Tests:** 9 Unit-Tests (`npm test`), 17 Browser-Tests (`npm run e2e`).
+- **Tests:** 9 Unit-Tests (`npm test`), 19 Browser-Tests (`npm run e2e`).
 
 ## Screenshots (390 px, simulierte Daten)
 
@@ -50,7 +50,15 @@ Die App ist neu aufgebaut. Gleiche Datenbank, gleiche Funktionen, aber richtig f
 
 **Optional: Profilbild und Bio.** Migration liegt als Datei bereit: `supabase/migrations/20261217170000_profiles_avatar_bio.sql` (neue Tabelle `profiles`, privater Bucket `avatars`, nur neue Policies, nichts wird geändert oder gelöscht). Die App funktioniert ohne sie weiter und zeigt dann einfach keine Profilfelder. Einspielen macht der Besitzer selbst (Supabase SQL-Editor oder `supabase db push`); danach erscheint auf «Ich» der Knopf «Profil bearbeiten».
 - Alle Mitglieder lesen alle Profile, jede Person schreibt nur ihr eigenes. Bio max. 200 Zeichen. Bild max. 512 kB (jpg/png/webp), im Browser auf 256 px verkleinert (entfernt EXIF/GPS), Bucket privat, Anzeige über signierte Links nur für Mitglieder.
-- Getestet auf einem lokalen, wegwerfbaren Postgres 16 mit nachgebauten `auth`/`storage`-Schemas (kein Supabase): eigenes Profil anlegen ok, fremdes anlegen/ändern blockiert, fremder Bildpfad blockiert, Bio über 200 blockiert, Nicht-Mitglied sieht nichts und kann nicht hochladen, Upload nur im eigenen Ordner, zweiter Lauf der Migration ohne Fehler. **Nicht** getestet gegen das echte Supabase (echte Storage-Funktionen, Upload aus der App). Beim Lesen aufgefallen (nicht angefasst): `private.invites` hat RLS aus. Das Schema `private` ist nicht über die API freigegeben, trotzdem wäre `ALTER TABLE private.invites ENABLE ROW LEVEL SECURITY;` sauberer. Entscheid beim Besitzer.
+- Getestet auf einem lokalen, wegwerfbaren Postgres 16 mit nachgebauten `auth`/`storage`-Schemas (kein Supabase): eigenes Profil anlegen ok, fremdes anlegen/ändern blockiert, fremder Bildpfad blockiert, Bio über 200 blockiert, Nicht-Mitglied sieht nichts und kann nicht hochladen, Upload nur im eigenen Ordner, zweiter Lauf der Migration ohne Fehler. **Nicht** getestet gegen das echte Supabase (echte Storage-Funktionen, Upload aus der App).
+
+**Optional: Folgen.** Zweite Migration: `supabase/migrations/20261217180000_follows.sql` (neue Tabelle `follows`, nur neue Policies). Auch sie ist nicht eingespielt, die App läuft ohne sie weiter. Folgen ändert **keine Sichtbarkeit**: Fahrten sehen weiter alle Mitglieder (ausser privat). Es gibt nur den Feed-Filter «Folge ich» und den Folgen-Knopf auf Profilen.
+- Man sieht nur Beziehungen, an denen man selbst beteiligt ist. Folgen nur im eigenen Namen und nur Mitgliedern (Fremdschlüssel auf `members`), nicht sich selbst, nicht doppelt. Kein UPDATE. Entfolgen nur eigene Einträge.
+- Auf dem eigenen Profil stehen Zähler (Follower / folgt), bei anderen nur der Knopf (deren Follower-Zahl bleibt privat).
+- Getestet auf lokalem Wegwerf-Postgres 16 mit nachgebauten Schemas: alle obigen Regeln inklusive «fremde Einträge löschen/ändern ergibt 0 Zeilen», zweiter Lauf ohne Fehler. Nicht gegen das echte Supabase.
+- Reihenfolge ist egal, beide Migrationen sind unabhängig.
+
+**Gefundener und behobener Fehler:** Nach dem Laden der Daten wurde die Seite neu aufgebaut und löschte dabei Eingetipptes (z. B. im Suchfeld des Check-ins). Jetzt aktualisiert sich nur der Inhalt. Aufgefallen durch einen flackernden Test. Beim Lesen aufgefallen (nicht angefasst): `private.invites` hat RLS aus. Das Schema `private` ist nicht über die API freigegeben, trotzdem wäre `ALTER TABLE private.invites ENABLE ROW LEVEL SECURITY;` sauberer. Entscheid beim Besitzer.
 
 ## Lizenzen
 
