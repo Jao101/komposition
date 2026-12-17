@@ -1,5 +1,6 @@
 import { searchStations, nearbyStations, stationboard, stopsOf, formation } from "../api.js";
 import { S, mine, insertTrip } from "../store.js";
+import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
@@ -116,6 +117,8 @@ export function checkinView(preStation) {
     <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
     <label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
     <div class="row"><div class="grow"><label class="f">Ticket</label><input id="d-ticket" maxlength="60" placeholder="GA, Halbtax …"></div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
+    <label class="f">Tags (mit Komma)</label><input id="d-tags" maxlength="120" placeholder="pendeln, nachtzug …">
+    <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>
     <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
     <label class="f">Event</label><select id="d-event"><option value="">Kein Event</option>${S.events.map((e) => html`<option value="${e.id}" ${ev && e.id === ev.id ? "selected" : ""}>${e.name}</option>`)}</select>
     <label class="chk"><input type="checkbox" id="d-priv">Nur für mich sichtbar</label>`;
@@ -145,7 +148,7 @@ export function checkinView(preStation) {
     try {
       let row;
       const common = { rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
-        details: Object.fromEntries(["wagon", "seat", "class", "ticket"].map((k) => [k, g("d-" + k)]).filter((x) => x[1])) };
+        details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), tags: g("d-tags"), checked: !!el("#d-checked")?.checked }) };
       const nrs = g("nr").split(",").map((x) => x.trim()).filter(Boolean);
       if (ck.manual) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");

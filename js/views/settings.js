@@ -1,3 +1,4 @@
+import { tagsOf } from "../lib/tags.js";
 import { sb } from "../api.js";
 import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed } from "../store.js";
 import { html } from "../lib/util.js";
@@ -32,7 +33,7 @@ export function settingsView() {
         else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
         else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
         else if (d.export !== undefined) {
-          const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note])];
+          const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])];
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
         } else if (d.doimport !== undefined) doImport(b);
       });

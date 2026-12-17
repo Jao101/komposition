@@ -1,6 +1,7 @@
 import { sb } from "../api.js";
 import { S, emit, load } from "../store.js";
 import { html } from "../lib/util.js";
+import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
 
@@ -21,6 +22,7 @@ export function tripCard(t, { showUser = true } = {}) {
       ${vtype(t) ? html`<span class="tag">${vtype(t)}</span>` : ""}
       ${t.delay_min ? html`<span class="tag bad">+${t.delay_min} min</span>` : ""}
       ${ev ? html`<span class="tag">📅 ${ev.name}</span>` : ""}
+      ${tagsOf(t).map((g) => html`<span class="tag">#${g}</span>`)}
       ${t.operator ? html`<span class="tag">${t.operator.replace(/-.*/, "")}</span>` : ""}
     </div>
     ${t.vehicle_numbers.length ? html`<div class="tags">${vehicleLinks(t.vehicle_numbers)}</div>` : ""}
