@@ -20,7 +20,7 @@ export function tripView(id) {
     const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     return html`<div class="stack">
-      <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
+      <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span><b>${hm(x.arr)}</b></div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div></div>
@@ -33,7 +33,7 @@ export function tripView(id) {
       ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t)}</span>` : ""}</div>`)}</div></div>` : ""}
       <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="mu" style="border:0;background:none">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
         <form data-com style="margin-top:10px" class="row"><input maxlength="500" required placeholder="Kommentar schreiben …" class="grow"><button class="btn sm">Senden</button></form></div>
-      <div class="row"><button class="btn s" data-like="${x.id}">${liked ? "♥ Gefällt mir" : "♡ Gefällt mir"} · ${L.length}</button>${own ? html`<button class="btn s" data-edit>Bearbeiten</button>` : ""}</div>
+      <div class="row"><button class="btn s" data-like="${x.id}">${liked ? "♥ Gefällt mir" : "♡ Gefällt mir"} · ${L.length}</button>${own ? html`<button class="btn s" data-edit>Bearbeiten</button>` : ""}${navigator.share ? html`<button class="btn s" data-share>Teilen</button>` : ""}</div>
       ${own ? html`<button class="btn s" data-del style="color:var(--bad)">Fahrt löschen</button>` : ""}
     </div>`;
   };
@@ -65,6 +65,7 @@ export function tripView(id) {
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const x = t();
         if (b.dataset.like) toggleLike(x.id);
+        else if (b.dataset.share !== undefined) navigator.share({ title: "Komposition", text: `${x.rider}: ${x.from_station} → ${x.to_station}${x.vehicle_numbers.length ? " mit " + x.vehicle_numbers.join(", ") : ""}` }).catch(() => {});
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {

@@ -65,6 +65,17 @@ async function setup(browser, { dark = false, offline = false, noMember = false 
     if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
     if (p === "/rest/v1/likes") { if (m === "GET") return json(route, log.likes); log.posts.push(["like-" + m, req.postData() || u.search]); return route.fulfill({ status: 201, headers: CORS }); }
     if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/profiles") {
+      if (!log.profiles) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
+      if (m === "GET") return json(route, log.profiles);
+      const b = JSON.parse(req.postData()); log.posts.push(["profile", b]); log.profiles = [b]; return route.fulfill({ status: 201, headers: CORS });
+    }
+    if (p === "/rest/v1/follows") {
+      if (!log.follows) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
+      if (m === "GET") return json(route, log.follows);
+      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+      log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
+    }
     if (p === "/rest/v1/events") return json(route, [{ id: 5, user_id: ME, name: "Lehrlingsausflug", starts_on: "2026-01-01", ends_on: "2030-01-01", created_at: "2026-01-01T00:00:00Z" }]);
     if (p.startsWith("/auth/v1")) return json(route, p.includes("user") ? SESSION.user : SESSION);
     return json(route, {});
@@ -193,6 +204,81 @@ await test("Like wird gesendet", async () => {
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-like='3']");
   await page.waitForFunction(() => document.querySelector("[data-like='3']").classList.contains("on"));
   await page.waitForTimeout(200); ok(log.posts.some((p) => p[0] === "like-POST"), "kein POST"); await ctx.close();
+});
+
+await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "neu"); await page.fill(".sheet [name=price]", "");
+  await page.click(".sheet .btn");
+  await page.waitForFunction(() => !document.querySelector(".sheet"));
+  const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
+  eq(patch.note, "neu"); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
+  await page.click("[data-del]"); await page.click(".sheet [data-y]");
+  await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
+  ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Fremde Fahrt hat keine Bearbeiten-/Lösch-Knöpfe", async () => {
+  const { ctx, page } = await setup(browser);
+  await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
+  eq(await page.locator("[data-edit],[data-del]").count(), 0); await ctx.close();
+});
+
+await test("Umsteigen: frisch angekommene Fahrt bietet Weiterfahrt an", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now();
+  log.trips = [mk({ id: 9, to_station: "Rapperswil", from_station: "Zürich HB", dep: new Date(now - 36e5).toISOString(), arr: new Date(now - 6e5).toISOString() }), ...log.trips];
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-transfer]");
+  await page.click("[data-transfer]"); await page.waitForSelector("[data-j]"); await page.click("[data-j='0']");
+  await page.waitForSelector("[data-x]"); await page.click("[data-x]"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  eq(log.posts.find((p) => p[0] === "trips")[1].previous_id, 9); eq(log.errors, []); await ctx.close();
+});
+
+await test("Profil ohne Migration: kein Bearbeiten-Knopf, App läuft", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".kpis"); await page.waitForTimeout(300);
+  eq(await page.locator("[data-editprofile]").count(), 0); eq(log.errors, []); await ctx.close();
+});
+
+await test("Profil mit Migration: Bio sichtbar, Bio speichern", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.profiles = [{ user_id: FRIEND, bio: "Dosto-Fan", avatar_path: null }];
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForFunction(() => document.body.textContent.includes("Dosto-Fan"));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-editprofile]"); await shot(page, "15-profile-edit");
+  await page.click("[data-editprofile]"); await page.fill(".sheet textarea", "Zugfan aus Rapperswil"); await page.click(".sheet .btn");
+  await page.waitForFunction(() => !document.querySelector(".sheet"));
+  eq(log.posts.find((p) => p[0] === "profile")[1], { user_id: ME, bio: "Zugfan aus Rapperswil", avatar_path: null });
+  await page.waitForFunction(() => document.body.textContent.includes("Zugfan aus Rapperswil")); eq(log.errors, []); await ctx.close();
+});
+
+await test("Folgen ohne Migration: keine Folgen-Knöpfe", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForFunction(() => document.body.textContent.includes("Mia")); await page.waitForTimeout(300);
+  eq(await page.locator("[data-follow],[data-scope=folge]").count(), 0); eq(log.errors, []); await ctx.close();
+});
+
+await test("Folgen mit Migration: folgen, Feed-Filter, entfolgen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.follows = [];
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector("[data-follow]");
+  await page.click("[data-follow]"); await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.includes("Folge ich"));
+  await page.waitForTimeout(300); eq(log.posts.find((p) => p[0] === "follow")[1], { followee_id: FRIEND });
+  await page.goto(BASE); await page.waitForSelector("[data-scope=folge]"); await page.click("[data-scope=folge]");
+  eq(await page.locator(".trip").count(), 3); // Mia + meine
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector("[data-follow]"); await page.click("[data-follow]");
+  await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.trim() === "Folgen");
+  await page.waitForTimeout(300); ok(log.posts.some((p) => p[0] === "unfollow"), "kein DELETE"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Warteschlange sendet nicht doppelt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-v1")) localStorage.setItem("komposition-queue-v1", JSON.stringify([{ uid: me, price: "", at: 1, row: { from_station: "Bern", to_station: "Thun", stops: [], km: 0, rider: "Dilan", train: "", vehicle_type: "", vehicle_numbers: [], delay_min: 0, note: "", is_private: false, details: {}, traveled_on: "2026-12-01" } }])); }, ME);
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.evaluate(() => { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
+  await page.waitForTimeout(800);
+  eq(log.posts.filter((p) => p[0] === "trips").length, 1, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
 });
 
 await test("Anmeldeseite ohne Session", async () => {

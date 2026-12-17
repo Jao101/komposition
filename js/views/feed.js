@@ -4,6 +4,7 @@ import { html, uniq } from "../lib/util.js";
 import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge } from "../ui.js";
 import { dateDe, hm, num } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
+import { followingIds } from "../follows.js";
 import { isActive, delayOf, progress, nextStop, refreshDelay } from "../live.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
@@ -29,10 +30,11 @@ function liveCard(t, now) {
 function feedList() {
   let T = S.trips;
   if (scope === "meine") T = mine();
+  if (scope === "folge" && S.followsOk) { const f = followingIds(); T = T.filter((t) => t.user_id === S.me.id || f.has(t.user_id)); }
   if (eventFilter) T = T.filter((t) => t.event_id === eventFilter);
   const ev = eventFilter && S.events.find((e) => e.id === eventFilter);
   return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">📅 ${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
-    <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button></div>
+    <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="chip ${scope === "folge" ? "on" : ""}" data-scope="folge">Folge ich</button>` : ""}</div>
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
       T.length ? html`<div class="stack">${T.slice(0, shown).map((t) => tripCard(t))}</div>${T.length > shown ? html`<button class="btn s" data-more style="margin-top:12px">Mehr laden</button>` : ""}` :
         html`<div class="card">${emptyBox("🚆", html`Noch keine Fahrten.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`)}</div>`}`;
@@ -46,7 +48,7 @@ function rankList() {
   });
   const R = Object.values(m).sort((a, b) => b.p - a.p), top = R[0]?.p || 1;
   return html`<div class="seg" style="margin-bottom:12px">${[[7, "7 Tage"], [30, "30 Tage"], [0, "Ewig"]].map(([v, l]) => html`<button class="${period === v ? "on" : ""}" data-period="${v}">${l}</button>`)}</div>
-    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
+    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
     <p class="mu">Punkte wie bei Träwelling: voll von 20 min vor Abfahrt bis 10 min nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 

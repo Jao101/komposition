@@ -2,6 +2,7 @@ import { sb } from "./api.js";
 import { S, load, cached, on, flushQueue, emit } from "./store.js";
 import { html, str } from "./lib/util.js";
 import { icon, toast } from "./ui.js";
+import { hydrateAvatars } from "./profiles.js";
 import { feedView } from "./views/feed.js";
 import { checkinView } from "./views/checkin.js";
 import { tripView } from "./views/trip.js";
@@ -48,6 +49,7 @@ export function route() {
     renderTabs(tab);
     root.innerHTML = str(frame(current));
     cleanup = current.mount?.(root.querySelector("main")) || null;
+    hydrateAvatars(root);
     window.scrollTo(0, current.keepScroll ? scrollY : 0);
     return;
   }
@@ -64,7 +66,7 @@ function frame(v) {
 }
 
 let wasOffline = S.offline;
-on(() => { if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); } });
+on(() => { if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", route);
 
 // ---- Anmeldung ----
@@ -114,8 +116,7 @@ async function show(session) {
   if (!S.name) return authView(invite ? "join" : "pending");
   if (invite) forgetInvite();
   cached(); route();
-  try { await flushQueue(); await load(); } catch (e) { toast(e.message); }
-  route();
+  try { await flushQueue(); await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
 }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 
