@@ -54,7 +54,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
-    if (p.startsWith("/functions/v1/route")) return json(route, { error: "x" }, 500);
+    if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/trips") {
       if (m === "GET") { // eq.-Filter der Abfrage beachten (z. B. Doppelt-Prüfung der Warteschlange)
@@ -87,6 +87,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
   });
   await page.route("https://transport.opendata.ch/**", (route) => {
     const u = new URL(route.request().url());
+    if (u.pathname.endsWith("/stationboard")) (log.board ||= []).push(u.searchParams.getAll("transportations[]").join(","));
     const body = u.pathname.endsWith("/stationboard") ? FX("board-rapperswil.json") : u.searchParams.get("x") ? FX("loc-near.json") : FX("loc-rapperswil.json");
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
@@ -317,6 +318,34 @@ await test("Abgelehnte Check-ins sind sichtbar und lassen sich verwerfen", async
   await page.click("[data-clearfail]"); await page.waitForFunction(() => !document.querySelector("[data-clearfail]"));
   eq(await page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-failed-v1"))), []); eq(log.errors, []); await ctx.close();
 });
+
+await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speichern", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-mode='bus']");
+  eq(await page.locator("[data-mode]").count(), 5, "Verkehrsmittel-Auswahl"); eq(await page.locator("[data-mode='plane'],[data-mode='flug']").count(), 0, "kein Flugzeug");
+  await page.click("[data-mode='bus']"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); eq(log.board, ["bus"], "Abfrage nach Bus");
+  await page.click("[data-back]"); await page.click("[data-back]").catch(() => {});
+  await page.waitForSelector("[data-manual]"); await page.click("[data-manual]");
+  await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.category, "BAT"); eq(log.errors, []); await ctx.close();
+});
+
+for (const [cat, mode, kmWanted] of [["B", "road", 7], ["T", "rail", 7], ["M", "rail", 7], ["BAT", "ship", 7], ["IC", "rail", 7], ["GB", null, 5]]) {
+  await test(`Linie je Verkehrsmittel: ${cat} → ${mode ?? "Luftlinie, gestrichelt"}`, async () => {
+    const { ctx, page, log } = await setup(browser);
+    log.trips = [mk({ id: 900, category: cat, train: "1", stops: [{ n: "A", c: [47.2, 8.8] }, { n: "B", c: [47.22, 8.85] }], km: 5, route: null }), ...log.trips];
+    log.routeResp = { km: 7, line: [[47.2, 8.8], [47.21, 8.82], [47.22, 8.85]], src: "test" };
+    await page.goto(BASE + "#/fahrt/900"); await page.waitForSelector("#tmap path.leaflet-interactive"); await page.waitForTimeout(900);
+    eq(log.routes || [], mode ? [mode] : [], "Routenart");
+    const patch = log.posts.find((p) => p[0] === "trips-patch");
+    if (mode) eq(patch?.[1].km, kmWanted, "km aus der Route"); else ok(!patch, "Seilbahn darf nicht umgerechnet werden");
+    const dashed = await page.evaluate(() => [...document.querySelectorAll("#tmap path")].some((p) => p.getAttribute("stroke-dasharray")));
+    eq(dashed, cat === "GB", "gestrichelt nur bei Seilbahn"); eq(log.errors, []); await ctx.close();
+  });
+}
 
 for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"]]) {
   await test(`Kein seitliches Überlaufen: ${name}, ${w} px`, async () => {

@@ -39,4 +39,6 @@ npm run e2e                      # Browser-Tests (Playwright + Chromium nötig),
 
 ## Backend
 
+Verkehrsmittel: Zug, Tram, Metro (Schiene), Bus (Strasse), Schiff/Fähre (Fährlinien aus OpenStreetMap), Seilbahn (Luftlinie, gestrichelt). Die Art kommt aus der Fahrplan-Kategorie (`js/lib/modes.js`), die Linie und die km berechnet die Edge Function `route` (Quelltext in `supabase/functions/route/`, von Hand einspielen). Kein Flugzeug.
+
 Supabase (Projekt `komposition`). Tabellen `members, trips, trip_prices, likes, comments, events`, RPCs `create_invite`, `redeem_invite`, Edge Functions `formation` und `route`. Das Schema ändert dieses Repo nicht von selbst. Optionale Migrationen (Profilbild/Bio, Folgen): `supabase/migrations/`, von Hand einspielen.

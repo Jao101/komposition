@@ -6,11 +6,12 @@ import { hm, zurichDate, zurichLocalInput, duration, num } from "../lib/format.j
 import { pathKm } from "../lib/geo.js";
 import { typeFor } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
+import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
 
 // Zustand des laufenden Check-ins (bleibt beim Hin- und Herwechseln der Tabs erhalten)
-let ck = { step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null };
-const reset = () => (ck = { step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
+let ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null };
+const reset = () => (ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
 const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : "SBBP"; };
@@ -29,6 +30,7 @@ export function checkinView(preStation) {
     const recent = count(my.flatMap((t) => [t.from_station, t.to_station])).slice(0, 8).map(([n]) => n);
     const routes = count(my.map((t) => `${t.from_station}→${t.to_station}`)).slice(0, 3);
     return html`${fresh ? html`<button class="card btn-card" data-transfer="${last.id}" style="width:100%;text-align:left;border:2px solid var(--ac)"><div class="mu">Umsteigen</div><b>Weiter ab ${last.to_station}</b></button>` : ""}
+      <div class="chips scroll">${PICK.map((k) => html`<button class="chip ${ck.mode === k ? "on" : ""}" data-mode="${k}">${MODES[k].icon} ${MODES[k].label}</button>`)}</div>
       <div class="card"><button class="btn" data-gps>📍 Abfahrten in meiner Nähe</button>
         <div class="search" style="margin-top:12px">${icon.search}<input id="q" placeholder="Bahnhof suchen" autocomplete="off" enterkeyhint="search"></div>
         <div id="hits" class="list" style="margin-top:8px"></div></div>
@@ -45,7 +47,7 @@ export function checkinView(preStation) {
   }
   async function loadBoard() {
     ck.board = null; draw();
-    try { ck.board = await stationboard(ck.st.id, ck.when); } catch { ck.board = []; toast("Abfahrten konnten nicht geladen werden."); }
+    try { ck.board = await stationboard(ck.st.id, ck.when, MODES[ck.mode].api); } catch { ck.board = []; toast("Abfahrten konnten nicht geladen werden."); }
     draw();
   }
 
@@ -55,7 +57,7 @@ export function checkinView(preStation) {
     const kinds = uniq((ck.board || []).map((j) => kind(j.category)));
     return html`<div class="row"><div class="grow"><h2 style="font-size:22px">${ck.st.name}</h2><div class="mu">${ck.when ? "ab " + ck.when.replace("T", " ") : "ab jetzt"}</div></div><button class="chip" data-back>Anderer Bahnhof</button></div>
       <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 min</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 min</button><input id="when" type="datetime-local" value="${ck.when}" style="flex:1 1 100%;padding:8px"></div>
-      ${kinds.length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || kinds.includes(k)).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
+      ${kinds.length > 1 && ck.mode === "rail" ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || kinds.includes(k)).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
         L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + ck.hint : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
   }
@@ -88,7 +90,7 @@ export function checkinView(preStation) {
   async function startLookup(j) {
     const no = trainNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
     ck.evu = evuOf(j.operator);
-    if (!no) { ck.lookup = "none"; return; }
+    if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
     ck.lookup = "busy";
     try {
       const r = await formation({ evu: ck.evu, date, train: no });
@@ -138,7 +140,8 @@ export function checkinView(preStation) {
   function manualForm() {
     return html`<div class="card"><h3>Fahrt von Hand</h3><label class="f">Von</label><input id="mfrom" required><label class="f">Nach</label><input id="mto" required>
       <label class="f">Datum</label><input id="mdate" type="date" value="${zurichDate()}" required>
-      <label class="f">Zugnummer</label><input id="mzug"><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
+      <label class="f">Verkehrsmittel</label><select id="mmode">${PICK.concat("metro").map((k) => html`<option value="${k}">${MODES[k].icon} ${MODES[k].label}</option>`)}</select>
+      <label class="f">Zug- oder Liniennummer</label><input id="mzug"><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
       <div class="card"><div id="veh"></div></div><div class="card">${extra(null)}</div><button class="btn" data-send>Speichern</button><button class="btn g" data-back>Abbrechen</button>`;
   }
 
@@ -154,7 +157,7 @@ export function checkinView(preStation) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
         let s = [{ n: f, c: null }, { n: t, c: null }];
         try { s = await Promise.all([f, t].map(async (n) => { const x = (await searchStations(n))[0]; return x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; })); } catch { /* ohne Koordinaten */ }
-        row = { ...common, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), traveled_on: d, train: g("mzug"), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, ""), operator: "", category: "" };
+        row = { ...common, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), traveled_on: d, train: g("mzug"), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, ""), operator: "", category: CODE[g("mmode")] ?? "" };
       } else {
         const j = ck.j, stops = ck.P.slice(0, ck.exitI + 1).filter((p) => p.n || p.c).map((p) => ({ n: p.n, c: p.c, t: p.t || null }));
         row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: j.operator || "", category: j.category || "",
@@ -224,6 +227,7 @@ export function checkinView(preStation) {
         else if (d.back !== undefined) { if (ck.step === "confirm" && !ck.manual) go("exit"); else if (ck.step === "exit") go("board"); else { reset(); go("start"); } }
         else if (d.j !== undefined) chooseJourney(ck.board[+d.j]);
         else if (d.x) chooseExit(+d.x);
+        else if (d.mode) { ck.mode = d.mode; draw(); }
         else if (d.filter) { ck.filter = d.filter; draw(); }
         else if (d.now !== undefined) { ck.when = ""; loadBoard(); }
         else if (d.shift) { const base = ck.when ? new Date(ck.when) : new Date(); ck.when = zurichLocalInput(+base + d.shift * 6e4); loadBoard(); }
