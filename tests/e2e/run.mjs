@@ -286,6 +286,22 @@ await test("Warteschlange sendet nicht doppelt", async () => {
   eq(log.posts.filter((p) => p[0] === "trips").length, 1, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Warteschlange: zwei gleiche Handfahrten am selben Tag gehen beide raus", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-v1")) { const r = (at) => ({ uid: me, price: "", at, row: { from_station: "Bern", to_station: "Thun", stops: [], km: 0, rider: "Dilan", train: "", vehicle_type: "", vehicle_numbers: [], delay_min: 0, note: "", is_private: false, details: {}, traveled_on: "2026-12-01" } }); localStorage.setItem("komposition-queue-v1", JSON.stringify([r(1), r(2)])); } }, ME);
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(800);
+  eq(log.posts.filter((p) => p[0] === "trips").length, 2, "Anzahl POSTs"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Abgelehnte Check-ins sind sichtbar und lassen sich verwerfen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript((me) => { if (!localStorage.getItem("komposition-queue-failed-v1")) localStorage.setItem("komposition-queue-failed-v1", JSON.stringify([{ uid: me, price: "", at: 1, error: "new row violates row-level security policy", row: { from_station: "Bern", to_station: "Thun" } }])); }, ME);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-clearfail]");
+  ok((await page.textContent("main")).includes("Bern → Thun"), "abgelehnter Check-in nicht angezeigt");
+  await page.click("[data-clearfail]"); await page.waitForFunction(() => !document.querySelector("[data-clearfail]"));
+  eq(await page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-failed-v1"))), []); eq(log.errors, []); await ctx.close();
+});
+
 for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"]]) {
   await test(`Kein seitliches Überlaufen: ${name}, ${w} px`, async () => {
     const { ctx, page, log } = await setup(browser, { viewport: { width: w, height: h }, touch: w < 700 });

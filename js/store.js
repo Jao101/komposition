@@ -112,9 +112,10 @@ const freeLock = () => { try { localStorage.removeItem(LOCK); } catch { /* */ } 
 
 async function alreadySaved(q) {
   const r = q.row;
-  let b = sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station);
-  b = r.dep ? b.eq("dep", r.dep) : b.eq("train", r.train || "");
-  const { data, error } = await b.limit(1);
+  // Von Hand erfasste Fahrten haben keine Abfahrtszeit: nicht prüfen, sonst würde eine zweite gleiche Strecke am Tag verschluckt.
+  // Dann lieber eine seltene Doppelfahrt (lässt sich löschen) als eine verlorene.
+  if (!r.dep) return false;
+  const { data, error } = await sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station).eq("dep", r.dep).limit(1);
   if (error) throw error;
   return !!data?.length;
 }
@@ -158,3 +159,10 @@ async function doFlush() {
   return n;
 }
 export const failedCheckins = () => jget(FAILED, []).filter((q) => q.uid === S.me?.id);
+// Abgelehnte Check-ins: nochmals versuchen (zurück in die Warteschlange) oder verwerfen.
+export function retryFailed() {
+  const mineF = failedCheckins();
+  jset(QUEUE, [...jget(QUEUE, []), ...mineF.map(({ error, ...q }) => q)]);
+  jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit();
+}
+export function clearFailed() { jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit(); }
