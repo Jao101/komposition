@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Komposition – Zug-Check-in</title>
+<meta name="claude:search" content="Check-in-App für Zugfahrten in der Schweiz, ähnlich wie Träwelling. Man erfasst Fahrten samt Fahrzeugnummer und sieht Fahrzeugsammlung, Karte, Statistiken und eine Rangliste.">
+<style>
+:root{--bg:#f2f3f5;--card:#fff;--tx:#14181f;--mu:#667085;--ac:#c60018;--ln:#e3e6ea}
+@media(prefers-color-scheme:dark){:root{--bg:#101318;--card:#1b2028;--tx:#f0f2f5;--mu:#98a2b3;--ac:#ff4a5c;--ln:#2d3440}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.w{max-width:520px;margin:auto;padding:18px 14px 90px}header b{font-size:26px}header small{display:block;color:var(--mu)}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-top:14px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+input,select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font-size:16px}
+.b{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;font-size:16px}
+.r{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--ln)}.r:first-child{border:0}.r span{color:var(--mu);font-size:13px;display:block}
+#msg{color:var(--ac);font-size:14px;margin-top:8px}
+</style>
+<div class="w">
+<header><b>Komposition</b><small id="who">Zug-Check-in</small></header>
+<form class="c" id="login"><label for="email">E-Mail</label><input id="email" type="email" required><button class="b">Login-Link schicken</button><div id="lmsg"></div></form>
+<div id="app" hidden>
+<section id="v-checkin">
+<form class="c" id="f">
+<label for="from">Von</label><select id="from"></select>
+<label for="to">Nach</label><select id="to"></select>
+<label for="evu">Bahn</label><select id="evu"><option>SBBP</option><option>BLSP</option><option>SOB</option><option>THURBO</option><option>RhB</option><option>ZB</option><option>TPF</option><option>TRN</option><option>MBC</option><option>OeBB</option><option>VDBB</option></select>
+<label for="date">Datum</label><input id="date" type="date" required>
+<label for="zug">Zugnummer (nur Zahl)</label><input id="zug" placeholder="z. B. 717" inputmode="numeric" required>
+<button class="b" type="button" id="look">Fahrzeuge suchen</button>
+<label for="typ">Fahrzeugtyp</label><select id="typ"></select>
+<label for="nr">Fahrzeuge (mit Komma trennen)</label><input id="nr" placeholder="z. B. 502 015, 502 004">
+<label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
+<button class="b">Einchecken</button><div id="msg"></div>
+</form>
+<div class="c" id="feed"></div>
+</section>
+<section id="v-sammlung" hidden><div class="c" id="coll"></div></section>
+<style>
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.g .c{margin:0}.g b{font-size:24px;display:block}.g span{color:var(--mu);font-size:13px}
+svg{width:100%;display:block}
+</style>
+<section id="v-karte" hidden><div class="c"><svg id="map" viewBox="0 0 500 330"></svg></div><div class="g" id="stats"></div></section>
+<section id="v-rang" hidden><div class="c" id="rank"></div></section>
+<button class="b" id="out">Abmelden</button></div>
+</div>
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--ln)}
+nav button{flex:1;padding:12px 2px 16px;border:0;background:none;color:var(--mu);font-size:12px}nav button.on{color:var(--ac);font-weight:600}
+</style>
+<nav hidden><button data-v="checkin" class="on">Check-in</button><button data-v="sammlung">Sammlung</button><button data-v="karte">Karte</button><button data-v="rang">Rangliste</button></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb=supabase.createClient("https://yxqvgmqafgfdzpvdlvhe.supabase.co","sb_publishable_k92rls3cl_FDU40dCSXaQg_CcmQXaFN");let me=null,name="";
+const S={"Zürich HB":[47.378,8.540],"Bern":[46.949,7.439],"Basel SBB":[47.547,7.590],"Luzern":[47.050,8.310],"Rapperswil":[47.225,8.817],"St. Gallen":[47.423,9.370],"Chur":[46.853,9.529],"Olten":[47.352,7.908],"Biel/Bienne":[47.133,7.243],"Lausanne":[46.517,6.629],"Genève":[46.210,6.142],"Brig":[46.319,7.988],"Bellinzona":[46.195,9.029],"Lugano":[46.005,8.947]};
+const T=["Re 460","IC2000","FV-Dosto (RABe 502)","Giruno (RABe 501)","ICN (RABDe 500)","FLIRT (RABe 523)","DTZ (RABe 514)","KISS (RABe 511)","Traverso (RABe 526)","Anderes"];
+let trips=[],all=[];
+const $=i=>document.getElementById(i),h=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const km=t=>{const[a,b]=S[t.from],[c,d]=S[t.to];return Math.round(Math.hypot((a-c)*111,(b-d)*76))};
+const opt=a=>a.map(x=>`<option>${x}</option>`).join("");
+$("from").innerHTML=$("to").innerHTML=opt(Object.keys(S));$("to").selectedIndex=1;$("typ").innerHTML=opt(T);
+const row=(a,b,c)=>`<div class="r"><div>${a}<span>${b}</span></div><b>${c}</b></div>`;
+function draw(){
+$("feed").innerHTML=trips.slice().reverse().map(t=>row(h(t.from)+" → "+h(t.to),h(t.zug+" · "+t.typ+" · "+t.nrs.join(", ")),km(t)+" km")).join("");
+const m={};trips.forEach(t=>t.nrs.forEach(n=>{const k=t.typ+"|"+n;m[k]=(m[k]||0)+1}));
+$("coll").innerHTML=Object.entries(m).map(([k,n])=>{const[a,b]=k.split("|");return row(h(b),h(a),n+"×")}).join("");
+const p=([a,b])=>[(b-5.9)*108+25,(47.75-a)*165+30];
+let g=trips.map(t=>{const[a,b]=p(S[t.from]),[c,d]=p(S[t.to]);return`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(--ac)" stroke-width="3" stroke-linecap="round" opacity=".65"/>`}).join("");
+const used=new Set(trips.flatMap(t=>[t.from,t.to]));
+for(const n in S){const[x,y]=p(S[n]);g+=`<circle cx="${x}" cy="${y}" r="4.5" fill="${used.has(n)?"var(--ac)":"var(--mu)"}"/>`+(used.has(n)?`<text x="${x+7}" y="${y-6}" font-size="11" fill="var(--tx)">${n}</text>`:"")}
+$("map").innerHTML=g;
+const K=trips.reduce((s,t)=>s+km(t),0);
+$("stats").innerHTML=[[trips.length,"Fahrten"],[K,"km (Luftlinie)"],[Object.keys(m).length,"Fahrzeuge"],[trips.reduce((s,t)=>s+(+t.delay||0),0)+" min","Verspätung"]].map(([a,b])=>`<div class="c"><b>${a}</b><span>${b}</span></div>`).join("");
+const P={};all.forEach(t=>{if(S[t.from]&&S[t.to])P[t.rider]=(P[t.rider]||0)+km(t)});const R=Object.entries(P).sort((a,b)=>b[1]-a[1]);
+$("rank").innerHTML=R.map((x,i)=>row((i+1)+". "+h(x[0]),"gefahrene km",x[1]+" km")).join("");
+}
+async function load(){const{data,error}=await sb.from("trips").select("*").order("id");if(error){$("msg").textContent=error.message;return}
+all=data.map(r=>({uid:r.user_id,rider:r.rider,from:r.from_station,to:r.to_station,zug:r.train,typ:r.vehicle_type,nrs:r.vehicle_numbers,delay:r.delay_min}));
+trips=all.filter(t=>t.uid==me.id&&S[t.from]&&S[t.to]);draw()}
+async function show(s){me=s?.user||null;name="";
+if(me){const{data}=await sb.from("members").select("display_name").maybeSingle();name=data?.display_name||""}
+$("login").hidden=!!me;$("app").hidden=!me;document.querySelector("nav").hidden=!name;
+$("who").textContent=!me?"Zug-Check-in":name?"Hallo "+name:"Dein Konto ist noch nicht freigeschaltet.";
+["f","feed"].forEach(i=>$(i).hidden=!name);if(name)load()}
+sb.auth.onAuthStateChange((e,s)=>setTimeout(()=>show(s)));
+$("out").onclick=()=>sb.auth.signOut();
+$("login").onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithOtp({email:$("email").value,options:{emailRedirectTo:location.origin+location.pathname}});$("lmsg").textContent=error?error.message:"Schau in deine Mails und tippe auf den Link."};
+$("date").value=new Date().toLocaleDateString("sv");
+$("look").onclick=async()=>{$("msg").textContent="Suche…";
+const{data:{session}}=await sb.auth.getSession();
+try{const q=new URLSearchParams({evu:$("evu").value,date:$("date").value,train:$("zug").value.trim()});
+const r=await fetch("https://yxqvgmqafgfdzpvdlvhe.supabase.co/functions/v1/formation?"+q,{headers:{Authorization:"Bearer "+session.access_token}});
+if(!r.ok)throw 0;const t=JSON.stringify(await r.json());
+const e=[...new Set([...t.matchAll(/"evn":"?([^",}]+)/gi)].map(x=>x[1]))];
+const u=[...new Set(e.map(x=>{const d=x.replace(/\D/g,"");return d.length==12?d.slice(5,8)+" "+d.slice(8,11):x}))];
+$("nr").value=u.join(", ");$("msg").textContent=u.length?e.length+" Fahrzeugnummern gefunden":"Keine Formationsdaten für diesen Zug."
+}catch(x){$("msg").textContent="Nichts gefunden. Du kannst die Fahrzeuge von Hand eintragen."}};
+$("f").onsubmit=async e=>{e.preventDefault();if($("from").value==$("to").value){$("msg").textContent="Start und Ziel müssen verschieden sein.";return}
+const{error}=await sb.from("trips").insert({rider:name,from_station:$("from").value,to_station:$("to").value,train:$("zug").value,vehicle_type:$("typ").value,vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:+$("delay").value||0,traveled_on:$("date").value});
+if(error){$("msg").textContent=error.message;return}
+$("zug").value=$("nr").value="";$("delay").value=0;$("msg").textContent="Eingecheckt ✓";load()};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x==b));document.querySelectorAll("section").forEach(s=>s.hidden=s.id!="v-"+b.dataset.v)});
+</script></body></html>
