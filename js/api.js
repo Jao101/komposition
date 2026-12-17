@@ -14,8 +14,8 @@ async function getJSON(url, opts) {
 
 export const searchStations = async (q) => (await getJSON(API + "locations?type=station&query=" + encodeURIComponent(q))).stations.filter((x) => x.id);
 export const nearbyStations = async (lat, lon) => (await getJSON(API + `locations?type=station&x=${lat.toFixed(4)}&y=${lon.toFixed(4)}`)).stations.filter((x) => x.id);
-export async function stationboard(id, datetime) {
-  let u = API + "stationboard?limit=30&transportations[]=train&id=" + encodeURIComponent(id);
+export async function stationboard(id, datetime, transport = "train") {
+  let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
   if (datetime) u += "&datetime=" + encodeURIComponent(datetime.replace("T", " "));
   return (await getJSON(u)).stationboard;
 }
@@ -29,7 +29,7 @@ export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
 }
-export const railRoute = (points) => fn("route", { points });
+export const railRoute = (points, mode = "rail") => fn("route", { points, mode }); // mode: rail | road | ship
 
 /** Wandelt eine Stationboard-Zeile in unser Fahrtenmodell. */
 export function stopsOf(j, st) {

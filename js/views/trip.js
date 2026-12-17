@@ -4,6 +4,7 @@ import { html, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
 import { makeMap, lineOf, ensureRoute } from "../maps.js";
+import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
 
@@ -45,9 +46,9 @@ export function tripView(id) {
     const x = t(), el = main.querySelector("#tmap");
     if (!x || !el) return;
     if (map) layer.clearLayers(); else { map = makeMap(el); layer = L.layerGroup().addTo(map); }
-    const line = lineOf(x), P = (x.stops || []).filter((s) => s.c);
-    if (line.length > 1) L.polyline(line, { color: "#c60018", weight: 5, opacity: .85 }).addTo(layer);
-    P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: "#c60018", fillColor: i === 0 ? "#c60018" : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+    const line = lineOf(x), P = (x.stops || []).filter((s) => s.c), m = infoOf(x);
+    if (line.length > 1) L.polyline(line, { color: m.color, weight: 5, opacity: .85, dashArray: m.dash }).addTo(layer);
+    P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: m.color, fillColor: i === 0 ? m.color : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
     if (line.length > 1) map.fitBounds(L.latLngBounds(line), { padding: [24, 24], animate: false }); else if (P[0]) map.setView(P[0].c, 11, { animate: false });
     else el.innerHTML = '<div class="empty">Keine Koordinaten.</div>';
   };
@@ -57,6 +58,7 @@ export function tripView(id) {
     refresh(main) { // Karte behalten, nur den Rest neu zeichnen
       const old = main.querySelector("#tmap"); main.innerHTML = String(page());
       const el = main.querySelector("#tmap"); if (old && el && map) { el.replaceWith(old); drawMap(main); } else drawMap(main);
+      const x = t(); if (x) ensureRoute(x).then((ok) => ok && main.isConnected && drawMap(main)); // Fahrt kann erst nach dem Laden da sein (Seite direkt geöffnet)
     },
     mount(main) {
       drawMap(main);

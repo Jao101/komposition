@@ -2,6 +2,7 @@ import { sb, railRoute } from "./api.js";
 import { S } from "./store.js";
 import { pathKm } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
+import { infoOf } from "./lib/modes.js";
 
 export function makeMap(el) {
   const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([46.85, 8.2], 7);
@@ -15,13 +16,14 @@ export function makeMap(el) {
 export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((s) => s.c);
 
 const tried = new Set();
-/** Holt einmal pro Sitzung die Gleisroute (BRouter) und speichert sie, nur für eigene Fahrten. */
+/** Holt einmal pro Sitzung die Linie passend zum Verkehrsmittel (Schiene, Strasse, Fährlinie) und speichert sie samt km, nur für eigene Fahrten. */
 export async function ensureRoute(t) {
   const P = (t.stops || []).filter((s) => s.c);
-  if (t.route || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;
+  const kind = infoOf(t).route; // null = Seilbahn: Luftlinie ist richtig
+  if (!kind || t.route || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;
   tried.add(t.id);
   try {
-    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"));
+    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
     const { error } = await sb.from("trips").update({ route: g.line, km: g.km }).eq("id", t.id);
