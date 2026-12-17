@@ -31,13 +31,26 @@ export const searchStations = (q) => timetable(
 export const nearbyStations = (lat, lon) => timetable(
   async () => (await getJSON(API + `locations?type=station&x=${lat.toFixed(4)}&y=${lon.toFixed(4)}`, T8())).stations.filter((x) => x.id),
   async () => stationsFrom(await getJSON(SC + `completion.json?show_ids=1&show_coordinates=1&latlon=${lat.toFixed(4)},${lon.toFixed(4)}`, T8())));
-export const stationboard = (id, datetime, transport = "train") => timetable(
+const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {
     let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
     if (datetime) u += "&datetime=" + encodeURIComponent(datetime.replace("T", " "));
     return (await getJSON(u, T8())).stationboard;
   },
   async () => boardFrom(await getJSON(SC + `stationboard.json?limit=30&show_subsequent_stops=1&show_delays=1&show_tracks=1&transportation_types=${encodeURIComponent(transport)}&stop=${encodeURIComponent(id)}` + whenParams(datetime), T8())));
+
+// Abfahrtstafel: zuerst die offizielle Schnittstelle (OJP, über unsere Edge Function «timetable», braucht Anmeldung),
+// bei jedem Fehler (kein Schlüssel, Ausfall, leere Antwort) die bisherigen Dienste.
+export async function stationboard(id, datetime, transport = "train") {
+  if (navigator.onLine !== false) {
+    try {
+      const when = datetime ? new Date(datetime).toISOString() : "";
+      const r = await fn("timetable", { stop: id, transport, ...(when && when !== "Invalid Date" ? { when } : {}) });
+      if (r?.stationboard?.length) { source.fallback = false; return r.stationboard; }
+    } catch { /* weiter mit den anderen Diensten */ }
+  }
+  return stationboardOld(id, datetime, transport);
+}
 
 async function fn(name, params) {
   const { data: { session } } = await sb.auth.getSession();
