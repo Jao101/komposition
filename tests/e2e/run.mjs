@@ -33,6 +33,7 @@ const TRIPS = [
   mk({ id: 2, from_station: "Zürich HB", to_station: "Chur", train: "563", category: "IC", vehicle_numbers: ["502 015", "502 004"], vehicle_type: "FV-Dosto", km: 118, points: 18, traveled_on: "2026-11-30", dep: "2026-11-30T10:00:00Z", arr: "2026-11-30T11:30:00Z", details: { wagon: "7", class: "2. Klasse" }, stops: [st("Zürich HB", 47.3779, 8.5403, "2026-11-30T10:00:00Z"), st("Sargans", 47.0451, 9.4417, "2026-11-30T11:00:00Z"), st("Chur", 46.853, 9.5293, "2026-11-30T11:30:00Z")], price: 28.4 }),
   mk({ id: 1, from_station: "Rapperswil", to_station: "Zürich HB", km: 33, points: 9, traveled_on: "2026-10-12", dep: "2026-10-12T06:00:00Z", arr: "2026-10-12T06:40:00Z", delay_min: 61, vehicle_numbers: ["511 042"], stops: [st("Rapperswil", 47.2249, 8.8167), st("Zürich HB", 47.3779, 8.5403)] }),
 ];
+TRIPS.unshift(mk({ id: 4, from_station: "Neuchâtel, Gare Nord Süd-Eingang", to_station: "Lausanne-Flon Metro Ouchy-Richtung", km: 400, points: 20, delay_min: 70, traveled_on: "2026-11-01", dep: "2026-11-01T06:00:00Z", arr: "2026-11-01T09:00:00Z", details: { ticket: "Streckenabonnement Zürcher Verkehrsverbund Zone 110 und 120", wagon: "ZwölfhundertVierunddreissig" }, stops: [st("Neuchâtel, Gare Nord Süd-Eingang", 47, 7), st("Lausanne-Flon Metro Ouchy-Richtung", 46.5, 6.6)] }));
 const PRICES = [{ trip_id: 2, user_id: ME, price: 28.4 }];
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authenticated", exp: 4102444800, email: "test@example.invalid" })}.sig`;
@@ -104,7 +105,7 @@ const browser = await chromium.launch();
 await test("Feed zeigt Fahrten, Fahrzeuge und eigene Preise nicht bei anderen", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE); await page.waitForSelector(".trip");
-  eq(await page.locator(".trip").count(), 3);
+  eq(await page.locator(".trip").count(), 4);
   ok((await page.textContent("main")).includes("Oberdeck!"), "Notiz von Mia fehlt");
   ok(await page.locator("a.tag", { hasText: "502 015" }).count() >= 1, "Fahrzeug-Link fehlt");
   await shot(page, "01-feed");
@@ -266,7 +267,7 @@ await test("Folgen mit Migration: folgen, Feed-Filter, entfolgen", async () => {
   await page.click("[data-follow]"); await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.includes("Folge ich"));
   await page.waitForTimeout(300); eq(log.posts.find((p) => p[0] === "follow")[1], { followee_id: FRIEND });
   await page.goto(BASE); await page.waitForSelector("[data-scope=folge]"); await page.click("[data-scope=folge]");
-  eq(await page.locator(".trip").count(), 3); // Mia + meine
+  eq(await page.locator(".trip").count(), 4); // Mia + meine
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector("[data-follow]"); await page.click("[data-follow]");
   await page.waitForFunction(() => document.querySelector("[data-follow]").textContent.trim() === "Folgen");
   await page.waitForTimeout(300); ok(log.posts.some((p) => p[0] === "unfollow"), "kein DELETE"); eq(log.errors, []); await ctx.close();
@@ -286,7 +287,7 @@ for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android
     const { ctx, page, log } = await setup(browser, { viewport: { width: w, height: h }, touch: w < 700 });
     log.profiles = []; log.follows = [];
     const bad = [];
-    for (const r of ["#/", "#/checkin", "#/fahrt/2", "#/fahrzeuge", "#/fahrzeug/502%20015", "#/ich", "#/karte", "#/einstellungen"]) {
+    for (const r of ["#/", "#/checkin", "#/fahrt/2", "#/fahrt/4", "#/fahrzeuge", "#/fahrzeug/502%20015", "#/ich", "#/karte", "#/einstellungen"]) {
       await page.goto(BASE + r); await page.waitForSelector("main"); await page.waitForTimeout(500);
       const o = await page.evaluate(() => { const w = document.documentElement.clientWidth; const wide = [...document.querySelectorAll("main *")].filter((e) => !e.closest(".leaflet-container, .chips.scroll") && e.getBoundingClientRect().right > w + 1).slice(0, 2).map((e) => e.tagName + "." + e.className); return { over: document.documentElement.scrollWidth - w, wide }; });
       if (o.over > 1 || o.wide.length) bad.push(`${r}: +${o.over}px ${o.wide.join(",")}`);
