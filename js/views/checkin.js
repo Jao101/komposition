@@ -9,8 +9,8 @@ import { previewPoints } from "../lib/points.js";
 import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
 
 // Zustand des laufenden Check-ins (bleibt beim Hin- und Herwechseln der Tabs erhalten)
-let ck = { step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null };
-const reset = () => (ck = { step: "start", st: null, board: [], filter: "alle", when: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
+let ck = { step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null };
+const reset = () => (ck = { step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
 const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : "SBBP"; };
@@ -31,14 +31,18 @@ export function checkinView(preStation) {
     return html`${fresh ? html`<button class="card btn-card" data-transfer="${last.id}" style="width:100%;text-align:left;border:2px solid var(--ac)"><div class="mu">Umsteigen</div><b>Weiter ab ${last.to_station}</b></button>` : ""}
       <div class="card"><button class="btn" data-gps>📍 Abfahrten in meiner Nähe</button>
         <div class="search" style="margin-top:12px">${icon.search}<input id="q" placeholder="Bahnhof suchen" autocomplete="off" enterkeyhint="search"></div>
-        <div id="hits" class="list" style="margin-top:8px"></div></div>
+        <div id="hits" class="list" style="margin-top:8px"></div>
+        <details id="late" style="margin-top:12px" ${ck.when || ck.to ? "open" : ""}><summary style="font-weight:600;cursor:pointer">Fahrt nachtragen (anderes Datum, Ziel)</summary>
+          <label class="f" for="qwhen">Abfahrt am (leer = jetzt)</label><input id="qwhen" type="datetime-local" value="${ck.when}">
+          <label class="f" for="qto">Nach (optional)</label><input id="qto" placeholder="z. B. Zürich HB" value="${ck.to}" autocomplete="off" maxlength="60">
+          <p class="mu" style="margin:8px 0 0">Dann Bahnhof wählen: du siehst die Abfahrten zu dieser Zeit${""}, Züge die im Ziel halten stehen zuoberst. Nachträglich gibt es nur 1 Punkt. Der Fahrplan reicht etwa 7 Tage zurück, ältere Fahrten gehen nur von Hand.</p></details></div>
       ${recent.length ? html`<div><div class="sec">Zuletzt</div><div class="chips scroll">${recent.map((n) => html`<button class="chip" data-st="${n}">${n}</button>`)}</div></div>` : ""}
       ${routes.length ? html`<div><div class="sec">Meine Strecken</div><div class="card list">${routes.map(([r]) => { const [a, b] = r.split("→"); return html`<button class="li tap" data-st="${a}" data-hint="${b}"><div class="grow"><b>${a}</b> → ${b}</div><span class="chev">›</span></button>`; })}</div></div>` : ""}
       <button class="btn g" data-manual>Fahrt von Hand erfassen</button>`;
   }
 
   async function pick(stOrName, hint) {
-    ck.hint = hint || null; ck.prev = ck.prev;
+    ck.hint = hint || ck.to || null; ck.filter = ck.hint ? "hint" : "alle"; ck.prev = ck.prev;
     let st = stOrName;
     try { if (typeof st === "string") { const L = await searchStations(st); st = L[0]; if (!st) throw 0; } } catch { return toast("Bahnhof nicht gefunden."); }
     ck.st = st; go("board"); await loadBoard();
@@ -46,21 +50,26 @@ export function checkinView(preStation) {
   async function loadBoard() {
     ck.board = null; draw();
     try { ck.board = await stationboard(ck.st.id, ck.when); } catch { ck.board = []; toast("Abfahrten konnten nicht geladen werden."); }
+    if (ck.filter === "hint" && !ck.board.some(hintMatch)) ck.filter = "alle"; // kein Zug hält im Ziel: alles zeigen
     draw();
   }
 
   // ---------- Schritt 2: Abfahrten ----------
   function board() {
-    const L = (ck.board || []).filter((j) => ck.filter === "alle" || kind(j.category) === ck.filter);
+    const L = (ck.board || []).filter((j) => ck.filter === "alle" || (ck.filter === "hint" ? hintMatch(j) : kind(j.category) === ck.filter));
     const kinds = uniq((ck.board || []).map((j) => kind(j.category)));
     return html`<div class="row"><div class="grow"><h2 style="font-size:22px">${ck.st.name}</h2><div class="mu">${ck.when ? "ab " + ck.when.replace("T", " ") : "ab jetzt"}</div></div><button class="chip" data-back>Anderer Bahnhof</button></div>
       <div class="row" style="margin:12px 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 min</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 min</button><input id="when" type="datetime-local" value="${ck.when}" style="flex:1 1 100%;padding:8px"></div>
-      ${kinds.length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || kinds.includes(k)).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
+      ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
+      ${kinds.length > 1 || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + ck.hint : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
+        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
   }
+  const old7 = () => ck.when && Date.now() - new Date(ck.when) > 7 * 864e5;
   const load2 = (j) => { const c = j.stop?.prognosis?.capacity2nd; return c >= 1 && c <= 3 ? " · " + ["wenig besetzt", "mittel besetzt", "stark besetzt"][c - 1] : ""; };
-  const hintMatch = (j) => ck.hint && (j.passList || []).some((p) => p.station?.name === ck.hint);
+  const sameName = (a, b) => !!a && !!b && String(a).toLowerCase().includes(String(b).toLowerCase());
+  const hintName = () => { for (const j of ck.board || []) { const p = (j.passList || []).slice(1).find((p) => sameName(p.station?.name, ck.hint)); if (p) return p.station.name; } return ck.hint; };
+  const hintMatch = (j) => !!ck.hint && (j.passList || []).slice(1).some((p) => sameName(p.station?.name, ck.hint));
 
   function chooseJourney(j) {
     ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = "";
@@ -73,7 +82,7 @@ export function checkinView(preStation) {
     const j = ck.j, usual = count(mine().filter((t) => t.from_station === ck.st.name).map((t) => t.to_station)).map(([n]) => n);
     const q = (ck.exitQ || "").toLowerCase();
     const stops = ck.P.map((p, i) => ({ ...p, i })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
-    const fav = stops.filter((p) => usual.includes(p.n) || p.n === ck.hint).sort((a, b) => (a.n === ck.hint ? -1 : b.n === ck.hint ? -1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
+    const fav = stops.filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
     const row = (p) => html`<button class="li tap" data-x="${p.i}"><div class="grow"><b>${p.n}</b></div><span class="mu">${p.t ? hm(p.t) : ""}${p.d > 0 ? html` <span class="bad">+${p.d}'</span>` : ""}</span></button>`;
     return html`<div class="row">${lineBadge(j)}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure)}</div></div><button class="chip" data-back>Zurück</button></div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
@@ -187,7 +196,7 @@ export function checkinView(preStation) {
       try {
         const L = (await searchStations(v)).slice(0, 6); if (k !== seq) return;
         hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><b>${x.name}</b></button>`));
-        hits.querySelectorAll("button").forEach((b) => (b.onclick = () => { ck.hint = null; ck.st = L[b.dataset.hit]; go("board"); loadBoard(); }));
+        hits.querySelectorAll("button").forEach((b) => (b.onclick = () => { ck.hint = ck.to || null; ck.filter = ck.hint ? "hint" : "alle"; ck.st = L[b.dataset.hit]; go("board"); loadBoard(); }));
       } catch { toast("Bahnhofsuche geht gerade nicht."); }
     }, 250);
   }
@@ -199,7 +208,7 @@ export function checkinView(preStation) {
       try {
         const L = (await nearbyStations(p.coords.latitude, p.coords.longitude)).slice(0, 4);
         if (!L.length) throw 0;
-        ck.hint = null;
+        ck.hint = ck.to || null; ck.filter = ck.hint ? "hint" : "alle";
         if (L.length === 1 || L[0].distance < 150) { ck.st = L[0]; go("board"); loadBoard(); return; }
         const hits = el("#hits"); btn.textContent = "📍 Abfahrten in meiner Nähe";
         hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><div class="grow"><b>${x.name}</b></div><span class="mu">${x.distance ? num(x.distance) + " m" : ""}</span></button>`));
@@ -210,7 +219,7 @@ export function checkinView(preStation) {
 
   return {
     title: "Check-in", noQueue: false,
-    refresh() { if (ck.step === "start" && !el("#q")?.value) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen busy: () => ck.step === "confirm",
+    refresh() { if (ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen busy: () => ck.step === "confirm",
     html: () => html`<div class="stack" id="ck"></div>`,
     mount(m) {
       main = m;
@@ -219,7 +228,7 @@ export function checkinView(preStation) {
         const d = b.dataset;
         if (d.gps !== undefined) gps(b);
         else if (d.st) pick(d.st, d.hint);
-        else if (d.transfer) { const t = S.trips.find((t) => t.id == d.transfer); ck.prev = t.id; ck.when = t.arr ? zurichLocalInput(t.arr) : ""; ck.hint = null; pick(t.to_station); }
+        else if (d.transfer) { const t = S.trips.find((t) => t.id == d.transfer); ck.prev = t.id; ck.when = t.arr ? zurichLocalInput(t.arr) : ""; ck.to = ""; ck.hint = null; pick(t.to_station); }
         else if (d.manual !== undefined) { ck.manual = true; go("confirm"); }
         else if (d.back !== undefined) { if (ck.step === "confirm" && !ck.manual) go("exit"); else if (ck.step === "exit") go("board"); else { reset(); go("start"); } }
         else if (d.j !== undefined) chooseJourney(ck.board[+d.j]);
@@ -231,8 +240,8 @@ export function checkinView(preStation) {
         else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
         else if (d.send !== undefined) send(b);
       });
-      m.addEventListener("input", (e) => { if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
-      m.addEventListener("change", (e) => { if (e.target.id === "when") { ck.when = e.target.value; loadBoard(); } });
+      m.addEventListener("input", (e) => { if (e.target.id === "qto") ck.to = e.target.value.trim(); if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
+      m.addEventListener("change", (e) => { if (e.target.id === "qwhen") ck.when = e.target.value; if (e.target.id === "when") { ck.when = e.target.value; loadBoard(); } });
       if (preStation) { reset(); pick(preStation); } else draw();
     },
   };

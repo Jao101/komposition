@@ -183,6 +183,22 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuerst", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.click("#late summary"); await page.fill("#qwhen", "2026-12-01T08:15"); await page.fill("#qto", "zürich hb"); await shot(page, "19-nachtragen-start");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await shot(page, "20-nachtragen-board");
+  ok(boards.some((u) => u.includes("2026-12-01") && u.includes("08:15")), "Datum/Zeit nicht an die Abfahrtstafel gegeben: " + boards.join(" | "));
+  eq(await page.locator("[data-j]").count(), 4, "nur Züge mit Halt in Zürich HB");
+  ok((await page.textContent("main")).includes("Hält in Zürich HB"), "Filter-Chip fehlt");
+  await page.click("[data-filter='alle']"); eq(await page.locator("[data-j]").count(), 8, "alle Züge");
+  ok((await page.textContent("main")).includes("letzten 7 Tage"), "Hinweis zu alten Fahrten fehlt"); // 2026-12-01 ist mehr als 7 Tage her ab heute (17.12.)
+  await page.fill("#when", new Date(Date.now() - 36e5).toISOString().slice(0, 16)); await page.waitForFunction(() => !document.body.textContent.includes("letzten 7 Tage"));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in per Standort", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");
