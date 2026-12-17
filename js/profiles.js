@@ -39,7 +39,7 @@ export async function shrink(file, max = 256) {
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Bild nicht lesbar"))), "image/jpeg", 0.85));
 }
 
@@ -53,22 +53,32 @@ export function editProfile(onDone) {
   const form = s.el.querySelector("form");
   const save = async (patch) => {
     const { error } = await sb.from("profiles").upsert({ user_id: S.me.id, bio: mine?.bio || "", avatar_path: mine?.avatar_path || null, ...patch });
-    if (error) return toast(error.message);
+    if (error) { toast(error.message); return false; }
     await loadProfiles(); emit(); s.close(); onDone?.(); toast("Gespeichert ✓");
+    return true;
   };
+  const btn = form.querySelector(".btn:not(.s)");
+  const busy = (b) => form.querySelectorAll("button").forEach((x) => (x.disabled = b));
+  // Reihenfolge: erst neues Bild hochladen, dann Datenbank umstellen, erst danach das alte Bild löschen.
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (btn.disabled) return;
     const f = e.target.img.files[0], patch = { bio: e.target.bio.value.trim() };
+    busy(true);
+    let uploaded = null;
     try {
       if (f) {
         const path = `${S.me.id}/avatar-${Date.now()}.jpg`;
         const { error } = await sb.storage.from("avatars").upload(path, await shrink(f), { contentType: "image/jpeg" });
-        if (error) return toast(error.message);
-        patch.avatar_path = path;
-        if (mine?.avatar_path) sb.storage.from("avatars").remove([mine.avatar_path]); // altes Bild aufräumen
+        if (error) throw error;
+        uploaded = path; patch.avatar_path = path;
       }
-    } catch (err) { return toast(err.message); }
-    save(patch);
+    } catch (err) { busy(false); return toast(err.message); }
+    if (await save(patch)) { if (uploaded && mine?.avatar_path) sb.storage.from("avatars").remove([mine.avatar_path]); }
+    else { busy(false); if (uploaded) sb.storage.from("avatars").remove([uploaded]); }
   };
-  form.querySelector("[data-rm]")?.addEventListener("click", async () => { await sb.storage.from("avatars").remove([mine.avatar_path]); save({ avatar_path: null }); });
+  form.querySelector("[data-rm]")?.addEventListener("click", async () => {
+    busy(true);
+    if (await save({ avatar_path: null })) sb.storage.from("avatars").remove([mine.avatar_path]); else busy(false);
+  });
 }

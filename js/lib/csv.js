@@ -6,7 +6,7 @@ export function parseCSV(x) {
   for (let i = 0; i < x.length; i++) {
     const c = x[i];
     if (q) { if (c === '"') { if (x[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
-    else if (c === '"' && !f) q = true;
+    else if (c === '"' && !f.trim()) { q = true; f = ""; }
     else if (c === d) { r.push(f); f = ""; }
     else if (c === "\n" || c === "\r") { if (c === "\r" && x[i + 1] === "\n") i++; r.push(f); f = ""; if (r.some((v) => v.trim())) R.push(r); r = []; }
     else f += c;
@@ -26,7 +26,7 @@ export function parseDate(v) {
 }
 
 export const FIELDS = [
-  ["date", "Datum *", /datum|date|depart|abfahrt|start.*(time|zeit)/i],
+  ["date", "Datum *", /datum|date|depart|abfahrt(?!sort)|start.*(time|zeit)/i],
   ["from", "Von *", /^von|from|origin|start|abfahrtsort/i],
   ["to", "Nach *", /^nach|^to|dest|ziel|arrival|ankunft/i],
   ["train", "Zug", /^zug|line|linie|train|number/i],
@@ -40,4 +40,4 @@ export const guessColumns = (header) =>
 /** Zellen, die mit = + - @ beginnen, werden beim Export entschärft (CSV-Injection). */
 export const csvCell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 export const toCSV = (rows) => "\ufeff" + rows.map((r) => r.map(csvCell).join(";")).join("\n");
-export const unCell = (s) => String(s ?? "").trim().replace(/^'(?=[=+\-@])/, "");
+export const unCell = (s) => String(s ?? "").trim().replace(/^'(?=[=+\-@\t\r])/, "");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
-import { parseCSV, parseDate, guessColumns, toCSV } from "../../js/lib/csv.js";
+import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges } from "../../js/lib/stats.js";
 import { html, esc } from "../../js/lib/util.js";
 import { duration, ago } from "../../js/lib/format.js";
@@ -77,4 +77,11 @@ test("Statistik", () => {
 test("Formate", () => {
   assert.equal(duration(75), "1 h 15 min");
   assert.equal(ago(new Date(Date.now() - 5 * 60000)), "vor 5 Min.");
+});
+
+test("CSV: Leerzeichen vor dem Anführungszeichen, Tab-Zellen, Abfahrtsort", () => {
+  assert.deepEqual(parseCSV('a;b\n x; "p;q"\n'), [["a", "b"], [" x", "p;q"]]);
+  assert.deepEqual(parseCSV(toCSV([["\tx"], ["-5"], ["=1+1"]])).map((r) => unCell(r[0])), ["\tx", "-5", "=1+1"]);
+  const g = guessColumns(["Abfahrtsort", "Ankunftsort", "Datum"]);
+  assert.equal(g.from, 0); assert.equal(g.date, 2);
 });

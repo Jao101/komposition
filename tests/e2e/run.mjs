@@ -57,7 +57,11 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (p.startsWith("/functions/v1/route")) return json(route, { error: "x" }, 500);
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/trips") {
-      if (m === "GET") return json(route, log.trips);
+      if (m === "GET") { // eq.-Filter der Abfrage beachten (z. B. Doppelt-Prüfung der Warteschlange)
+        let rows = log.trips;
+        for (const [k, v] of u.searchParams) if (v.startsWith("eq.")) rows = rows.filter((t) => String(t[k] ?? "") === v.slice(3));
+        return json(route, rows);
+      }
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
       if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
