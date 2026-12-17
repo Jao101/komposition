@@ -1,0 +1,15 @@
+// Distanzen. Koordinaten sind [lat, lon].
+export const dist = (a, b) => {
+  const r = Math.PI / 180;
+  const x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
+};
+
+/** Luftlinie entlang der Halte (km, gerundet). */
+export const pathKm = (stops) =>
+  Math.round(stops.reduce((n, p, i) => (i && p.c && stops[i - 1].c ? n + dist(stops[i - 1].c, p.c) : n), 0));
+
+/** Länge einer Polyline [[lat,lon],...] in km. */
+export const lineKm = (line) => line.reduce((n, p, i) => (i ? n + dist(line[i - 1], p) : 0), 0);
+
+export const OLD_STATIONS = { "Zürich HB": [47.378, 8.540], "Bern": [46.949, 7.439], "Basel SBB": [47.547, 7.590], "Luzern": [47.050, 8.310], "Rapperswil": [47.225, 8.817], "St. Gallen": [47.423, 9.370], "Chur": [46.853, 9.529], "Olten": [47.352, 7.908], "Biel/Bienne": [47.133, 7.243], "Lausanne": [46.517, 6.629], "Genève": [46.210, 6.142], "Brig": [46.319, 7.988], "Bellinzona": [46.195, 9.029], "Lugano": [46.005, 8.947] };

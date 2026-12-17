@@ -1,0 +1,109 @@
+import { sb } from "../api.js";
+import { S, tripById, load, mine, flushQueue } from "../store.js";
+import { html, uniq } from "../lib/util.js";
+import { ago, hm, dateDe, duration, minutes, num, zurichDate } from "../lib/format.js";
+import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
+import { makeMap, lineOf, ensureRoute } from "../maps.js";
+import { bindCards, toggleLike } from "./cards.js";
+
+export function tripView(id) {
+  const t = () => tripById(id);
+  const page = () => {
+    const x = t();
+    if (!x) return html`<div class="card">${S.loaded ? emptyBox("🔒", "Diese Fahrt gibt es nicht oder sie ist privat.") : html`<div class="skel"></div>`}</div>`;
+    const own = x.user_id === S.me.id, d = x.details || {}, min = minutes(x);
+    const L = S.likes.filter((l) => l.trip_id === x.id), C = S.comments.filter((c) => c.trip_id === x.id), liked = L.some((l) => l.user_id === S.me.id);
+    const mates = uniq(S.trips.filter((o) => o.id !== x.id && o.user_id !== x.user_id && !o.is_private && x.train && o.train === x.train && o.traveled_on === x.traveled_on).map((o) => o.rider));
+    const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
+    const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
+    const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
+    const stops = (x.stops || []).filter((s) => s.n);
+    return html`<div class="stack">
+      <div class="card"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
+        <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
+        ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep)}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span><b>${hm(x.arr)}</b></div>` : ""}
+        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div></div>
+      <div class="map sm" id="tmap"></div>
+      ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
+      ${x.vehicle_numbers.length ? html`<div class="card"><h3>Fahrzeug${x.vehicle_numbers.length > 1 ? "e" : ""}${vtype(x) ? " · " + vtype(x) : ""}</h3><div class="tags" style="margin-top:0">${vehicleLinks(x.vehicle_numbers)}</div>${same.length ? html`<div class="mu" style="margin-top:8px">🤝 ${uniq(same.map((o) => o.rider)).join(", ")} ${same.length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}</div>` : ""}
+      ${mates.length ? html`<div class="card">🤝 <b>${mates.join(", ")}</b> sass im selben Zug.</div>` : ""}
+      ${x.note ? html`<div class="card">${x.note}</div>` : ""}
+      ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu">${k}</span><b class="right">${v}</b></div>`)}</div>` : ""}
+      ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t)}</span>` : ""}</div>`)}</div></div>` : ""}
+      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="mu" style="border:0;background:none">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
+        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required placeholder="Kommentar schreiben …" class="grow"><button class="btn sm">Senden</button></form></div>
+      <div class="row"><button class="btn s" data-like="${x.id}">${liked ? "♥ Gefällt mir" : "♡ Gefällt mir"} · ${L.length}</button>${own ? html`<button class="btn s" data-edit>Bearbeiten</button>` : ""}</div>
+      ${own ? html`<button class="btn s" data-del style="color:var(--bad)">Fahrt löschen</button>` : ""}
+    </div>`;
+  };
+
+  let map, layer;
+  const drawMap = (main) => {
+    const x = t(), el = main.querySelector("#tmap");
+    if (!x || !el) return;
+    if (map) layer.clearLayers(); else { map = makeMap(el); layer = L.layerGroup().addTo(map); }
+    const line = lineOf(x), P = (x.stops || []).filter((s) => s.c);
+    if (line.length > 1) L.polyline(line, { color: "#c60018", weight: 5, opacity: .85 }).addTo(layer);
+    P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: "#c60018", fillColor: i === 0 ? "#c60018" : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+    if (line.length > 1) map.fitBounds(L.latLngBounds(line), { padding: [24, 24], animate: false }); else if (P[0]) map.setView(P[0].c, 11, { animate: false });
+    else el.innerHTML = '<div class="empty">Keine Koordinaten.</div>';
+  };
+
+  return {
+    back: "#/", title: "Fahrt", keepScroll: true, html: page,
+    refresh(main) { // Karte behalten, nur den Rest neu zeichnen
+      const old = main.querySelector("#tmap"); main.innerHTML = String(page());
+      const el = main.querySelector("#tmap"); if (old && el && map) { el.replaceWith(old); drawMap(main); } else drawMap(main);
+    },
+    mount(main) {
+      drawMap(main);
+      const x = t();
+      if (x) ensureRoute(x).then((ok) => ok && main.isConnected && drawMap(main));
+      if (location.hash.endsWith("#k")) main.querySelector("#k")?.scrollIntoView();
+      bindCards(main);
+      main.addEventListener("click", async (e) => {
+        const b = e.target.closest("button"); if (!b) return; const x = t();
+        if (b.dataset.like) toggleLike(x.id);
+        else if (b.dataset.edit !== undefined) edit(x);
+        else if (b.dataset.cdel) { const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
+        else if (b.dataset.del !== undefined) {
+          if (!(await confirmSheet("Fahrt löschen?", `${x.from_station} → ${x.to_station} wird endgültig gelöscht.`, "Löschen"))) return;
+          const { error } = await sb.from("trips").delete().eq("id", x.id); if (error) return toast(error.message);
+          await load(); location.hash = "#/";
+        }
+      });
+      main.addEventListener("submit", async (e) => {
+        if (!e.target.matches("[data-com]")) return; e.preventDefault();
+        const inp = e.target.querySelector("input"), body = inp.value.trim(); if (!body) return;
+        const { error } = await sb.from("comments").insert({ trip_id: +id, author: S.name, body }); if (error) return toast(error.message);
+        inp.value = ""; await load();
+      });
+      return () => { map?.remove(); map = null; };
+    },
+  };
+}
+
+function edit(t) {
+  const d = t.details || {};
+  const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
+    <label class="f">Fahrzeuge (mit Komma)</label><input name="nr" value="${t.vehicle_numbers.join(", ")}">
+    <label class="f">Fahrzeugtyp</label><input name="typ" value="${t.vehicle_type}">
+    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" value="${t.delay_min}">
+    <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note}">
+    <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
+    <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
+    <label class="f">Ticket</label><input name="ticket" maxlength="60" value="${d.ticket || ""}">
+    <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" value="${t.price ?? ""}">
+    <label class="chk"><input type="checkbox" name="priv" ${t.is_private ? "checked" : ""}>Nur für mich sichtbar</label>
+    <button class="btn" style="margin-top:14px">Speichern</button></form>`);
+  s.el.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault(); const f = new FormData(e.target), v = (k) => String(f.get(k) || "").trim();
+    const { error } = await sb.from("trips").update({ vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
+      details: Object.fromEntries(["wagon", "seat", "class", "ticket"].map((k) => [k, v(k)]).filter((x) => x[1])) }).eq("id", t.id);
+    if (error) return toast(error.message);
+    const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
+    if (r.error) return toast(r.error.message);
+    s.close(); toast("Gespeichert ✓"); await load();
+  };
+}

@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pathKm, dist } from "../../js/lib/geo.js";
+import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
+import { previewPoints, baseFor } from "../../js/lib/points.js";
+import { parseCSV, parseDate, guessColumns, toCSV } from "../../js/lib/csv.js";
+import { summarize, longestStreak, badges } from "../../js/lib/stats.js";
+import { html, esc } from "../../js/lib/util.js";
+import { duration, ago } from "../../js/lib/format.js";
+
+test("Distanz Zürich–Bern ~ 95 km Luftlinie", () => {
+  const d = dist([47.378, 8.54], [46.949, 7.439]);
+  assert.ok(d > 90 && d < 100, d);
+  assert.equal(pathKm([{ c: [47.378, 8.54] }, { n: "x" }, { c: [46.949, 7.439] }]), 0);
+});
+
+test("EVN: Triebzug vs. Wagen", () => {
+  assert.deepEqual(parseEvn("94 85 0 502 015-2"), { kind: "unit", uic: "94", series: "502", number: "502 015", evn: "948505020152" });
+  assert.equal(parseEvn("50 85 20-73 301-4").kind, "coach");
+  assert.equal(parseEvn("abc"), null);
+});
+
+test("extractUnits ignoriert Wagen", () => {
+  const j = { f: [{ evn: "948505020152" }, { evn: "508520733014" }, { evn: "508520733015" }, { evn: "918544600123" }] };
+  assert.deepEqual(extractUnits(j), { units: ["502 015", "460 012"], coaches: 2 });
+});
+
+test("Typen", () => {
+  assert.equal(typeOf("502 015"), "FV-Dosto");
+  assert.equal(typeOf("526 650", "THURBO"), "GTW");
+  assert.equal(typeFor(["511 001", "512 002", "999 001"]), "KISS");
+  assert.equal(typeOf("12"), "");
+});
+
+test("Punkte-Vorschau wie Trigger", () => {
+  const dep = "2026-01-01T10:00:00Z", arr = "2026-01-01T11:00:00Z", now = +new Date("2026-01-01T10:30:00Z");
+  assert.equal(baseFor("IC"), 10);
+  assert.equal(previewPoints({ category: "IC", km: 100, dep, arr, now }), 20);
+  assert.equal(previewPoints({ category: "IC", km: 100, dep, arr, now: +new Date("2026-01-01T09:20:00Z") }), 5);
+  assert.equal(previewPoints({ category: "IC", km: 100, dep, arr, now: +new Date("2026-01-01T05:00:00Z") }), 1);
+  assert.equal(previewPoints({ category: "IC", km: 100, now }), 0);
+});
+
+test("CSV", () => {
+  const r = parseCSV('\ufeffDatum;Von;Nach\n"17.12.2026";"Bern";"Zürich ""HB"""\n');
+  assert.equal(r.length, 2);
+  assert.equal(r[1][2], 'Zürich "HB"');
+  assert.equal(parseDate("17.12.2026"), "2026-12-17");
+  assert.equal(parseDate("2026-02-30"), null);
+  assert.deepEqual(guessColumns(r[0]), { date: 0, from: 1, to: 2, train: -1, typ: -1, nrs: -1, note: -1 });
+  assert.match(toCSV([["=1+1"]]), /"'=1\+1"/);
+});
+
+test("html escaped Werte", () => {
+  assert.equal(String(html`<b>${"<i>"}</b>${[1, html`<u>x</u>`]}`), "<b>&lt;i&gt;</b>1<u>x</u>");
+  assert.equal(esc(`"'`), "&quot;&#39;");
+});
+
+const T = (o) => ({ id: 1, traveled_on: "2026-03-01", km: 10, delay_min: 0, vehicle_numbers: [], stops: [], points: 5, operator: "SBB", category: "IC", ...o });
+test("Statistik", () => {
+  const trips = [T({ traveled_on: "2026-03-01", vehicle_numbers: ["502 015"] }), T({ traveled_on: "2026-03-02", km: 30, vehicle_numbers: ["502 015", "bla"] }), T({ traveled_on: "2025-12-31", delay_min: 61 })];
+  const s = summarize(trips, "2026");
+  assert.equal(s.n, 2); assert.equal(s.km, 40); assert.deepEqual(s.vehicles, [["502 015", 2]]);
+  assert.equal(s.perMonth[2].value, 40);
+  assert.equal(s.streak, 2);
+  assert.equal(longestStreak(["2026-01-01", "2026-01-03"]), 1);
+  assert.ok(badges(trips).find((b) => b.name === "60 min Verspätung").ok);
+});
+
+test("Formate", () => {
+  assert.equal(duration(75), "1 h 15 min");
+  assert.equal(ago(new Date(Date.now() - 5 * 60000)), "vor 5 Min.");
+});

@@ -1,1 +1,42 @@
-# komposition
+# Komposition
+
+Zug-Check-in für Freunde und Kollegen: Check-in ab Abfahrtstafel, automatische Fahrzeugerkennung, Fahrzeugalbum, Feed, Karte, Statistik, Rangliste.
+
+Live: https://jao101.github.io/komposition/ (GitHub Pages, Branch `main`)
+
+## Aufbau
+
+```
+index.html          Hülle, lädt js/main.js
+css/app.css         Design (hell/dunkel)
+js/main.js          Anmeldung, Router (#/...), Tab-Leiste
+js/api.js           Supabase, Fahrplan (transport.opendata.ch), Edge Functions
+js/store.js         Zustand, Laden, Offline-Cache, Check-in-Warteschlange
+js/live.js          Live-Fahrt und Verspätung
+js/maps.js          Leaflet-Hilfen, Gleisrouten
+js/lib/*            reine Logik ohne DOM (getestet)
+js/views/*          Seiten: feed, checkin, trip, vehicles, profile, map, settings
+sw.js               Service Worker (App-Hülle offline)
+vendor/             supabase-js und Leaflet (siehe vendor/LICENSES.md)
+tests/unit          node:test für js/lib
+tests/e2e           Playwright mit simulierter Datenbank
+docs/PLAN.md        Gap-Analyse und Plan
+```
+
+Kein Build-Schritt: Dateien direkt ausliefern.
+
+## Lokal starten und testen
+
+```
+python3 -m http.server 8000      # dann http://localhost:8000
+npm test                         # Unit-Tests
+npm run e2e                      # Browser-Tests (Playwright + Chromium nötig), SHOTS=ordner für Screenshots
+```
+
+## Routen
+
+`#/` Feed · `#/checkin` · `#/karte` · `#/fahrzeuge` · `#/fahrzeug/502%20015` · `#/fahrt/ID` · `#/ich` · `#/profil/UID` · `#/einstellungen`
+
+## Backend
+
+Supabase (Projekt `komposition`). Tabellen `members, trips, trip_prices, likes, comments, events`, RPCs `create_invite`, `redeem_invite`, Edge Functions `formation` und `route`. Dieses Repo ändert das Schema nicht.
