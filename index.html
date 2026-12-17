@@ -1,106 +1,203 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Komposition – Zug-Check-in</title>
-<meta name="claude:search" content="Check-in-App für Zugfahrten in der Schweiz, ähnlich wie Träwelling. Man erfasst Fahrten samt Fahrzeugnummer und sieht Fahrzeugsammlung, Karte, Statistiken und eine Rangliste.">
+<title>Komposition</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--bg:#f2f3f5;--card:#fff;--tx:#14181f;--mu:#667085;--ac:#c60018;--ln:#e3e6ea}
-@media(prefers-color-scheme:dark){:root{--bg:#101318;--card:#1b2028;--tx:#f0f2f5;--mu:#98a2b3;--ac:#ff4a5c;--ln:#2d3440}}
-*{box-sizing:border-box}
+:root{--bg:#eef0f3;--card:#fff;--tx:#111827;--mu:#667085;--ac:#c60018;--ln:#e2e5ea;--board:#14213d}
+@media(prefers-color-scheme:dark){:root{--bg:#0c0f14;--card:#181d26;--tx:#f0f2f5;--mu:#98a2b3;--ac:#ff4a5c;--ln:#2b323e;--board:#1d2c52}}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
-<style>
-.w{max-width:520px;margin:auto;padding:18px 14px 90px}header b{font-size:26px}header small{display:block;color:var(--mu)}
-.c{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-top:14px}
+.w{max-width:560px;margin:auto;padding:16px 14px 96px}
+header b{font-size:26px;letter-spacing:-.5px}header small{display:block;color:var(--mu)}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px;margin-top:12px}
+.c h3{margin:0 0 6px;font-size:15px}
 label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
 input,select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font-size:16px}
-.b{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;font-size:16px}
-.r{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--ln)}.r:first-child{border:0}.r span{color:var(--mu);font-size:13px;display:block}
-#msg{color:var(--ac);font-size:14px;margin-top:8px}
-</style>
+input[type=checkbox]{width:auto;margin-right:8px}
+.b{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;font-size:16px}
+.b.s{background:var(--bg);color:var(--tx)}
+.li{display:flex;gap:10px;align-items:center;width:100%;padding:11px 0;border:0;border-top:1px solid var(--ln);background:none;color:inherit;font:inherit;text-align:left}
+.li:first-child{border-top:0}.li i{margin-left:auto;font-style:normal;color:var(--mu);white-space:nowrap}
+.ln{background:var(--board);color:#fff;border-radius:6px;padding:3px 7px;font-weight:600;font-size:13px;min-width:48px;text-align:center}
+.mu{color:var(--mu);font-size:13px}
+.act{display:flex;gap:8px;margin-top:10px}.act button{border:1px solid var(--ln);background:none;color:inherit;border-radius:99px;padding:6px 12px;font:inherit;font-size:14px}.act button.on{border-color:var(--ac);color:var(--ac)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.g .c{margin:0}.g b{font-size:23px;display:block}
+.off{opacity:.38}
+#map{height:56vh;border-radius:16px;margin-top:12px;z-index:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--ln);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;padding:11px 1px 14px;border:0;background:none;color:var(--mu);font-size:11px}nav button.on{color:var(--ac);font-weight:600}
+#toast{position:fixed;left:14px;right:14px;bottom:72px;max-width:532px;margin:auto;background:var(--tx);color:var(--bg);border-radius:12px;padding:12px;z-index:20}
+</style></head><body>
 <div class="w">
 <header><b>Komposition</b><small id="who">Zug-Check-in</small></header>
-<form class="c" id="login"><label for="email">E-Mail</label><input id="email" type="email" required><button class="b">Login-Link schicken</button><div id="lmsg"></div></form>
+<form class="c" id="login"><label for="email">E-Mail</label><input id="email" type="email" required><button class="b">Login-Link schicken</button></form>
 <div id="app" hidden>
-<section id="v-checkin">
-<form class="c" id="f">
-<label for="from">Von</label><select id="from"></select>
-<label for="to">Nach</label><select id="to"></select>
-<label for="evu">Bahn</label><select id="evu"><option>SBBP</option><option>BLSP</option><option>SOB</option><option>THURBO</option><option>RhB</option><option>ZB</option><option>TPF</option><option>TRN</option><option>MBC</option><option>OeBB</option><option>VDBB</option></select>
-<label for="date">Datum</label><input id="date" type="date" required>
-<label for="zug">Zugnummer (nur Zahl)</label><input id="zug" placeholder="z. B. 717" inputmode="numeric" required>
-<button class="b" type="button" id="look">Fahrzeuge suchen</button>
-<label for="typ">Fahrzeugtyp</label><select id="typ"></select>
-<label for="nr">Fahrzeuge (mit Komma trennen)</label><input id="nr" placeholder="z. B. 502 015, 502 004">
-<label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
-<button class="b">Einchecken</button><div id="msg"></div>
-</form>
-<div class="c" id="feed"></div>
+<section id="v-feed"><div id="feed"></div></section>
+<section id="v-checkin" hidden>
+ <div class="c" id="s1"><h3>Wo steigst du ein?</h3><input id="q" placeholder="Bahnhof suchen, z. B. Rapperswil"><div id="hits"></div>
+  <label for="when">Abfahrten ab (leer = jetzt)</label><input id="when" type="datetime-local"><div id="deps"></div>
+  <button class="b s" id="manual">Fahrt von Hand erfassen</button></div>
+ <div class="c" id="s2" hidden><h3>Wo steigst du aus?</h3><div id="stops"></div><button class="b s" data-back>Zurück</button></div>
+ <form class="c" id="s3" hidden>
+  <div id="man"><label for="mfrom">Von</label><input id="mfrom"><label for="mto">Nach</label><input id="mto"><label for="mdate">Datum</label><input id="mdate" type="date"></div>
+  <h3 id="sum"></h3>
+  <label for="evu">Bahn (für die Fahrzeugsuche)</label><select id="evu"><option>SBBP</option><option>BLSP</option><option>SOB</option><option>THURBO</option><option>RhB</option><option>ZB</option><option>TPF</option><option>TRN</option><option>MBC</option><option>OeBB</option><option>VDBB</option></select>
+  <label for="zug">Zugnummer</label><input id="zug" required>
+  <button class="b s" type="button" id="look">Fahrzeuge suchen</button>
+  <label for="nr">Fahrzeuge (mit Komma trennen)</label><input id="nr" placeholder="z. B. 502 015, 502 004">
+  <label for="typ">Fahrzeugtyp</label><input id="typ" list="types" placeholder="z. B. FV-Dosto"><datalist id="types"><option>Re 460</option><option>IC2000</option><option>FV-Dosto</option><option>Giruno</option><option>ICN</option><option>FLIRT</option><option>DTZ</option><option>KISS</option><option>Traverso</option><option>GTW</option><option>Domino</option></datalist>
+  <label for="delay">Verspätung in Minuten</label><input id="delay" type="number" min="0" value="0">
+  <label for="note">Notiz (Sitzplatz, Erlebnis …)</label><input id="note" maxlength="300">
+  <label><input type="checkbox" id="priv">Nur für mich sichtbar</label>
+  <button class="b">Einchecken</button><button class="b s" type="button" data-back>Abbrechen</button>
+ </form>
 </section>
-<section id="v-sammlung" hidden><div class="c" id="coll"></div></section>
-<style>
-.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.g .c{margin:0}.g b{font-size:24px;display:block}.g span{color:var(--mu);font-size:13px}
-svg{width:100%;display:block}
-</style>
-<section id="v-karte" hidden><div class="c"><svg id="map" viewBox="0 0 500 330"></svg></div><div class="g" id="stats"></div></section>
-<section id="v-rang" hidden><div class="c" id="rank"></div></section>
-<button class="b" id="out">Abmelden</button></div>
-</div>
-<style>
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--ln)}
-nav button{flex:1;padding:12px 2px 16px;border:0;background:none;color:var(--mu);font-size:12px}nav button.on{color:var(--ac);font-weight:600}
-</style>
-<nav hidden><button data-v="checkin" class="on">Check-in</button><button data-v="sammlung">Sammlung</button><button data-v="karte">Karte</button><button data-v="rang">Rangliste</button></nav>
+<section id="v-sammlung" hidden><div class="c"><input id="find" placeholder="Fahrzeug suchen"><div id="coll"></div></div></section>
+<section id="v-karte" hidden><div id="map"></div></section>
+<section id="v-stats" hidden><div class="g" id="kpi"></div><div id="tops"></div><div class="c"><h3>Abzeichen</h3><div id="badges"></div></div></section>
+<section id="v-rang" hidden><div class="c"><select id="period"><option value="7">Letzte 7 Tage</option><option value="30">Letzte 30 Tage</option><option value="0">Ewig</option></select><div id="rank"></div></div>
+ <button class="b s" id="csv">Meine Fahrten exportieren (CSV)</button><button class="b s" id="out">Abmelden</button></section>
+</div></div>
+<nav hidden><button data-v="feed" class="on">Feed</button><button data-v="checkin">Check-in</button><button data-v="sammlung">Sammlung</button><button data-v="karte">Karte</button><button data-v="stats">Statistik</button><button data-v="rang">Rangliste</button></nav>
+<div id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-const sb=supabase.createClient("https://yxqvgmqafgfdzpvdlvhe.supabase.co","sb_publishable_k92rls3cl_FDU40dCSXaQg_CcmQXaFN");let me=null,name="";
-const S={"Zürich HB":[47.378,8.540],"Bern":[46.949,7.439],"Basel SBB":[47.547,7.590],"Luzern":[47.050,8.310],"Rapperswil":[47.225,8.817],"St. Gallen":[47.423,9.370],"Chur":[46.853,9.529],"Olten":[47.352,7.908],"Biel/Bienne":[47.133,7.243],"Lausanne":[46.517,6.629],"Genève":[46.210,6.142],"Brig":[46.319,7.988],"Bellinzona":[46.195,9.029],"Lugano":[46.005,8.947]};
-const T=["Re 460","IC2000","FV-Dosto (RABe 502)","Giruno (RABe 501)","ICN (RABDe 500)","FLIRT (RABe 523)","DTZ (RABe 514)","KISS (RABe 511)","Traverso (RABe 526)","Anderes"];
-let trips=[],all=[];
-const $=i=>document.getElementById(i),h=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const km=t=>{const[a,b]=S[t.from],[c,d]=S[t.to];return Math.round(Math.hypot((a-c)*111,(b-d)*76))};
-const opt=a=>a.map(x=>`<option>${x}</option>`).join("");
-$("from").innerHTML=$("to").innerHTML=opt(Object.keys(S));$("to").selectedIndex=1;$("typ").innerHTML=opt(T);
-const row=(a,b,c)=>`<div class="r"><div>${a}<span>${b}</span></div><b>${c}</b></div>`;
-function draw(){
-$("feed").innerHTML=trips.slice().reverse().map(t=>row(h(t.from)+" → "+h(t.to),h(t.zug+" · "+t.typ+" · "+t.nrs.join(", ")),km(t)+" km")).join("");
-const m={};trips.forEach(t=>t.nrs.forEach(n=>{const k=t.typ+"|"+n;m[k]=(m[k]||0)+1}));
-$("coll").innerHTML=Object.entries(m).map(([k,n])=>{const[a,b]=k.split("|");return row(h(b),h(a),n+"×")}).join("");
-const p=([a,b])=>[(b-5.9)*108+25,(47.75-a)*165+30];
-let g=trips.map(t=>{const[a,b]=p(S[t.from]),[c,d]=p(S[t.to]);return`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(--ac)" stroke-width="3" stroke-linecap="round" opacity=".65"/>`}).join("");
-const used=new Set(trips.flatMap(t=>[t.from,t.to]));
-for(const n in S){const[x,y]=p(S[n]);g+=`<circle cx="${x}" cy="${y}" r="4.5" fill="${used.has(n)?"var(--ac)":"var(--mu)"}"/>`+(used.has(n)?`<text x="${x+7}" y="${y-6}" font-size="11" fill="var(--tx)">${n}</text>`:"")}
-$("map").innerHTML=g;
-const K=trips.reduce((s,t)=>s+km(t),0);
-$("stats").innerHTML=[[trips.length,"Fahrten"],[K,"km (Luftlinie)"],[Object.keys(m).length,"Fahrzeuge"],[trips.reduce((s,t)=>s+(+t.delay||0),0)+" min","Verspätung"]].map(([a,b])=>`<div class="c"><b>${a}</b><span>${b}</span></div>`).join("");
-const P={};all.forEach(t=>{if(S[t.from]&&S[t.to])P[t.rider]=(P[t.rider]||0)+km(t)});const R=Object.entries(P).sort((a,b)=>b[1]-a[1]);
-$("rank").innerHTML=R.map((x,i)=>row((i+1)+". "+h(x[0]),"gefahrene km",x[1]+" km")).join("");
-}
-async function load(){const{data,error}=await sb.from("trips").select("*").order("id");if(error){$("msg").textContent=error.message;return}
-all=data.map(r=>({uid:r.user_id,rider:r.rider,from:r.from_station,to:r.to_station,zug:r.train,typ:r.vehicle_type,nrs:r.vehicle_numbers,delay:r.delay_min}));
-trips=all.filter(t=>t.uid==me.id&&S[t.from]&&S[t.to]);draw()}
-async function show(s){me=s?.user||null;name="";
-if(me){const{data}=await sb.from("members").select("display_name").maybeSingle();name=data?.display_name||""}
-$("login").hidden=!!me;$("app").hidden=!me;document.querySelector("nav").hidden=!name;
-$("who").textContent=!me?"Zug-Check-in":name?"Hallo "+name:"Dein Konto ist noch nicht freigeschaltet.";
-["f","feed"].forEach(i=>$(i).hidden=!name);if(name)load()}
+const URL_="https://yxqvgmqafgfdzpvdlvhe.supabase.co";
+const sb=supabase.createClient(URL_,"sb_publishable_k92rls3cl_FDU40dCSXaQg_CcmQXaFN");
+const API="https://transport.opendata.ch/v1/";
+const $=i=>document.getElementById(i);
+const h=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me=null,name="",all=[],mine=[],likes=[],comments=[],draft=null,uid=null;
+function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").hidden=true,3500)}
+const hm=d=>new Date(d).toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit"});
+const dist=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const len=s=>Math.round(s.reduce((n,p,i)=>i&&p.c&&s[i-1].c?n+dist(s[i-1].c,p.c):n,0));
+const OLD={"Zürich HB":[47.378,8.540],"Bern":[46.949,7.439],"Basel SBB":[47.547,7.590],"Luzern":[47.050,8.310],"Rapperswil":[47.225,8.817],"St. Gallen":[47.423,9.370],"Chur":[46.853,9.529],"Olten":[47.352,7.908],"Biel/Bienne":[47.133,7.243],"Lausanne":[46.517,6.629],"Genève":[46.210,6.142],"Brig":[46.319,7.988],"Bellinzona":[46.195,9.029],"Lugano":[46.005,8.947]};
+const mins=t=>t.dep&&t.arr?Math.max(0,Math.round((new Date(t.arr)-new Date(t.dep))/6e4)):0;
+const points=t=>10+Math.ceil(t.km/10)+2*t.vehicle_numbers.length;
+
+function view(v){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.v==v));document.querySelectorAll("section").forEach(s=>s.hidden=s.id!="v-"+v);if(v=="karte")drawMap()}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>view(b.dataset.v));
+
+async function load(){
+ const [a,b,c]=await Promise.all([sb.from("trips").select("*").order("id",{ascending:false}),sb.from("likes").select("*"),sb.from("comments").select("*").order("id")]);
+ const e=a.error||b.error||c.error;if(e)return toast(e.message);
+ all=a.data.map(t=>{if(!t.stops.length&&OLD[t.from_station]&&OLD[t.to_station]){t.stops=[{n:t.from_station,c:OLD[t.from_station]},{n:t.to_station,c:OLD[t.to_station]}]}t.km=+t.km||len(t.stops);return t});
+ likes=b.data;comments=c.data;mine=all.filter(t=>t.user_id==me.id);draw()}
+async function show(s){
+ const u=s?.user||null;if(u&&u.id==uid&&name)return;
+ me=u;uid=u?.id||null;name="";all=[];mine=[];
+ if(me){const{data}=await sb.from("members").select("display_name").maybeSingle();name=data?.display_name||""}
+ $("login").hidden=!!me;$("app").hidden=!name;document.querySelector("nav").hidden=!name;
+ $("who").textContent=!me?"Zug-Check-in":name?"Hallo "+name:"Dein Konto ist noch nicht freigeschaltet.";
+ if(name)load()}
 sb.auth.onAuthStateChange((e,s)=>setTimeout(()=>show(s)));
 $("out").onclick=()=>sb.auth.signOut();
-$("login").onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithOtp({email:$("email").value,options:{emailRedirectTo:location.origin+location.pathname}});$("lmsg").textContent=error?error.message:"Schau in deine Mails und tippe auf den Link."};
-$("date").value=new Date().toLocaleDateString("sv");
-$("look").onclick=async()=>{$("msg").textContent="Suche…";
-const{data:{session}}=await sb.auth.getSession();
-try{const q=new URLSearchParams({evu:$("evu").value,date:$("date").value,train:$("zug").value.trim()});
-const r=await fetch("https://yxqvgmqafgfdzpvdlvhe.supabase.co/functions/v1/formation?"+q,{headers:{Authorization:"Bearer "+session.access_token}});
-if(!r.ok)throw 0;const t=JSON.stringify(await r.json());
-const e=[...new Set([...t.matchAll(/"evn":"?([^",}]+)/gi)].map(x=>x[1]))];
-const u=[...new Set(e.map(x=>{const d=x.replace(/\D/g,"");return d.length==12?d.slice(5,8)+" "+d.slice(8,11):x}))];
-$("nr").value=u.join(", ");$("msg").textContent=u.length?e.length+" Fahrzeugnummern gefunden":"Keine Formationsdaten für diesen Zug."
-}catch(x){$("msg").textContent="Nichts gefunden. Du kannst die Fahrzeuge von Hand eintragen."}};
-$("f").onsubmit=async e=>{e.preventDefault();if($("from").value==$("to").value){$("msg").textContent="Start und Ziel müssen verschieden sein.";return}
-const{error}=await sb.from("trips").insert({rider:name,from_station:$("from").value,to_station:$("to").value,train:$("zug").value,vehicle_type:$("typ").value,vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:+$("delay").value||0,traveled_on:$("date").value});
-if(error){$("msg").textContent=error.message;return}
-$("zug").value=$("nr").value="";$("delay").value=0;$("msg").textContent="Eingecheckt ✓";load()};
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x==b));document.querySelectorAll("section").forEach(s=>s.hidden=s.id!="v-"+b.dataset.v)});
+$("login").onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithOtp({email:$("email").value,options:{emailRedirectTo:location.origin+location.pathname}});toast(error?error.message:"Schau in deine Mails und tippe auf den Link.")};
+
+function step(n){[1,2,3].forEach(i=>$("s"+i).hidden=i!=n)}
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{draft=null;step(1)});
+let timer,seq=0;
+$("q").oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const k=++seq,v=$("q").value.trim();if(v.length<2){$("hits").innerHTML="";return}
+ try{const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(v))).json();if(k!=seq)return;
+ const L=d.stations.filter(x=>x.id).slice(0,6);
+ $("hits").innerHTML=L.map((x,i)=>`<button type="button" class="li" data-i="${i}">${h(x.name)}</button>`).join("");
+ $("hits").querySelectorAll("button").forEach(b=>b.onclick=()=>departures(L[b.dataset.i]))}catch(e){toast("Bahnhofsuche geht gerade nicht.")}},300)};
+async function departures(st){
+ $("hits").innerHTML="";$("q").value=st.name;$("deps").innerHTML='<p class="mu">Lade Abfahrten…</p>';
+ let u=API+"stationboard?limit=25&transportations[]=train&id="+encodeURIComponent(st.id);
+ if($("when").value)u+="&datetime="+encodeURIComponent($("when").value.replace("T"," "));
+ try{const d=await(await fetch(u)).json(),L=d.stationboard;
+ $("deps").innerHTML=L.length?L.map((j,i)=>`<button type="button" class="li" data-i="${i}"><span class="ln">${h(j.category+(j.number&&!/^\d{3,}$/.test(j.number)?j.number:""))}</span><span>${h(j.to)}<br><span class="mu">Gleis ${h(j.stop.platform||"–")}</span></span><i>${hm(j.stop.departure)}${j.stop.delay>0?" +"+(+j.stop.delay):""}</i></button>`).join(""):'<p class="mu">Keine Züge gefunden.</p>';
+ $("deps").querySelectorAll("button").forEach(b=>b.onclick=()=>pickExit(st,L[b.dataset.i]))}catch(e){$("deps").innerHTML='<p class="mu">Abfahrten konnten nicht geladen werden.</p>'}}
+function pickExit(st,j){
+ const P=j.passList.map((p,i)=>({n:p.station?.name||(i?"":st.name),c:p.station?.coordinate?.x?[p.station.coordinate.x,p.station.coordinate.y]:null,t:p.arrival||p.departure,d:p.delay}));
+ if(P[0]&&!P[0].n)P[0].n=st.name;
+ step(2);
+ $("stops").innerHTML=P.map((p,i)=>i&&p.n?`<button type="button" class="li" data-i="${i}">${h(p.n)}<i>${p.t?hm(p.t):""}</i></button>`:"").join("")||'<p class="mu">Keine Halte verfügbar, bitte von Hand erfassen.</p>';
+ $("stops").querySelectorAll("button").forEach(b=>b.onclick=()=>{const s=P.slice(0,+b.dataset.i+1).filter(p=>p.n||p.c).map(p=>({n:p.n,c:p.c}));
+  const no=(j.name||"").match(/\d+/);
+  draft={from_station:st.name,to_station:P[b.dataset.i].n,stops:s,dep:j.stop.departure,arr:P[b.dataset.i].t||null,operator:j.operator||"",traveled_on:new Date(j.stop.departure).toLocaleDateString("sv",{timeZone:"Europe/Zurich"})};
+  const o=(j.operator||"").toUpperCase();
+  $("evu").value=/BLS/.test(o)?"BLSP":/SOB/.test(o)?"SOB":/THURBO|^THU/.test(o)?"THURBO":/RHB/.test(o)?"RhB":/^ZB|ZENTRAL/.test(o)?"ZB":/TPF/.test(o)?"TPF":"SBBP";
+  $("zug").value=no?String(+no[0]):"";$("delay").value=Math.max(0,+P[b.dataset.i].d||+j.stop.delay||0);
+  $("nr").value="";$("man").hidden=true;$("sum").textContent=draft.from_station+" → "+draft.to_station;step(3);if($("zug").value)lookup()})}
+$("manual").onclick=()=>{draft={manual:true};$("man").hidden=false;$("sum").textContent="";$("mdate").value=new Date().toLocaleDateString("sv");step(3)};
+let lseq=0;
+async function lookup(){
+ const k=++lseq,date=draft?.manual?$("mdate").value:draft?.traveled_on,no=$("zug").value.replace(/\D/g,"");
+ if(!date||!no)return toast("Zugnummer und Datum fehlen.");
+ $("look").textContent="Suche Fahrzeuge…";
+ try{const{data:{session}}=await sb.auth.getSession();
+ const r=await fetch(URL_+"/functions/v1/formation?"+new URLSearchParams({evu:$("evu").value,date,train:no}),{headers:{Authorization:"Bearer "+session.access_token}});
+ if(!r.ok)throw 0;const t=JSON.stringify(await r.json());if(k!=lseq)return;
+ const u=[...new Set([...t.matchAll(/"evn":"?([^",}]+)/gi)].map(x=>{const d=x[1].replace(/\D/g,"");return d.length==12?d.slice(5,8)+" "+d.slice(8,11):x[1]}))];
+ if(u.length)$("nr").value=u.join(", ");toast(u.length?"Fahrzeuge gefunden: "+u.join(", "):"Keine Formationsdaten für diesen Zug.")
+ }catch(e){if(k==lseq)toast("Keine Fahrzeuge gefunden. Du kannst sie von Hand eintragen.")}
+ if(k==lseq)$("look").textContent="Fahrzeuge suchen"}
+$("look").onclick=lookup;
+async function geo(q){const d=await(await fetch(API+"locations?type=station&query="+encodeURIComponent(q))).json(),x=d.stations.find(x=>x.id);return x?{n:x.name,c:[x.coordinate.x,x.coordinate.y]}:{n:q,c:null}}
+$("s3").onsubmit=async e=>{e.preventDefault();if(!draft)return;
+ const btn=e.submitter;btn.disabled=true;
+ try{let d=draft;
+ if(d.manual){const f=$("mfrom").value.trim(),t=$("mto").value.trim();if(!f||!t||!$("mdate").value)return toast("Von, Nach und Datum ausfüllen.");
+  let s=[{n:f,c:null},{n:t,c:null}];try{s=await Promise.all([geo(f),geo(t)])}catch(x){}
+  d={from_station:s[0].n,to_station:s[1].n,stops:s,traveled_on:$("mdate").value}}
+ const{error}=await sb.from("trips").insert({...d,km:len(d.stops),rider:name,train:$("zug").value.trim(),vehicle_type:$("typ").value.trim(),vehicle_numbers:$("nr").value.split(",").map(x=>x.trim()).filter(Boolean),delay_min:Math.max(0,parseInt($("delay").value)||0),note:$("note").value.trim(),is_private:$("priv").checked});
+ if(error)return toast(error.message);
+ $("s3").reset();draft=null;step(1);$("deps").innerHTML="";$("q").value="";toast("Eingecheckt ✓");view("feed");load();
+ }finally{btn.disabled=false}};
+
+function count(L){const m={};L.forEach(x=>{if(x)m[x]=(m[x]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
+function draw(){
+ $("feed").innerHTML=all.length?all.map(t=>{const L=likes.filter(l=>l.trip_id==t.id),C=comments.filter(c=>c.trip_id==t.id);
+  const same=t.user_id==me.id?[...new Set(all.filter(o=>o.user_id!=me.id&&o.vehicle_numbers.some(n=>t.vehicle_numbers.includes(n))).map(o=>o.rider))]:[];
+  return `<div class="c"><div class="mu">${h(t.rider||name)} · ${new Date(t.traveled_on).toLocaleDateString("de-CH")}${t.is_private?" · 🔒":""}</div>
+  <b>${h(t.from_station)} → ${h(t.to_station)}</b>
+  <div class="mu">${h([t.train,t.vehicle_type,t.km?t.km+" km":"",t.delay_min?"+"+t.delay_min+" min":""].filter(Boolean).join(" · "))}</div>
+  ${t.vehicle_numbers.length?`<div>🚆 ${h(t.vehicle_numbers.join(", "))}</div>`:""}${t.note?`<div>${h(t.note)}</div>`:""}
+  ${same.length?`<div class="mu">🤝 ${h(same.join(", "))} fuhr auch schon mit einem dieser Fahrzeuge</div>`:""}
+  ${C.map(c=>`<div class="mu"><b>${h(c.author)}:</b> ${h(c.body)}</div>`).join("")}
+  <div class="act"><button data-like="${t.id}" class="${L.some(l=>l.user_id==me.id)?"on":""}">♥ ${L.length}</button><button data-com="${t.id}">💬 ${C.length}</button>${t.user_id==me.id?`<button data-del="${t.id}">Löschen</button>`:""}</div>
+  <form data-form="${t.id}" hidden><label>Kommentar</label><input maxlength="500" required><button class="b">Senden</button></form></div>`}).join(""):'<div class="c">Noch keine Fahrten. Tippe unten auf Check-in.</div>';
+ drawColl();
+ const km=mine.reduce((n,t)=>n+t.km,0),min=mine.reduce((n,t)=>n+mins(t),0),V=count(mine.flatMap(t=>t.vehicle_numbers)),S=count(mine.flatMap(t=>t.stops.map(s=>s.n)));
+ $("kpi").innerHTML=[[mine.length,"Fahrten"],[Math.round(km),"km (ca.)"],[Math.round(min/6)/10,"Stunden"],[mine.reduce((n,t)=>n+t.delay_min,0),"Min. Verspätung"],[V.length,"Fahrzeuge"],[S.length,"Bahnhöfe"]].map(([a,b])=>`<div class="c"><b>${a}</b><span class="mu">${b}</span></div>`).join("");
+ const top=(T,L)=>L.length?`<div class="c"><h3>${T}</h3>${L.slice(0,5).map(([k,n])=>`<div class="li">${h(k)}<i>${n}×</i></div>`).join("")}</div>`:"";
+ $("tops").innerHTML=top("Meistgefahrene Fahrzeuge",V)+top("Bahnhöfe",S)+top("Fahrzeugtypen",count(mine.map(t=>t.vehicle_type)))+top("Betreiber",count(mine.map(t=>t.operator)));
+ const B=[["🎫 Erste Fahrt",mine.length>=1],["🔟 10 Fahrten",mine.length>=10],["💯 100 Fahrten",mine.length>=100],["🛤️ 1000 km",km>=1000],["🚆 25 Fahrzeuge",V.length>=25],["🔁 Stammfahrzeug (5× dasselbe)",V[0]?.[1]>=5],["🏙️ 50 Bahnhöfe",S.length>=50],["🐌 60 min Verspätung überlebt",mine.some(t=>t.delay_min>=60)],["🌙 Nachteule (nach 23 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()>=23)],["🌅 Frühzug (vor 6 Uhr)",mine.some(t=>t.dep&&new Date(t.dep).getHours()<6)]];
+ $("badges").innerHTML=B.map(([n,ok])=>`<div class="li ${ok?"":"off"}">${n}<i>${ok?"✓":""}</i></div>`).join("");
+ drawRank();if(!$("v-karte").hidden)drawMap()}
+function drawColl(){
+ const f=$("find").value.toLowerCase(),m={};
+ mine.forEach(t=>t.vehicle_numbers.forEach(n=>{const x=m[n]||(m[n]={n:0,km:0,typ:"",last:t.traveled_on});x.n++;x.km+=t.km;x.typ=x.typ||t.vehicle_type;if(t.traveled_on>x.last)x.last=t.traveled_on}));
+ const L=Object.entries(m).filter(([k,x])=>(k+" "+x.typ).toLowerCase().includes(f)).sort((a,b)=>b[1].n-a[1].n);
+ $("coll").innerHTML=L.map(([k,x])=>`<div class="li"><span class="ln">${h(k)}</span><span>${h(x.typ||"Typ unbekannt")}<br><span class="mu">zuletzt ${new Date(x.last).toLocaleDateString("de-CH")} · ${Math.round(x.km)} km</span></span><i>${x.n}×</i></div>`).join("")||'<p class="mu">Noch keine Fahrzeuge.</p>'}
+$("find").oninput=drawColl;
+function drawRank(){
+ const d=+$("period").value,min=d?Date.now()-d*864e5:0,m={};
+ all.filter(t=>!t.is_private&&+new Date(t.traveled_on)>=min).forEach(t=>{const x=m[t.user_id]||(m[t.user_id]={r:t.rider||"?",p:0,km:0});x.p+=points(t);x.km+=t.km});
+ $("rank").innerHTML=Object.values(m).sort((a,b)=>b.p-a.p).map((x,i)=>`<div class="li">${["🥇","🥈","🥉"][i]||i+1+"."} <span>${h(x.r)}<br><span class="mu">${Math.round(x.km)} km</span></span><i>${x.p} Punkte</i></div>`).join("")||'<p class="mu">Noch keine Fahrten in diesem Zeitraum.</p>'}
+$("period").onchange=drawRank;
+$("feed").onclick=async e=>{const b=e.target.closest(".act button");if(!b)return;
+ let r;
+ if(b.dataset.like){const id=+b.dataset.like;r=b.classList.contains("on")?await sb.from("likes").delete().match({trip_id:id,user_id:me.id}):await sb.from("likes").insert({trip_id:id})}
+ else if(b.dataset.com){const f=document.querySelector(`[data-form="${b.dataset.com}"]`);f.hidden=!f.hidden;return}
+ else if(b.dataset.del){if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Wirklich löschen?";return}r=await sb.from("trips").delete().eq("id",+b.dataset.del)}
+ if(r?.error)toast(r.error.message);load()};
+$("feed").onsubmit=async e=>{e.preventDefault();const f=e.target,body=f.querySelector("input").value.trim();if(!body)return;
+ const{error}=await sb.from("comments").insert({trip_id:+f.dataset.form,author:name,body});if(error)return toast(error.message);load()};
+let map,layer;
+function drawMap(){
+ if(!map){map=L.map("map").setView([46.85,8.2],8);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap",maxZoom:18}).addTo(map);
+  layer=L.layerGroup().addTo(map)}
+ setTimeout(()=>map.invalidateSize());layer.clearLayers();
+ const seen={};
+ mine.forEach(t=>{const P=t.stops.filter(s=>s.c);if(P.length>1)L.polyline(P.map(s=>s.c),{color:"#c60018",weight:4,opacity:.55}).addTo(layer);P.forEach(s=>seen[s.n]=s.c)});
+ for(const n in seen)L.circleMarker(seen[n],{radius:5,color:"#c60018",fillColor:"#fff",fillOpacity:1,weight:2}).bindTooltip(h(n)).addTo(layer)}
+$("csv").onclick=()=>{const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+ const rows=[["Datum","Von","Nach","Zug","Typ","Fahrzeuge","km","Verspätung","Notiz"],...mine.map(t=>[t.traveled_on,t.from_station,t.to_station,t.train,t.vehicle_type,t.vehicle_numbers.join(" / "),t.km,t.delay_min,t.note])];
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(";")).join("\n")],{type:"text/csv"}));a.download="komposition-fahrten.csv";a.click()};
 </script></body></html>
