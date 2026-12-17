@@ -16,7 +16,7 @@ export const icon = {
   chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
 };
 
-export const avatar = (name, cls = "") => html`<span class="av ${cls}" style="background:hsl(${hue(name)} 55% 42%)">${initials(name)}</span>`;
+export const avatar = (name, cls = "", uid = "") => html`<span class="av ${cls}" ${uid ? raw(`data-uid="${esc(uid)}"`) : ""} style="background:hsl(${hue(name)} 55% 42%)">${initials(name)}</span>`;
 
 export function lineBadge(t) {
   const c = String(t.category || "").toUpperCase();

@@ -10,7 +10,7 @@ export function tripCard(t, { showUser = true } = {}) {
   const min = minutes(t), who = t.rider || S.name;
   return html`<article class="card trip">
     <a href="#/fahrt/${t.id}" style="display:block">
-      <div class="head">${showUser ? avatar(who) : ""}<div class="grow"><b>${showUser ? who : dateShort(t.traveled_on)}</b>
+      <div class="head">${showUser ? avatar(who, "", t.user_id) : ""}<div class="grow"><b>${showUser ? who : dateShort(t.traveled_on)}</b>
         <div class="mu">${showUser ? dateShort(t.traveled_on) + " · " : ""}${ago(t.created_at)}${t.is_private ? " · 🔒" : ""}</div></div>
         ${t.points ? html`<span class="tag pt">+${t.points}</span>` : ""}</div>
       <div class="row">${lineBadge(t)}<div class="route grow ell">${t.from_station} → ${t.to_station}</div></div>

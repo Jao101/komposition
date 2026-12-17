@@ -28,7 +28,8 @@ Referenzen: Träwelling (traewelling.de, AGPL-3.0, Code nur als Ideenquelle gele
 
 ## Bewusst nicht gemacht (braucht Entscheid vom User)
 
-- Push-Nachrichten, Follower-System, Profilbilder/Bio (bräuchten neue Tabellen), Realtime (Datenbank-Einstellung).
+- Push-Nachrichten, Follower-System, Realtime (Datenbank-Einstellung).
+- Profilbild/Bio: Migration liegt in `supabase/migrations/`, ist aber nicht eingespielt.
 - Keine Änderung an der Live-Datenbank in diesem PR: alles läuft mit dem bestehenden Schema.
 
 ## Gefunden bei der Durchsicht der DB (nicht angefasst)
