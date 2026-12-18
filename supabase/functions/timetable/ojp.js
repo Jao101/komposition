@@ -55,6 +55,8 @@ function call(block) {
     platform: text(c, "EstimatedQuay") || text(c, "PlannedQuay") || null,
   };
 }
+// Kürzel wie bei opendata (js/lib/modes.js), damit das Verkehrsmittel stimmt, auch wenn der Name nur "733" heisst
+const CAT = { tram: "T", metro: "M", bus: "B", coach: "B", trolleyBus: "B", water: "BAT", ferry: "BAT", telecabin: "GB", cableway: "GB", funicular: "GB", lift: "GB" };
 const MODE = { rail: "train", tram: "tram", metro: "tram", bus: "bus", coach: "bus", water: "ship", ferry: "ship", telecabin: "cableway", cableway: "cableway", funicular: "cableway", lift: "cableway", trolleyBus: "bus" };
 /** Antwort-XML -> Abfahrten wie opendata «stationboard» (mit passList). transport = train|tram|bus|ship|cableway filtert nach Art. */
 export function parseBoard(xml, transport) {
@@ -69,10 +71,12 @@ export function parseBoard(xml, transport) {
     if (!here.departure) continue;
     const onward = blocks(ev, "OnwardCall").map(call);
     const name = text(svc, "PublishedServiceName") || text(svc, "PublicCode");
-    const m = /^([A-Za-zÄÖÜäöü]+)\s*(\d+.*)?$/.exec(name);
+    const m = /^([A-Za-zÄÖÜäöü]+)?\s*(\d+\S*)?/.exec(name.trim());
+    const ptm = text(svc, "PtMode"), letters = m?.[1] ?? "";
+    const category = ptm === "rail" || !CAT[ptm] ? letters : CAT[ptm]; // Bus/Tram/Schiff/Bahn: Kürzel nach Verkehrsmittel
     const to = text(svc, "DestinationText") || onward[onward.length - 1]?.name || "";
     out.push({
-      name, category: m ? m[1] : "", number: text(svc, "TrainNumber") || text(svc, "JourneyNumber") || (m?.[2] ?? ""),
+      name, category, number: m?.[2] ?? (CAT[ptm] ? text(svc, "PublicCode") : ""), trainNumber: text(svc, "TrainNumber") || text(svc, "JourneyNumber"),
       operator: text(svc, "OperatorRef"), to, ojp: { j: text(svc, "JourneyRef"), d: text(svc, "OperatingDayRef") },
       stop: { departure: here.departure, platform: here.platform, delay: here.delay, prognosis: {} },
       passList: [{ station: st(here), arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: st(o), arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],

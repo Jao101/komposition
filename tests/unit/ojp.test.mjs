@@ -15,7 +15,7 @@ test("Antwort: nur Züge, Verspätung, Gleis, Halte", () => {
   const b = parseBoard(xml, "train");
   assert.equal(b.length, 1);
   const t = b[0];
-  assert.equal(t.name, "IC 61"); assert.equal(t.category, "IC"); assert.equal(t.number, "861"); assert.equal(t.to, "Interlaken Ost");
+  assert.equal(t.name, "IC 61"); assert.equal(t.category, "IC"); assert.equal(t.number, "61"); assert.equal(t.trainNumber, "861"); assert.equal(t.to, "Interlaken Ost");
   assert.equal(t.stop.delay, 3); assert.equal(t.stop.platform, "7");
   assert.deepEqual(t.passList.map((p) => p.station.name), ["Bern", "Thun", "Spiez & Co"]);
   assert.equal(t.passList[1].delay, 3);
@@ -60,4 +60,13 @@ test("Schleife: Linie fährt zweimal am Einstieg vorbei, es zählt die Stelle di
 test("Zuschnitt: Reihenfolge der Halte passt nicht zur Linie", () => {
   const line = [[47.0, 8.0], [47.01, 8.0], [47.02, 8.0]];
   assert.equal(sliceTrackVia(line, [[47.02, 8.0], [47.0, 8.0]]), null);
+});
+test("Liniennummer und Verkehrsmittel: Bus nur mit Nummer, Tram, Schiff, S-Bahn", () => {
+  const ev = (mode, name, extra = "") => `<StopEvent><ThisCall><CallAtStop><StopPointName><Text>A</Text></StopPointName><ServiceDeparture><TimetabledTime>2026-12-17T20:03:00Z</TimetabledTime></ServiceDeparture></CallAtStop></ThisCall><Service><Mode><PtMode>${mode}</PtMode></Mode><PublishedServiceName><Text>${name}</Text></PublishedServiceName>${extra}</Service></StopEvent>`;
+  const one = (m, n, e) => parseBoard(ev(m, n, e))[0];
+  assert.deepEqual([one("bus", "733").category, one("bus", "733").number], ["B", "733"]);
+  assert.deepEqual([one("tram", "Tram 4").category, one("tram", "Tram 4").number], ["T", "4"]);
+  assert.deepEqual([one("water", "BAT 3").category, one("water", "BAT 3").number], ["BAT", "3"]);
+  assert.deepEqual([one("rail", "S2", "<TrainNumber>18234</TrainNumber>").category, one("rail", "S2").number], ["S", "2"]);
+  assert.equal(one("rail", "IC 5").category, "IC");
 });
