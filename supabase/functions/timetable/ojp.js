@@ -28,6 +28,20 @@ const first = (x, tag) => blocks(x || "", tag)[0];
 const text = (x, tag) => { const b = first(x, tag); if (b == null) return ""; const t = first(b, "Text"); return unesc((t ?? b).replace(/<[^>]+>/g, "").trim()); };
 const delayMin = (planned, est) => { const a = Date.parse(planned), b = Date.parse(est); return Number.isFinite(a) && Number.isFinite(b) && b > a ? Math.round((b - a) / 6e4) : 0; };
 
+/** Koordinaten aus «Places»: Schlüssel sind StopPointRef, ParentRef, StopPlaceRef und der Name. Wert: [lat, lon]. */
+function placeIndex(x) {
+  const idx = new Map();
+  for (const pl of blocks(x, "Place")) {
+    const g = first(pl, "GeoPosition"); if (!g) continue;
+    const lat = parseFloat(text(g, "Latitude")), lon = parseFloat(text(g, "Longitude"));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const sp = first(pl, "StopPoint") ?? "", sx = first(pl, "StopPlace") ?? "";
+    for (const k of [text(sp, "StopPointRef"), text(sp, "ParentRef"), text(sx, "StopPlaceRef")]) if (k && !idx.has("r" + k)) idx.set("r" + k, [lat, lon]);
+    const n = text(pl, "Name") || text(sp, "StopPointName") || text(sx, "StopPlaceName");
+    if (n && !idx.has("n" + n)) idx.set("n" + n, [lat, lon]);
+  }
+  return idx;
+}
 function call(block) {
   const c = first(block, "CallAtStop") ?? block;
   const arr = first(c, "ServiceArrival"), dep = first(c, "ServiceDeparture");
@@ -35,7 +49,7 @@ function call(block) {
   const depPlan = tt(dep, "TimetabledTime"), arrPlan = tt(arr, "TimetabledTime");
   const depEst = tt(dep, "EstimatedTime"), arrEst = tt(arr, "EstimatedTime");
   return {
-    name: text(c, "StopPointName"),
+    name: text(c, "StopPointName"), ref: text(c, "StopPointRef"),
     arrival: arrPlan, departure: depPlan,
     delay: delayMin(arrPlan || depPlan, arrEst || depEst),
     platform: text(c, "EstimatedQuay") || text(c, "PlannedQuay") || null,
@@ -44,7 +58,9 @@ function call(block) {
 const MODE = { rail: "train", tram: "tram", metro: "tram", bus: "bus", coach: "bus", water: "ship", ferry: "ship", telecabin: "cableway", cableway: "cableway", funicular: "cableway", lift: "cableway", trolleyBus: "bus" };
 /** Antwort-XML -> Abfahrten wie opendata «stationboard» (mit passList). transport = train|tram|bus|ship|cableway filtert nach Art. */
 export function parseBoard(xml, transport) {
-  const x = strip(xml), out = [];
+  const x = strip(xml), out = [], idx = placeIndex(x);
+  // Station mit Koordinate wie opendata: x = Breite, y = Länge
+  const st = (o) => { const c = idx.get("r" + o.ref) ?? idx.get("n" + o.name) ?? (o.ref.includes(":") ? idx.get("r" + o.ref.split(":").slice(0, 3).join(":")) : null); return { name: o.name, coordinate: c ? { type: "WGS84", x: c[0], y: c[1] } : null }; };
   for (const ev of blocks(x, "StopEvent")) {
     const svc = first(ev, "Service") ?? "";
     const mode = MODE[text(svc, "PtMode")] ?? "train";
@@ -59,7 +75,7 @@ export function parseBoard(xml, transport) {
       name, category: m ? m[1] : "", number: text(svc, "TrainNumber") || text(svc, "JourneyNumber") || (m?.[2] ?? ""),
       operator: text(svc, "OperatorRef"), to,
       stop: { departure: here.departure, platform: here.platform, delay: here.delay, prognosis: {} },
-      passList: [{ station: { name: here.name }, arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: { name: o.name }, arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],
+      passList: [{ station: st(here), arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: st(o), arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],
     });
   }
   return out;

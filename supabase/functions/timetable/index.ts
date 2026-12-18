@@ -32,5 +32,7 @@ Deno.serve(async (req: Request) => {
   if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
   const board = parseBoard(await r.text(), transport);
   if (!board.length) return json({ error: 'empty_or_unparsed' }, 502); // lieber Fehler als falsch leer: die App nimmt dann den nächsten Dienst
+  // Ohne Koordinaten gäbe es keine Linie auf der Karte: dann lieber den nächsten Dienst nehmen
+  if (!board.some((b: any) => b.passList.some((p: any) => p.station.coordinate))) return json({ error: 'no_coordinates' }, 502);
   return json({ stationboard: board });
 });

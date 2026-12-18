@@ -20,6 +20,13 @@ test("Antwort: nur Züge, Verspätung, Gleis, Halte", () => {
   assert.deepEqual(t.passList.map((p) => p.station.name), ["Bern", "Thun", "Spiez & Co"]);
   assert.equal(t.passList[1].delay, 3);
 });
+test("Koordinaten: über StopPointRef, StopPlaceRef und Name", () => {
+  const p = parseBoard(xml, "train")[0].passList;
+  assert.deepEqual(p[0].station.coordinate, { type: "WGS84", x: 46.94884, y: 7.43913 }); // Bern: über StopPointRef
+  assert.deepEqual(p[1].station.coordinate, { type: "WGS84", x: 46.75493, y: 7.62955 }); // Thun: über den Namen
+  assert.equal(p[2].station.coordinate.x, 46.68); // Spiez: über Name
+  assert.equal(parseBoard("<StopEvent><ThisCall><CallAtStop><StopPointName><Text>X</Text></StopPointName><ServiceDeparture><TimetabledTime>2026-12-17T20:03:00Z</TimetabledTime></ServiceDeparture></CallAtStop></ThisCall></StopEvent>")[0].passList[0].station.coordinate, null);
+});
 test("Antwort: Bus über den Filter, unbekannter Inhalt gibt leer", () => {
   assert.equal(parseBoard(xml, "bus")[0].to, "Ostermundigen");
   assert.deepEqual(parseBoard("<x/>", "train"), []);
