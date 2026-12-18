@@ -2,7 +2,7 @@ import { sb } from "../api.js";
 import { S, load, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
 import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge } from "../ui.js";
-import { dateDe, hm, num } from "../lib/format.js";
+import { dateDe, hm, num, arrTz } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { isActive, delayOf, progress, nextStop, refreshDelay } from "../live.js";
@@ -15,7 +15,7 @@ function liveBlock() {
   const m = act.find((t) => t.user_id === S.me.id);
   const others = act.filter((t) => t !== m);
   return html`${m ? liveCard(m, now) : ""}
-    ${others.length ? html`<div class="card"><h3>Gerade unterwegs</h3><div class="list">${others.map((t) => html`<a class="li tap" href="#/fahrt/${t.id}" style="padding:8px 0">${avatar(t.rider, "")}<div class="grow ell"><b>${t.rider}</b><div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div></div><span class="mu">bis ${hm(+new Date(t.arr) + delayOf(t) * 6e4)}</span></a>`)}</div></div>` : ""}`;
+    ${others.length ? html`<div class="card"><h3>Gerade unterwegs</h3><div class="list">${others.map((t) => html`<a class="li tap" href="#/fahrt/${t.id}" style="padding:8px 0">${avatar(t.rider, "")}<div class="grow ell"><b>${t.rider}</b><div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div></div><span class="mu">bis ${hm(+new Date(t.arr) + delayOf(t) * 6e4, arrTz(t))}</span></a>`)}</div></div>` : ""}`;
 }
 function liveCard(t, now) {
   const dl = delayOf(t), ns = nextStop(t, now);
@@ -23,7 +23,7 @@ function liveCard(t, now) {
   return html`<a href="#/fahrt/${t.id}" class="card live" style="display:block"><div class="mu"><span class="pulse"></span>Deine Fahrt läuft</div>
     <div class="row" style="margin-top:6px">${lineBadge(t)}<b class="grow ell">${t.from_station} → ${t.to_station}</b></div>
     <div class="prog"><i style="width:${Math.round(progress(t, now) * 100)}%"></i></div>
-    <div class="row mu"><span class="grow">${ns ? html`Nächster Halt <b>${ns.n}</b> ${hm(+new Date(ns.t) + dl * 6e4)}` : "Gleich am Ziel"}</span><span>Ankunft ${hm(+new Date(t.arr) + dl * 6e4)} ${dl > 0 ? html`<b class="bad">+${dl}'</b>` : html`<b class="ok">pünktlich</b>`}</span></div>
+    <div class="row mu"><span class="grow">${ns ? html`Nächster Halt <b>${ns.n}</b> ${hm(+new Date(ns.t) + dl * 6e4, ns.z)}` : "Gleich am Ziel"}</span><span>Ankunft ${hm(+new Date(t.arr) + dl * 6e4, arrTz(t))} ${dl > 0 ? html`<b class="bad">+${dl}'</b>` : html`<b class="ok">pünktlich</b>`}</span></div>
     ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} sitzt im selben Zug</div>` : ""}</a>`;
 }
 

@@ -1,17 +1,17 @@
 // Ersatz-Fahrplan: search.ch (nur wenn transport.opendata.ch ausfällt). Wandelt die Antworten in das Format von opendata.ch um.
 // Bahnhofsnummern (UIC) sind bei beiden Diensten gleich.
 const TZ = "Europe/Zurich";
-const tzOffsetMs = (utcMs) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(utcMs).map((x) => [x.type, x.value]));
+const tzOffsetMs = (utcMs, tz = TZ) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(utcMs).map((x) => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(utcMs / 1000) * 1000;
 };
 /** «2026-12-17 21:02:00» (Schweizer Zeit) -> ISO-Zeit mit Zeitzone; null bei leerem Wert. */
-export function zurichISO(s) {
+export function zurichISO(s, tz = TZ) { // tz: auch für andere Zeitzonen (Ortszeit im Ausland)
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s || "");
   if (!m) return null;
   const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
-  let ms = guess - tzOffsetMs(guess);
-  ms = guess - tzOffsetMs(ms); // zweiter Durchgang wegen Sommer-/Winterzeit
+  let ms = guess - tzOffsetMs(guess, tz);
+  ms = guess - tzOffsetMs(ms, tz); // zweiter Durchgang wegen Sommer-/Winterzeit
   const off = Math.round((guess - ms) / 6e4), a = Math.abs(off);
   return new Date(guess).toISOString().slice(0, 19) + (off >= 0 ? "+" : "-") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
 }

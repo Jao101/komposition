@@ -64,3 +64,42 @@ test("Schweiz grob erkennen", () => {
   assert.ok(inSwitzerland(47.22, 8.82));
   assert.ok(!inSwitzerland(48.18, 16.37));
 });
+
+test("Ortszeit: Uhrzeit in der Zeitzone des Bahnhofs, Kürzel nur bei Abweichung", async () => {
+  const { hm, localDate, shiftInput, depTz, arrTz } = await import("../../js/lib/format.js");
+  const d = "2026-12-18T21:27:00Z";
+  assert.equal(hm(d), "22:27");
+  assert.equal(hm(d, "Europe/Vienna"), "22:27", "gleiche Zeit wie die Schweiz: ohne Kürzel");
+  assert.match(hm(d, "Europe/London"), /^21:27 \S+/);
+  assert.match(hm(d, "Europe/Helsinki"), /^23:27 \S+/);
+  assert.equal(hm(d, "Kein/Ort"), "22:27", "unbekannte Zone: Schweizer Zeit");
+  assert.equal(localDate("2026-12-18T23:30:00Z", "Europe/London"), "2026-12-18");
+  assert.equal(localDate("2026-12-18T23:30:00Z", "Europe/Zurich"), "2026-12-19");
+  assert.equal(shiftInput("2026-12-18T23:45", 30), "2026-12-19T00:15");
+  const t = { stops: [{ n: "London", z: "Europe/London" }, { n: "Paris", z: "Europe/Paris" }] };
+  assert.equal(depTz(t), "Europe/London"); assert.equal(arrTz(t), "Europe/Paris"); assert.equal(depTz({ stops: [] }), "");
+});
+
+test("Ortszeit: eingegebene Zeit im Ausland wird als Ortszeit gelesen", async () => {
+  const { zurichISO } = await import("../../js/lib/searchch.js");
+  assert.equal(zurichISO("2026-12-18 08:00"), "2026-12-18T08:00:00+01:00");
+  assert.equal(zurichISO("2026-12-18 08:00", "Europe/London"), "2026-12-18T08:00:00+00:00");
+  assert.equal(zurichISO("2026-07-01 08:00", "Europe/Helsinki"), "2026-07-01T08:00:00+03:00");
+});
+
+const ps = (n, x, y) => ({ station: { name: n, coordinate: x ? { type: "WGS84", x, y } : null } });
+test("Grenze: Schweizer Halteliste mit Transitous verlängern", async () => {
+  const { extendPassList, sameTrain } = await import("../../js/lib/transitous.js");
+  const own = [ps("Zürich HB", 47.378, 8.54), ps("Sargans", 47.045, 9.446), ps("Buchs SG", 47.168, 9.479), ps("Feldkirch", 47.241, 9.6)];
+  const more = [ps("Zürich HB", 47.378, 8.54), ps("Sargans", 47.045, 9.446), ps("Buchs SG", 47.168, 9.479), ps("Feldkirch Bahnhof", 47.2405, 9.6002), ps("Bludenz Bahnhof", 47.155, 9.82), ps("Wien Hauptbahnhof", 48.185, 16.378)];
+  const out = extendPassList(own, more);
+  assert.deepEqual(out.map((p) => p.station.name), ["Zürich HB", "Sargans", "Buchs SG", "Feldkirch", "Bludenz Bahnhof", "Wien Hauptbahnhof"]);
+  // anderer Zug (anderer Einstieg oder Gegenrichtung): nichts anhängen
+  const wrong = [ps("Zürich HB", 47.378, 8.54), ps("Baden", 47.476, 8.307), ps("Aarau", 47.391, 8.051)];
+  assert.equal(extendPassList([ps("Zürich HB", 47.378, 8.54), ps("Winterthur", 47.5, 8.72), ps("Sennhof-Kyburg", 47.47, 8.77)], wrong).length, 3);
+  assert.equal(extendPassList(own, [ps("Bern", 46.95, 7.44), ...more.slice(1)]).length, 4);
+  // gleicher Zug: Nummer und Abfahrt ± 2 min
+  const j = { name: "000161", number: "000161", category: "RJX", stop: { departure: "2026-12-19T06:40:00+01:00" } };
+  const c = [{ category: "RJX", trainNumber: "161", number: "161", stop: { departure: "2026-12-19T05:40:00Z" } }, { category: "RJX", trainNumber: "163", number: "163", stop: { departure: "2026-12-19T05:40:00Z" } }, { category: "RJX", trainNumber: "161", number: "161", stop: { departure: "2026-12-19T06:40:00Z" } }];
+  assert.deepEqual(sameTrain(j, c), [c[0]]);
+});

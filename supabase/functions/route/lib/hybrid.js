@@ -34,7 +34,9 @@ export function planHybrid(line, P, tol = 0.35) {
   const pieces = [];
   for (let k = 0; k < stops.length - 1; k++) {
     const sub = line.slice(loc[k], loc[k + 1] + 1), vias = P.slice(stops[k] + 1, stops[k + 1]);
-    const ok = sub.length > 1 && vias.every((v) => lineDist(sub, v.c) <= tol);
+    // beide Halte müssen an der Linie liegen (die SBB-Linie endet bei Zügen ins Ausland oft an der Grenze)
+    const near = (j) => km(line[loc[j]], P[stops[j]].c) <= 1.5;
+    const ok = sub.length > 1 && near(k) && near(k + 1) && vias.every((v) => lineDist(sub, v.c) <= tol);
     pieces.push(ok ? { ojp: sub } : { route: P.slice(stops[k], stops[k + 1] + 1) });
   }
   return pieces;
