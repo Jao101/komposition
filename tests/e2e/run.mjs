@@ -285,7 +285,8 @@ await test("Profil, Statistik, Karte, Einstellungen", async () => {
 await test("Rangliste und Events", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-tab='rang']"); await page.waitForSelector(".meter"); await shot(page, "13-rank");
-  await page.click("[data-tab='ev']"); ok((await page.textContent("main")).includes("Lehrlingsausflug"), "Event"); await ctx.close();
+  await page.click("[data-tab='ev']"); await page.waitForFunction(() => location.hash === "#/events"); await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Lehrlingsausflug"), null, { timeout: 3000 }).catch(() => {});
+  ok((await page.textContent("main")).includes("Lehrlingsausflug"), "Event"); await ctx.close();
 });
 
 await test("Like wird gesendet", async () => {
@@ -425,7 +426,21 @@ await test("Routing-Ausfall: Linie wird nur vorläufig gespeichert (ohne Version
   eq(log.errors, []); await ctx.close();
 });
 
-for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"]]) {
+await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
+  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 3, "Rangliste, Events, Einstellungen in der Leiste");
+  ok(await page.isVisible("aside.side"), "rechte Spalte"); ok(!(await page.isVisible(".m-seg")), "keine Tabs oben");
+  await page.click("nav.tabs a[href='#/rangliste']"); await page.waitForSelector(".meter"); ok(await page.isVisible("nav.tabs a[href='#/rangliste'].on"), "Rangliste aktiv");
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");
+  const mh = await page.evaluate(() => document.querySelector("#tmap").getBoundingClientRect().height); ok(mh > 600, "Karte gross: " + mh);
+  ok(await page.isVisible(".t-acts [data-edit]"), "Bearbeiten oben");
+  await page.click(".t-acts [data-edit]"); await page.waitForSelector(".sheet"); const sb = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect()); ok(sb.bottom < 900 - 10, "Dialog in der Mitte");
+  eq(log.errors, []); await ctx.close();
+});
+
+for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"], [1280, 800, "PC"]]) {
   await test(`Kein seitliches Überlaufen: ${name}, ${w} px`, async () => {
     const { ctx, page, log } = await setup(browser, { viewport: { width: w, height: h }, touch: w < 700 });
     log.profiles = []; log.follows = [];

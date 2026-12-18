@@ -131,6 +131,9 @@ nav.tabs a.on{color:var(--ac)}
 nav.tabs a.fab span{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--ac);color:var(--ac-tx);margin-top:-22px;box-shadow:0 6px 18px color-mix(in srgb,var(--ac) 45%,transparent)}
 nav.tabs a.fab svg{width:28px;height:28px}
 nav.tabs a.fab{color:var(--ac)}
+nav.tabs a{order:var(--mo)}
+nav.tabs a em{font-style:normal}
+nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
 
 /* Sheet & Toast */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -162,3 +165,67 @@ nav.tabs a.fab{color:var(--ac)}
 .cal .l1{background:color-mix(in srgb,var(--ac) 28%,var(--soft))}.cal .l2{background:color-mix(in srgb,var(--ac) 50%,var(--soft))}
 .cal .l3{background:color-mix(in srgb,var(--ac) 75%,var(--soft))}.cal .l4{background:var(--ac)}
 .cal-m{margin-top:10px;font-size:10px;color:var(--mu);line-height:1;gap:0}.cal-m span{white-space:nowrap;overflow:visible}
+
+/* Fahrt-Seite: Handy untereinander (Kopf, Karte, Rest) */
+.tripgrid{display:grid;gap:12px}
+.t-acts{flex-wrap:wrap;gap:6px;margin-top:12px}.t-acts .btn{margin:0}
+.side,.cols>aside{display:none}
+.cols{display:block}
+
+/* Maus: Rückmeldung beim Darüberfahren */
+@media(hover:hover){
+  .li.tap:hover,a.li:hover{background:var(--soft)}
+  .chip:hover{border-color:var(--mu)}
+  .btn:hover{filter:brightness(.96)}
+  a.trip:hover,.trip:hover{border-color:color-mix(in srgb,var(--ac) 35%,var(--ln))}
+  .seg button:not(.on):hover{color:var(--tx)}
+}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ---- PC (ab 1000 px): Seitenleiste links, breiterer Inhalt, mehr Spalten ---- */
+@media(min-width:1000px){
+  :root{--side:236px}
+  body{padding-left:var(--side)}
+  .app{max-width:1200px;padding-bottom:48px}
+  .top{padding:22px 28px 14px}
+  .top h1{font-size:26px}
+  .top .logo{display:none}
+  main{padding:4px 28px}
+  .banner{margin:0 28px 10px}
+
+  nav.tabs{top:0;bottom:0;right:auto;width:var(--side);border-top:0;border-right:1px solid var(--ln);display:block;padding:18px 12px;overflow-y:auto}
+  nav.tabs .in{flex-direction:column;gap:2px;max-width:none}
+  nav.tabs a{order:0;flex:none;height:44px;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:11px;font-size:15px;color:var(--mu)}
+  nav.tabs a svg{width:21px;height:21px}
+  nav.tabs a.d{display:flex}
+  nav.tabs a em{display:inline}
+  nav.tabs a.on{background:color-mix(in srgb,var(--ac) 10%,transparent);color:var(--ac)}
+  nav.tabs a.on.msub{background:none;color:var(--mu)}
+  nav.tabs a:not(.on):not(.fab):hover{background:var(--soft);color:var(--tx)}
+  nav.tabs .brand{display:flex;height:48px;margin-bottom:12px;font-size:19px;font-weight:800;color:var(--tx);letter-spacing:-.3px}
+  nav.tabs .brand .logo{width:30px;height:30px;border-radius:9px;background:var(--ac);display:grid;place-items:center;color:#fff;font-size:16px}
+  nav.tabs a.fab,nav.tabs a.fab.on{height:46px;margin-bottom:14px;background:var(--ac);color:var(--ac-tx);font-weight:700;justify-content:center}
+  nav.tabs a.fab span{width:auto;height:auto;margin:0;background:none;box-shadow:none;color:inherit}
+  nav.tabs a.fab svg{width:20px;height:20px}
+  nav.tabs a.fab em{display:inline}
+
+  /* Feed: Fahrten links, rechts laufende Fahrt, meine Woche, Rangliste */
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+  .cols>aside{display:block;position:sticky;top:84px}
+  .m-only,.m-seg{display:none}
+  .rank{color:inherit}
+
+  /* Fahrt: grosse Karte links, Angaben rechts */
+  .tripgrid{grid-template-columns:minmax(0,1fr) 430px;grid-template-areas:"map head" "map rest";align-items:start;gap:16px 20px}
+  .t-head{grid-area:head}.t-rest{grid-area:rest}
+  .t-map{grid-area:map;position:sticky;top:84px;height:calc(100dvh - 110px)}
+  .t-map .map.sm{height:100%}
+
+  .map{height:calc(100dvh - 190px)}
+
+  /* Dialoge in der Mitte statt von unten */
+  .sheet-bg{align-items:center}
+  .sheet{border-radius:22px;max-width:560px;max-height:85dvh;padding:20px 22px}
+  .sheet::before{display:none}
+  #toast{left:calc(var(--side) + 24px);bottom:24px}
+}

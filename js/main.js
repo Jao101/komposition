@@ -20,7 +20,9 @@ export const forgetInvite = () => { invite = null; try { localStorage.removeItem
 
 // ---- Routen ----
 const ROUTES = [
-  [/^#?\/?$|^#\/feed$/, "feed", () => feedView()],
+  [/^#?\/?$|^#\/feed$/, "feed", () => feedView("feed")],
+  [/^#\/rangliste$/, "rang", () => feedView("rang")],
+  [/^#\/events$/, "ev", () => feedView("ev")],
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/fahrt\/(\d+)$/, "feed", (m) => tripView(m[1])],
   [/^#\/karte$/, "karte", () => mapView()],
@@ -28,13 +30,26 @@ const ROUTES = [
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
   [/^#\/profil\/([\w-]+)$/, "ich", (m) => profileView(m[1], m[1] === S.me.id)],
-  [/^#\/einstellungen$/, "ich", () => settingsView({ invite, forgetInvite })],
+  [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
 ];
 let current = null, cleanup = null;
 
+// Handy: Leiste unten (Feed, Karte, Check-in, Fahrzeuge, Ich). PC (ab 1000 px, CSS): Seitenleiste links mit allen Bereichen.
+// d = nur auf dem PC sichtbar; sub = Bereiche, bei denen der Eintrag auf dem Handy als aktiv gilt (dort gibt es sie nicht als eigenen Eintrag).
+const NAV = [
+  { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true },
+  { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "ev"] },
+  { k: "rang", href: "#/rangliste", label: "Rangliste", ic: icon.trophy, d: true },
+  { k: "ev", href: "#/events", label: "Events", ic: icon.cal, d: true },
+  { k: "karte", href: "#/karte", label: "Karte", ic: icon.map },
+  { k: "fahrzeuge", href: "#/fahrzeuge", label: "Fahrzeuge", ic: icon.train },
+  { k: "ich", href: "#/ich", label: "Ich", ic: icon.user, sub: ["einst"] },
+  { k: "einst", href: "#/einstellungen", label: "Einstellungen", ic: icon.gear, d: true },
+];
+const MOBILE_ORDER = ["feed", "karte", "checkin", "fahrzeuge", "ich"];
 function renderTabs(active) {
-  const T = [["feed", "#/", "Feed", icon.feed], ["karte", "#/karte", "Karte", icon.map], ["checkin", "#/checkin", "Check-in", icon.plus], ["fahrzeuge", "#/fahrzeuge", "Fahrzeuge", icon.train], ["ich", "#/ich", "Ich", icon.user]];
-  tabs.innerHTML = `<div class="in">${T.map(([k, href, label, ic]) => `<a href="${href}" class="${k === active ? "on" : ""} ${k === "checkin" ? "fab" : ""}" aria-label="${label}">${k === "checkin" ? `<span>${str(ic)}</span>` : str(ic)}${k === "checkin" ? "" : label}</a>`).join("")}</div>`;
+  const a = (n) => `<a href="${n.href}" class="${n.k === active ? "on" : n.sub?.includes(active) ? "on msub" : ""}${n.fab ? " fab" : ""}${n.d ? " d" : ""}" style="--mo:${MOBILE_ORDER.indexOf(n.k)}" aria-label="${n.label}"${n.k === active ? ' aria-current="page"' : ""}>${n.fab ? `<span>${str(n.ic)}</span><em>${n.label}</em>` : `${str(n.ic)}<em>${n.label}</em>`}</a>`;
+  tabs.innerHTML = `<div class="in"><a href="#/" class="brand"><span class="logo">K</span>Komposition</a>${NAV.map(a).join("")}</div>`;
   tabs.hidden = false;
 }
 
