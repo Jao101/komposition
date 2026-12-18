@@ -228,4 +228,18 @@ nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
   .sheet{border-radius:22px;max-width:560px;max-height:85dvh;padding:20px 22px}
   .sheet::before{display:none}
   #toast{left:calc(var(--side) + 24px);bottom:24px}
+  #ck{max-width:860px}
 }
+
+/* Check-in */
+.ck-find .btn.sm{flex:none;padding:11px 14px;border-radius:12px}
+.ck-when input{flex:0 1 170px;width:auto;padding:8px}
+.steps{display:flex;gap:6px;list-style:none;margin:0 0 12px;padding:0;font-size:13px;font-weight:600}
+.steps li{flex:1;padding:7px 8px;border-radius:10px;background:var(--soft);color:var(--mu);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps li.on{background:var(--ac);color:var(--ac-tx)}
+.steps li.done{background:color-mix(in srgb,var(--ac) 12%,var(--soft));color:var(--ac)}
+.steps button{border:0;background:none;color:inherit;font:inherit;padding:0;width:100%}
+.kbd-hint{display:none;margin-top:10px}
+kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border:1px solid var(--ln);background:var(--soft);font:12px/1.4 ui-monospace,monospace;text-align:center}
+@media(hover:hover) and (pointer:fine){.kbd-hint{display:block}}
+.li.tap:focus-visible{outline:2px solid var(--ac);outline-offset:-2px;background:var(--soft)}

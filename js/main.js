@@ -83,6 +83,16 @@ function frame(v) {
 let wasOffline = S.offline;
 on(() => { if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", route);
+// Tasten (PC): N = neuer Check-in, / = Bahnhof suchen. Nicht beim Tippen in Feldern und nicht in Dialogen.
+document.addEventListener("keydown", (e) => {
+  const a = document.activeElement, typing = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable);
+  if (typing || e.altKey || e.ctrlKey || e.metaKey || !S.name || document.querySelector(".sheet-bg")) return;
+  if (e.key === "n" || e.key === "N" || e.key === "/") {
+    e.preventDefault();
+    if (!location.hash.startsWith("#/checkin")) location.hash = "#/checkin";
+    setTimeout(() => document.getElementById("q")?.focus(), 0);
+  }
+});
 
 // ---- Anmeldung ----
 let uid = null;
