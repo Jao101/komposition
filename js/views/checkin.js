@@ -1,4 +1,6 @@
-import { searchStations, nearbyStations, stationboard, stopsOf, formation, source } from "../api.js";
+import { searchStations, nearbyStations, stationboard, stopsOf, formation, source, tripTr } from "../api.js";
+import { isTr, cutLine, TR_SOURCES } from "../lib/transitous.js";
+import { ROUTE_VERSION } from "../lib/linecalc.js";
 import { S, mine, insertTrip } from "../store.js";
 import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
@@ -76,7 +78,8 @@ export function checkinView(preStation) {
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
+        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}
+      ${isTr(ck.st.id) ? trNote() : ""}`;
   }
   const old7 = () => ck.when && Date.now() - new Date(ck.when) > 7 * 864e5;
   const load2 = (j) => { const c = j.stop?.prognosis?.capacity2nd; return c >= 1 && c <= 3 ? " · " + ["wenig besetzt", "mittel besetzt", "stark besetzt"][c - 1] : ""; };
@@ -87,8 +90,18 @@ export function checkinView(preStation) {
   function chooseJourney(j) {
     ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = "";
     startLookup(j);
+    if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
     go("exit");
   }
+  async function loadTrip(j) {
+    ck.trLoading = true;
+    try { const t = await tripTr(j); if (t?.passList?.length > 1) { j.passList = t.passList; j.tr.line = t.line; j.tr.done = true; } }
+    catch { toast("Halte konnten nicht geladen werden."); }
+    ck.trLoading = false;
+    if (ck.j === j) { ck.P = stopsOf(j, ck.st); if (ck.step === "exit") draw(); }
+  }
+
+  const trNote = () => html`<p class="mu" style="font-size:12px;margin:10px 2px">Fahrplan im Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="${TR_SOURCES}" target="_blank" rel="noopener">Datenquellen</a>) · © OpenStreetMap</p>`;
 
   // ---------- Schritt 3: Ausstieg ----------
   function exitStep() {
@@ -102,7 +115,8 @@ export function checkinView(preStation) {
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
       <div class="sec">Alle Halte</div>
-      ${stops.length ? html`<div class="card list">${stops.map(row)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Halte. Bitte von Hand erfassen.")}</div>`}`;
+      ${stops.length ? html`<div class="card list">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("🤷", "Keine Halte. Bitte von Hand erfassen.")}</div>`}
+      ${j.tr ? trNote() : ""}`;
   }
   function chooseExit(i) { ck.exit = ck.P[i]; ck.exitI = i; go("confirm"); }
 
@@ -110,6 +124,7 @@ export function checkinView(preStation) {
   async function startLookup(j) {
     const no = realNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
     ck.evu = evuOf(j.operator);
+    if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
     if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
     ck.lookup = "busy";
     try {
@@ -124,7 +139,7 @@ export function checkinView(preStation) {
   // ---------- Schritt 4: Bestätigen ----------
   function confirm() {
     if (ck.manual) return manualForm();
-    const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = pathKm(ck.P.slice(0, ck.exitI + 1));
+    const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = (j.tr && cutLine(j.tr.line, ck.P.slice(0, ck.exitI + 1))?.km) || pathKm(ck.P.slice(0, ck.exitI + 1));
     const pts = previewPoints({ category: j.category, km, dep, arr });
     const ev = S.events.find((e) => e.starts_on <= zurichDate(dep) && e.ends_on >= zurichDate(dep));
     const min = arr && dep ? Math.round((new Date(arr) - new Date(dep)) / 6e4) : 0;
@@ -152,7 +167,7 @@ export function checkinView(preStation) {
       ${ck.units.length ? html`<div class="mu" style="margin-bottom:8px">${ck.units.length > 1 ? "In welchem sitzt du? Nur das zählt für deine Sammlung." : "Gefunden:"}</div>
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>
         ${typeFor([...ck.picked], ck.j?.operator) ? html`<div class="mu" style="margin-top:8px">${typeFor([...ck.picked], ck.j.operator)}</div>` : ""}` :
-        !busy ? html`<div class="mu">${ck.lookup === "fail" ? "Fahrzeugsuche gerade nicht möglich." : ck.coaches ? "Nur Wagen gemeldet, kein Triebfahrzeug." : "Keine Formationsdaten für diesen Zug."}</div>` : ""}
+        !busy ? html`<div class="mu">${ck.lookup === "fail" ? "Fahrzeugsuche gerade nicht möglich." : ck.lookup === "abroad" ? "Fahrzeugsuche gibt es nur für Züge in der Schweiz. Nummer gern von Hand eintragen." : ck.coaches ? "Nur Wagen gemeldet, kein Triebfahrzeug." : "Keine Formationsdaten für diesen Zug."}</div>` : ""}
       ${ck.raw ? html`<button type="button" class="btn g" data-raw style="padding:4px 0;text-align:left;font-size:13px">Rohdaten der Fahrzeugsuche kopieren (falls etwas nicht stimmt)</button>` : ""}
       <label class="f">Fahrzeugnummern von Hand (mit Komma)</label><input id="nr" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`);
   }
@@ -183,6 +198,11 @@ export function checkinView(preStation) {
         row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: j.operator || "", category: j.category || "",
           previous_id: ck.prev, traveled_on: zurichDate(j.stop.departure), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
         if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
+        if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt
+          row.details = { ...row.details, tr: { trip: j.tr.trip } };
+          const c = cutLine(j.tr.line, stops);
+          if (c) { row.route = c.line; row.km = c.km; row.details.rv = ROUTE_VERSION; row.details.rs = "tr"; }
+        }
       }
       const r = await insertTrip(row, g("d-price"));
       if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
@@ -222,7 +242,7 @@ export function checkinView(preStation) {
       if (v.length < 2) { hits.innerHTML = ""; return; }
       try {
         const L = (await searchStations(v)).slice(0, 6); if (k !== seq) return;
-        hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><b>${x.name}</b></button>`));
+        hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><b class="grow">${x.name}</b>${x.country ? html`<span class="tag">${x.country}</span>` : ""}</button>`));
         hits.querySelectorAll("button").forEach((b) => (b.onclick = () => { ck.hint = ck.to || null; ck.filter = ck.hint ? "hint" : "alle"; ck.st = L[b.dataset.hit]; go("board"); loadBoard(); }));
       } catch { toast("Bahnhofsuche geht gerade nicht."); }
     }, 250);

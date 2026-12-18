@@ -42,3 +42,12 @@ npm run e2e                      # Browser-Tests (Playwright + Chromium nötig),
 Verkehrsmittel: Zug, Tram, Metro (Schiene), Bus (Strasse), Schiff/Fähre (Fährlinien aus OpenStreetMap), Seilbahn (Luftlinie, gestrichelt). Die Art kommt aus der Fahrplan-Kategorie (`js/lib/modes.js`), die Linie und die km berechnet die Edge Function `route` (Quelltext in `supabase/functions/route/`, von Hand einspielen). Kein Flugzeug.
 
 Supabase (Projekt `komposition`). Tabellen `members, trips, trip_prices, likes, comments, events`, RPCs `create_invite`, `redeem_invite`, Edge Functions `formation` und `route`. Das Schema ändert dieses Repo nicht von selbst. Optionale Migrationen (Profilbild/Bio, Folgen): `supabase/migrations/`, von Hand einspielen.
+
+## Lizenz und Datenquellen
+
+Komposition ist freie Software unter der **GNU Affero General Public License v3.0** (siehe `LICENSE`). Wer eine geänderte Version als Webdienst betreibt, muss den Quellcode den Nutzern zugänglich machen.
+
+- Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss (OJP, Formation)
+- Fahrplan Ausland: [Transitous](https://transitous.org) ([Datenquellen](https://transitous.org/sources/)); Nutzung nur für Open-Source-Projekte ohne kommerziellen Zweck
+- Karte und Strecken: © OpenStreetMap-Mitwirkende (ODbL), BRouter
+- Fremdbibliotheken: siehe `vendor/LICENSES.md`
