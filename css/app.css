@@ -79,6 +79,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .trip .bar::before{left:0}.trip .bar::after{right:0}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .tag{display:inline-flex;gap:5px;align-items:center;padding:3px 9px;border-radius:99px;background:var(--soft);font-size:13px}
+a.tag{min-height:32px;padding:4px 11px;text-decoration:none}a.tag:active{filter:brightness(.95)}
 .tag.pt{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac);font-weight:700}
 .note{margin-top:8px;font-size:15px}
 .acts{display:flex;gap:6px;margin-top:10px;border-top:1px solid var(--ln);padding-top:6px}
@@ -107,7 +108,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .tiles a,.tiles span{border-radius:8px;padding:6px 0;text-align:center;font-size:12px;background:var(--soft);color:var(--mu);opacity:.6}
 .tiles .on{background:var(--ac);color:var(--ac-tx);opacity:1;font-weight:600}
 .pbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:6px 0}.pbar i{display:block;height:100%;background:var(--ac)}
-details.fleet{border-top:1px solid var(--ln);padding:12px 0}details.fleet:first-of-type{border-top:0}details summary{cursor:pointer;font-weight:600}
+details.fleet{border-top:1px solid var(--ln);padding:12px 0}details.fleet:first-of-type{border-top:0}details summary{cursor:pointer;font-weight:600;padding:9px 0;margin:-9px 0}
 
 /* Karte */
 .map{height:60dvh;border-radius:var(--r);overflow:hidden;border:1px solid var(--ln);z-index:0}
@@ -254,3 +255,6 @@ nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
 kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border:1px solid var(--ln);background:var(--soft);font:12px/1.4 ui-monospace,monospace;text-align:center}
 @media(hover:hover) and (pointer:fine){.kbd-hint{display:block}}
 .li.tap:focus-visible{outline:2px solid var(--ac);outline-offset:-2px;background:var(--soft)}
+
+/* Feinschliff: Zoom-Knöpfe der Karte auf Touch gross genug */
+@media(pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}}
