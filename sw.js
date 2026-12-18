@@ -2,7 +2,7 @@
 // Daten (Supabase, Fahrplan, Karten-Kacheln) gehen immer direkt ans Netz; die App hält ihren eigenen Datenstand in localStorage.
 const V = "komposition-shell-v1";
 const SHELL = ["./", "index.html", "css/app.css", "manifest.webmanifest", "icon-180.png", "icon-512.png", "vendor/supabase.js", "vendor/leaflet.js", "vendor/leaflet.css",
-  "js/main.js", "js/api.js", "js/store.js", "js/ui.js", "js/live.js", "js/profiles.js", "js/follows.js", "js/maps.js", "js/lib/util.js", "js/lib/geo.js", "js/lib/format.js", "js/lib/types.js", "js/lib/points.js", "js/lib/csv.js", "js/lib/modes.js", "js/lib/stats.js", "js/lib/tags.js", "js/lib/searchch.js", "js/lib/stops.js", "js/lib/gpx.js", "js/lib/via.js",
+  "js/main.js", "js/api.js", "js/store.js", "js/ui.js", "js/live.js", "js/profiles.js", "js/follows.js", "js/maps.js", "js/lib/util.js", "js/lib/geo.js", "js/lib/format.js", "js/lib/types.js", "js/lib/points.js", "js/lib/csv.js", "js/lib/modes.js", "js/lib/stats.js", "js/lib/tags.js", "js/lib/searchch.js", "js/lib/stops.js", "js/lib/gpx.js", "js/lib/via.js", "js/lib/hybrid.js",
   "js/views/cards.js", "js/views/feed.js", "js/views/checkin.js", "js/views/trip.js", "js/views/vehicles.js", "js/views/profile.js", "js/views/map.js", "js/views/settings.js"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
