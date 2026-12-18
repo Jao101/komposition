@@ -147,3 +147,8 @@ test("Via-Orte werden dort eingefügt, wo sie den kleinsten Umweg ergeben", asyn
   assert.deepEqual(insertVia([hb, sa, bu], [th]).map((s) => s.n), ["Zürich HB", "Thalwil", "Sargans", "Buchs SG"]);
   assert.deepEqual(insertVia([hb, sa], []).map((s) => s.n), ["Zürich HB", "Sargans"]);
 });
+test("Via-Ort, der schon ein Halt ist, wird ignoriert (keine Schlaufe)", async () => {
+  const { insertVia } = await import("../../js/lib/via.js");
+  const a = { n: "Zürich HB", c: [47.378, 8.54] }, b = { n: "Sargans", c: [47.045, 9.445] };
+  assert.deepEqual(insertVia([a, b], [{ n: "Sargans", c: [47.0448, 9.4463] }]).map((s) => s.n), ["Zürich HB", "Sargans"]);
+});
