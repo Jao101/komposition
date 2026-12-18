@@ -154,12 +154,21 @@ test("Via-Ort, der schon ein Halt ist, wird ignoriert (keine Schlaufe)", async (
 });
 test("Via automatisch: Regel Zürich–Ostschweiz, eigene Angabe und gleiche Fahrten gehen vor", async () => {
   const { viaFor } = await import("../../js/lib/via.js");
-  const st = (...n) => n.map((x) => ({ n: x, c: [47, 8] }));
+  const st = (...n) => n.map((x, i) => ({ n: x, c: [47 + i * 0.1, 8 + i * 0.1] })), mid = (n) => ({ n, c: [47.05, 8.05] });
   const rjx = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Buchs SG", stops: st("Zürich HB", "Sargans", "Buchs SG") };
   assert.deepEqual(viaFor(rjx, []).map((v) => v.n), ["Thalwil"]);
   assert.deepEqual(viaFor({ ...rjx, category: "S", stops: st("Zürich HB", "Sargans") }, []), []); // S-Bahn: keine Regel
   assert.deepEqual(viaFor({ ...rjx, stops: st("Zürich HB", "Rapperswil") }, []), []);
-  assert.deepEqual(viaFor({ ...rjx, details: { via: [{ n: "X", c: [1, 1] }] } }, []).map((v) => v.n), ["X"]);
-  const other = { id: 2, category: "IC", from_station: "Bern", to_station: "Olten", stops: st("Bern", "Olten"), details: { via: [{ n: "Y", c: [1, 1] }] } };
+  assert.deepEqual(viaFor({ ...rjx, details: { via: [mid("X")] } }, []).map((v) => v.n), ["X"]);
+  const other = { id: 2, category: "IC", from_station: "Bern", to_station: "Olten", stops: st("Bern", "Olten"), details: { via: [mid("Y")] } };
   assert.deepEqual(viaFor({ id: 3, category: "IC", from_station: "Bern", to_station: "Olten", stops: st("Bern", "Olten") }, [other]).map((v) => v.n), ["Y"]);
+});
+test("Via: unpassende Orte (falscher Treffer) werden abgelehnt, auch bei gelernten Fahrten", async () => {
+  const { plausibleVia, viaFor } = await import("../../js/lib/via.js");
+  const hb = { n: "Zürich HB", c: [47.378, 8.54] }, sa = { n: "Sargans", c: [47.045, 9.445] };
+  const th = { n: "Thalwil", c: [47.296, 8.565] }, kr = { n: "Kreuzlingen Hafen", c: [47.649, 9.182] };
+  assert.equal(plausibleVia([hb, sa], th), true);
+  assert.equal(plausibleVia([hb, sa], kr), false);
+  const bad = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa], details: { via: [kr] } };
+  assert.deepEqual(viaFor({ id: 2, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa] }, [bad]).map((v) => v.n), ["Thalwil"]); // fällt auf die Regel zurück
 });
