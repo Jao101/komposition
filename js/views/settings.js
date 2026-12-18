@@ -16,7 +16,7 @@ export function settingsView() {
     ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
-    <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt"><div id="mapping"></div></div>
+    <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen"><div id="mapping"></div></div>
     <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>

@@ -512,6 +512,24 @@ await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async
   ok(m.icons.some((i) => i.sizes === "512x512") && m.icons.every((i) => fs.existsSync(path.join(ROOT, i.src))), "Symbole fehlen");
 });
 
+await test("Handy: Tippflächen gross genug, Symbol-Knöpfe beschriftet", async () => {
+  const { ctx, page } = await setup(browser, { touch: true });
+  const bad = [];
+  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2"]) {
+    await page.goto(BASE + h); await page.waitForTimeout(700);
+    bad.push(...(await page.evaluate((h) => [...document.querySelectorAll("a[href],button,select,input:not([type=hidden]),summary,[role=tab]")].filter((e) => {
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") return false;
+      if (e.closest(".leaflet-container,.badges,.tiles,.cal") && !e.matches(".leaflet-control-zoom a")) return false;
+      const inline = getComputedStyle(e).display === "inline" && e.closest("p,.mu,.note,.empty,div") && !e.matches("button");
+      const small = !inline && (r.height < 40 && r.width < 40 || r.height < 32);
+      const unnamed = !(e.textContent.trim() || e.getAttribute("aria-label") || e.title || e.labels?.length || e.placeholder);
+      return small || unnamed;
+    }).map((e) => `${h} ${e.tagName.toLowerCase()}.${e.className} "${(e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`), h)));
+  }
+  eq(bad, [], "zu klein oder ohne Beschriftung");
+  await ctx.close();
+});
+
 await test("Anmeldeseite ohne Session", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();

@@ -83,6 +83,10 @@ function frame(v) {
 let wasOffline = S.offline;
 on(() => { if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", route);
+// Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
+const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
+new MutationObserver(() => tips(root)).observe(root, { childList: true, subtree: true });
+
 // Tasten (PC): N = neuer Check-in, / = Bahnhof suchen. Nicht beim Tippen in Feldern und nicht in Dialogen.
 document.addEventListener("keydown", (e) => {
   const a = document.activeElement, typing = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable);
