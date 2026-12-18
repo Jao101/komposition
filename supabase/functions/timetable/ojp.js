@@ -108,12 +108,26 @@ export function parseTrack(xml) {
   }
   return line;
 }
-const d2 = (a, b) => (a[0] - b[0]) ** 2 + ((a[1] - b[1]) * 0.68) ** 2; // grob, reicht zum Vergleichen
-/** Teil der Linie zwischen dem Ein- und Ausstieg (Koordinaten [lat, lon]). null, wenn nicht sinnvoll. */
-export function sliceTrack(line, from, to) {
-  if (!line || line.length < 2) return null;
-  const near = (c) => line.reduce((bi, p, i) => (d2(p, c) < d2(line[bi], c) ? i : bi), 0);
-  const a = near(from), b = near(to);
-  if (a >= b) return null;
-  return [from, ...line.slice(a + 1, b), to];
+const dm = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.68) * 111000; // grob in Metern
+/**
+ * Teil der Linie für alle Halte der Fahrt (stops = [[lat, lon], ...], mindestens 2, in Reihenfolge).
+ * Fährt eine Linie mehrmals an einem Halt vorbei (Schleifen), wird die Kombination gewählt, die das kürzeste Stück ergibt.
+ * null, wenn die Halte nicht der Reihe nach auf der Linie liegen.
+ */
+export function sliceTrackVia(line, stops) {
+  if (!line || line.length < 2 || !stops || stops.length < 2) return null;
+  const cand = stops.map((c) => {
+    const d = line.map((p) => dm(p, c)), m = Math.min(...d), lim = Math.max(60, m * 2 + 20);
+    return d.map((x, i) => (x <= lim ? i : -1)).filter((i) => i >= 0);
+  });
+  let best = null;
+  for (const i0 of cand[0]) {
+    let at = i0, ok = true;
+    for (let k = 1; k < cand.length; k++) { const n = cand[k].find((i) => i > at); if (n === undefined) { ok = false; break; } at = n; }
+    if (ok && (!best || at - i0 < best.b - best.a || (at - i0 === best.b - best.a && i0 > best.a))) best = { a: i0, b: at };
+  }
+  if (!best) return null;
+  return [stops[0], ...line.slice(best.a + 1, best.b), stops[stops.length - 1]];
 }
+/** Teil der Linie zwischen Ein- und Ausstieg (Kurzform von sliceTrackVia). */
+export const sliceTrack = (line, from, to) => sliceTrackVia(line, [from, to]);

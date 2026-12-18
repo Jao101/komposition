@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack } from "../../supabase/functions/timetable/ojp.js";
+import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack, sliceTrackVia } from "../../supabase/functions/timetable/ojp.js";
 // Hinweis: Die Antwort-Datei ist von Hand nach der Schnittstellen-Beschreibung gebaut, keine echte Antwort.
 const xml = readFileSync(new URL("../fixtures/ojp-ser.xml", import.meta.url), "utf8");
 
@@ -45,4 +45,19 @@ test("Streckenverlauf: Anfrage, Auswertung ohne Doppelpunkt, Zuschnitt auf Ein- 
   assert.deepEqual(cut.map((p) => p[0]), [47.3786, 47.39, 47.4119, 47.445]);
   assert.equal(sliceTrack(line, [47.445, 8.56], [47.3786, 8.5368]), null); // falsche Richtung
   assert.deepEqual(parseTrack("<x/>"), []);
+});
+
+test("Schleife: Linie fährt zweimal am Einstieg vorbei, es zählt die Stelle direkt vor dem nächsten Halt", () => {
+  // OPC bei Punkt 0 und bei Punkt 6; Schleife dazwischen; Fracht bei Punkt 8; Ziel bei Punkt 12
+  const O = [47.45235, 8.56555], F = [47.45256, 8.57216], Z = [47.45093, 8.59598];
+  const line = [O, [47.4505, 8.5640], [47.4485, 8.5630], [47.4490, 8.5660], [47.4510, 8.5670], [47.4520, 8.5660], O, [47.4524, 8.5690], F, [47.4528, 8.5750], [47.4530, 8.5800], [47.4515, 8.5890], Z];
+  const cut = sliceTrackVia(line, [O, F, Z]);
+  assert.equal(cut.length, 2 + (12 - 6 - 1)); // Start O + Punkte 7..11 + Ziel
+  assert.deepEqual(cut[1], line[7]);
+  // nur Einstieg und Ausstieg: gleiche Wahl
+  assert.deepEqual(sliceTrack(line, O, Z)[1], line[7]);
+});
+test("Zuschnitt: Reihenfolge der Halte passt nicht zur Linie", () => {
+  const line = [[47.0, 8.0], [47.01, 8.0], [47.02, 8.0]];
+  assert.equal(sliceTrackVia(line, [[47.02, 8.0], [47.0, 8.0]]), null);
 });

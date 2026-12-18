@@ -27,7 +27,7 @@ export async function ensureRoute(t) {
     const o = t.details?.ojp;
     if (o?.j && o?.d) {
       try {
-        const tr = await ojpTrack(o.j, o.d, P[0].c, P[P.length - 1].c);
+        const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c));
         if (tr?.line?.length > 1) {
           const km = Math.round(lineKm(tr.line));
           const { error } = await sb.from("trips").update({ route: tr.line, km }).eq("id", t.id);

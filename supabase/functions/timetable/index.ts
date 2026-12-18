@@ -3,7 +3,7 @@
 // Antwort: { stationboard: [...] } im Format von transport.opendata.ch. Nur für Mitglieder (members, RLS).
 // Der Schlüssel OTD_OJP_KEY (sonst OTD_API_KEY) liegt nur als Secret in Supabase, nie im Browser.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack } from './ojp.js';
+import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrackVia } from './ojp.js';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -17,15 +17,17 @@ Deno.serve(async (req: Request) => {
   if (q.get('track') === '1') {
     // Streckenverlauf einer Fahrt, zugeschnitten auf Ein- und Ausstieg: ?track=1&journey=..&day=YYYY-MM-DD&from=lat,lon&to=lat,lon
     const journey = q.get('journey') ?? '', day = q.get('day') ?? '';
-    const [from, to] = ['from', 'to'].map((k) => (q.get(k) ?? '').split(',').map(Number));
-    if (!journey || journey.length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(day) || [from, to].some((c) => c.length !== 2 || !c.every(Number.isFinite))) return json({ error: 'bad_request' }, 400);
+    // pts=lat,lon|lat,lon|... (alle Halte der Fahrt in Reihenfolge); sonst nur from/to
+    const raw = q.get('pts') || [q.get('from'), q.get('to')].join('|');
+    const pts = raw.split('|').map((p) => p.split(',').map(Number));
+    if (!journey || journey.length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(day) || pts.length < 2 || pts.length > 80 || pts.some((c) => c.length !== 2 || !c.every(Number.isFinite))) return json({ error: 'bad_request' }, 400);
     const key0 = Deno.env.get('OTD_OJP_KEY') ?? Deno.env.get('OTD_API_KEY');
     if (!key0) return json({ error: 'OTD_OJP_KEY_missing' }, 500);
     let rr: Response;
     try { rr = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key0, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripInfoXML(journey, day), signal: AbortSignal.timeout(8000) }); } catch { return json({ error: 'upstream_unreachable' }, 502); }
     if (!rr.ok) return json({ error: 'upstream', status: rr.status }, 502);
     const full = parseTrack(await rr.text());
-    const line = sliceTrack(full, from as [number, number], to as [number, number]);
+    const line = sliceTrackVia(full, pts as [number, number][]);
     console.log('OJPTRACK', JSON.stringify({ punkte: full.length, zugeschnitten: line?.length ?? 0 }));
     if (!line) return json({ error: 'no_track' }, 502);
     return json({ line: line.map((c) => [+c[0].toFixed(5), +c[1].toFixed(5)]) });
