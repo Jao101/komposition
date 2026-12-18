@@ -15,7 +15,10 @@ const reset = () => (ck = { mode: "rail", step: "start", st: null, board: [], fi
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
 const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : "SBBP"; };
-const trainNo = (j) => { const m = (j.name || "").match(/\d+/); return m ? String(+m[0]) : ""; };
+// Nummer für die Anzeige: Liniennummer aus dem Namen (IC 61, S5); Fernzüge ohne Liniennummer (EC, RJX, NJ) bekommen die Zugnummer
+const trainNo = (j) => { const m = (j.name || "").match(/\d+/) || String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : ""; };
+// Für die Zugformation zählt die echte Zugnummer (IC 61 fährt z. B. als Zug 861)
+const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : trainNo(j); };
 const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "TGV", "RJ", "RJX", "NJ"].includes(c) ? "fern" : ["IR", "IRE", "RE", "PE"].includes(c) ? "regio" : c.startsWith("S") ? "s" : "andere"; };
 
 export function checkinView(preStation) {
@@ -66,7 +69,7 @@ export function checkinView(preStation) {
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
+        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}`;
   }
   const old7 = () => ck.when && Date.now() - new Date(ck.when) > 7 * 864e5;
   const load2 = (j) => { const c = j.stop?.prognosis?.capacity2nd; return c >= 1 && c <= 3 ? " · " + ["wenig besetzt", "mittel besetzt", "stark besetzt"][c - 1] : ""; };
@@ -98,7 +101,7 @@ export function checkinView(preStation) {
 
   // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
   async function startLookup(j) {
-    const no = trainNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
+    const no = realNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
     ck.evu = evuOf(j.operator);
     if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
     ck.lookup = "busy";
