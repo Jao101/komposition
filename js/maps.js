@@ -1,6 +1,6 @@
 import { sb, railRoute, ojpTrack } from "./api.js";
 import { S } from "./store.js";
-import { pathKm, lineKm } from "./lib/geo.js";
+import { pathKm, lineKm, despike } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 import { insertVia, viaFor } from "./lib/via.js";
@@ -32,18 +32,19 @@ export async function ensureRoute(t) {
       try {
         const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c));
         if (tr?.line?.length > 1) {
-          const km = Math.round(lineKm(tr.line));
-          const { error } = await sb.from("trips").update({ route: tr.line, km }).eq("id", t.id);
-          if (!error) { t.route = tr.line; t.km = km; return true; }
+          const line = despike(tr.line), km = Math.round(lineKm(line));
+          const { error } = await sb.from("trips").update({ route: line, km }).eq("id", t.id);
+          if (!error) { t.route = line; t.km = km; return true; }
         }
       } catch { /* weiter mit dem Routing */ }
     }
     const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
-    const { error } = await sb.from("trips").update({ route: g.line, km: g.km }).eq("id", t.id);
+    const line = despike(g.line), km = g.km; // km vom Server (Zacken sind nur wenige hundert Meter)
+    const { error } = await sb.from("trips").update({ route: line, km }).eq("id", t.id);
     if (error) return false;
-    t.route = g.line; t.km = g.km; return true;
+    t.route = line; t.km = km; return true;
   } catch { return false; }
 }
 export async function ensureRoutes(list, onOne) {
