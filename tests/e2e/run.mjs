@@ -415,6 +415,16 @@ for (const [cat, mode, kmWanted] of [["B", "road", 7], ["T", "rail", 7], ["M", "
   });
 }
 
+await test("Routing-Ausfall: Linie wird nur vorläufig gespeichert (ohne Version)", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.trips = [mk({ id: 901, category: "IC", train: "1", stops: [{ n: "A", c: [47.2, 8.8] }, { n: "B", c: [47.22, 8.85] }], km: 5, route: null }), ...log.trips];
+  log.routeResp = { km: 5, line: [[47.2, 8.8], [47.22, 8.85]], src: "brouter-seg", straight: 1, failed: 1 };
+  await page.goto(BASE + "#/fahrt/901"); await page.waitForSelector("#tmap path.leaflet-interactive"); await page.waitForTimeout(900);
+  const patch = log.posts.find((p) => p[0] === "trips-patch");
+  ok(patch, "Linie gespeichert"); eq(patch[1].details?.rv, undefined, "ohne Version, damit sie später neu berechnet wird");
+  eq(log.errors, []); await ctx.close();
+});
+
 for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android klein"], [768, 1024, "Tablet"]]) {
   await test(`Kein seitliches Überlaufen: ${name}, ${w} px`, async () => {
     const { ctx, page, log } = await setup(browser, { viewport: { width: w, height: h }, touch: w < 700 });

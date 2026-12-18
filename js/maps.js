@@ -49,7 +49,7 @@ async function computeLine(t) {
       try { const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c)); if (tr?.line?.length > 1) return despike(tr.line); } catch { /* weiter mit dem Routing */ }
     }
     const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
-    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15)) return null; // unplausibel, Luftlinie behalten
+    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15) || g.failed) return null; // unplausibel oder unvollständig: nicht merken
     return despike(g.line);
   } catch { return null; }
 }
@@ -77,7 +77,9 @@ async function ensureOwn(t) {
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
     const line = despike(g.line), km = g.km; // km vom Server (Zacken sind nur wenige hundert Meter)
-    const details = { ...(t.details || {}), rv: ROUTE_VERSION };
+    // Hat das Routing Teilstücke nicht geliefert (failed), ist die Linie nur vorläufig: ohne Version speichern, beim nächsten Öffnen neu versuchen
+    const details = g.failed ? { ...(t.details || {}) } : { ...(t.details || {}), rv: ROUTE_VERSION };
+    if (g.failed) delete details.rv;
     const { error } = await sb.from("trips").update({ route: line, km, details }).eq("id", t.id);
     if (error) return false;
     t.route = line; t.km = km; t.details = details; return true;
