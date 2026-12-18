@@ -73,10 +73,47 @@ export function parseBoard(xml, transport) {
     const to = text(svc, "DestinationText") || onward[onward.length - 1]?.name || "";
     out.push({
       name, category: m ? m[1] : "", number: text(svc, "TrainNumber") || text(svc, "JourneyNumber") || (m?.[2] ?? ""),
-      operator: text(svc, "OperatorRef"), to,
+      operator: text(svc, "OperatorRef"), to, ojp: { j: text(svc, "JourneyRef"), d: text(svc, "OperatingDayRef") },
       stop: { departure: here.departure, platform: here.platform, delay: here.delay, prognosis: {} },
       passList: [{ station: st(here), arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: st(o), arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],
     });
   }
   return out;
+}
+
+/** Anfrage für den Streckenverlauf einer Fahrt (journey = JourneyRef, day = OperatingDayRef, z. B. 2026-12-18). */
+export function tripInfoXML(journey, day, nowISO = new Date().toISOString()) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0">
+<OJPRequest><siri:ServiceRequest>
+<siri:RequestTimestamp>${nowISO}</siri:RequestTimestamp>
+<siri:RequestorRef>komposition</siri:RequestorRef>
+<OJPTripInfoRequest>
+<siri:RequestTimestamp>${nowISO}</siri:RequestTimestamp>
+<JourneyRef>${esc(journey)}</JourneyRef><OperatingDayRef>${esc(day)}</OperatingDayRef>
+<Params><IncludeCalls>false</IncludeCalls><IncludeService>false</IncludeService><IncludeTrackProjection>true</IncludeTrackProjection><IncludePlacesContext>false</IncludePlacesContext><IncludeSituationsContext>false</IncludeSituationsContext></Params>
+</OJPTripInfoRequest>
+</siri:ServiceRequest></OJPRequest>
+</OJP>`;
+}
+/** Antwort -> Linie [[lat, lon], ...] aus allen Positionen des Streckenverlaufs (leer, wenn keiner geliefert wird). */
+export function parseTrack(xml) {
+  const x = strip(xml), line = [];
+  for (const t of blocks(x, "JourneyTrack").length ? blocks(x, "JourneyTrack") : blocks(x, "LegTrack")) {
+    for (const pos of blocks(t, "Position")) {
+      const lat = parseFloat(text(pos, "Latitude")), lon = parseFloat(text(pos, "Longitude"));
+      const l = line[line.length - 1];
+      if (Number.isFinite(lat) && Number.isFinite(lon) && !(l && l[0] === lat && l[1] === lon)) line.push([lat, lon]);
+    }
+  }
+  return line;
+}
+const d2 = (a, b) => (a[0] - b[0]) ** 2 + ((a[1] - b[1]) * 0.68) ** 2; // grob, reicht zum Vergleichen
+/** Teil der Linie zwischen dem Ein- und Ausstieg (Koordinaten [lat, lon]). null, wenn nicht sinnvoll. */
+export function sliceTrack(line, from, to) {
+  if (!line || line.length < 2) return null;
+  const near = (c) => line.reduce((bi, p, i) => (d2(p, c) < d2(line[bi], c) ? i : bi), 0);
+  const a = near(from), b = near(to);
+  if (a >= b) return null;
+  return [from, ...line.slice(a + 1, b), to];
 }

@@ -1,6 +1,6 @@
-import { sb, railRoute } from "./api.js";
+import { sb, railRoute, ojpTrack } from "./api.js";
 import { S } from "./store.js";
-import { pathKm } from "./lib/geo.js";
+import { pathKm, lineKm } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 
@@ -23,6 +23,18 @@ export async function ensureRoute(t) {
   if (!kind || t.route || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;
   tried.add(t.id);
   try {
+    // 1. genauer Streckenverlauf der offiziellen Schnittstelle (nur Fahrten mit Kennung), 2. sonst Routing
+    const o = t.details?.ojp;
+    if (o?.j && o?.d) {
+      try {
+        const tr = await ojpTrack(o.j, o.d, P[0].c, P[P.length - 1].c);
+        if (tr?.line?.length > 1) {
+          const km = Math.round(lineKm(tr.line));
+          const { error } = await sb.from("trips").update({ route: tr.line, km }).eq("id", t.id);
+          if (!error) { t.route = tr.line; t.km = km; return true; }
+        }
+      } catch { /* weiter mit dem Routing */ }
+    }
     const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
