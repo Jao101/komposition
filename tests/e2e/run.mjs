@@ -54,6 +54,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
+    if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/trips") {
@@ -220,6 +221,22 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.from_station, "Rapperswil SG"); ok(row.stops.length >= 2 && row.stops.every((x) => x.n), "Halte unvollständig"); ok(/\+0[12]:00$/.test(row.dep), "Abfahrtszeit: " + row.dep);
   eq(row.category, "S"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Offizielle Schnittstelle (OJP) liefert die Abfahrtstafel", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const dep = new Date(Date.now() + 6e5).toISOString().slice(0, 19) + "+00:00", arr = new Date(Date.now() + 18e5).toISOString().slice(0, 19) + "+00:00";
+  log.ojp = { stationboard: [{ name: "IC 99", category: "IC", number: "99", operator: "11", to: "Zürich HB", stop: { departure: dep, platform: "3", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Rapperswil SG" }, arrival: null, departure: dep, delay: 0, platform: "3" }, { station: { name: "Zürich HB" }, arrival: arr, departure: null, delay: 0, platform: null }] }] };
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]");
+  eq(await page.locator("[data-j]").count(), 1); ok(!(await page.textContent("main")).includes("Ersatz-Fahrplan"), "kein Ersatzhinweis erwartet");
+  ok(log.ojpHits?.length >= 1, "OJP-Funktion nicht aufgerufen");
+  await page.click("[data-j='0']"); await page.waitForSelector("[data-x]"); await page.click("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((q) => q[0] === "trips"); eq(row.category, "IC"); eq(row.to_station, "Zürich HB");
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Check-in per Standort", async () => {
