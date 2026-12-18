@@ -4,6 +4,7 @@ import { pathKm, lineKm, despike, roundKm } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 import { insertVia, viaFor, withSchlaufe } from "./lib/via.js";
+import { planHybrid, joinLines } from "./lib/hybrid.js";
 
 export function makeMap(el) {
   const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([46.85, 8.2], 7);
@@ -18,7 +19,7 @@ export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten beim nächsten Öffnen
 // die neue Linie: ensureRoute rechnet jede eigene Fahrt neu, deren gespeicherte Version (details.rv) kleiner ist.
-export const ROUTE_VERSION = 3;
+export const ROUTE_VERSION = 4;
 export const needsRoute = (t) => !t.route || (t.details?.rv ?? 0) < ROUTE_VERSION;
 const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
@@ -32,58 +33,58 @@ async function ensureForeign(t) {
   if (!needsRoute(t) || !infoOf(t).route || tried.has(t.id)) return false;
   tried.add(t.id);
   try { const c = JSON.parse(localStorage.getItem(cacheKey(t)) || "null"); if (c?.length > 1) { t.route = c; return true; } } catch { /* ohne Cache */ }
-  const line = await computeLine(t);
+  const line = await ensureForeignLine(t);
   if (!line) return false;
   t.route = line;
   try { localStorage.setItem(cacheKey(t), JSON.stringify(line)); } catch { /* Speicher voll */ }
   return true;
 }
-/** Linie und km für eine Fahrt (OJP-Verlauf oder Routing), ohne zu speichern. null bei Fehler oder unplausibler Linie. */
+/**
+ * Linie für eine Fahrt, ohne zu speichern: { line, km, final } oder null.
+ * 1. SBB-Linie (OJP) der Fahrt; Abschnitte, die an Via-Punkten vorbeigehen (z. B. Rapperswil statt Thalwil), werden neu geroutet.
+ * 2. ohne SBB-Linie: Routing über alle Punkte.
+ * final = false, wenn das Routing Teilstücke nicht geliefert hat (dann ohne Version speichern und später neu versuchen).
+ */
 async function computeLine(t) {
-  const via = viaFor(t, S.trips), kind = infoOf(t).route;
-  const P0 = insertVia((t.stops || []).filter((s) => s.c), via), P = withSchlaufe(P0);
+  const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).map((s) => ({ ...s, stop: true }));
+  const P = withSchlaufe(insertVia(S0, viaFor(t, S.trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
+  const route = async (pts) => railRoute(pts.map((s) => s.c.join(",")).join("|"), kind);
   try {
     const o = t.details?.ojp;
-    if (o?.j && o?.d && !via.length && P.length === P0.length) {
-      try { const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c)); if (tr?.line?.length > 1) return despike(tr.line); } catch { /* weiter mit dem Routing */ }
+    if (o?.j && o?.d && S0.length <= 60) {
+      let tr = null;
+      try { tr = await ojpTrack(o.j, o.d, S0.map((s) => s.c)); } catch { /* weiter mit dem Routing */ }
+      const plan = tr?.line?.length > 1 ? planHybrid(tr.line, P) : null;
+      if (plan) {
+        let failed = 0;
+        const parts = [];
+        for (const p of plan) {
+          if (p.ojp) { parts.push(p.ojp); continue; }
+          const g = await route(p.route); failed += g.failed || 0; parts.push(g.line);
+        }
+        const line = despike(joinLines(parts));
+        return { line, km: roundKm(lineKm(line)), final: !failed };
+      }
     }
-    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
-    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15) || g.failed) return null; // unplausibel oder unvollständig: nicht merken
-    return despike(g.line);
+    const g = await route(P);
+    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15)) return null; // unplausibel, Luftlinie behalten
+    const line = despike(g.line);
+    return { line, km: g.km < 10 ? roundKm(Math.max(g.km, lineKm(line))) : g.km, final: !g.failed };
   } catch { return null; }
 }
+async function ensureForeignLine(t) { const r = await computeLine(t); return r?.final ? r.line : null; }
 async function ensureOwn(t) {
-  const via = viaFor(t, S.trips); // Via-Orte: eigene Angabe, gleiche Fahrten oder bekannte Regeln
-  const P0 = insertVia((t.stops || []).filter((s) => s.c), via), P = withSchlaufe(P0); // Via-Orte: Durchfahrten, die der Fahrplan nicht kennt
-  const kind = infoOf(t).route; // null = Seilbahn: Luftlinie ist richtig
-  if (!kind || !needsRoute(t) || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;
+  if (!infoOf(t).route || !needsRoute(t) || t.user_id !== S.me.id || tried.has(t.id)) return false;
   tried.add(t.id);
-  try {
-    // 1. genauer Streckenverlauf der offiziellen Schnittstelle (nur Fahrten mit Kennung), 2. sonst Routing
-    const o = t.details?.ojp;
-    if (o?.j && o?.d && !via.length && P.length === P0.length) {
-      try {
-        const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c));
-        if (tr?.line?.length > 1) {
-          const line = despike(tr.line), km = roundKm(lineKm(line));
-          const details = { ...(t.details || {}), rv: ROUTE_VERSION };
-          const { error } = await sb.from("trips").update({ route: line, km, details }).eq("id", t.id);
-          if (!error) { t.route = line; t.km = km; t.details = details; return true; }
-        }
-      } catch { /* weiter mit dem Routing */ }
-    }
-    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
-    const direct = pathKm(P);
-    if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
-    const line = despike(g.line), km = g.km < 10 ? roundKm(Math.max(g.km, lineKm(line))) : g.km; // km vom Server (ganze km); kurze Strecken genauer aus der Linie
-    // Hat das Routing Teilstücke nicht geliefert (failed), ist die Linie nur vorläufig: ohne Version speichern, beim nächsten Öffnen neu versuchen
-    const details = g.failed ? { ...(t.details || {}) } : { ...(t.details || {}), rv: ROUTE_VERSION };
-    if (g.failed) delete details.rv;
-    const { error } = await sb.from("trips").update({ route: line, km, details }).eq("id", t.id);
-    if (error) return false;
-    t.route = line; t.km = km; t.details = details; return true;
-  } catch { return false; }
+  const r = await computeLine(t);
+  if (!r) return false;
+  // Linie mit Ausfällen ist nur vorläufig: ohne Version speichern, beim nächsten Öffnen neu versuchen
+  const details = { ...(t.details || {}) };
+  if (r.final) details.rv = ROUTE_VERSION; else delete details.rv;
+  const { error } = await sb.from("trips").update({ route: r.line, km: r.km, details }).eq("id", t.id);
+  if (error) return false;
+  t.route = r.line; t.km = r.km; t.details = details; return true;
 }
 export async function ensureRoutes(list, onOne) {
   for (const t of list) { if (await ensureRoute(t)) onOne?.(t); await sleep(1200); }
