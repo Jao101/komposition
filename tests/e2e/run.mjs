@@ -222,6 +222,15 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
   eq(row.category, "S"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Einstellungen: GPX-Export lädt eine Datei", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-gpx]");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-gpx]")]);
+  eq(dl.suggestedFilename(), "komposition-fahrten.gpx");
+  const txt = fs.readFileSync(await dl.path(), "utf8"); ok(txt.startsWith("<?xml") && txt.includes("<gpx"), "GPX-Inhalt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in per Standort", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");

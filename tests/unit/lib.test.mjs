@@ -6,6 +6,7 @@ import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
+import { toGPX } from "../../js/lib/gpx.js";
 import { html, esc } from "../../js/lib/util.js";
 import { duration, ago, actualArr } from "../../js/lib/format.js";
 
@@ -129,4 +130,14 @@ test("Kalender-Raster", () => {
   const r = calendar(T, { metric: "n", today: "2026-03-10" }); // ohne Jahr: letzte 53 Wochen, keine Zukunft
   assert.ok([53, 54].includes(r.weeks.length)); assert.ok(r.months.every((m, i) => !i || m.col - r.months[i - 1].col >= 4), "Monatsnamen überlappen"); assert.equal(r.weeks.flat().filter(Boolean).at(-1).date, "2026-03-10");
   assert.equal(r.weeks.flat().filter(Boolean).length, 371); assert.equal(r.total, 4);
+});
+
+test("GPX: Route, Ersatz über Halte, Sonderzeichen, Fahrt ohne Linie fehlt", () => {
+  const g = toGPX([
+    { traveled_on: "2026-12-01", from_station: "Bern & Co", to_station: "Thun", train: "IC 61", route: [[46.9, 7.4], [46.76, 7.63]] },
+    { traveled_on: "2026-12-02", from_station: "A", to_station: "B", stops: [{ n: "A", c: [47, 8] }, { n: "x" }, { n: "B", c: [47.1, 8.1] }] },
+    { traveled_on: "2026-12-03", from_station: "C", to_station: "D", stops: [{ n: "C", c: [47, 8] }] },
+  ]);
+  assert.equal((g.match(/<trk>/g) || []).length, 2);
+  assert.match(g, /Bern &amp; Co/); assert.match(g, /lat="46.76000" lon="7.63000"/); assert.match(g, /lat="47.10000" lon="8.10000"/);
 });
