@@ -17,3 +17,25 @@ export function insertVia(stops, vias) {
   }
   return out;
 }
+
+// ---- Automatisch ----
+// Die Schnittstelle liefert bei langen Strecken ohne Halt den kürzesten Weg, nicht den gefahrenen (z. B. Zürich–Sargans über Rapperswil).
+// Bekannte Fälle stehen hier; zusätzlich übernimmt die App Via-Orte von gleichen Fahrten (gleiche Kategorie, gleiches Von/Nach).
+const FERN = ["IC", "ICE", "EC", "RJ", "RJX", "NJ", "IR", "IRE", "RE", "PE", "TGV"];
+const OST = ["Ziegelbrücke", "Walenstadt", "Sargans", "Bad Ragaz", "Landquart", "Chur", "Buchs SG", "Feldkirch", "Bludenz", "Mels", "Flums"];
+const THALWIL = { n: "Thalwil", c: [47.29598, 8.564771] };
+const isHB = (n) => /^Zürich HB/.test(n || "");
+
+/** Via-Orte für diese Fahrt: eigene Angabe, sonst von gleichen Fahrten, sonst bekannte Regeln. */
+export function viaFor(t, trips = []) {
+  if (t.details?.via?.length) return t.details.via;
+  const same = trips.find((o) => o.id !== t.id && o.details?.via?.length && o.category === t.category && o.from_station === t.from_station && o.to_station === t.to_station);
+  if (same) return same.details.via;
+  if (!FERN.includes(String(t.category || "").toUpperCase())) return [];
+  const s = (t.stops || []).filter((x) => x.c);
+  for (let i = 0; i < s.length - 1; i++) {
+    const a = s[i].n, b = s[i + 1].n;
+    if ((isHB(a) && OST.includes(b)) || (isHB(b) && OST.includes(a))) return [THALWIL];
+  }
+  return [];
+}
