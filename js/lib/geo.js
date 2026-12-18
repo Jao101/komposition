@@ -5,9 +5,12 @@ export const dist = (a, b) => {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
 };
 
+/** km runden: unter 10 km auf eine Stelle nach dem Komma (sonst zeigt ein kurzer Bus 0 km), sonst ganze km. */
+export const roundKm = (x) => (x < 10 ? Math.round(x * 10) / 10 : Math.round(x));
+
 /** Luftlinie entlang der Halte (km, gerundet). */
 export const pathKm = (stops) =>
-  Math.round(stops.reduce((n, p, i) => (i && p.c && stops[i - 1].c ? n + dist(stops[i - 1].c, p.c) : n), 0));
+  roundKm(stops.reduce((n, p, i) => (i && p.c && stops[i - 1].c ? n + dist(stops[i - 1].c, p.c) : n), 0));
 
 /** Länge einer Polyline [[lat,lon],...] in km. */
 export const lineKm = (line) => line.reduce((n, p, i) => (i ? n + dist(line[i - 1], p) : 0), 0);

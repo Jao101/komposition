@@ -196,3 +196,8 @@ test("Schlaufe Sargans: Punkte werden zwischen Sargans und dem Rheintal eingefü
   assert.equal(withSchlaufe(n("Zürich HB", "Sargans", "Chur")).length, 3); // Richtung Chur: keine Schlaufe
   assert.equal(withSchlaufe(n("Chur", "Sargans", "Buchs SG")).length, 3); // von Chur: kommt nicht über die Zürcher Seite
 });
+test("km: kurze Strecken mit einer Stelle nach dem Komma", async () => {
+  const { roundKm, pathKm } = await import("../../js/lib/geo.js");
+  assert.equal(roundKm(0.43), 0.4); assert.equal(roundKm(9.96), 10); assert.equal(roundKm(106.4), 106);
+  assert.equal(pathKm([{ c: [47.27107, 8.82225] }, { c: [47.26825, 8.81899] }]), 0.4);
+});
