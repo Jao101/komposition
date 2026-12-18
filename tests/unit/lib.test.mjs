@@ -156,7 +156,7 @@ test("Via automatisch: Regel Zürich–Ostschweiz, eigene Angabe und gleiche Fah
   const { viaFor } = await import("../../js/lib/via.js");
   const st = (...n) => n.map((x, i) => ({ n: x, c: [47 + i * 0.1, 8 + i * 0.1] })), mid = (n) => ({ n, c: [47.05, 8.05] });
   const rjx = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Buchs SG", stops: st("Zürich HB", "Sargans", "Buchs SG") };
-  assert.deepEqual(viaFor(rjx, []).map((v) => v.n), ["Thalwil"]);
+  assert.deepEqual(viaFor(rjx, []).map((v) => v.n), ["Zimmerberg-Basistunnel"]);
   assert.deepEqual(viaFor({ ...rjx, category: "S", stops: st("Zürich HB", "Sargans") }, []), []); // S-Bahn: keine Regel
   assert.deepEqual(viaFor({ ...rjx, stops: st("Zürich HB", "Rapperswil") }, []), []);
   assert.deepEqual(viaFor({ ...rjx, details: { via: [mid("X")] } }, []).map((v) => v.n), ["X"]);
@@ -170,7 +170,7 @@ test("Via: unpassende Orte (falscher Treffer) werden abgelehnt, auch bei gelernt
   assert.equal(plausibleVia([hb, sa], th), true);
   assert.equal(plausibleVia([hb, sa], kr), false);
   const bad = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa], details: { via: [kr] } };
-  assert.deepEqual(viaFor({ id: 2, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa] }, [bad]).map((v) => v.n), ["Thalwil"]); // fällt auf die Regel zurück
+  assert.deepEqual(viaFor({ id: 2, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa] }, [bad]).map((v) => v.n), ["Zimmerberg-Basistunnel"]); // fällt auf die Regel zurück
 });
 test("Zacken: hinaus und zurück wird entfernt, normale Linie und lange Schleifen bleiben", async () => {
   const { despike } = await import("../../js/lib/geo.js");

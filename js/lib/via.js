@@ -34,7 +34,9 @@ export function insertVia(stops, vias) {
 // Bekannte Fälle stehen hier; zusätzlich übernimmt die App Via-Orte von gleichen Fahrten (gleiche Kategorie, gleiches Von/Nach).
 const FERN = ["IC", "ICE", "EC", "RJ", "RJX", "NJ", "IR", "IRE", "RE", "PE", "TGV"];
 const OST = ["Ziegelbrücke", "Walenstadt", "Sargans", "Bad Ragaz", "Landquart", "Chur", "Buchs SG", "Feldkirch", "Bludenz", "Mels", "Flums"];
-const THALWIL = { n: "Thalwil", c: [47.29598, 8.564771] };
+// Fernzüge Zürich HB – Thalwil fahren durch den Zimmerberg-Basistunnel, nicht über Enge/Kilchberg am See (dort fährt die S-Bahn).
+// Ein Punkt im Tunnel (OpenStreetMap, Weg 81245501) zwingt das Routing durch den Tunnel; mit Thalwil allein nimmt es die Seestrecke.
+const ZBT = { n: "Zimmerberg-Basistunnel", c: [47.31154, 8.54166] };
 const isHB = (n) => /^Zürich HB/.test(n || "");
 
 /** Via-Orte für diese Fahrt: eigene Angabe, sonst von gleichen Fahrten, sonst bekannte Regeln. */
@@ -46,7 +48,7 @@ export function viaFor(t, trips = []) {
   if (!FERN.includes(String(t.category || "").toUpperCase())) return [];
   for (let i = 0; i < s.length - 1; i++) {
     const a = s[i].n, b = s[i + 1].n;
-    if ((isHB(a) && OST.includes(b)) || (isHB(b) && OST.includes(a))) return [THALWIL];
+    if ((isHB(a) && OST.includes(b)) || (isHB(b) && OST.includes(a))) return [ZBT];
   }
   return [];
 }
