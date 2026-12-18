@@ -41,7 +41,7 @@ export async function ensureRoute(t) {
     const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
-    const line = despike(g.line), km = Math.round(lineKm(line)) || g.km;
+    const line = despike(g.line), km = g.km; // km vom Server (Zacken sind nur wenige hundert Meter)
     const { error } = await sb.from("trips").update({ route: line, km }).eq("id", t.id);
     if (error) return false;
     t.route = line; t.km = km; return true;
