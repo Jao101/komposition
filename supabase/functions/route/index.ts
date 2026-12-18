@@ -5,6 +5,7 @@
 // Antwort: { km, line: [[lat, lon], …], src }. Nur für Mitglieder (members, RLS).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { ferryRoute, lengthKm } from './ferry.js';
+import { pickSegment, join } from './segments.js';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -33,6 +34,22 @@ Deno.serve(async (req: Request) => {
       if (f) return json({ km: f.km, line: f.line.map((c) => [+c[0].toFixed(5), +c[1].toFixed(5)]), src: 'ferry' });
     }
     return json({ km: Math.round(lengthKm(pts as [number, number][])), line: pts, src: 'straight' });
+  }
+
+  // seg=1: jedes Teilstück einzeln routen; Umwege (Tunnel nicht gefunden) werden zur Luftlinie
+  if (q.get('seg') === '1' && pts.length <= 40) {
+    const one = async (a: number[], b: number[]) => {
+      const ll = [a, b].map(([lat, lon]) => lon.toFixed(6) + ',' + lat.toFixed(6)).join('|');
+      const r = await fetch(`https://brouter.de/brouter?profile=${PROFILE[mode]}&alternativeidx=0&format=geojson&lonlats=` + encodeURIComponent(ll), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+      const f = r && r.ok ? (await r.json().catch(() => null))?.features?.[0] : null;
+      const routed = f?.geometry?.coordinates?.length ? { km: Number(f.properties['track-length']) / 1000, line: f.geometry.coordinates.map((c: number[]) => [+c[1].toFixed(5), +c[0].toFixed(5)]) } : null;
+      return pickSegment(a as [number, number], b as [number, number], routed);
+    };
+    const parts: any[] = new Array(pts.length - 1);
+    let next = 0;
+    await Promise.all(Array.from({ length: 5 }, async () => { while (next < parts.length) { const i = next++; parts[i] = await one(pts[i], pts[i + 1]); } }));
+    const j = join(parts);
+    return json({ km: Math.round(j.km), line: j.line.map((c: number[]) => [+c[0].toFixed(5), +c[1].toFixed(5)]), src: 'brouter-seg', straight: j.straight });
   }
 
   const lonlats = pts.map(([lat, lon]) => lon.toFixed(6) + ',' + lat.toFixed(6)).join('|');
