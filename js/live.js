@@ -1,4 +1,5 @@
-import { API } from "./api.js";
+import { searchStations, stationboard } from "./api.js";
+import { infoOf } from "./lib/modes.js";
 import { S } from "./store.js";
 
 export const liveDelay = {};
@@ -18,19 +19,20 @@ export function nextStop(t, now = Date.now()) {
   return (t.stops || []).slice(1).find((s) => s.t && +new Date(s.t) + delayOf(t) * 6e4 > now);
 }
 
-/** Holt die aktuelle Verspätung am Ziel vom Fahrplan (höchstens 1× pro Minute). */
+/** Holt die aktuelle Verspätung am Ziel vom Fahrplan (höchstens 1× pro Minute). Wird auch wieder 0, wenn der Zug aufgeholt hat. */
 export async function refreshDelay(t, done) {
   const now = Date.now();
   if (now - (liveAt[t.id] || 0) < 6e4) return;
   liveAt[t.id] = now;
   try {
-    const q = await (await fetch(API + "locations?type=station&query=" + encodeURIComponent(t.from_station))).json(), x = q.stations.find((x) => x.id);
+    const x = (await searchStations(t.from_station))[0];
     if (!x) return;
-    const when = new Date(new Date(t.dep) - 6e4).toLocaleString("sv", { timeZone: "Europe/Zurich" }).slice(0, 16);
-    const d = await (await fetch(API + "stationboard?limit=15&id=" + encodeURIComponent(x.id) + "&datetime=" + encodeURIComponent(when))).json();
-    const j = d.stationboard.find((j) => String(+((j.name || "").match(/\d+/) || [NaN])[0]) === String(t.train));
+    const when = new Date(new Date(t.dep) - 6e4).toLocaleString("sv", { timeZone: "Europe/Zurich" }).slice(0, 16).replace(" ", "T");
+    const board = await stationboard(x.id, when, infoOf(t).api);
+    const oj = t.details?.ojp?.j;
+    const j = (oj && board.find((j) => j.ojp?.j === oj)) || board.find((j) => String(+((j.name || "").match(/\d+/) || [NaN])[0]) === String(t.train));
     if (!j) return;
     const p = j.passList.find((p) => p.station?.name === t.to_station), v = p?.delay ?? j.stop.delay;
-    if (v != null) { liveDelay[t.id] = Math.max(0, +v || 0); done?.(); }
+    if (v != null) { const n = Math.max(0, +v || 0), changed = liveDelay[t.id] !== n; liveDelay[t.id] = n; if (changed) done?.(); }
   } catch { /* offline */ }
 }

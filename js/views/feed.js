@@ -86,7 +86,7 @@ export function feedView() {
         else if (t.dataset.newev !== undefined) newEvent();
       });
       pokeLive(() => { if (main.isConnected && tab === "feed") redraw(); });
-      const iv = setInterval(() => { if (tab === "feed" && !document.hidden && main.isConnected) main.innerHTML = String(page()); }, 30000);
+      const iv = setInterval(() => { if (tab === "feed" && !document.hidden && main.isConnected) { main.innerHTML = String(page()); pokeLive(() => { if (main.isConnected && tab === "feed") redraw(); }); } }, 30000);
       return () => clearInterval(iv);
     },
   };
