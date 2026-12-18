@@ -189,7 +189,7 @@ await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuers
   const { ctx, page, log } = await setup(browser);
   const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
-  await page.click("#late summary"); await page.fill("#qwhen", "2026-12-01T08:15"); await page.fill("#qto", "zürich hb"); await shot(page, "19-nachtragen-start");
+  await page.click("#late summary"); await page.fill("#qdate", "2026-12-01"); await page.fill("#qtime", "08:15"); await page.fill("#qto", "zürich hb"); await shot(page, "19-nachtragen-start");
   await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-j]"); await shot(page, "20-nachtragen-board");
   ok(boards.some((u) => u.includes("2026-12-01") && u.includes("08:15")), "Datum/Zeit nicht an die Abfahrtstafel gegeben: " + boards.join(" | "));
@@ -197,7 +197,8 @@ await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuers
   ok((await page.textContent("main")).includes("Hält in Zürich HB"), "Filter-Chip fehlt");
   await page.click("[data-filter='alle']"); eq(await page.locator("[data-j]").count(), 8, "alle Züge");
   ok((await page.textContent("main")).includes("letzten 7 Tage"), "Hinweis zu alten Fahrten fehlt"); // 2026-12-01 ist mehr als 7 Tage her ab heute (17.12.)
-  await page.fill("#when", new Date(Date.now() - 36e5).toISOString().slice(0, 16)); await page.waitForFunction(() => !document.body.textContent.includes("letzten 7 Tage"));
+  const t1 = new Date(Date.now() - 36e5).toLocaleString("sv", { timeZone: "Europe/Zurich" });
+  await page.fill("#wdate", t1.slice(0, 10)); await page.fill("#wtime", t1.slice(11, 16)); await page.waitForFunction(() => !document.body.textContent.includes("letzten 7 Tage"));
   eq(log.errors, []); await ctx.close();
 });
 
@@ -423,6 +424,23 @@ await test("Routing-Ausfall: Linie wird nur vorläufig gespeichert (ohne Version
   await page.goto(BASE + "#/fahrt/901"); await page.waitForSelector("#tmap path.leaflet-interactive"); await page.waitForTimeout(900);
   const patch = log.posts.find((p) => p[0] === "trips-patch");
   ok(patch, "Linie gespeichert"); eq(patch[1].details?.rv, undefined, "ohne Version, damit sie später neu berechnet wird");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("PC: Check-in nur mit der Tastatur (N, Tippen, Enter, Esc)", async () => {
+  const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.keyboard.press("n"); await page.waitForSelector("#q");
+  await page.waitForFunction(() => document.activeElement?.id === "q");
+  await page.keyboard.type("Rapperswil"); await page.waitForSelector("[data-hit]");
+  await page.keyboard.press("Enter"); await page.waitForSelector("[data-j]");
+  ok(await page.isVisible(".steps li.on"), "Schrittanzeige");
+  await page.waitForFunction(() => document.activeElement?.dataset.j === "0");
+  await page.keyboard.press("ArrowDown"); await page.waitForFunction(() => document.activeElement?.dataset.j !== undefined && document.activeElement?.dataset.j !== "0");
+  await page.keyboard.press("Enter"); await page.waitForSelector("#xq");
+  await page.waitForFunction(() => document.activeElement?.id === "xq");
+  await page.keyboard.press("Escape"); await page.waitForSelector("[data-j]");
+  await page.keyboard.press("Escape"); await page.waitForSelector("#q");
   eq(log.errors, []); await ctx.close();
 });
 
