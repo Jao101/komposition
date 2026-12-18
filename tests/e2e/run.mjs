@@ -223,6 +223,15 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
   eq(row.category, "S"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Einstellungen: GPX-Export lädt eine Datei", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-gpx]");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-gpx]")]);
+  eq(dl.suggestedFilename(), "komposition-fahrten.gpx");
+  const txt = fs.readFileSync(await dl.path(), "utf8"); ok(txt.startsWith("<?xml") && txt.includes("<gpx"), "GPX-Inhalt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Offizielle Schnittstelle (OJP) liefert die Abfahrtstafel", async () => {
   const { ctx, page, log } = await setup(browser);
   const dep = new Date(Date.now() + 6e5).toISOString().slice(0, 19) + "+00:00", arr = new Date(Date.now() + 18e5).toISOString().slice(0, 19) + "+00:00";

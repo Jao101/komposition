@@ -2,6 +2,7 @@ import { tagsOf } from "../lib/tags.js";
 import { sb } from "../api.js";
 import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed } from "../store.js";
 import { html } from "../lib/util.js";
+import { toGPX } from "../lib/gpx.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
 import { searchStations } from "../api.js";
 import { pathKm } from "../lib/geo.js";
@@ -16,7 +17,7 @@ export function settingsView() {
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
     <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt"><div id="mapping"></div></div>
-    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button></div>
+    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>
     <p class="mu" style="text-align:center">Komposition · Fahrplandaten: transport.opendata.ch, opentransportdata.swiss · Karte: © OpenStreetMap</p></div>`;
@@ -35,6 +36,8 @@ export function settingsView() {
         else if (d.export !== undefined) {
           const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])];
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
+        } else if (d.gpx !== undefined) {
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toGPX(mine())], { type: "application/gpx+xml" })); a.download = "komposition-fahrten.gpx"; a.click();
         } else if (d.doimport !== undefined) doImport(b);
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
