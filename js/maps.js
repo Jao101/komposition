@@ -22,8 +22,38 @@ export const ROUTE_VERSION = 3;
 export const needsRoute = (t) => !t.route || (t.details?.rv ?? 0) < ROUTE_VERSION;
 const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
-/** Holt einmal pro Sitzung die Linie passend zum Verkehrsmittel (Schiene, Strasse, Fährlinie) und speichert sie samt km, nur für eigene Fahrten. */
+const cacheKey = (t) => `komp-rt:${t.id}:${ROUTE_VERSION}`;
+/** Eigene Fahrten: Linie neu berechnen und speichern. Fahrten anderer darf die App nicht ändern: Die Linie wird nur für die Anzeige berechnet und auf dem Gerät gemerkt. */
 export async function ensureRoute(t) {
+  if (t.user_id !== S.me.id) return ensureForeign(t);
+  return ensureOwn(t);
+}
+async function ensureForeign(t) {
+  if (!needsRoute(t) || !infoOf(t).route || tried.has(t.id)) return false;
+  tried.add(t.id);
+  try { const c = JSON.parse(localStorage.getItem(cacheKey(t)) || "null"); if (c?.length > 1) { t.route = c; return true; } } catch { /* ohne Cache */ }
+  const line = await computeLine(t);
+  if (!line) return false;
+  t.route = line;
+  try { localStorage.setItem(cacheKey(t), JSON.stringify(line)); } catch { /* Speicher voll */ }
+  return true;
+}
+/** Linie und km für eine Fahrt (OJP-Verlauf oder Routing), ohne zu speichern. null bei Fehler oder unplausibler Linie. */
+async function computeLine(t) {
+  const via = viaFor(t, S.trips), kind = infoOf(t).route;
+  const P0 = insertVia((t.stops || []).filter((s) => s.c), via), P = withSchlaufe(P0);
+  if (!kind || P.length < 2 || P.length > 60) return null;
+  try {
+    const o = t.details?.ojp;
+    if (o?.j && o?.d && !via.length && P.length === P0.length) {
+      try { const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c)); if (tr?.line?.length > 1) return despike(tr.line); } catch { /* weiter mit dem Routing */ }
+    }
+    const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
+    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15)) return null; // unplausibel, Luftlinie behalten
+    return despike(g.line);
+  } catch { return null; }
+}
+async function ensureOwn(t) {
   const via = viaFor(t, S.trips); // Via-Orte: eigene Angabe, gleiche Fahrten oder bekannte Regeln
   const P0 = insertVia((t.stops || []).filter((s) => s.c), via), P = withSchlaufe(P0); // Via-Orte: Durchfahrten, die der Fahrplan nicht kennt
   const kind = infoOf(t).route; // null = Seilbahn: Luftlinie ist richtig
