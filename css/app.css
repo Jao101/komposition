@@ -169,6 +169,15 @@ nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
 /* Fahrt-Seite: Handy untereinander (Kopf, Karte, Rest) */
 .tripgrid{display:grid;gap:12px}
 .t-acts{flex-wrap:wrap;gap:6px;margin-top:12px}.t-acts .btn{margin:0}
+.p-grid{display:flex;flex-direction:column;gap:12px}
+.p-who{display:flex;align-items:center;gap:14px}.p-who .av.lg{margin:0}.p-who h2{margin:0}
+.p-bio{margin:10px 0 0}
+.p-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 4px;text-align:center}
+.p-big b{display:block;font-size:30px;letter-spacing:-1px;line-height:1.1}.p-big span{font-size:13px;color:var(--mu)}
+.p-head .btn.sm{margin-top:12px}
+.p-side .kpis{gap:6px}.p-side .kpi{padding:8px 4px}.p-side .kpi b{font-size:17px}.p-side .kpi span{font-size:11px;line-height:1.2;display:block}
+.lnk{border:0;background:none;color:var(--ac);font-weight:600;font-size:13px;text-transform:none;letter-spacing:0;cursor:pointer;padding:0}
+.e-t{font-size:17px!important;color:var(--tx);margin:2px 0 6px!important}
 .side,.cols>aside{display:none}
 .cols{display:block}
 
@@ -211,6 +220,8 @@ nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
 
   /* Feed: Fahrten links, rechts laufende Fahrt, meine Woche, Rangliste */
   .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+  .p-grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start}
+  .p-side{position:sticky;top:84px}
   .cols>aside{display:block;position:sticky;top:84px}
   .m-only,.m-seg{display:none}
   .rank{color:inherit}

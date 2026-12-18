@@ -26,7 +26,9 @@ export function mapView() {
     Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#c60018", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(`${name} · ${s.n}×`).addTo(layer));
     const pts = Object.values(seen).map((s) => s.c);
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 11, animate: false });
-    main.querySelector("#msum").textContent = `${T.length} Fahrten · ${num(km)} km · ${Object.keys(seen).length} Bahnhöfe`;
+    const sum = main.querySelector("#msum");
+    if (T.length) sum.textContent = `${T.length} Fahrten · ${num(km)} km · ${Object.keys(seen).length} Bahnhöfe`;
+    else sum.innerHTML = scope === "meine" && !year ? 'Noch keine Fahrten. Nach dem ersten Check-in siehst du hier deine Strecken. <a href="#/checkin">Jetzt einchecken →</a>' : "Keine Fahrten in dieser Auswahl.";
   }
   const shell = () => html`<div id="mctl">${controls()}</div><div class="mu" id="msum" style="margin:0 2px 8px"></div><div id="map" class="map"></div>`;
 

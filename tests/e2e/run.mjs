@@ -169,7 +169,7 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
 
 await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-plim]");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("[data-plim]");
   const label = () => page.getAttribute(".ring", "aria-label");
   const a = await label(); await page.selectOption("[data-plim]", "1");
   await page.waitForFunction((x) => document.querySelector(".ring")?.getAttribute("aria-label") !== x, a).catch(() => {});
@@ -277,6 +277,11 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
 await test("Profil, Statistik, Karte, Einstellungen", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".kpis"); await shot(page, "10-profile");
+  ok((await page.textContent(".p-big")).includes("Punkte"), "grosse Zahlen fehlen");
+  ok((await page.textContent("main")).includes("Abzeichen"), "Übersicht ohne Abzeichen");
+  await page.click("[data-ptab='fahrten']"); await page.waitForSelector("[data-ptab='fahrten'].on");
+  eq(await page.locator(".p-main .trip").count(), 3, "Reiter Fahrten zeigt nicht alle eigenen Fahrten");
+  await page.click("[data-ptab='stat']"); await page.waitForSelector(".cal"); await shot(page, "10b-profile-stat");
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".kpis"); ok((await page.textContent("main")).includes("Mia"), "Name");
   await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-overlay-pane path"); await shot(page, "11-map");
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pwform"); await shot(page, "12-settings");
@@ -326,6 +331,14 @@ await test("Umsteigen: frisch angekommene Fahrt bietet Weiterfahrt an", async ()
   await page.waitForSelector("[data-x]"); await page.click("[data-x]"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   eq(log.posts.find((p) => p[0] === "trips")[1].previous_id, 9); eq(log.errors, []); await ctx.close();
+});
+
+await test("Leeres Profil: Hinweis und Knopf zum Einchecken; Nachtragen öffnet das Feld", async () => {
+  const { ctx, page, log } = await setup(browser); log.trips = log.trips.filter((t) => t.user_id !== ME);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".e-t"); await shot(page, "10c-profile-leer");
+  ok((await page.textContent("main")).includes("Erste Fahrt einchecken"), "Knopf fehlt");
+  await page.click("[data-late]"); await page.waitForSelector("#late[open]");
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Profil ohne Migration: kein Bearbeiten-Knopf, App läuft", async () => {
