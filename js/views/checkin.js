@@ -1,4 +1,4 @@
-import { searchStations, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad } from "../api.js";
+import { searchStations, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets } from "../api.js";
 import { isTr, cutLine, TR_SOURCES } from "../lib/transitous.js";
 import { ROUTE_VERSION } from "../lib/linecalc.js";
 import { S, mine, insertTrip } from "../store.js";
@@ -62,6 +62,16 @@ export function checkinView(preStation) {
     try { ck.board = await stationboard(ck.st.id, ck.when, MODES[ck.mode].api, ck.st.tz); } catch { ck.board = []; toast("Abfahrten konnten nicht geladen werden."); }
     if (ck.filter === "hint" && !ck.board.some(hintMatch)) ck.filter = "alle"; // kein Zug hält im Ziel: alles zeigen
     draw();
+    if (!isTr(ck.st.id) && ck.mode === "rail" && ck.board.length) fixTargets(ck.board);
+  }
+  // Schweizer Tafel: Züge ins Ausland zeigen oft nur den Grenzbahnhof als Ziel. Echtes Ziel aus Transitous nachtragen.
+  async function fixTargets(B) {
+    let T = [];
+    try { T = await realTargets(B, ck.st); } catch { return; }
+    if (ck.board !== B) return; // inzwischen andere Tafel
+    let n = 0;
+    T.forEach((t, i) => { if (t && B[i]) { B[i].toCH = B[i].toCH || B[i].to; B[i].to = t; n++; } });
+    if (n && ck.step === "board") draw();
   }
 
   // Schrittanzeige oben (Abfahrt → Ausstieg → Bestätigen); erledigte Schritte sind anklickbar
@@ -78,7 +88,7 @@ export function checkinView(preStation) {
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten nimm <b>«Fahrt von Hand erfassen»</b> (ganz unten auf dem Startbildschirm).</div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && (ck.board || []).some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && (ck.board || []).some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.board === null ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure, ck.st.tz)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}
+        L.length ? html`<div class="card list">${L.map((j) => html`<button class="li tap" data-j="${ck.board.indexOf(j)}">${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}<div class="grow ell"><b>${j.to}</b><div class="mu">Gleis ${j.stop.platform || "–"}${j.toCH ? " · über " + j.toCH : ""}${load2(j)}${hintMatch(j) ? " · hält in " + hintName() : ""}</div></div><div class="right"><b>${hm(j.stop.departure, ck.st.tz)}</b><div class="mu">${j.stop.delay > 0 ? html`<span class="bad">+${j.stop.delay}'</span>` : ""}</div></div></button>`)}</div>` : html`<div class="card">${emptyBox("🤷", "Keine Züge gefunden.")}</div>`}
       ${isTr(ck.st.id) ? trNote() : ""}`;
   }
   const old7 = () => ck.when && Date.now() - new Date(ck.when) > 7 * 864e5;
