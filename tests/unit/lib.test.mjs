@@ -186,3 +186,13 @@ test("Zacken: hinaus und zurück wird entfernt, normale Linie und lange Schleife
   const straight = Array.from({ length: 50 }, (_, i) => [47 + i * 0.001, 9]);
   assert.deepEqual(despike(straight), straight);
 });
+test("Schlaufe Sargans: Punkte werden zwischen Sargans und dem Rheintal eingefügt", async () => {
+  const { withSchlaufe } = await import("../../js/lib/via.js");
+  const n = (...x) => x.map((a) => ({ n: a, c: [47, 9] }));
+  assert.deepEqual(withSchlaufe(n("Zürich HB", "Sargans", "Buchs SG")).map((s) => s.n), ["Zürich HB", "Sargans", "Schlaufe Sargans", "Schlaufe Sargans", "Buchs SG"]);
+  const rev = withSchlaufe(n("Buchs SG", "Sargans", "Zürich HB"));
+  assert.equal(rev[1].n, "Schlaufe Sargans");
+  assert.equal(rev.length, 5);
+  assert.equal(withSchlaufe(n("Zürich HB", "Sargans", "Chur")).length, 3); // Richtung Chur: keine Schlaufe
+  assert.equal(withSchlaufe(n("Chur", "Sargans", "Buchs SG")).length, 3); // von Chur: kommt nicht über die Zürcher Seite
+});

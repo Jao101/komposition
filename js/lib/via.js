@@ -50,3 +50,23 @@ export function viaFor(t, trips = []) {
   }
   return [];
 }
+
+// ---- Schlaufe Sargans ----
+// Sargans ist ein Keilbahnhof: Züge von Zürich nach Buchs fahren nach dem Halt nicht zurück, sondern über die «Schlaufe Sargans»
+// (Strecke 881: aus dem Bahnhof nach Südosten, über die Brücke und in einem Bogen nach Norden ins Rheintal).
+// Das Routing allein nimmt sie nicht (es kehrt kurz hinter dem Bahnhof um). Die zwei Punkte liegen auf der Schlaufe (OpenStreetMap).
+const SCHLAUFE = [{ n: "Schlaufe Sargans", c: [47.0395, 9.4617] }, { n: "Schlaufe Sargans", c: [47.0511, 9.4706] }];
+const NORD = /^(Buchs SG|Sevelen|Trübbach|Sennwald|Salez|Haag|Altstätten|Feldkirch|Rankweil|Bludenz)/;
+const CHUR_SEITE = /^(Bad Ragaz|Maienfeld|Landquart|Chur)/;
+
+/** Fügt die Punkte der Schlaufe ein, wenn die Fahrt von der Zürcher Seite über Sargans ins Rheintal führt (oder umgekehrt). */
+export function withSchlaufe(stops) {
+  const out = stops.slice();
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].n !== "Sargans") continue;
+    const prev = out[i - 1]?.n || "", next = out[i + 1]?.n || "";
+    if (NORD.test(next) && !CHUR_SEITE.test(prev)) { out.splice(i + 1, 0, ...SCHLAUFE); i += 2; }
+    else if (NORD.test(prev) && !CHUR_SEITE.test(next)) { out.splice(i, 0, ...SCHLAUFE.slice().reverse()); i += 2; }
+  }
+  return out;
+}
