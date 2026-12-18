@@ -3,7 +3,7 @@
 // Antwort: { stationboard: [...] } im Format von transport.opendata.ch. Nur für Mitglieder (members, RLS).
 // Der Schlüssel OTD_OJP_KEY (sonst OTD_API_KEY) liegt nur als Secret in Supabase, nie im Browser.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { requestXML, parseBoard } from './ojp.js';
+import { requestXML, parseBoard, debugPlaces } from './ojp.js';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -30,7 +30,9 @@ Deno.serve(async (req: Request) => {
     });
   } catch { return json({ error: 'upstream_unreachable' }, 502); }
   if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
-  const board = parseBoard(await r.text(), transport);
+  const xml = await r.text();
+  const board = parseBoard(xml, transport);
+  console.log('OJPDBG', JSON.stringify({ stop, places: debugPlaces(xml), first: board[0]?.passList.map((p: any) => [p.station.name, p.station.coordinate?.x, p.station.coordinate?.y]) }));
   if (!board.length) return json({ error: 'empty_or_unparsed' }, 502); // lieber Fehler als falsch leer: die App nimmt dann den nächsten Dienst
   // Ohne Koordinaten gäbe es keine Linie auf der Karte: dann lieber den nächsten Dienst nehmen
   if (!board.some((b: any) => b.passList.some((p: any) => p.station.coordinate))) return json({ error: 'no_coordinates' }, 502);

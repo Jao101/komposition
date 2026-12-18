@@ -80,3 +80,11 @@ export function parseBoard(xml, transport) {
   }
   return out;
 }
+
+/** Nur für die Fehlersuche (Logs): die ersten Places mit Referenz, übergeordneter Referenz, Name und Koordinate. Keine Geheimnisse. */
+export function debugPlaces(xml, max = 40) {
+  return blocks(strip(xml), "Place").slice(0, max).map((pl) => {
+    const sp = first(pl, "StopPoint") ?? "", sx = first(pl, "StopPlace") ?? "", g = first(pl, "GeoPosition") ?? "";
+    return [text(sp, "StopPointRef") || text(sx, "StopPlaceRef"), text(sp, "ParentRef"), text(pl, "Name"), text(g, "Latitude"), text(g, "Longitude")];
+  });
+}
