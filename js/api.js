@@ -61,6 +61,6 @@ export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
 }
-export const railRoute = (points, mode = "rail") => fn("route", { points, mode }); // mode: rail | road | ship
+export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
 
 export { stopsOf } from "./lib/stops.js";
