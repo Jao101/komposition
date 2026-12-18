@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { requestXML, parseBoard } from "../../supabase/functions/timetable/ojp.js";
+import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack } from "../../supabase/functions/timetable/ojp.js";
 // Hinweis: Die Antwort-Datei ist von Hand nach der Schnittstellen-Beschreibung gebaut, keine echte Antwort.
 const xml = readFileSync(new URL("../fixtures/ojp-ser.xml", import.meta.url), "utf8");
 
@@ -30,4 +30,19 @@ test("Koordinaten: über StopPointRef, StopPlaceRef und Name", () => {
 test("Antwort: Bus über den Filter, unbekannter Inhalt gibt leer", () => {
   assert.equal(parseBoard(xml, "bus")[0].to, "Ostermundigen");
   assert.deepEqual(parseBoard("<x/>", "train"), []);
+});
+
+test("Fahrt-Kennung wird mitgegeben", () => {
+  const x = xml.replace("<Service><OperatingDayRef>2026-12-17</OperatingDayRef>", "<Service><OperatingDayRef>2026-12-17</OperatingDayRef><JourneyRef>ch:1:sjyid:100001:861-001</JourneyRef>");
+  assert.deepEqual(parseBoard(x, "train")[0].ojp, { j: "ch:1:sjyid:100001:861-001", d: "2026-12-17" });
+});
+test("Streckenverlauf: Anfrage, Auswertung ohne Doppelpunkt, Zuschnitt auf Ein- und Ausstieg", () => {
+  assert.match(tripInfoXML("a<b", "2026-12-18"), /<IncludeTrackProjection>true<\/IncludeTrackProjection>/);
+  assert.match(tripInfoXML("a<b", "2026-12-18"), /a&lt;b/);
+  const line = parseTrack(readFileSync(new URL("../fixtures/ojp-tir.xml", import.meta.url), "utf8"));
+  assert.equal(line.length, 5); assert.deepEqual(line[0], [47.3786, 8.5368]);
+  const cut = sliceTrack(line, [47.3786, 8.5368], [47.445, 8.56]);
+  assert.deepEqual(cut.map((p) => p[0]), [47.3786, 47.39, 47.4119, 47.445]);
+  assert.equal(sliceTrack(line, [47.445, 8.56], [47.3786, 8.5368]), null); // falsche Richtung
+  assert.deepEqual(parseTrack("<x/>"), []);
 });

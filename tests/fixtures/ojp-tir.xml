@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<siri:OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0"><OJPResponse><siri:ServiceDelivery><OJPTripInfoDelivery><TripInfoResult>
+<JourneyTrack>
+<TrackSection><LinkProjection><Position><siri:Longitude>8.5368</siri:Longitude><siri:Latitude>47.3786</siri:Latitude></Position><Position><siri:Longitude>8.5380</siri:Longitude><siri:Latitude>47.3900</siri:Latitude></Position></LinkProjection></TrackSection>
+<TrackSection><LinkProjection><Position><siri:Longitude>8.5380</siri:Longitude><siri:Latitude>47.3900</siri:Latitude></Position><Position><siri:Longitude>8.5440</siri:Longitude><siri:Latitude>47.4119</siri:Latitude></Position><Position><siri:Longitude>8.5600</siri:Longitude><siri:Latitude>47.4450</siri:Latitude></Position><Position><siri:Longitude>8.5700</siri:Longitude><siri:Latitude>47.4700</siri:Latitude></Position></LinkProjection></TrackSection>
+</JourneyTrack></TripInfoResult></OJPTripInfoDelivery></siri:ServiceDelivery></OJPResponse></siri:OJP>
