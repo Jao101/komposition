@@ -2,7 +2,7 @@ import { S, mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { years } from "../lib/stats.js";
 import { num } from "../lib/format.js";
-import { makeMap, lineOf, ensureRoutes } from "../maps.js";
+import { makeMap, lineOf, ensureRoutes, needsRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 
 let scope = "meine", year = "";
@@ -41,7 +41,7 @@ export function mapView() {
         main.querySelector("#mctl").innerHTML = String(controls()); draw(main);
       });
       let stop = false;
-      ensureRoutes(mine().filter((t) => !t.route), () => { if (!stop) draw(main); });
+      ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
       return () => { stop = true; map?.remove(); map = null; };
     },
   };
