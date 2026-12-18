@@ -95,7 +95,7 @@ export function tripInfoXML(journey, day, nowISO = new Date().toISOString()) {
 <OJPTripInfoRequest>
 <siri:RequestTimestamp>${nowISO}</siri:RequestTimestamp>
 <JourneyRef>${esc(journey)}</JourneyRef><OperatingDayRef>${esc(day)}</OperatingDayRef>
-<Params><IncludeCalls>false</IncludeCalls><IncludeService>false</IncludeService><IncludeTrackProjection>true</IncludeTrackProjection><IncludePlacesContext>false</IncludePlacesContext><IncludeSituationsContext>false</IncludeSituationsContext></Params>
+<Params><IncludeCalls>true</IncludeCalls><IncludeService>false</IncludeService><IncludeTrackProjection>true</IncludeTrackProjection><IncludePlacesContext>false</IncludePlacesContext><IncludeSituationsContext>false</IncludeSituationsContext></Params>
 </OJPTripInfoRequest>
 </siri:ServiceRequest></OJPRequest>
 </OJP>`;
@@ -135,3 +135,12 @@ export function sliceTrackVia(line, stops) {
 }
 /** Teil der Linie zwischen Ein- und Ausstieg (Kurzform von sliceTrackVia). */
 export const sliceTrack = (line, from, to) => sliceTrackVia(line, [from, to]);
+
+/** Nur zur Diagnose: Aufbau der TripInfo-Antwort (Namen der Elemente, Halte, Zahl der Streckenabschnitte). */
+export function debugInfo(xml) {
+  const x = strip(xml);
+  const tags = {};
+  for (const m of x.matchAll(/<([A-Za-z]+)[\s>]/g)) tags[m[1]] = (tags[m[1]] || 0) + 1;
+  const calls = [...x.matchAll(/<(PreviousCall|OnwardCall|Call)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)].map((m) => m[1][0] + ":" + text(m[2], "StopPointName") + (/NotServicedStop>true/.test(m[2]) ? "(durch)" : ""));
+  return { sections: blocks(x, "TrackSection").length, calls, tags };
+}
