@@ -1,5 +1,6 @@
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams } from "./lib/searchch.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland } from "./lib/transitous.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -25,12 +26,40 @@ async function timetable(primary, fallback) {
   const r = await fallback(); source.fallback = true; return r;
 }
 const T8 = () => ({ signal: AbortSignal.timeout(8000) });
-export const searchStations = (q) => timetable(
+const searchCH = (q) => timetable(
   async () => (await getJSON(API + "locations?type=station&query=" + encodeURIComponent(q), T8())).stations.filter((x) => x.id),
   async () => stationsFrom(await getJSON(SC + "completion.json?show_ids=1&show_coordinates=1&nofavorites=1&term=" + encodeURIComponent(q), T8())));
-export const nearbyStations = (lat, lon) => timetable(
+const nearbyCH = (lat, lon) => timetable(
   async () => (await getJSON(API + `locations?type=station&x=${lat.toFixed(4)}&y=${lon.toFixed(4)}`, T8())).stations.filter((x) => x.id),
   async () => stationsFrom(await getJSON(SC + `completion.json?show_ids=1&show_coordinates=1&latlon=${lat.toFixed(4)},${lon.toFixed(4)}`, T8())));
+
+// Ausland: Transitous (direkt aus dem Browser, erlaubt laut Nutzungsregeln; Kontakt steht in der App unter Einstellungen).
+const trGet = (path, params) => getJSON(TR_API + path + "?" + params, { signal: AbortSignal.timeout(10000) });
+const swiss = (x) => /^85\d{5}$/.test(String(x.id)); // UIC-Nummern der Schweiz beginnen mit 85
+/** Bahnhöfe: Schweiz wie bisher, Ausland aus Transitous. Ausländische Treffer der Schweizer Dienste nur, wenn Transitous nichts liefert. */
+export async function searchStations(q) {
+  const [ch, tr] = await Promise.allSettled([searchCH(q), trGet("v1/geocode", new URLSearchParams({ text: q, type: "STOP" }))]);
+  const C = ch.status === "fulfilled" ? ch.value : [], T = tr.status === "fulfilled" ? stationsFromTr(tr.value) : [];
+  if (ch.status === "rejected" && tr.status === "rejected") throw ch.reason;
+  if (!T.length) return C;
+  const local = C.filter(swiss), names = new Set(local.map((x) => x.name.toLowerCase()));
+  const ql = q.trim().toLowerCase(), score = (x) => { const n = x.name.toLowerCase(); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : 3; };
+  return [...local, ...T.filter((x) => !names.has(x.name.toLowerCase()))].map((x, i) => [score(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((r) => r[2]).slice(0, 12);
+}
+export async function nearbyStations(lat, lon) {
+  if (inSwitzerland(lat, lon)) { try { const L = await nearbyCH(lat, lon); if (L.length) return L; } catch { /* weiter mit Transitous */ } }
+  return stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: `${lat.toFixed(5)},${lon.toFixed(5)}`, type: "STOP" })), { keepCH: true });
+}
+async function stationboardTr(id, datetime, transport) {
+  const p = new URLSearchParams({ stopId: id.slice(3), n: "30", radius: "200" }); // Umkreis: Abfahrten aller Datensätze am selben Bahnhof
+  p.set("mode", (TR_MODES[transport] || TR_MODES.train).join(","));
+  if (datetime) { const d = new Date(datetime); if (!isNaN(d)) p.set("time", d.toISOString()); }
+  return boardFromTr(await trGet("v5/stoptimes", p));
+}
+/** Halte und Laufweg einer Fahrt aus Transitous (beim Wählen einer Abfahrt). */
+export async function tripTr(j) {
+  return tripFromTr(await trGet("v5/trip", new URLSearchParams({ tripId: j.tr.trip })), j);
+}
 const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {
     let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
@@ -42,6 +71,7 @@ const stationboardOld = (id, datetime, transport = "train") => timetable(
 // Abfahrtstafel: zuerst die offizielle Schnittstelle (OJP, über unsere Edge Function «timetable», braucht Anmeldung),
 // bei jedem Fehler (kein Schlüssel, Ausfall, leere Antwort) die bisherigen Dienste.
 export async function stationboard(id, datetime, transport = "train") {
+  if (isTr(id)) { source.fallback = false; return stationboardTr(id, datetime, transport); }
   if (navigator.onLine !== false) {
     try {
       const when = datetime ? new Date(datetime).toISOString() : "";

@@ -20,7 +20,8 @@ export function settingsView() {
     <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>
-    <p class="mu" style="text-align:center">Komposition · Fahrplandaten: transport.opendata.ch, opentransportdata.swiss · Karte: © OpenStreetMap</p></div>`;
+    <div class="card"><h3>Über Komposition</h3><p class="mu" style="margin:0">Freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
+      <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter.</p></div></div>`;
   return {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {

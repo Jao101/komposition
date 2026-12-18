@@ -7,7 +7,8 @@ import { infoOf } from "./modes.js";
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten die neue Linie.
 export const ROUTE_VERSION = 5;
-export const needsRoute = (t) => !t.route || (t.details?.rv ?? 0) < ROUTE_VERSION;
+// rs = "tr": Linie stammt aus dem Laufweg der Fahrplanquelle im Ausland (Transitous) und bleibt auch bei einer neuen Version.
+export const needsRoute = (t) => !t.route || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr");
 
 /**
  * { line, km, final } oder null.

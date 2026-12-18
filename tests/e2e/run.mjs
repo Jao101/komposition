@@ -92,6 +92,13 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     const body = u.pathname.endsWith("/stationboard") ? FX("board-rapperswil.json") : u.searchParams.get("x") ? FX("loc-near.json") : FX("loc-rapperswil.json");
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
+  // Transitous (Ausland): aufgezeichnete Antworten (Wien Meidling, RJX 569). Andere Suchen liefern nichts, damit Schweizer Tests gleich bleiben.
+  await page.route("https://api.transitous.org/**", (route) => {
+    const u = new URL(route.request().url()), p = u.pathname;
+    (log.tr ||= []).push(p + u.search);
+    const body = p.endsWith("/geocode") ? (/wien/i.test(u.searchParams.get("text") || "") ? FX("tr-geocode.json") : []) : p.endsWith("/stoptimes") ? FX("tr-stoptimes.json") : p.endsWith("/trip") ? FX("tr-trip.json") : [];
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
   if (offline) await ctx.setOffline(true);
   return { ctx, page, log };
 }
@@ -100,6 +107,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
 let failed = 0, passed = 0;
 const shot = (page, n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + ".png") });
 async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
   try { await fn(); passed++; console.log("ok   " + name); }
   catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     ")); }
 }
@@ -132,6 +140,30 @@ await test("Fahrt-Detail: Karte, Halte, Kommentar senden", async () => {
   await page.waitForFunction(() => document.body.textContent.includes("Schöne Fahrt"));
   eq(log.posts.find((p) => p[0] === "comment")[1], { trip_id: 2, author: "Dilan", body: "Schöne Fahrt" });
   await shot(page, "03-trip"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafen Wien, mit echtem Laufweg", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Wien Meidling"); await page.waitForSelector("[data-hit]");
+  ok((await page.textContent("#hits")).includes("AT"), "Land fehlt beim Treffer");
+  await page.click("[data-hit='0']"); await page.waitForSelector("[data-j]");
+  ok((await page.textContent("main")).includes("Transitous"), "Quellenhinweis fehlt"); await shot(page, "30-ausland-board");
+  const i = await page.evaluate(() => [...document.querySelectorAll("[data-j]")].findIndex((b) => b.textContent.includes("Flughafen Wien")));
+  ok(i >= 0, "RJX nach Flughafen Wien fehlt");
+  await page.click(`[data-j='${i}']`);
+  await page.waitForFunction(() => document.querySelectorAll("[data-x]").length >= 2, null, { timeout: 8000 }).catch(async () => { throw new Error("Halte fehlen: " + JSON.stringify(log.tr) + " | " + (await page.textContent("main")).replace(/\s+/g, " ").slice(0, 900) + " | toast: " + (await page.textContent("#toast")) + " | " + log.errors.join(";")); });
+  ok(log.tr.some((u) => u.includes("/trip")), "Fahrt nicht nachgeladen");
+  ok(!(await page.textContent("main")).includes("Feldkirch"), "Halte vor dem Einstieg dürfen nicht erscheinen"); await shot(page, "31-ausland-ausstieg");
+  await page.fill("#xq", "Flughafen"); await page.waitForSelector("[data-x]"); await page.click("[data-x]");
+  await page.waitForSelector("[data-send]");
+  ok((await page.textContent("#veh")).includes("nur für Züge in der Schweiz"), "Hinweis zur Fahrzeugsuche fehlt"); await shot(page, "32-ausland-bestaetigen");
+  await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((q) => q[0] === "trips");
+  eq(row.from_station, "Wien Meidling"); eq(row.to_station, "Flughafen Wien Bahnhof"); eq(row.category, "RJX"); eq(row.train, "569");
+  ok(row.details.tr?.trip && row.details.rs === "tr" && row.details.rv >= 5, "Quelle fehlt: " + JSON.stringify(row.details));
+  ok(row.route.length > 50 && row.km > 15 && row.km < 40, `Laufweg/km unplausibel: ${row.route?.length} Punkte, ${row.km} km`);
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Preis fremder Fahrt wird nicht angezeigt", async () => {

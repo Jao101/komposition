@@ -1,0 +1,127 @@
+// Fahrplan ausserhalb der Schweiz: Transitous (https://transitous.org, offenes europaweites Routing auf MOTIS-Basis).
+// Nutzungsregeln: nur für Open-Source-Projekte ohne kommerziellen Zweck, sichtbarer Link auf https://transitous.org/sources/.
+// Wandelt die Antworten in das Format von transport.opendata.ch um, damit der Check-in gleich bleibt.
+import { lineKm, roundKm, dist } from "./geo.js";
+
+export const TR_API = "https://api.transitous.org/api/";
+export const TR_SOURCES = "https://transitous.org/sources/";
+export const TR_PREFIX = "tr:";
+export const isTr = (id) => String(id || "").startsWith(TR_PREFIX);
+
+// Verkehrsmittel der App (MODES[..].api) -> Transitous-Modi
+export const TR_MODES = {
+  // Als eine Liste mit Kommas schicken (mehrere mode=-Parameter wertet die API nur zum ersten aus). «RAIL» nicht: das schliesst U-Bahnen ein.
+  train: ["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "REGIONAL_FAST_RAIL", "REGIONAL_RAIL", "SUBURBAN"],
+  tram: ["TRAM", "SUBWAY"],
+  bus: ["BUS", "COACH"],
+  ship: ["FERRY"],
+  cableway: ["AERIAL_LIFT", "FUNICULAR"],
+};
+const MODE_CAT = { TRAM: "T", SUBWAY: "M", BUS: "B", COACH: "B", FERRY: "BAT", AERIAL_LIFT: "GB", FUNICULAR: "FUN" };
+
+/** Grob: liegt der Punkt in der Schweiz (inkl. Liechtenstein)? Nur für die Wahl der Quelle bei «In der Nähe». */
+export const inSwitzerland = (lat, lon) => lat > 45.8 && lat < 47.81 && lon > 5.95 && lon < 10.5;
+
+/** geocode / reverse-geocode -> Liste wie opendata «locations». Schweizer Halte weglassen (die kommen aus den Schweizer Quellen). */
+export function stationsFromTr(list, { keepCH = false } = {}) {
+  return (Array.isArray(list) ? list : [])
+    .filter((x) => x.type === "STOP" && x.id && x.lat != null && (x.modes?.length ?? 1) && (keepCH || x.country !== "CH"))
+    .map((x) => ({ id: TR_PREFIX + x.id, name: x.name, coordinate: { type: "WGS84", x: x.lat, y: x.lon }, country: x.country || "", tz: x.tz || "" }))
+    // derselbe Bahnhof aus mehreren Datensätzen: nur einmal (Abfahrten kommen ohnehin über den Umkreis aus allen)
+    .filter((x, i, L) => !L.slice(0, i).some((y) => y.name.toLowerCase() === x.name.toLowerCase() && dist([y.coordinate.x, y.coordinate.y], [x.coordinate.x, x.coordinate.y]) < 1));
+}
+
+const minutesLate = (t, s) => (t && s ? Math.max(0, Math.round((Date.parse(t) - Date.parse(s)) / 6e4)) : 0);
+
+/** «IC 850», «RJX 768», «S80», «RE3 (3344)», «U1», «18» -> { category, number, trainNumber } */
+export function parseLine(display, tripShort, mode) {
+  const d = String(display || tripShort || "").trim(), ts = String(tripShort || "").trim();
+  const nz = (x) => (x ? String(+x) : x); // «03263» -> «3263»
+  const paren = nz(/\((\d{2,6})\)/.exec(d)?.[1]);
+  const long = nz(/\b(\d{3,6})\b/.exec(ts)?.[1] || /\b(\d{3,6})\b/.exec(d)?.[1]);
+  const m = /^([A-Za-z]{1,5})\s*(\S.*)?$/.exec(d);
+  if (MODE_CAT[mode]) return { category: MODE_CAT[mode], number: d.replace(/\s*\(.*\)$/, ""), trainNumber: "" };
+  if (m && /^[A-Z]+$/.test(m[1].toUpperCase()) && m[1].length <= 5 && (!m[2] || /^\d/.test(m[2]))) {
+    const raw = (m[2] || "").replace(/\s*\(.*\)$/, "").split(/[\s/]/)[0], num = /^\d+$/.test(raw) ? nz(raw) : raw;
+    return { category: m[1].toUpperCase(), number: num, trainNumber: paren || long || (num.length >= 3 ? num : "") };
+  }
+  return { category: "", number: "", trainNumber: paren || long || "" };
+}
+
+/** stoptimes -> Abfahrten wie opendata «stationboard». passList wird erst beim Wählen über tripFromTr nachgeladen. */
+export function boardFromTr(data) {
+  const rows = (data?.stopTimes || []).filter((s) => !s.place?.cancelled && !s.cancelled).map((s) => {
+    const p = s.place || {}, l = parseLine(s.displayName || s.routeShortName, s.tripShortName, s.mode);
+    const dep = p.departure || p.scheduledDeparture;
+    return {
+      name: l.trainNumber && l.category ? `${l.category} ${l.trainNumber}` : s.displayName || s.routeShortName || "",
+      category: l.category, number: l.number, trainNumber: l.trainNumber, operator: s.agencyName || "", to: s.headsign || "",
+      stop: { departure: p.scheduledDeparture || dep, platform: p.track || p.scheduledTrack || null, delay: minutesLate(dep, p.scheduledDeparture), prognosis: {} },
+      passList: [{ station: { name: p.name, coordinate: p.lat != null ? { type: "WGS84", x: p.lat, y: p.lon } : null }, arrival: null, departure: p.scheduledDeparture || dep, delay: minutesLate(dep, p.scheduledDeparture), platform: null }],
+      tr: { trip: s.tripId, stop: p.stopId || "", parent: p.parentId || "" }, rt: !!s.realTime,
+    };
+  });
+  // Derselbe Zug kommt oft aus zwei Länder-Datensätzen (z. B. ICE aus AT und DE). Gleiche Gattung, Nummer und Abfahrt = einmal; die Variante mit Echtzeit gewinnt.
+  const seen = new Map(), out = [];
+  for (const r of rows) {
+    const k = r.trainNumber && r.category ? `${r.category}|${r.trainNumber}|${r.stop.departure}` : null;
+    if (!k) { out.push(r); continue; }
+    const i = seen.get(k);
+    if (i == null) { seen.set(k, out.length); out.push(r); } else if (r.rt && !out[i].rt) out[i] = r;
+  }
+  return out;
+}
+
+/** Google-Polyline (precision 5 oder 6) -> [[lat, lon], ...] */
+export function decodePolyline(str, precision = 6) {
+  const f = 10 ** precision, out = [];
+  let i = 0, lat = 0, lon = 0;
+  while (i < (str || "").length) {
+    for (const k of [0, 1]) {
+      let shift = 0, res = 0, b;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      const v = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += v; else lon += v;
+    }
+    out.push([lat / f, lon / f]);
+  }
+  return out;
+}
+
+const stopRow = (s) => ({ station: { name: s.name, coordinate: s.lat != null ? { type: "WGS84", x: s.lat, y: s.lon } : null },
+  arrival: s.scheduledArrival || s.arrival || null, departure: s.scheduledDeparture || s.departure || null,
+  delay: minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture), platform: s.track || s.scheduledTrack || null });
+
+/**
+ * trip -> { passList ab dem Einstiegshalt, line (ganzer Laufweg oder null) }.
+ * Der Einstiegshalt wird über die Halte-ID oder den nächsten Halt zur Abfahrtsstation gefunden.
+ */
+export function tripFromTr(data, board) {
+  const L = data?.legs?.[0];
+  if (!L) return null;
+  const all = [L.from, ...(L.intermediateStops || []), L.to].filter(Boolean);
+  const want = board?.tr || {}, c0 = board?.passList?.[0]?.station?.coordinate;
+  let i = all.findIndex((s) => (want.stop && s.stopId === want.stop) || (want.parent && s.parentId === want.parent));
+  if (i < 0 && c0) { let best = Infinity; all.forEach((s, k) => { const d = dist([s.lat, s.lon], [c0.x, c0.y]); if (d < best && k < all.length - 1) { best = d; i = k; } }); if (best > 2) i = -1; }
+  if (i < 0) i = 0;
+  const g = L.legGeometry, line = g?.points ? decodePolyline(g.points, g.precision ?? 6) : null;
+  return { passList: all.slice(i).map(stopRow), line: line && line.length > 1 ? line : null };
+}
+
+const nearestIdx = (line, c, from = 0) => { let best = Infinity, k = from; for (let i = from; i < line.length; i++) { const d = dist(line[i], c); if (d < best) { best = d; k = i; } } return [k, best]; };
+
+/**
+ * Laufweg zwischen Ein- und Ausstieg ausschneiden. null, wenn er nur aus Geraden zwischen den Halten besteht
+ * (manche Quellen liefern keinen echten Gleisverlauf) oder nicht zu den Halten passt; dann rechnet die App die Linie selbst.
+ */
+export function cutLine(line, stops) {
+  const S = (stops || []).filter((s) => s.c);
+  if (!line || line.length < 2 || S.length < 2) return null;
+  const [a, da] = nearestIdx(line, S[0].c), [b, db] = nearestIdx(line, S[S.length - 1].c, a);
+  if (da > 1.5 || db > 1.5 || b <= a) return null;
+  const part = line.slice(a, b + 1).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]);
+  if (part.length < Math.max(S.length * 2, 8)) return null; // kaum mehr Punkte als Halte: keine echte Strecke
+  const km = lineKm(part), direct = S.reduce((n, s, i) => (i ? n + dist(S[i - 1].c, s.c) : 0), 0);
+  if (km < direct * 0.9 || km > direct * 2.5 + 5) return null;
+  return { line: part, km: roundKm(km) };
+}
