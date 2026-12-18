@@ -172,3 +172,17 @@ test("Via: unpassende Orte (falscher Treffer) werden abgelehnt, auch bei gelernt
   const bad = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa], details: { via: [kr] } };
   assert.deepEqual(viaFor({ id: 2, category: "RJX", from_station: "Zürich HB", to_station: "Sargans", stops: [hb, sa] }, [bad]).map((v) => v.n), ["Thalwil"]); // fällt auf die Regel zurück
 });
+test("Zacken: hinaus und zurück wird entfernt, normale Linie und lange Schleifen bleiben", async () => {
+  const { despike } = await import("../../js/lib/geo.js");
+  const m = 1 / 111000; // Grad pro Meter (Breite)
+  const west = Array.from({ length: 10 }, (_, i) => [47, 9.44 + i * 0.0001]); // fährt nach Osten
+  const spur = Array.from({ length: 12 }, (_, i) => [47, 9.441 + i * 0.0005]); // weiter hinaus (ca. 400 m)
+  const back = spur.slice().reverse().map(([a, b]) => [a + 20 * m, b]); // zurück, 20 m daneben
+  const north = Array.from({ length: 10 }, (_, i) => [47 + 0.0005 * (i + 1), 9.4415]);
+  const line = [...west, ...spur, ...back, ...north];
+  const r = despike(line);
+  assert.ok(r.length < line.length / 2 + 5, "Ausflug entfernt");
+  assert.deepEqual(r[0], line[0]); assert.deepEqual(r[r.length - 1], line[line.length - 1]);
+  const straight = Array.from({ length: 50 }, (_, i) => [47 + i * 0.001, 9]);
+  assert.deepEqual(despike(straight), straight);
+});
