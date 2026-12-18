@@ -61,7 +61,7 @@ export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
 }
-export const ojpTrack = (journey, day, from, to) => fn("timetable", { track: 1, journey, day, from: from.join(","), to: to.join(",") }); // Streckenverlauf der offiziellen Schnittstelle
+export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
 
 export { stopsOf } from "./lib/stops.js";
