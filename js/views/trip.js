@@ -1,9 +1,9 @@
-import { sb } from "../api.js";
+import { sb, searchStations } from "../api.js";
 import { S, tripById, load, mine, flushQueue } from "../store.js";
 import { html, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
-import { makeMap, lineOf, ensureRoute } from "../maps.js";
+import { makeMap, lineOf, ensureRoute, retryRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
@@ -100,17 +100,27 @@ function edit(t) {
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
     <label class="f">Ticket</label><input name="ticket" maxlength="60" value="${d.ticket || ""}">
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
+    <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${(d.via || []).map((x) => x.n).join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
     <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" value="${t.price ?? ""}">
     <label class="chk"><input type="checkbox" name="priv" ${t.is_private ? "checked" : ""}>Nur für mich sichtbar</label>
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
   s.el.querySelector("form").onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target), v = (k) => String(f.get(k) || "").trim();
-    const { error } = await sb.from("trips").update({ vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}) } }).eq("id", t.id);
+    // Via-Orte: neue Namen in Orte mit Koordinate auflösen; bei Änderung wird die Linie neu berechnet
+    const names = v("via").split(",").map((x) => x.trim()).filter(Boolean), old = (d.via || []).map((x) => x.n);
+    let via = d.via || [], viaChanged = names.join("|") !== old.join("|");
+    if (viaChanged) {
+      try {
+        via = [];
+        for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); via.push({ n: x.name, c: [x.coordinate.x, x.coordinate.y] }); }
+      } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
+    }
+    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
+      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}), ...(via.length ? { via } : {}) } }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);
-    s.close(); toast("Gespeichert ✓"); await load();
+    s.close(); toast("Gespeichert ✓"); if (viaChanged) retryRoute(t.id); await load();
   };
 }

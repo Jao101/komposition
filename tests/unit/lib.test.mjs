@@ -141,3 +141,9 @@ test("GPX: Route, Ersatz über Halte, Sonderzeichen, Fahrt ohne Linie fehlt", ()
   assert.equal((g.match(/<trk>/g) || []).length, 2);
   assert.match(g, /Bern &amp; Co/); assert.match(g, /lat="46.76000" lon="7.63000"/); assert.match(g, /lat="47.10000" lon="8.10000"/);
 });
+test("Via-Orte werden dort eingefügt, wo sie den kleinsten Umweg ergeben", async () => {
+  const { insertVia } = await import("../../js/lib/via.js");
+  const hb = { n: "Zürich HB", c: [47.378, 8.54] }, sa = { n: "Sargans", c: [47.045, 9.445] }, bu = { n: "Buchs SG", c: [47.17, 9.479] }, th = { n: "Thalwil", c: [47.292, 8.566] };
+  assert.deepEqual(insertVia([hb, sa, bu], [th]).map((s) => s.n), ["Zürich HB", "Thalwil", "Sargans", "Buchs SG"]);
+  assert.deepEqual(insertVia([hb, sa], []).map((s) => s.n), ["Zürich HB", "Sargans"]);
+});
