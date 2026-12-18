@@ -7,6 +7,7 @@ import { makeMap, lineOf, ensureRoute, retryRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
+import { plausibleVia } from "../lib/via.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -113,7 +114,7 @@ function edit(t) {
     if (viaChanged) {
       try {
         via = [];
-        for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); via.push({ n: x.name, c: [x.coordinate.x, x.coordinate.y] }); }
+        for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); const c = [x.coordinate.x, x.coordinate.y]; if (!plausibleVia(t.stops || [], { c })) return toast(`«${x.name}» liegt nicht auf der Strecke dieser Fahrt.`); via.push({ n: x.name, c }); }
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
     const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
