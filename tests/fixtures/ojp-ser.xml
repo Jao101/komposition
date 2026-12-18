@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <siri:OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0"><OJPResponse><siri:ServiceDelivery><OJPStopEventDelivery>
+<StopEventResponseContext><Places>
+<Place><StopPoint><siri:StopPointRef>ch:1:sloid:7000:4:7</siri:StopPointRef><StopPointName><Text>Bern</Text></StopPointName><ParentRef>8507000</ParentRef></StopPoint><Name><Text>Bern</Text></Name><GeoPosition><siri:Longitude>7.43913</siri:Longitude><siri:Latitude>46.94884</siri:Latitude></GeoPosition></Place>
+<Place><StopPlace><StopPlaceRef>8507100</StopPlaceRef><StopPlaceName><Text>Thun</Text></StopPlaceName></StopPlace><Name><Text>Thun</Text></Name><GeoPosition><siri:Longitude>7.62955</siri:Longitude><siri:Latitude>46.75493</siri:Latitude></GeoPosition></Place>
+<Place><StopPlace><StopPlaceRef>8507483</StopPlaceRef><StopPlaceName><Text>Spiez &amp; Co</Text></StopPlaceName></StopPlace><Name><Text>Spiez &amp; Co</Text></Name><GeoPosition><siri:Longitude>7.68</siri:Longitude><siri:Latitude>46.68</siri:Latitude></GeoPosition></Place>
+</Places></StopEventResponseContext>
 <StopEventResult><Id>1</Id><StopEvent>
-<ThisCall><CallAtStop><siri:StopPointRef>8507000</siri:StopPointRef><StopPointName><Text>Bern</Text></StopPointName><PlannedQuay><Text>7</Text></PlannedQuay><ServiceDeparture><TimetabledTime>2026-12-17T20:02:00Z</TimetabledTime><EstimatedTime>2026-12-17T20:05:00Z</EstimatedTime></ServiceDeparture><Order>1</Order></CallAtStop></ThisCall>
+<ThisCall><CallAtStop><siri:StopPointRef>ch:1:sloid:7000:4:7</siri:StopPointRef><StopPointName><Text>Bern</Text></StopPointName><PlannedQuay><Text>7</Text></PlannedQuay><ServiceDeparture><TimetabledTime>2026-12-17T20:02:00Z</TimetabledTime><EstimatedTime>2026-12-17T20:05:00Z</EstimatedTime></ServiceDeparture><Order>1</Order></CallAtStop></ThisCall>
 <OnwardCall><CallAtStop><siri:StopPointRef>8507100</siri:StopPointRef><StopPointName><Text>Thun</Text></StopPointName><ServiceArrival><TimetabledTime>2026-12-17T20:25:00Z</TimetabledTime><EstimatedTime>2026-12-17T20:28:00Z</EstimatedTime></ServiceArrival><ServiceDeparture><TimetabledTime>2026-12-17T20:27:00Z</TimetabledTime></ServiceDeparture><Order>2</Order></CallAtStop></OnwardCall>
 <OnwardCall><CallAtStop><StopPointName><Text>Spiez &amp; Co</Text></StopPointName><ServiceArrival><TimetabledTime>2026-12-17T20:40:00Z</TimetabledTime></ServiceArrival><Order>3</Order></CallAtStop></OnwardCall>
 <Service><OperatingDayRef>2026-12-17</OperatingDayRef><Mode><PtMode>rail</PtMode></Mode><PublishedServiceName><Text>IC 61</Text></PublishedServiceName><TrainNumber>861</TrainNumber><OperatorRef>11</OperatorRef><DestinationText><Text>Interlaken Ost</Text></DestinationText></Service>
