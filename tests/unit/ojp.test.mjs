@@ -70,3 +70,7 @@ test("Liniennummer und Verkehrsmittel: Bus nur mit Nummer, Tram, Schiff, S-Bahn"
   assert.deepEqual([one("rail", "S2", "<TrainNumber>18234</TrainNumber>").category, one("rail", "S2").number], ["S", "2"]);
   assert.equal(one("rail", "IC 5").category, "IC");
 });
+test("Betreiber: bestätigte Nummern als Kurzname, unbekannte leer", async () => {
+  const { operatorName } = await import("../../supabase/functions/timetable/ojp.js");
+  assert.equal(operatorName("ojp:11"), "SBB"); assert.equal(operatorName("ojp:838"), "VZO"); assert.equal(operatorName("ojp:99999"), ""); assert.equal(operatorName(""), "");
+});

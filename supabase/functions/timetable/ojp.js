@@ -55,6 +55,10 @@ function call(block) {
     platform: text(c, "EstimatedQuay") || text(c, "PlannedQuay") || null,
   };
 }
+// Betreiber: OJP liefert nur die Nummer der Geschäftsorganisation (OperatorRef, z. B. "ojp:11"). Bestätigte Nummern -> Kurzname.
+// Unbekannte Nummern bleiben leer (statt «ojp:…» anzuzeigen) und werden von der Funktion protokolliert, damit wir sie ergänzen können.
+export const OPERATORS = { 11: "SBB", 838: "VZO" };
+export const operatorName = (ref) => OPERATORS[String(ref || "").replace(/^\D+/, "")] ?? "";
 // Kürzel wie bei opendata (js/lib/modes.js), damit das Verkehrsmittel stimmt, auch wenn der Name nur "733" heisst
 const CAT = { tram: "T", metro: "M", bus: "B", coach: "B", trolleyBus: "B", water: "BAT", ferry: "BAT", telecabin: "GB", cableway: "GB", funicular: "GB", lift: "GB" };
 const MODE = { rail: "train", tram: "tram", metro: "tram", bus: "bus", coach: "bus", water: "ship", ferry: "ship", telecabin: "cableway", cableway: "cableway", funicular: "cableway", lift: "cableway", trolleyBus: "bus" };
@@ -77,7 +81,7 @@ export function parseBoard(xml, transport) {
     const to = text(svc, "DestinationText") || onward[onward.length - 1]?.name || "";
     out.push({
       name, category, number: m?.[2] ?? (CAT[ptm] ? text(svc, "PublicCode") : ""), trainNumber: text(svc, "TrainNumber") || text(svc, "JourneyNumber"),
-      operator: text(svc, "OperatorRef"), to, ojp: { j: text(svc, "JourneyRef"), d: text(svc, "OperatingDayRef") },
+      operator: operatorName(text(svc, "OperatorRef")), operatorRef: text(svc, "OperatorRef"), to, ojp: { j: text(svc, "JourneyRef"), d: text(svc, "OperatingDayRef") },
       stop: { departure: here.departure, platform: here.platform, delay: here.delay, prognosis: {} },
       passList: [{ station: st(here), arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: st(o), arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],
     });

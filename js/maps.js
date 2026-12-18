@@ -1,6 +1,6 @@
 import { sb, railRoute, ojpTrack } from "./api.js";
 import { S } from "./store.js";
-import { pathKm, lineKm, despike } from "./lib/geo.js";
+import { pathKm, lineKm, despike, roundKm } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 import { insertVia, viaFor, withSchlaufe } from "./lib/via.js";
@@ -66,7 +66,7 @@ async function ensureOwn(t) {
       try {
         const tr = await ojpTrack(o.j, o.d, P.map((s) => s.c));
         if (tr?.line?.length > 1) {
-          const line = despike(tr.line), km = Math.round(lineKm(line));
+          const line = despike(tr.line), km = roundKm(lineKm(line));
           const details = { ...(t.details || {}), rv: ROUTE_VERSION };
           const { error } = await sb.from("trips").update({ route: line, km, details }).eq("id", t.id);
           if (!error) { t.route = line; t.km = km; t.details = details; return true; }
@@ -76,7 +76,7 @@ async function ensureOwn(t) {
     const g = await railRoute(P.map((s) => s.c.join(",")).join("|"), kind);
     const direct = pathKm(P);
     if (g.km > Math.max(direct * 2.5, direct + 15)) return false; // unplausibel, Luftlinie behalten
-    const line = despike(g.line), km = g.km; // km vom Server (Zacken sind nur wenige hundert Meter)
+    const line = despike(g.line), km = g.km < 10 ? roundKm(Math.max(g.km, lineKm(line))) : g.km; // km vom Server (ganze km); kurze Strecken genauer aus der Linie
     // Hat das Routing Teilstücke nicht geliefert (failed), ist die Linie nur vorläufig: ohne Version speichern, beim nächsten Öffnen neu versuchen
     const details = g.failed ? { ...(t.details || {}) } : { ...(t.details || {}), rv: ROUTE_VERSION };
     if (g.failed) delete details.rv;
