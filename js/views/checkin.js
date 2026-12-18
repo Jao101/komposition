@@ -299,6 +299,7 @@ export function checkinView(preStation) {
       });
       document.addEventListener("keydown", onKey);
       if (preStation) { reset(); pick(preStation); } else draw();
+      if (sessionStorage.getItem("komposition-open-late")) { sessionStorage.removeItem("komposition-open-late"); const d = el("#late"); if (d) { d.open = true; el("#qdate")?.focus(); } }
       return () => document.removeEventListener("keydown", onKey);
     },
   };
