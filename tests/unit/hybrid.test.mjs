@@ -28,3 +28,12 @@ test("planHybrid: zu wenig Daten", () => {
 test("joinLines: doppelte Punkte an den Nahtstellen weg", () => {
   assert.deepEqual(joinLines([[[1, 1], [2, 2]], [[2, 2], [3, 3]]]), [[1, 1], [2, 2], [3, 3]]);
 });
+
+test("SBB-Linie endet an der Grenze: Abschnitte ins Ausland werden geroutet, nicht gerade verbunden", async () => {
+  const { planHybrid } = await import("../../js/lib/hybrid.js");
+  const line = [[47.378, 8.54], [47.3, 8.9], [47.2, 9.2], [47.05, 9.44], [47.17, 9.47], [47.24, 9.6]]; // Zürich … Feldkirch
+  const P = [{ c: [47.378, 8.54], stop: true }, { c: [47.05, 9.44], stop: true }, { c: [47.24, 9.6], stop: true }, { c: [47.26, 11.4], stop: true }]; // … Innsbruck
+  const plan = planHybrid(line, P);
+  assert.ok(plan[0].ojp && plan[1].ojp, "Schweizer Abschnitte bleiben SBB-Linie");
+  assert.ok(plan[2].route, "Abschnitt nach Innsbruck muss geroutet werden");
+});

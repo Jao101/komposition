@@ -1,5 +1,22 @@
 const TZ = "Europe/Zurich";
-export const hm = (d) => d ? new Date(d).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: TZ }) : "";
+// Uhrzeit in der Ortszeit des Bahnhofs (tz, z. B. «Europe/London»). Weicht sie von der Schweizer Zeit ab, steht das Kürzel dabei (z. B. «07:15 GMT»).
+const offset = (ms, tz) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(ms / 6e4) * 6e4; };
+const okTz = (tz) => { try { return !!tz && !!new Intl.DateTimeFormat("en-US", { timeZone: tz }); } catch { return false; } };
+export const otherZone = (d, tz) => okTz(tz) && tz !== TZ && offset(+new Date(d), tz) !== offset(+new Date(d), TZ);
+export const hm = (d, tz) => {
+  if (!d) return "";
+  const z = okTz(tz) ? tz : TZ, s = new Date(d).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: z });
+  return otherZone(d, z) ? s + " " + (new Intl.DateTimeFormat("de-CH", { timeZone: z, timeZoneName: "short" }).formatToParts(new Date(d)).find((x) => x.type === "timeZoneName")?.value || "") : s;
+};
+/** Zeitzone bei Abfahrt bzw. Ankunft einer Fahrt (aus den Halten; ohne Angabe Schweizer Zeit). */
+export const depTz = (t) => (t.stops || [])[0]?.z || "";
+export const arrTz = (t) => (t.stops || []).at(-1)?.z || "";
+/** Datum (JJJJ-MM-TT) in der Ortszeit. */
+/** «JJJJ-MM-TTTHH:MM» in der Ortszeit (für Datum-/Zeitfelder). */
+export const localInput = (d, tz) => new Date(d).toLocaleString("sv", { timeZone: okTz(tz) ? tz : TZ }).slice(0, 16).replace(" ", "T");
+/** Zeit «JJJJ-MM-TTTHH:MM» um Minuten verschieben, ohne Zeitzone (Wanduhr bleibt Wanduhr). */
+export const shiftInput = (w, min) => new Date(Date.parse(w + ":00Z") + min * 6e4).toISOString().slice(0, 16);
+export const localDate = (d, tz) => new Date(d).toLocaleDateString("sv", { timeZone: okTz(tz) ? tz : TZ });
 export const dateDe = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { day: "numeric", month: "short", year: "numeric" }) : "";
 export const dateShort = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "short" }) : "";
 export const zurichDate = (d = new Date()) => new Date(d).toLocaleDateString("sv", { timeZone: TZ });

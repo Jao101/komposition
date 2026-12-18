@@ -1,6 +1,6 @@
 import { extractUnits } from "./lib/types.js";
-import { stationsFrom, boardFrom, whenParams } from "./lib/searchch.js";
-import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland } from "./lib/transitous.js";
+import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain } from "./lib/transitous.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -50,15 +50,38 @@ export async function nearbyStations(lat, lon) {
   if (inSwitzerland(lat, lon)) { try { const L = await nearbyCH(lat, lon); if (L.length) return L; } catch { /* weiter mit Transitous */ } }
   return stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: `${lat.toFixed(5)},${lon.toFixed(5)}`, type: "STOP" })), { keepCH: true });
 }
-async function stationboardTr(id, datetime, transport) {
+async function stationboardTr(id, datetime, transport, tz) {
   const p = new URLSearchParams({ stopId: id.slice(3), n: "30", radius: "200" }); // Umkreis: Abfahrten aller Datensätze am selben Bahnhof
   p.set("mode", (TR_MODES[transport] || TR_MODES.train).join(","));
-  if (datetime) { const d = new Date(datetime); if (!isNaN(d)) p.set("time", d.toISOString()); }
+  if (datetime) { const iso = zurichISO(datetime, tz || undefined); if (iso) p.set("time", new Date(iso).toISOString()); } // eingegebene Zeit = Ortszeit des Bahnhofs
   return boardFromTr(await trGet("v5/stoptimes", p));
 }
 /** Halte und Laufweg einer Fahrt aus Transitous (beim Wählen einer Abfahrt). */
+// Gibt es den Zug in mehreren Datensätzen, zählt die Variante mit den meisten Halten (manche enden an der Grenze).
 export async function tripTr(j) {
-  return tripFromTr(await trGet("v5/trip", new URLSearchParams({ tripId: j.tr.trip })), j);
+  const ids = [j.tr.trip, ...(j.tr.alts || [])].slice(0, 3);
+  const R = await Promise.allSettled(ids.map(async (id, i) => tripFromTr(await trGet("v5/trip", new URLSearchParams({ tripId: id })), j, { strict: i > 0 })));
+  const ok = R.filter((r) => r.status === "fulfilled" && r.value?.passList?.length).map((r) => r.value);
+  if (!ok.length) { if (R[0].status === "rejected") throw R[0].reason; return null; }
+  return ok.reduce((a, b) => (b.passList.length > a.passList.length ? b : a));
+}
+
+/**
+ * Zug ab der Schweiz ins Ausland: die Schweizer Dienste hören kurz nach der Grenze auf (z. B. IC 284 «nach Singen», fährt bis Stuttgart).
+ * Ob ein Zug ins Ausland fährt, lässt sich aus den Schweizer Daten nicht sicher ablesen; darum wird bei jedem Fern- und Regionalzug nachgeschaut.
+ * Derselbe Zug wird in Transitous gesucht (gleiche Nummer und Abfahrt) und seine weiteren Halte angehängt.
+ * Ergebnis: verlängerte Halteliste oder null.
+ */
+export async function extendAbroad(j, st) {
+  if (!st?.coordinate?.x || !j.stop?.departure) return null;
+  const S = stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: `${st.coordinate.x},${st.coordinate.y}`, type: "STOP" })), { keepCH: true });
+  if (!S.length) return null;
+  const p = new URLSearchParams({ stopId: S[0].id.slice(3), n: "15", radius: "300", mode: TR_MODES.train.join(","), time: new Date(Date.parse(j.stop.departure) - 3e5).toISOString() });
+  const C = sameTrain(j, boardFromTr(await trGet("v5/stoptimes", p)));
+  let best = null;
+  for (const c of C.slice(0, 2)) { const t = await tripTr(c).catch(() => null); if (t && (!best || t.passList.length > best.passList.length)) best = t; }
+  const out = best && extendPassList(j.passList, best.passList);
+  return out && out.length > j.passList.length ? out : null;
 }
 const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {
@@ -70,8 +93,8 @@ const stationboardOld = (id, datetime, transport = "train") => timetable(
 
 // Abfahrtstafel: zuerst die offizielle Schnittstelle (OJP, über unsere Edge Function «timetable», braucht Anmeldung),
 // bei jedem Fehler (kein Schlüssel, Ausfall, leere Antwort) die bisherigen Dienste.
-export async function stationboard(id, datetime, transport = "train") {
-  if (isTr(id)) { source.fallback = false; return stationboardTr(id, datetime, transport); }
+export async function stationboard(id, datetime, transport = "train", tz = "") {
+  if (isTr(id)) { source.fallback = false; return stationboardTr(id, datetime, transport, tz); }
   if (navigator.onLine !== false) {
     try {
       const when = datetime ? new Date(datetime).toISOString() : "";

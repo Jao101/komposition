@@ -57,17 +57,21 @@ export function boardFromTr(data) {
       name: l.trainNumber && l.category ? `${l.category} ${l.trainNumber}` : s.displayName || s.routeShortName || "",
       category: l.category, number: l.number, trainNumber: l.trainNumber, operator: s.agencyName || "", to: s.headsign || "",
       stop: { departure: p.scheduledDeparture || dep, platform: p.track || p.scheduledTrack || null, delay: minutesLate(dep, p.scheduledDeparture), prognosis: {} },
-      passList: [{ station: { name: p.name, coordinate: p.lat != null ? { type: "WGS84", x: p.lat, y: p.lon } : null }, arrival: null, departure: p.scheduledDeparture || dep, delay: minutesLate(dep, p.scheduledDeparture), platform: null }],
+      passList: [{ station: { name: p.name, coordinate: p.lat != null ? { type: "WGS84", x: p.lat, y: p.lon } : null, tz: p.tz || "" }, arrival: null, departure: p.scheduledDeparture || dep, delay: minutesLate(dep, p.scheduledDeparture), platform: null }],
       tr: { trip: s.tripId, stop: p.stopId || "", parent: p.parentId || "" }, rt: !!s.realTime,
     };
   });
-  // Derselbe Zug kommt oft aus zwei Länder-Datensätzen (z. B. ICE aus AT und DE). Gleiche Gattung, Nummer und Abfahrt = einmal; die Variante mit Echtzeit gewinnt.
+  // Derselbe Zug kommt oft aus mehreren Länder-Datensätzen (z. B. ICE aus AT und DE). Gleiche Gattung, Nummer und Abfahrt = einmal;
+  // die Variante mit Echtzeit gewinnt, die anderen Fahrten bleiben als «alts» (beim Wählen zählt die mit den meisten Halten).
   const seen = new Map(), out = [];
   for (const r of rows) {
-    const k = r.trainNumber && r.category ? `${r.category}|${r.trainNumber}|${r.stop.departure}` : null;
+    const n = r.trainNumber || r.number, k = n && r.category ? `${r.category}|${n}|${r.stop.departure}` : null;
     if (!k) { out.push(r); continue; }
     const i = seen.get(k);
-    if (i == null) { seen.set(k, out.length); out.push(r); } else if (r.rt && !out[i].rt) out[i] = r;
+    if (i == null) { seen.set(k, out.length); out.push(r); continue; }
+    const keep = r.rt && !out[i].rt ? r : out[i], other = keep === r ? out[i] : r;
+    keep.tr.alts = [...(keep.tr.alts || []), other.tr.trip, ...(other.tr.alts || [])];
+    out[i] = keep;
   }
   return out;
 }
@@ -88,7 +92,7 @@ export function decodePolyline(str, precision = 6) {
   return out;
 }
 
-const stopRow = (s) => ({ station: { name: s.name, coordinate: s.lat != null ? { type: "WGS84", x: s.lat, y: s.lon } : null },
+const stopRow = (s) => ({ station: { name: s.name, coordinate: s.lat != null ? { type: "WGS84", x: s.lat, y: s.lon } : null, tz: s.tz || "" },
   arrival: s.scheduledArrival || s.arrival || null, departure: s.scheduledDeparture || s.departure || null,
   delay: minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture), platform: s.track || s.scheduledTrack || null });
 
@@ -96,14 +100,14 @@ const stopRow = (s) => ({ station: { name: s.name, coordinate: s.lat != null ? {
  * trip -> { passList ab dem Einstiegshalt, line (ganzer Laufweg oder null) }.
  * Der Einstiegshalt wird über die Halte-ID oder den nächsten Halt zur Abfahrtsstation gefunden.
  */
-export function tripFromTr(data, board) {
+export function tripFromTr(data, board, { strict = false } = {}) {
   const L = data?.legs?.[0];
   if (!L) return null;
   const all = [L.from, ...(L.intermediateStops || []), L.to].filter(Boolean);
   const want = board?.tr || {}, c0 = board?.passList?.[0]?.station?.coordinate;
   let i = all.findIndex((s) => (want.stop && s.stopId === want.stop) || (want.parent && s.parentId === want.parent));
   if (i < 0 && c0) { let best = Infinity; all.forEach((s, k) => { const d = dist([s.lat, s.lon], [c0.x, c0.y]); if (d < best && k < all.length - 1) { best = d; i = k; } }); if (best > 2) i = -1; }
-  if (i < 0) i = 0;
+  if (i < 0) { if (strict) return null; i = 0; }
   const g = L.legGeometry, line = g?.points ? decodePolyline(g.points, g.precision ?? 6) : null;
   return { passList: all.slice(i).map(stopRow), line: line && line.length > 1 ? line : null };
 }
@@ -124,4 +128,32 @@ export function cutLine(line, stops) {
   const km = lineKm(part), direct = S.reduce((n, s, i) => (i ? n + dist(S[i - 1].c, s.c) : 0), 0);
   if (km < direct * 0.9 || km > direct * 2.5 + 5) return null;
   return { line: part, km: roundKm(km) };
+}
+
+const norm = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
+const sameStop = (a, b) => {
+  const ca = a.station?.coordinate, cb = b.station?.coordinate;
+  if (ca?.x && cb?.x && dist([ca.x, ca.y], [cb.x, cb.y]) < 1.5) return true;
+  return !!norm(a.station?.name) && norm(a.station?.name) === norm(b.station?.name);
+};
+
+/**
+ * Schweizer Halteliste (endet oft kurz nach der Grenze) mit der Halteliste aus Transitous verlängern:
+ * ab dem letzten gemeinsamen Halt werden die weiteren Halte angehängt. Ohne gemeinsamen Halt bleibt die Liste, wie sie ist.
+ */
+export function extendPassList(own, more) {
+  if (!own?.length || !more?.length || !sameStop(more[0], own[0])) return own; // muss am selben Bahnhof einsteigen
+  // nur am letzten oder vorletzten eigenen Halt anknüpfen (sonst könnte ein anderer Zug mit gleicher Nummer passen)
+  for (let k = own.length - 1; k >= Math.max(1, own.length - 2); k--) {
+    const m = more.findIndex((x, i) => i > 0 && sameStop(x, own[k]));
+    if (m >= 0) return m < more.length - 1 ? [...own.slice(0, k + 1), ...more.slice(m + 1)] : own;
+  }
+  return own;
+}
+
+/** Gleicher Zug in einer Transitous-Abfahrtstafel: gleiche Nummer und Abfahrt (± 2 min). */
+export function sameTrain(j, cands) {
+  const num = (x) => String(+((String(x || "").match(/\d+/) || [NaN])[0]));
+  const want = [num(j.trainNumber), num(j.number), num(j.name)].filter((x) => x !== "NaN"), t = Date.parse(j.stop?.departure);
+  return cands.filter((c) => Math.abs(Date.parse(c.stop.departure) - t) <= 12e4 && [c.trainNumber, c.number].some((x) => want.includes(num(x))));
 }

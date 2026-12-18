@@ -28,7 +28,7 @@ export async function refreshDelay(t, done) {
     const x = (await searchStations(t.from_station))[0];
     if (!x) return;
     const when = new Date(new Date(t.dep) - 6e4).toLocaleString("sv", { timeZone: "Europe/Zurich" }).slice(0, 16).replace(" ", "T");
-    const board = await stationboard(x.id, when, infoOf(t).api);
+    const board = await stationboard(x.id, when, infoOf(t).api, "Europe/Zurich"); // «when» ist hier Schweizer Zeit
     const oj = t.details?.ojp?.j;
     const j = (oj && board.find((j) => j.ojp?.j === oj)) || board.find((j) => String(+((j.name || "").match(/\d+/) || [NaN])[0]) === String(t.train));
     if (!j) return;

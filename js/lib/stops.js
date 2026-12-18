@@ -5,6 +5,7 @@ export function stopsOf(j, st) {
     c: p.station?.coordinate?.x ? [p.station.coordinate.x, p.station.coordinate.y] : null,
     t: p.arrival || p.departure,
     d: p.delay,
+    ...(p.station?.tz ? { z: p.station.tz } : {}), // Zeitzone (nur im Ausland bekannt)
   }));
   if (P[0] && !P[0].n) P[0].n = st.name;
   return P;
