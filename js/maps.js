@@ -3,7 +3,7 @@ import { S } from "./store.js";
 import { pathKm, lineKm } from "./lib/geo.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
-import { insertVia } from "./lib/via.js";
+import { insertVia, viaFor } from "./lib/via.js";
 
 export function makeMap(el) {
   const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([46.85, 8.2], 7);
@@ -20,7 +20,7 @@ const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
 /** Holt einmal pro Sitzung die Linie passend zum Verkehrsmittel (Schiene, Strasse, Fährlinie) und speichert sie samt km, nur für eigene Fahrten. */
 export async function ensureRoute(t) {
-  const via = t.details?.via || [];
+  const via = viaFor(t, S.trips); // Via-Orte: eigene Angabe, gleiche Fahrten oder bekannte Regeln
   const P = insertVia((t.stops || []).filter((s) => s.c), via); // Via-Orte: Durchfahrten, die der Fahrplan nicht kennt
   const kind = infoOf(t).route; // null = Seilbahn: Luftlinie ist richtig
   if (!kind || t.route || t.user_id !== S.me.id || P.length < 2 || P.length > 60 || tried.has(t.id)) return false;

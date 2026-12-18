@@ -152,3 +152,14 @@ test("Via-Ort, der schon ein Halt ist, wird ignoriert (keine Schlaufe)", async (
   const a = { n: "Zürich HB", c: [47.378, 8.54] }, b = { n: "Sargans", c: [47.045, 9.445] };
   assert.deepEqual(insertVia([a, b], [{ n: "Sargans", c: [47.0448, 9.4463] }]).map((s) => s.n), ["Zürich HB", "Sargans"]);
 });
+test("Via automatisch: Regel Zürich–Ostschweiz, eigene Angabe und gleiche Fahrten gehen vor", async () => {
+  const { viaFor } = await import("../../js/lib/via.js");
+  const st = (...n) => n.map((x) => ({ n: x, c: [47, 8] }));
+  const rjx = { id: 1, category: "RJX", from_station: "Zürich HB", to_station: "Buchs SG", stops: st("Zürich HB", "Sargans", "Buchs SG") };
+  assert.deepEqual(viaFor(rjx, []).map((v) => v.n), ["Thalwil"]);
+  assert.deepEqual(viaFor({ ...rjx, category: "S", stops: st("Zürich HB", "Sargans") }, []), []); // S-Bahn: keine Regel
+  assert.deepEqual(viaFor({ ...rjx, stops: st("Zürich HB", "Rapperswil") }, []), []);
+  assert.deepEqual(viaFor({ ...rjx, details: { via: [{ n: "X", c: [1, 1] }] } }, []).map((v) => v.n), ["X"]);
+  const other = { id: 2, category: "IC", from_station: "Bern", to_station: "Olten", stops: st("Bern", "Olten"), details: { via: [{ n: "Y", c: [1, 1] }] } };
+  assert.deepEqual(viaFor({ id: 3, category: "IC", from_station: "Bern", to_station: "Olten", stops: st("Bern", "Olten") }, [other]).map((v) => v.n), ["Y"]);
+});
