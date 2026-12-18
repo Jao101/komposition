@@ -18,3 +18,8 @@ test("Teilstücke werden ohne doppelte Punkte verbunden", () => {
   const j = join([{ line: [[1, 1], [2, 2]], km: 1, straight: false }, { line: [[2, 2], [3, 3]], km: 2, straight: true }]);
   assert.deepEqual(j.line, [[1, 1], [2, 2], [3, 3]]); assert.equal(j.km, 3); assert.equal(j.straight, 1);
 });
+test("Routing-Ausfall wird als «failed» gezählt, gewollte Luftlinie (Umweg) nicht", () => {
+  const ok = pickSegment(HB, OE, { km: 4.4, line: [HB, OE] }), detour = pickSegment(HB, OE, { km: 9, line: [HB, OE] }), fail = pickSegment(HB, OE, null);
+  assert.equal(detour.failed, undefined); assert.equal(fail.failed, true);
+  assert.equal(join([ok, detour, fail]).failed, 1); assert.equal(join([ok, detour, fail]).straight, 2);
+});

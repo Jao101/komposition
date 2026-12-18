@@ -38,18 +38,27 @@ Deno.serve(async (req: Request) => {
 
   // seg=1: jedes Teilstück einzeln routen; Umwege (Tunnel nicht gefunden) werden zur Luftlinie
   if (q.get('seg') === '1' && pts.length <= 40) {
-    const one = async (a: number[], b: number[]) => {
+    // Ein Teilstück bei BRouter abfragen; bei Ablehnung (429) oder Fehler bis zu 3 Versuche mit Pause. Jeder Versuch wird protokolliert.
+    const one = async (a: number[], b: number[], i: number) => {
       const ll = [a, b].map(([lat, lon]) => lon.toFixed(6) + ',' + lat.toFixed(6)).join('|');
-      const r = await fetch(`https://brouter.de/brouter?profile=${PROFILE[mode]}&alternativeidx=0&format=geojson&lonlats=` + encodeURIComponent(ll), { signal: AbortSignal.timeout(15000) }).catch(() => null);
-      const f = r && r.ok ? (await r.json().catch(() => null))?.features?.[0] : null;
-      const routed = f?.geometry?.coordinates?.length ? { km: Number(f.properties['track-length']) / 1000, line: f.geometry.coordinates.map((c: number[]) => [+c[1].toFixed(5), +c[0].toFixed(5)]) } : null;
+      let routed: any = null, status: any = 0;
+      for (let k = 0; k < 3 && !routed; k++) {
+        if (k) await new Promise((res) => setTimeout(res, 800 * k * k));
+        const t0 = Date.now();
+        const r = await fetch(`https://brouter.de/brouter?profile=${PROFILE[mode]}&alternativeidx=0&format=geojson&lonlats=` + encodeURIComponent(ll), { headers: { 'User-Agent': 'komposition-route' }, signal: AbortSignal.timeout(25000) }).catch((e) => ({ ok: false, status: String(e?.name ?? 'error') } as any));
+        status = r.status;
+        const f = r.ok ? (await r.json().catch(() => null))?.features?.[0] : null;
+        if (f?.geometry?.coordinates?.length) routed = { km: Number(f.properties['track-length']) / 1000, line: f.geometry.coordinates.map((c: number[]) => [+c[1].toFixed(5), +c[0].toFixed(5)]) };
+        console.log('ROUTESEG', JSON.stringify({ i, versuch: k + 1, status, ms: Date.now() - t0, ok: !!routed }));
+      }
       return pickSegment(a as [number, number], b as [number, number], routed);
     };
     const parts: any[] = new Array(pts.length - 1);
     let next = 0;
-    await Promise.all(Array.from({ length: 5 }, async () => { while (next < parts.length) { const i = next++; parts[i] = await one(pts[i], pts[i + 1]); } }));
+    // höchstens 2 gleichzeitig, damit brouter.de nicht bremst
+    await Promise.all(Array.from({ length: 2 }, async () => { while (next < parts.length) { const i = next++; parts[i] = await one(pts[i], pts[i + 1], i); } }));
     const j = join(parts);
-    return json({ km: Math.round(j.km), line: j.line.map((c: number[]) => [+c[0].toFixed(5), +c[1].toFixed(5)]), src: 'brouter-seg', straight: j.straight });
+    return json({ km: Math.round(j.km), line: j.line.map((c: number[]) => [+c[0].toFixed(5), +c[1].toFixed(5)]), src: 'brouter-seg', straight: j.straight, failed: j.failed });
   }
 
   const lonlats = pts.map(([lat, lon]) => lon.toFixed(6) + ',' + lat.toFixed(6)).join('|');
