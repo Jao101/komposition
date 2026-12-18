@@ -130,7 +130,7 @@ export function cutLine(line, stops) {
   return { line: part, km: roundKm(km) };
 }
 
-const norm = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
+const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
 const sameStop = (a, b) => {
   const ca = a.station?.coordinate, cb = b.station?.coordinate;
   if (ca?.x && cb?.x && dist([ca.x, ca.y], [cb.x, cb.y]) < 1.5) return true;
@@ -151,9 +151,36 @@ export function extendPassList(own, more) {
   return own;
 }
 
-/** Gleicher Zug in einer Transitous-Abfahrtstafel: gleiche Nummer und Abfahrt (± 2 min). */
+/**
+ * Gleicher Zug in einer Transitous-Abfahrtstafel: gleiche Gattung, gleiche Zugnummer, Abfahrt ± 2 min.
+ * Die Gattung muss stimmen, sonst passt z. B. eine S11 zum EC 11. Hat die Gegenseite eine Zugnummer, zählt nur diese.
+ */
 export function sameTrain(j, cands) {
-  const num = (x) => String(+((String(x || "").match(/\d+/) || [NaN])[0]));
-  const want = [num(j.trainNumber), num(j.number), num(j.name)].filter((x) => x !== "NaN"), t = Date.parse(j.stop?.departure);
-  return cands.filter((c) => Math.abs(Date.parse(c.stop.departure) - t) <= 12e4 && [c.trainNumber, c.number].some((x) => want.includes(num(x))));
+  const num = (x) => { const m = String(x || "").match(/\d+/); return m ? String(+m[0]) : ""; };
+  const cat = String(j.category || "").toUpperCase();
+  const want = new Set([num(j.trainNumber), num(j.number), num(j.name)].filter(Boolean)), t = Date.parse(j.stop?.departure);
+  return cands.filter((c) => {
+    if (Math.abs(Date.parse(c.stop.departure) - t) > 12e4) return false;
+    if (cat && c.category && String(c.category).toUpperCase() !== cat) return false;
+    const n = num(c.trainNumber) || num(c.number);
+    return !!n && want.has(n);
+  });
+}
+
+const GENERIC = /^(haupt)?bahnhof$|^hbf\.?$|^gare$|^stazione$|^station$/i;
+/**
+ * Echte Ziele für eine Schweizer Abfahrtstafel: Die Schweizer Dienste nennen bei Zügen ins Ausland oft nur den Grenzbahnhof
+ * (z. B. «Feldkirch» statt «Wien Hauptbahnhof»). rows = einzelne Transitous-Abfahrten am selben Bahnhof (ohne Zusammenfassen).
+ * Ergebnis: Liste gleicher Länge mit neuem Ziel oder null (dann bleibt das Schweizer Ziel).
+ */
+export function realDestinations(board, rows) {
+  return (board || []).map((j) => {
+    const m = sameTrain(j, rows || []);
+    if (/^S/i.test(j.category || "")) return null; // S-Bahnen: Schweizer Ziel stimmt (auch S6 nach Zell)
+    const own = norm(j.to), seen = (j.passList || []).map((p) => norm(p.station?.name));
+    const word = (n) => norm(String(n || "").split(/[\s,(/-]+/).find((w) => w.length >= 4) || "");
+    const alt = m.map((c) => c.to).find((t) => t && !GENERIC.test(t.trim()) && norm(t) !== own && !norm(t).includes(own) && !own.includes(norm(t))
+      && !seen.includes(norm(t)) && word(t) !== word(j.to)); // nicht ein Halt davor und nicht derselbe Ort anders geschrieben
+    return alt || null;
+  });
 }

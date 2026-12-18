@@ -103,3 +103,20 @@ test("Grenze: Schweizer Halteliste mit Transitous verlängern", async () => {
   const c = [{ category: "RJX", trainNumber: "161", number: "161", stop: { departure: "2026-12-19T05:40:00Z" } }, { category: "RJX", trainNumber: "163", number: "163", stop: { departure: "2026-12-19T05:40:00Z" } }, { category: "RJX", trainNumber: "161", number: "161", stop: { departure: "2026-12-19T06:40:00Z" } }];
   assert.deepEqual(sameTrain(j, c), [c[0]]);
 });
+
+test("Grenze: echtes Ziel statt Grenzbahnhof auf der Schweizer Tafel", async () => {
+  const { realDestinations } = await import("../../js/lib/transitous.js");
+  const dep = "2026-12-19T06:40:00+01:00";
+  const board = [
+    { name: "000161", number: "000161", category: "RJX", to: "Feldkirch", stop: { departure: dep } },
+    { name: "000740", number: "000740", category: "IC", to: "Bern", stop: { departure: dep } },
+    { name: "000284", number: "000284", category: "IC", to: "Singen (Hohentwiel)", stop: { departure: dep } },
+  ];
+  const rows = [
+    { category: "RJX", trainNumber: "161", number: "161", to: "Feldkirch", stop: { departure: "2026-12-19T05:40:00Z" } }, // Schweizer Datensatz, auch abgeschnitten
+    { category: "RJX", trainNumber: "161", number: "161", to: "Wien Hauptbahnhof", stop: { departure: "2026-12-19T05:40:00Z" } },
+    { category: "IC", trainNumber: "740", number: "740", to: "Bern", stop: { departure: "2026-12-19T05:40:00Z" } },
+    { category: "IC", trainNumber: "284", number: "284", to: "Hauptbahnhof", stop: { departure: "2026-12-19T05:40:00Z" } }, // zu allgemein
+  ];
+  assert.deepEqual(realDestinations(board, rows), ["Wien Hauptbahnhof", null, null]);
+});

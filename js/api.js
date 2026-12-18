@@ -1,6 +1,6 @@
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
-import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain } from "./lib/transitous.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations } from "./lib/transitous.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -66,6 +66,24 @@ export async function tripTr(j) {
   return ok.reduce((a, b) => (b.passList.length > a.passList.length ? b : a));
 }
 
+/** Transitous-Abfahrten am Schweizer Bahnhof st ab der Zeit from, einzeln (ohne Zusammenfassen), für Ziel und Halte im Ausland. */
+const trStopCache = new Map();
+async function trRowsAt(st, from, n = 15) {
+  const key = `${st.coordinate.x},${st.coordinate.y}`;
+  if (!trStopCache.has(key)) trStopCache.set(key, stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: key, type: "STOP" })), { keepCH: true })[0]?.id || "");
+  const id = trStopCache.get(key);
+  if (!id) return [];
+  const p = new URLSearchParams({ stopId: id.slice(3), n: String(n), radius: "300", mode: TR_MODES.train.join(","), time: new Date(Date.parse(from) - 3e5).toISOString() });
+  return ((await trGet("v5/stoptimes", p)).stopTimes || []).flatMap((x) => boardFromTr({ stopTimes: [x] }));
+}
+/** Echte Ziele für Züge auf einer Schweizer Tafel (Liste wie board, null = Schweizer Ziel stimmt). */
+export async function realTargets(board, st) {
+  const trains = (board || []).filter((j) => j.stop?.departure);
+  if (!trains.length || !st?.coordinate?.x) return [];
+  const rows = await trRowsAt(st, trains[0].stop.departure, Math.min(100, trains.length * 3 + 20));
+  return realDestinations(board, rows);
+}
+
 /**
  * Zug ab der Schweiz ins Ausland: die Schweizer Dienste hören kurz nach der Grenze auf (z. B. IC 284 «nach Singen», fährt bis Stuttgart).
  * Ob ein Zug ins Ausland fährt, lässt sich aus den Schweizer Daten nicht sicher ablesen; darum wird bei jedem Fern- und Regionalzug nachgeschaut.
@@ -74,10 +92,7 @@ export async function tripTr(j) {
  */
 export async function extendAbroad(j, st) {
   if (!st?.coordinate?.x || !j.stop?.departure) return null;
-  const S = stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: `${st.coordinate.x},${st.coordinate.y}`, type: "STOP" })), { keepCH: true });
-  if (!S.length) return null;
-  const p = new URLSearchParams({ stopId: S[0].id.slice(3), n: "15", radius: "300", mode: TR_MODES.train.join(","), time: new Date(Date.parse(j.stop.departure) - 3e5).toISOString() });
-  const C = sameTrain(j, boardFromTr(await trGet("v5/stoptimes", p)));
+  const C = sameTrain(j, await trRowsAt(st, j.stop.departure));
   let best = null;
   for (const c of C.slice(0, 2)) { const t = await tripTr(c).catch(() => null); if (t && (!best || t.passList.length > best.passList.length)) best = t; }
   const out = best && extendPassList(j.passList, best.passList);
