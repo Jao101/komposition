@@ -19,7 +19,7 @@ export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten beim nächsten Öffnen
 // die neue Linie: ensureRoute rechnet jede eigene Fahrt neu, deren gespeicherte Version (details.rv) kleiner ist.
-export const ROUTE_VERSION = 4;
+export const ROUTE_VERSION = 5;
 export const needsRoute = (t) => !t.route || (t.details?.rv ?? 0) < ROUTE_VERSION;
 const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
