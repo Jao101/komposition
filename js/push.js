@@ -65,3 +65,18 @@ export const notify = (event, id) => call({ event, id }).catch(() => null);
 
 /** Testmitteilung an die eigenen Geräte. */
 export const testPush = () => call({ event: "test" });
+
+/** Öffentlicher Schlüssel vom Server (null = noch nicht eingerichtet). */
+export const serverKey = () => call({ key: 1 }).then((j) => j.key || null);
+
+/**
+ * Erzeugt ein neues VAPID-Schlüsselpaar direkt im Browser (P-256), im Format von web-push.
+ * Die Schlüssel verlassen das Gerät nicht: der Besitzer kopiert sie selbst in die Supabase-Secrets.
+ */
+export async function generateVapid() {
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+  const b64u = (u) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return { publicKey: b64u(raw), privateKey: jwk.d };
+}

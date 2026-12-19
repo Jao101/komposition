@@ -13,7 +13,7 @@ import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
 import { shareOn, setShare } from "../locshare.js";
-import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush } from "../push.js";
+import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey, generateVapid } from "../push.js";
 
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
@@ -45,6 +45,13 @@ export function settingsView() {
         const box = main.querySelector("#pushbody"); if (!box) return;
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
         const st = await pushState().catch(() => null);
+        if (!st && (await serverKey().catch(() => "?")) === null) {
+          // Server noch ohne Schlüssel: hier auf dem Handy erzeugen, der Besitzer kopiert sie selbst in Supabase
+          box.className = "";
+          box.innerHTML = String(html`<p class="mu" style="margin:0 0 8px">Auf dem Server fehlen noch die zwei Schlüssel. Du kannst sie hier erzeugen. Sie entstehen nur auf diesem Handy und werden nirgends hingeschickt.</p>
+            <button class="btn s" data-vapid>Schlüssel erzeugen</button><div id="vapidout"></div>`);
+          return;
+        }
         if (!st) {
           box.className = "";
           box.innerHTML = String(html`${pushPermission() === "denied" ? html`<p class="mu" style="margin:0 0 8px">Mitteilungen sind für Komposition blockiert. Erlaube sie in den Einstellungen des Browsers (Website-Einstellungen → Benachrichtigungen).</p>` : ""}<button class="btn" data-pushon>Mitteilungen einschalten</button>`);
@@ -67,6 +74,16 @@ export function settingsView() {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
+        else if (d.vapid !== undefined) {
+          const k = await generateVapid();
+          main.querySelector("#vapidout").innerHTML = String(html`<ol class="mu" style="padding-left:18px;margin:10px 0 0">
+            <li>Öffne im Browser supabase.com → dein Projekt → <b>Edge Functions</b> → <b>Secrets</b>.</li>
+            <li>Lege <b>VAPID_PUBLIC_KEY</b> an und füge diesen Wert ein:<div class="row" style="gap:6px;margin:4px 0"><input readonly value="${k.publicKey}" aria-label="Public Key" class="grow"><button class="btn s sm" data-copyv="${k.publicKey}">Kopieren</button></div></li>
+            <li>Lege <b>VAPID_PRIVATE_KEY</b> an und füge diesen Wert ein (geheim, niemandem schicken):<div class="row" style="gap:6px;margin:4px 0"><input readonly value="${k.privateKey}" aria-label="Private Key" class="grow"><button class="btn s sm" data-copyv="${k.privateKey}">Kopieren</button></div></li>
+            <li>Speichern, dann diese Seite neu öffnen und «Mitteilungen einschalten» antippen.</li></ol>
+            <p class="mu" style="margin:8px 0 0">Wichtig: beide Werte aus <b>demselben</b> Durchgang verwenden. Erst eintragen, dann die Seite verlassen.</p>`);
+        }
+        else if (d.copyv) { try { await navigator.clipboard.writeText(d.copyv); toast("Kopiert"); } catch { b.previousElementSibling?.select(); toast("Markiert: jetzt kopieren"); } }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
         else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }
         else if (d.retryfail !== undefined) { retryFailed(); const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Wieder vorgemerkt"); location.hash = "#/einstellungen"; }
