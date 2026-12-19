@@ -91,8 +91,10 @@ export function bandText(t, now = Date.now()) {
 }
 function paintBand() {
   const t = liveTrip(), on = !!t && !!S.name && !BAND_OFF.includes(curTab) && !/^#\/(live|checkin)/.test(curHash);
+  const was = !band.hidden;
   document.body.classList.toggle("has-band", on);
-  if (!on) { band.hidden = true; return; }
+  if (!on) { band.hidden = true; if (was) dispatchEvent(new Event("resize")); return; }
+  if (!was) requestAnimationFrame(() => dispatchEvent(new Event("resize"))); // z.B. Kartenhöhe neu rechnen
   const h = `#/live/${t.id}`;
   if (band.getAttribute("href") !== h) band.setAttribute("href", h);
   const txt = bandText(t), html0 = str(html`<i class="lvdot"></i>${lineBadge(t)}<span class="ell grow"><b>→ ${t.to_station}</b> · ${txt}</span><span class="lb-go" aria-hidden="true">›</span>`);

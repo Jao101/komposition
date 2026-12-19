@@ -143,6 +143,7 @@ details.fleet{border-top:1px solid var(--ln);padding:12px 0}details.fleet:first-
 .map.sm{height:220px}
 /* Karten-Seite: Höhe setzt map.js passend zum Bildschirm; Knöpfe schweben über der Karte */
 .app:has(.map.full){padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+body.has-band .app:has(.map.full){padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 66px)}
 .mapwrap{position:relative}
 .mfab{position:absolute;top:10px;right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .mbtn{min-height:40px;padding:0 14px;border:1px solid var(--ln);border-radius:99px;background:var(--card);color:var(--tx);font-size:14px;font-weight:600;box-shadow:0 2px 8px rgba(15,23,42,.18)}
@@ -314,6 +315,7 @@ details.psec>.stack{margin-top:6px}
 
   .map{height:calc(100dvh - 190px)}
   .app:has(.map.full){padding-bottom:26px}
+  body.has-band .app:has(.map.full){padding-bottom:48px}
 
   /* Dialoge in der Mitte statt von unten */
   .sheet-bg{align-items:center}

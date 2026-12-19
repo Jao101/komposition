@@ -462,6 +462,9 @@ await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf de
   // Band verdeckt nichts: liegt über der Leiste, unten ist genug Platz
   const g = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { bb: b.bottom, bt: b.top, nt: n.top, pad: parseFloat(getComputedStyle(document.getElementById("root")).paddingBottom) }; });
   ok(Math.abs(g.bb - g.nt) < 2 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
+  await page.waitForFunction(() => document.querySelector("#map").getBoundingClientRect().bottom <= document.getElementById("lband").getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => {});
+  const mb = await page.evaluate(() => [document.querySelector("#map").getBoundingClientRect().bottom, document.getElementById("lband").getBoundingClientRect().top]);
+  ok(mb[0] <= mb[1] + 1, "Karte reicht unter das Live-Band: " + JSON.stringify(mb));
   await shot(page, "51-live-band");
   for (const h of ["#/fahrzeuge", "#/ich", "#/rangliste", "#/fahrt/2"]) { await page.evaluate((h) => { location.hash = h; }, h); await page.waitForTimeout(150); ok(await page.isVisible("#lband"), "Band fehlt auf " + h); }
   for (const h of ["#/", "#/checkin"]) { await page.evaluate((h) => { location.hash = h; }, h); await page.waitForTimeout(150); ok(!(await page.isVisible("#lband")), "Band auf " + h); }
