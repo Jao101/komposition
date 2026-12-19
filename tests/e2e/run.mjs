@@ -493,14 +493,16 @@ await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fr
   await page.click('.livelist a[href="#/fahrt/22"]');
   await page.waitForFunction(() => location.hash === "#/fahrt/22");
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin:not(.own)");
-  await page.click(".livepin:not(.own)");
+  await page.click(".livepin:not(.own)"); await page.waitForSelector(".mapinfo a[href='#/fahrt/24']");
+  await page.click(".mapinfo a[href='#/fahrt/24']");
   await page.waitForFunction(() => location.hash === "#/fahrt/24");
   eq(log.errors, []); await ctx.close();
 });
 
 await test("Fahrzeugsuche testen (Einstellungen): zeigt Antwort pro Zug", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#ft-st");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#dev summary");
+  await page.click("#dev summary"); await page.waitForSelector("#ft-st", { state: "visible" });
   await page.fill("#ft-st", "Rapperswil"); await page.selectOption("#ft-evu", "SBBP"); await page.click("[data-ftest]");
   await page.waitForFunction(() => document.querySelector("#ft-out")?.textContent.includes("Zug "), null, { timeout: 8000 });
   await page.waitForTimeout(500);
@@ -693,15 +695,86 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
 
 await test("Profil, Statistik, Karte, Einstellungen", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/ich"); await page.waitForSelector(".kpis"); await shot(page, "10-profile");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-big"); await shot(page, "10-profile");
   ok((await page.textContent(".p-big")).includes("Punkte"), "grosse Zahlen fehlen");
+  eq(await page.locator(".kpis").count(), 0, "Kacheln gehören in den Reiter Statistik");
   ok((await page.textContent("main")).includes("Abzeichen"), "Übersicht ohne Abzeichen");
   await page.click("[data-ptab='fahrten']"); await page.waitForSelector("[data-ptab='fahrten'].on");
   eq(await page.locator(".p-main .trip").count(), 3, "Reiter Fahrten zeigt nicht alle eigenen Fahrten");
   await page.click("[data-ptab='stat']"); await page.waitForSelector(".cal"); await shot(page, "10b-profile-stat");
-  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".kpis"); ok((await page.textContent("main")).includes("Mia"), "Name");
+  const kp = (await page.textContent(".kpis")).replace(/\s+/g, " ");
+  ok(kp.includes("Verspätung total") && kp.includes("Längste Serie") && kp.includes("1 Tag"), "Kacheln: " + kp);
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".p-big"); ok((await page.textContent("main")).includes("Mia"), "Name");
   await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-overlay-pane path"); await shot(page, "11-map");
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pwform"); await shot(page, "12-settings");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Einstellungen: Gruppen in fester Reihenfolge, Entwickler-Bereich eingeklappt, Datei-Knopf auf Deutsch", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#dev");
+  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Privatsphäre", "Konto", "Meine Daten", "Kollegen einladen", "Über"]);
+  ok(!(await page.evaluate(() => document.querySelector("#dev").open)), "Entwickler-Bereich sollte zu sein");
+  ok(!(await page.isVisible("[data-vapid]")) && !(await page.isVisible("#ft-st")), "Entwickler-Knöpfe sichtbar");
+  ok(await page.evaluate(() => document.querySelector("main .stack").lastElementChild.id === "dev"), "Entwickler-Bereich nicht ganz unten");
+  ok(await page.isVisible("#filebtn") && !(await page.isVisible("#file")), "eigener Datei-Knopf fehlt");
+  eq((await page.textContent("#filebtn")).trim(), "CSV-Datei wählen");
+  ok(await page.evaluate(() => document.querySelector(".set-acc").lastElementChild.matches("[data-out]")), "Abmelden nicht unten in Konto");
+  // Datenschutz-Text zum Standort bleibt erhalten, nur eingeklappt
+  ok(!(await page.isVisible("text=kein Verlauf")), "langer Standort-Text sollte eingeklappt sein");
+  await page.click("details.more summary"); ok(await page.isVisible("text=kein Verlauf"), "Mehr erfahren");
+  await page.click("#dev summary"); await page.waitForSelector("[data-vapid]", { state: "visible" }); ok(await page.isVisible("#ft-st"), "Fahrzeugsuche fehlt");
+  // Import über den eigenen Knopf: Datei wird gelesen und die Spalten-Zuordnung erscheint
+  await page.setInputFiles("#file", { name: "fahrten.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach\n2026-01-02;Bern;Thun\n") });
+  await page.waitForSelector("[data-doimport]"); eq((await page.textContent("#filename")).trim(), "fahrten.csv");
+  await page.locator("#dev").scrollIntoViewIfNeeded(); await shot(page, "12b-settings-dev");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest auf; Abzeichen mit nächstem Ziel", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-next");
+  const nx = (await page.textContent(".p-next")).replace(/\s+/g, " ");
+  ok(nx.includes("Nächstes Ziel") && /\d+\/\d+/.test(nx), "Nächstes Ziel: " + nx);
+  eq(await page.locator(".badges .badge.off:visible").count(), 0, "Nicht erreichte Abzeichen sollten eingeklappt sein");
+  ok((await page.textContent(".p-hl")).includes("400 km"), "Längste Fahrt: km fehlen");
+  await page.click("[data-ptab='stat']"); await page.waitForSelector("details[data-sec='rang']");
+  ok(!(await page.isVisible("[data-rank='bhf']")), "Ranglisten sollten zu sein");
+  await page.click("details[data-sec='rang'] > summary"); await page.waitForSelector("[data-rank='bhf']", { state: "visible" });
+  const rows = () => page.locator("[data-rank='bhf'] .p-rk").count();
+  eq(await rows(), 5); ok((await page.textContent("[data-rank='bhf'] [data-allk]")).includes("Alle 6 zeigen"), "Knopf «Alle zeigen»");
+  await page.click("[data-rank='bhf'] [data-allk]"); await page.waitForFunction(() => document.querySelectorAll("[data-rank='bhf'] .p-rk").length === 6);
+  ok((await page.textContent("[data-rank='bhf'] [data-allk]")).includes("Weniger"), "Weniger zeigen");
+  ok(await page.isVisible("[data-rank='lin']"), "Linien fehlen");
+  // Neu zeichnen (andere Anzeige im Kalender) lässt Ranglisten offen
+  await page.selectOption("[data-calm]", "min"); await page.waitForSelector(".cal i[title*=' min']");
+  ok(await page.isVisible("[data-rank='bhf']"), "Ranglisten nach Neuzeichnen zu");
+  await page.locator("[data-rank='bhf']").scrollIntoViewIfNeeded(); await shot(page, "10d-profile-rang");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf mich, Alles zeigen, Höhe bis zur Leiste", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const bern = { traveled_on: today, dep: iso(-5), arr: iso(25), route: [[46.949, 7.439], [46.75, 7.63]], stops: [st("Bern", 46.949, 7.439, iso(-5)), st("Thun", 46.755, 7.629, iso(25))] };
+  log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
+  await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin");
+  const r = await page.evaluate(() => ({ map: document.querySelector("#map").getBoundingClientRect().bottom, nav: document.querySelector("nav.tabs").getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }));
+  ok(r.map <= r.nav && r.nav - r.map < 24 && r.over <= 1, "Karte nicht bis zur Leiste: " + JSON.stringify(r));
+  await page.click(".livepin"); await page.waitForSelector(".mapinfo");
+  await page.waitForTimeout(2500); // Neuzeichnen alle 2 s schliesst die Infokarte nicht
+  ok(await page.isVisible(".mapinfo"), "Infokarte nach Neuzeichnen weg");
+  const t = (await page.textContent(".mapinfo")).replace(/\s+/g, " ");
+  ok(t.includes("Mia") && t.includes("IC 61") && t.includes("Bern → Thun") && /an \d\d:\d\d/.test(t) && t.includes("Fahrt öffnen"), "Infokarte: " + t);
+  eq(await page.evaluate(() => location.hash), "#/karte", "erstes Tippen darf nicht wegspringen");
+  await shot(page, "11b-karte-infokarte");
+  await page.click("[data-all]"); await page.waitForTimeout(200);
+  await page.click("[data-me]"); await page.waitForTimeout(500);
+  const c = await page.evaluate(() => document.querySelectorAll(".leaflet-overlay-pane path").length); ok(c > 0, "Strecken fehlen");
+  await page.click("details.minfo summary"); ok(await page.isVisible("text=geteiltem GPS-Standort"), "Legende");
+  await page.click("details.minfo summary");
+  await page.click(".livepin"); await page.click(".mapinfo a.btn");
+  await page.waitForFunction(() => location.hash === "#/fahrt/24");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -789,7 +862,9 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
   // Server ohne Schlüssel: Schlüssel auf dem Handy erzeugen (Public 65 Byte, Private 32 Byte, base64url)
-  await page.waitForSelector("[data-vapid]"); await page.click("[data-vapid]");
+  await page.waitForSelector("[data-opendev]"); await page.click("[data-opendev]");
+  ok(await page.evaluate(() => document.querySelector("#dev").open), "Entwickler-Bereich nicht aufgeklappt");
+  await page.click("[data-vapid]");
   await page.waitForSelector("#vapidout input");
   const [pub, priv] = await page.$$eval("#vapidout input", (l) => l.map((x) => x.value));
   ok(/^[A-Za-z0-9_-]{87}$/.test(pub) && /^[A-Za-z0-9_-]{43}$/.test(priv), "Schlüssel-Format: " + pub.length + "/" + priv.length);
@@ -829,7 +904,7 @@ await test("Leeres Profil: Hinweis und Knopf zum Einchecken; Nachtragen öffnet 
 
 await test("Profil ohne Migration: kein Bearbeiten-Knopf, App läuft", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/ich"); await page.waitForSelector(".kpis"); await page.waitForTimeout(300);
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-big"); await page.waitForTimeout(300);
   eq(await page.locator("[data-editprofile]").count(), 0); eq(log.errors, []); await ctx.close();
 });
 
