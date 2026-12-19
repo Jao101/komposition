@@ -109,6 +109,13 @@ test("Statistik", () => {
   assert.ok(badges(trips).find((b) => b.name === "60 min Verspätung").ok);
 });
 
+test("Abzeichen: Fortschritt fürs nächste Ziel", () => {
+  const b = badges([T({}), T({ traveled_on: "2026-03-02" }), T({ traveled_on: "2026-03-03" })]);
+  assert.deepEqual(["10 Fahrten", "5 Tage in Folge"].map((n) => { const x = b.find((y) => y.name === n); return [x.have, x.need, x.ok]; }), [[3, 10, false], [3, 5, false]]);
+  assert.equal(b.find((y) => y.name === "Erste Fahrt").have, 1); // nie mehr als das Ziel
+  assert.equal(b.find((y) => y.name === "Nachteule (nach 23 Uhr)").need, undefined); // ohne Zählwert
+});
+
 test("Formate", () => {
   assert.equal(duration(75), "1 h 15 min");
   assert.equal(ago(new Date(Date.now() - 5 * 60000)), "vor 5 Min.");
