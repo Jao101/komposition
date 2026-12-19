@@ -2,7 +2,7 @@ import test from "node:test";
 import { parseTags, tagsOf, buildDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
-import { parseEvn, extractUnits, unitsOnRide, typeOf, typeFor } from "../../js/lib/types.js";
+import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
@@ -246,4 +246,20 @@ test("unitsOnRide RhB (echte Antwort, gekürzt): Lok mit Ersatz-EVN wird als Ge 
   // SOB-FLIRT: Wagen ohne eigene EVN, nur Parent-EVN (echte Antwort)
   const sob = { formations: [{ formationVehicles: ["ABt526", "B526", "B526", "Bt526"].map((t) => ({ formationVehicleAtScheduledStops: at, vehicleIdentifier: { evn: null, parentEvn: "94 85 7 526 011-2", typeCodeName: t, vehicleNumber: null } })) }] };
   assert.deepEqual(unitsOnRide(sob, null, null).units, ["526 011"]);
+});
+
+test("unitsOnRide RhB Capricorn und Glacier Express (echte Antworten, gekürzt)", () => {
+  const at = [{ stopPoint: { name: "Chur", uic: 8509000 } }, { stopPoint: { name: "Ilanz", uic: 8509171 } }];
+  const v = (evn, parentEvn, typeCodeName, vehicleNumber) => ({ formationVehicleAtScheduledStops: at, vehicleIdentifier: { buildTypeCode: evn.slice(0, 2), countryCode: "85", evn, parentEvn, typeCode: 9001, typeCodeName, vehicleNumber } });
+  // RE 7 (Zug 1737): zwei Capricorn in Doppeltraktion
+  const re7 = { formations: [{ formationVehicles: [
+    v("808500310657", "808500310657", "Be", "31065"), v("808500316654", "808500310657", "Bi", "31665"), v("808500317652", "808500310657", "B", "31765"), v("808500318650", "808500310657", "At", "31865"),
+    v("808500310210", "808500310210", "Be", "31021"), v("808500316217", "808500310210", "Bi", "31621"), v("808500317215", "808500310210", "B", "31721"), v("808500318213", "808500310210", "At", "31821"),
+  ] }] };
+  assert.deepEqual(unitsOnRide(re7, { n: "Chur" }, { n: "Ilanz" }), { units: ["ABe 4/16 Capricorn 3165", "ABe 4/16 Capricorn 3121"], coaches: 6, filtered: true });
+  assert.equal(localName("ABe", "31002"), "ABe 4/16 3102");
+  assert.equal(typeOf("ABe 4/16 Capricorn 3165"), "Capricorn");
+  // GEX 905: Glacier-Wagen haben Ersatz-EVN mit «Baureihe» 104, aber nur 6-stellige Hausnummer
+  const gex = { formations: [{ formationVehicles: [v("808500006206", "808500006206", "Ge", "620"), v("918501040458", "808500006206", "Ap", "104045"), v("918501038353", "808500006206", "WRp", "103835"), v("918501040656", "808500006206", "Bp", "104065")] }] };
+  assert.deepEqual(unitsOnRide(gex, null, null), { units: ["Ge 4/4 II 620"], coaches: 3, filtered: false });
 });
