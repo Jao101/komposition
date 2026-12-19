@@ -13,6 +13,8 @@ export const SER = {
 };
 
 export function typeOf(n, op) {
+  const loc = String(n).match(/^(Ge 4\/4 I{1,3}|ABe 4\/16|ABe 8\/12)( Capricorn| Allegra)? \d+$/);
+  if (loc) return (loc[2] || "").trim() || loc[1];
   const m = String(n).match(/^(\d{3}) \d{3}$/);
   if (!m) return "";
   if (m[1] === "526") {
@@ -34,6 +36,15 @@ export function parseEvn(raw) {
 
 const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));
+
+// Triebfahrzeug nach Schweizer Bezeichnung: Grossbuchstaben + e/m/h (Ge, ABe, BDe, Gem); Wagen sind A, B, WR, Bt …
+const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
+// RhB-Baureihen nach Nummernbereich (allgemein bekannte Bereiche, unbekannte Nummern zeigen nur den Typ)
+const LOCAL = [["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], ["ABe", 3101, 3105, "ABe 4/16"], ["ABe", 3111, 3166, "ABe 4/16 Capricorn"], ["ABe", 3501, 3515, "ABe 8/12 Allegra"]];
+export function localName(type, nr) {
+  const n = +nr, hit = LOCAL.find(([t, a, b]) => t === type && n >= a && n <= b);
+  return `${hit ? hit[3] : type} ${n}`;
+}
 
 /**
  * Liest die Antwort des Formation Service v2 (formations[].formationVehicles[]) und gibt nur die Fahrzeuge
@@ -63,6 +74,12 @@ export function unitsOnRide(json, from, to) {
     if (useTo && !sps.some((sp) => sameStop(sp, to))) continue;
     const id = v.vehicleIdentifier || {};
     const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
+    // Schmalspur (z. B. RhB): Ersatz-EVN ohne Baureihe (Stellen 6–8 beginnen mit 0). Dann zählt der Typ (Ge, ABe …) und die Hausnummer.
+    if (own && own.series[0] === "0") {
+      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber) units.add(localName(id.typeCodeName, id.vehicleNumber));
+      else coaches.add(own.evn);
+      continue;
+    }
     const unit = parent?.kind === "unit" ? parent : own?.kind === "unit" ? own : null;
     if (unit) units.add(unit.number);
     else if (own && !/^0000/.test(own.evn)) coaches.add(own.evn);

@@ -234,3 +234,16 @@ test("km: kurze Strecken mit einer Stelle nach dem Komma", async () => {
   assert.equal(roundKm(0.43), 0.4); assert.equal(roundKm(9.96), 10); assert.equal(roundKm(106.4), 106);
   assert.equal(pathKm([{ c: [47.27107, 8.82225] }, { c: [47.26825, 8.81899] }]), 0.4);
 });
+
+test("unitsOnRide RhB (echte Antwort, gekürzt): Lok mit Ersatz-EVN wird als Ge 4/4 III 644 erkannt, Wagen zählen als Wagen", () => {
+  const at = [{ stopPoint: { name: "Chur", uic: 8509000 } }, { stopPoint: { name: "St. Moritz", uic: 8509253 } }];
+  const v = (evn, typeCodeName, vehicleNumber) => ({ formationVehicleAtScheduledStops: at, vehicleIdentifier: { buildTypeCode: evn.slice(0, 2), countryCode: "85", evn, parentEvn: "808500006446", typeCode: 9001, typeCodeName, vehicleNumber } });
+  const raw = { formations: [{ formationVehicles: [v("808500006446", "Ge", "644"), v("918500024362", "B", "2436"), v("918500038123", "WR", "3812"), v("918500578045", "At", "57804")] }] };
+  assert.deepEqual(unitsOnRide(raw, { n: "Chur", id: "8509000" }, { n: "St. Moritz" }), { units: ["Ge 4/4 III 644"], coaches: 3, filtered: true });
+  assert.equal(typeOf("Ge 4/4 III 644"), "Ge 4/4 III");
+  assert.equal(typeOf("ABe 8/12 Allegra 3505"), "Allegra");
+  assert.equal(typeOf("ABe 4/16 Capricorn 3120"), "Capricorn");
+  // SOB-FLIRT: Wagen ohne eigene EVN, nur Parent-EVN (echte Antwort)
+  const sob = { formations: [{ formationVehicles: ["ABt526", "B526", "B526", "Bt526"].map((t) => ({ formationVehicleAtScheduledStops: at, vehicleIdentifier: { evn: null, parentEvn: "94 85 7 526 011-2", typeCodeName: t, vehicleNumber: null } })) }] };
+  assert.deepEqual(unitsOnRide(sob, null, null).units, ["526 011"]);
+});
