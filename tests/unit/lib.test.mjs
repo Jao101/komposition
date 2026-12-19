@@ -2,7 +2,7 @@ import test from "node:test";
 import { parseTags, tagsOf, buildDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
-import { parseEvn, extractUnits, typeOf, typeFor } from "../../js/lib/types.js";
+import { parseEvn, extractUnits, unitsOnRide, typeOf, typeFor } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
@@ -32,6 +32,22 @@ test("extractUnits: Parent-EVN hat Vorrang vor generierter EVN (Form nur aus der
   assert.deepEqual(extractUnits(j), { units: ["502 015"], coaches: 1 });
   assert.deepEqual(extractUnits({ a: [{ parentEVN: "918544600123" }] }).units, ["460 012"]);
   assert.deepEqual(extractUnits({ a: [] }), { units: [], coaches: 0 });
+});
+
+test("unitsOnRide: nur Fahrzeuge zwischen Ein- und Ausstieg (Format laut OpenAPI v2, nicht mit echter Antwort geprüft)", () => {
+  const at = (...names) => names.map((name, i) => ({ stopPoint: { uic: 8503000 + i, name } }));
+  const veh = (evn, stops, parentEvn) => ({ vehicleIdentifier: { evn, ...(parentEvn ? { parentEvn } : {}) }, formationVehicleAtScheduledStops: stops });
+  const j = { formations: [{ formationVehicles: [
+    veh("94857515005-7", at("Zürich HB", "Zürich Oerlikon", "Winterthur")),
+    veh("00007515005-7", at("Zürich HB", "Zürich Oerlikon", "Winterthur"), "94857515005-7"), // Kind mit Pseudo-EVN
+    veh("94857515017-2", at("Zürich HB", "Zürich Oerlikon")), // wird in Oerlikon abgehängt
+    veh("50852073301-4", at("Zürich HB", "Zürich Oerlikon", "Winterthur")),
+  ] }] };
+  assert.deepEqual(unitsOnRide(j, { n: "Zürich HB" }, { n: "Winterthur" }), { units: ["515 005"], coaches: 1, filtered: true });
+  assert.deepEqual(unitsOnRide(j, { n: "Zurich HB" }, null).units, ["515 005", "515 017"]);
+  // Einstieg über UIC-Nummer, unbekannter Ausstieg wird ignoriert
+  assert.deepEqual(unitsOnRide(j, { id: "8503000", n: "x" }, { n: "Bern" }).units, ["515 005", "515 017"]);
+  assert.equal(unitsOnRide({ f: [] }, { n: "a" }), null);
 });
 
 test("Typen", () => {

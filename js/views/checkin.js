@@ -6,7 +6,7 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor } from "../lib/types.js";
+import { typeFor, unitsOnRide } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
@@ -19,11 +19,12 @@ let ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", whe
 const reset = () => (ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
-const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : "SBBP"; };
+const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
 // Nummer für die Anzeige: Liniennummer aus dem Namen (IC 61, S5); Fernzüge ohne Liniennummer (EC, RJX, NJ) bekommen die Zugnummer
 const trainNo = (j) => { const m = (j.name || "").match(/\d+/) || String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : ""; };
 // Für die Zugformation zählt die echte Zugnummer (IC 61 fährt z. B. als Zug 861)
-const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : trainNo(j); };
+// Nie die Liniennummer nehmen (IC 1 ≠ Zug 1): ohne Zugnummer nur eine mindestens dreistellige Zahl aus dem Namen
+const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/) || String(j.name || "").match(/\d{3,}/); return m ? String(+m[0]) : ""; };
 const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "TGV", "RJ", "RJX", "NJ"].includes(c) ? "fern" : ["IR", "IRE", "RE", "PE"].includes(c) ? "regio" : c.startsWith("S") ? "s" : "andere"; };
 
 export function checkinView(preStation) {
@@ -98,7 +99,7 @@ export function checkinView(preStation) {
   const hintMatch = (j) => !!ck.hint && (j.passList || []).slice(1).some((p) => sameName(p.station?.name, ck.hint));
 
   function chooseJourney(j) {
-    ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = "";
+    ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = "";
     startLookup(j);
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
     else if (!j.tr && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
@@ -136,20 +137,34 @@ export function checkinView(preStation) {
       ${stops.length ? html`<div class="card list">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("🤷", "Keine Halte. Bitte von Hand erfassen.")}</div>`}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
-  function chooseExit(i) { ck.exit = ck.P[i]; ck.exitI = i; go("confirm"); }
+  function chooseExit(i) { ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm"); }
+  // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
+  function rideUnits() {
+    if (!ck.found) return;
+    const r = unitsOnRide(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }, ck.exit && { n: ck.exit.n }) || ck.found;
+    const keep = [...ck.picked].filter((n) => r.units.includes(n));
+    ck.units = r.units; ck.coaches = r.coaches;
+    ck.picked = new Set(r.units.length === 1 ? r.units : keep);
+  }
 
   // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
   async function startLookup(j) {
     const no = realNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
-    ck.evu = evuOf(j.operator);
+    const known = evuOf(j.operator); ck.evu = known || "SBBP";
     if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
     if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
     ck.lookup = "busy";
     try {
-      const r = await formation({ evu: ck.evu, date, train: no });
-      if (seq !== ck.seq) return;
-      ck.raw = r.raw; ck.units = r.units; ck.coaches = r.coaches; ck.lookup = r.units.length || r.coaches ? "ok" : "none";
-      if (r.units.length === 1) ck.picked = new Set(r.units);
+      // Betreiber unbekannt (OJP liefert ihn oft nicht): nacheinander die grossen Normalspur-EVU probieren
+      let r = null, err = null;
+      for (const evu of known ? [known] : ["SBBP", "BLSP", "SOB", "THURBO"]) {
+        try { r = await formation({ evu, date, train: no }); err = null; } catch (e) { err = e; r = null; }
+        if (seq !== ck.seq) return;
+        if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
+      }
+      if (!r && err) throw err;
+      ck.raw = r.raw; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
+      rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
     } catch { if (seq === ck.seq) ck.lookup = "fail"; }
     if (ck.step === "confirm") fillVehicles();
   }
