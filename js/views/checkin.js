@@ -167,7 +167,7 @@ export function checkinView(preStation) {
       if (!r && err) throw err;
       ck.raw = r.raw; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
       rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
-    } catch { if (seq === ck.seq) ck.lookup = "fail"; }
+    } catch (e) { if (seq === ck.seq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
     if (ck.step === "confirm") fillVehicles();
   }
 
