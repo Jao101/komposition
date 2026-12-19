@@ -53,6 +53,8 @@ function call(block) {
     arrival: arrPlan, departure: depPlan,
     delay: delayMin(arrPlan || depPlan, arrEst || depEst),
     platform: text(c, "EstimatedQuay") || text(c, "PlannedQuay") || null,
+    platformPlan: text(c, "PlannedQuay") || null,
+    gone: /^(true|1)$/i.test(text(c, "NotServicedStop")),
   };
 }
 // Betreiber: OJP liefert nur die Nummer der Geschäftsorganisation (OperatorRef, z. B. "ojp:11"). Bestätigte Nummern -> Kurzname.
@@ -86,7 +88,8 @@ export function parseBoard(xml, transport) {
     out.push({
       name, category, number: m?.[2] ?? (CAT[ptm] ? text(svc, "PublicCode") : ""), trainNumber: text(svc, "TrainNumber") || text(svc, "JourneyNumber"),
       operator: operatorName(text(svc, "OperatorRef")), operatorRef: text(svc, "OperatorRef"), to, ojp: { j: text(svc, "JourneyRef"), d: text(svc, "OperatingDayRef") },
-      stop: { departure: here.departure, platform: here.platform, delay: here.delay, prognosis: {} },
+      stop: { departure: here.departure, platform: here.platform, platformPlan: here.platformPlan, delay: here.delay, prognosis: {} },
+      cancelled: /^(true|1)$/i.test(text(svc, "Cancelled")) || here.gone,
       passList: [{ station: st(here), arrival: null, departure: here.departure, delay: here.delay, platform: here.platform }, ...onward.map((o) => ({ station: st(o), arrival: o.arrival, departure: o.departure, delay: o.delay, platform: o.platform }))],
     });
   }

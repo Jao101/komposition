@@ -397,6 +397,26 @@ await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Stati
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live-Abfahrtstafel: Bahnhof per GPS, Gleisänderung, Ausfall, Tippen checkt ein", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const row = (name, cat, num, to, m, o = {}) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: o.pl || "2", platformPlan: o.plan || o.pl || "2", delay: o.delay || 0, prognosis: {} }, cancelled: !!o.gone,
+    passList: [{ station: { name: "Rapperswil SG" }, arrival: null, departure: isoS(m), delay: 0, platform: "2" }, { station: { name: to }, arrival: isoS(m + 35), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 7", "S", "7", "Winterthur", 4, { pl: "3", plan: "1", delay: 2 }), row("S 5", "S", "5", "Zug", 8, { gone: true }), row("IR 35", "IR", "35", "Chur", 12)] };
+  await page.goto(BASE + "#/abfahrten"); await page.waitForSelector(".bd-row", { timeout: 10000 });
+  eq(await page.locator(".bd-row").count(), 3);
+  const t1 = (await page.textContent(".bd-row >> nth=0")).replace(/\s+/g, " ");
+  ok(t1.includes("Winterthur") && t1.includes("+2'") && t1.includes("Gl. 3 1"), "Zeile 1: " + t1);
+  ok(await page.$(".bd-row >> nth=0 >> .bd-pl.chg"), "Gleisänderung nicht markiert");
+  ok((await page.textContent(".bd-row >> nth=1")).includes("fällt aus"), "Ausfall fehlt");
+  await page.waitForTimeout(300); await shot(page, "50-abfahrtstafel");
+  await page.click(".bd-row >> nth=2"); await page.waitForSelector("[data-x]", { timeout: 8000 });
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.category, "IR"); eq(r.to_station, "Chur");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fremde Fahrt nicht", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
@@ -872,7 +892,7 @@ await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahr
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
-  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 3, "Rangliste, Events, Einstellungen in der Leiste");
+  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 4, "Rangliste, Events, Abfahrten, Einstellungen in der Leiste");
   ok(await page.isVisible("aside.side"), "rechte Spalte"); ok(!(await page.isVisible(".m-seg")), "keine Tabs oben");
   await page.click("nav.tabs a[href='#/rangliste']"); await page.waitForSelector(".meter"); ok(await page.isVisible("nav.tabs a[href='#/rangliste'].on"), "Rangliste aktiv");
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");

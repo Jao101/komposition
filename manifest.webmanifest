@@ -53,6 +53,18 @@
       ]
     },
     {
+      "name": "Abfahrten hier (live)",
+      "short_name": "Abfahrten",
+      "url": "./#/abfahrten",
+      "icons": [
+        {
+          "src": "icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Wer ist unterwegs",
       "short_name": "Unterwegs",
       "url": "./#/karte/live",
