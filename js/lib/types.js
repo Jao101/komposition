@@ -40,9 +40,12 @@ const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).sl
 // Triebfahrzeug nach Schweizer Bezeichnung: Grossbuchstaben + e/m/h (Ge, ABe, BDe, Gem); Wagen sind A, B, WR, Bt …
 const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
 // RhB-Baureihen nach Nummernbereich (allgemein bekannte Bereiche, unbekannte Nummern zeigen nur den Typ)
-const LOCAL = [["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], ["ABe", 3101, 3105, "ABe 4/16"], ["ABe", 3111, 3166, "ABe 4/16 Capricorn"], ["ABe", 3501, 3515, "ABe 8/12 Allegra"]];
+// Triebzüge: Wagennummern sind 5-stellig (31065 = Wagen 0 von Zug 3165); Typ des Endwagens egal (Be oder ABe).
+const LOCAL = [["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3166, "ABe 4/16 Capricorn"], [null, 3501, 3515, "ABe 8/12 Allegra"]];
 export function localName(type, nr) {
-  const n = +nr, hit = LOCAL.find(([t, a, b]) => t === type && n >= a && n <= b);
+  nr = String(nr);
+  const n = nr.length === 5 ? +(nr.slice(0, 2) + nr.slice(3)) : +nr;
+  const hit = LOCAL.find(([t, a, b]) => (t === null || t === type) && n >= a && n <= b);
   return `${hit ? hit[3] : type} ${n}`;
 }
 
@@ -74,9 +77,12 @@ export function unitsOnRide(json, from, to) {
     if (useTo && !sps.some((sp) => sameStop(sp, to))) continue;
     const id = v.vehicleIdentifier || {};
     const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
-    // Schmalspur (z. B. RhB): Ersatz-EVN ohne Baureihe (Stellen 6–8 beginnen mit 0). Dann zählt der Typ (Ge, ABe …) und die Hausnummer.
-    if (own && own.series[0] === "0") {
-      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber) units.add(localName(id.typeCodeName, id.vehicleNumber));
+    // Schmalspur (z. B. RhB): Ersatz-EVN. Erkennbar an einer Hausnummer unter 7 Stellen (echte EVN: 7 Stellen)
+    // oder an einer Baureihe, die mit 0 beginnt. Dann zählen Typ (Ge, ABe …) und Hausnummer.
+    // Wagen eines Triebzugs zeigen mit der Parent-EVN auf den Endwagen; gezählt wird nur dieser.
+    if (own && (own.series[0] === "0" || (id.vehicleNumber && String(id.vehicleNumber).length < 7))) {
+      const lead = !id.parentEvn || parseEvn(id.parentEvn)?.evn === own.evn;
+      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber && lead) units.add(localName(id.typeCodeName, id.vehicleNumber));
       else coaches.add(own.evn);
       continue;
     }
@@ -84,7 +90,7 @@ export function unitsOnRide(json, from, to) {
     if (unit) units.add(unit.number);
     else if (own && !/^0000/.test(own.evn)) coaches.add(own.evn);
   }
-  return { units: [...units], coaches: coaches.size, filtered: useFrom || useTo };
+  return { units: [...units], coaches: coaches.size, filtered: !!(useFrom || useTo) };
 }
 
 /**
