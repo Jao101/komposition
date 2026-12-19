@@ -83,6 +83,10 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
       log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
     }
+    if (p === "/rest/v1/live_positions") {
+      if (m === "GET") return json(route, log.live || []);
+      log.posts.push(["live-" + m, req.postData() || u.search]); return route.fulfill({ status: m === "POST" ? 201 : 204, headers: CORS });
+    }
     if (p === "/rest/v1/events") return json(route, [{ id: 5, user_id: ME, name: "Lehrlingsausflug", starts_on: "2026-01-01", ends_on: "2030-01-01", created_at: "2026-01-01T00:00:00Z" }]);
     if (p.startsWith("/auth/v1")) return json(route, p.includes("user") ? SESSION.user : SESSION);
     return json(route, {});
@@ -371,6 +375,31 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.from_station, "Rapperswil SG"); ok(row.stops.length >= 2 && row.stops.every((x) => x.n), "Halte unvollständig"); ok(/\+0[12]:00$/.test(row.dep), "Abfahrtszeit: " + row.dep);
   eq(row.category, "S"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Live-Standort: eigener wird geteilt, fremder als Person auf der Karte, ausschaltbar", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const run = { traveled_on: today, dep: iso(-10), arr: iso(20), route: [[47.2266, 8.8184], [47.3, 8.7], [47.3779, 8.5403]], stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] };
+  log.trips.unshift(mk({ id: 21, ...run }), mk({ id: 22, user_id: FRIEND, rider: "Mia", ...run, train: "S 7" }), mk({ id: 23, user_id: FRIEND, rider: "Mia", is_private: true, ...run }));
+  log.live = [{ user_id: FRIEND, trip_id: 22, lat: 47.33, lon: 8.62, acc: 12, updated_at: new Date(now - 3e4).toISOString() },
+    { user_id: FRIEND, trip_id: 23, lat: 47.1, lon: 8.1, acc: 5, updated_at: new Date().toISOString() }, // private Fahrt: nicht zeigen
+    { user_id: "old", trip_id: 22, lat: 47.0, lon: 8.0, acc: 5, updated_at: new Date(now - 36e5).toISOString() }]; // veraltet: nicht zeigen
+  await page.goto(BASE + "#/karte"); await page.waitForSelector('[data-s="live"]');
+  await page.click('[data-s="live"]');
+  await page.waitForFunction(() => document.querySelectorAll(".personpin").length >= 2, null, { timeout: 8000 });
+  const up = log.posts.filter((p) => p[0] === "live-POST").map((p) => JSON.parse(p[1]));
+  ok(up.length && up[0].trip_id === 21 && Math.abs(up[0].lat - 47.2249) < 1e-3, "eigener Standort nicht gesendet: " + JSON.stringify(up));
+  eq(await page.locator(".personpin").count(), 2);
+  eq(await page.locator(".personpin.own").count(), 1);
+  await page.waitForTimeout(300); await shot(page, "43-karte-standort");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare");
+  ok(await page.isChecked("#locshare"), "Teilen sollte an sein");
+  await page.uncheck("#locshare");
+  await page.waitForFunction(() => localStorage.getItem("komp-loc") === "0");
+  await page.waitForTimeout(300);
+  ok(log.posts.some((p) => p[0] === "live-DELETE"), "Standort nicht gelöscht");
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Einstellungen: GPX-Export lädt eine Datei", async () => {
@@ -676,7 +705,8 @@ await test("Handy: Tippflächen gross genug, Symbol-Knöpfe beschriftet", async 
   for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2"]) {
     await page.goto(BASE + h); await page.waitForTimeout(700);
     bad.push(...(await page.evaluate((h) => [...document.querySelectorAll("a[href],button,select,input:not([type=hidden]),summary,[role=tab]")].filter((e) => {
-      const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") return false;
+      // Kästchen in einer Beschriftung: die ganze Zeile ist die Tippfläche
+      const r = (e.matches("input[type=checkbox]") && e.closest("label") || e).getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") return false;
       if (e.closest(".leaflet-container,.badges,.tiles,.cal") && !e.matches(".leaflet-control-zoom a")) return false;
       const inline = getComputedStyle(e).display === "inline" && e.closest("p,.mu,.note,.empty,div") && !e.matches("button");
       const small = !inline && (r.height < 40 && r.width < 40 || r.height < 32);

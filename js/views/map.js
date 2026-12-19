@@ -6,6 +6,7 @@ import { makeMap, lineOf, ensureRoutes, needsRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { isActive, delayOf, refreshDelay } from "../live.js";
 import { positionOf, clusterNear } from "../lib/livepos.js";
+import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { hm, arrTz } from "../lib/format.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
@@ -20,7 +21,14 @@ export function mapView() {
   const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button></div></div>
     ${scope !== "live" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}`;
 
-  let fit = true, liveLayer;
+  let fit = true, liveLayer, locs = [], locsAt = 0;
+  // Geteilte Standorte holen (höchstens alle 10 s), danach die Punkte neu zeichnen
+  async function pullLocs(force) {
+    if (!liveTrips().length) { locs = []; return; }
+    if (!force && Date.now() - locsAt < 1e4) return;
+    locsAt = Date.now(); locs = await livePositions();
+    if (map) drawLive();
+  }
   // Punkte der laufenden Fahrten (in jeder Ansicht). → Positionen
   function drawLive() {
     liveLayer.clearLayers();
@@ -43,6 +51,25 @@ export function mapView() {
       else m.bindTooltip(T.map((t) => `<b>${esc(t.rider)}</b> · ${esc(t.train || "")}`).join("<br>"))
         .bindPopup(`<div class="livelist">${T.map((t) => `<a href="#/fahrt/${t.id}">${line(t)}</a>`).join("")}</div>`, { maxWidth: 260 });
     }
+    // Personen mit geteiltem GPS-Standort (echte Position, solange die App offen ist)
+    const byTrip = new Map(liveTrips(now).map((t) => [t.id, t]));
+    const P = [];
+    const mineNow = ownPos(), rows = mineNow ? [...locs.filter((r) => r.user_id !== mineNow.user_id), mineNow] : locs;
+    for (const r of rows) {
+      const t = byTrip.get(r.trip_id); if (!t) continue;
+      const p = [r.lat, r.lon]; out.push(p);
+      const pt = map.latLngToLayerPoint(p); P.push({ t, r, p, xy: [pt.x, pt.y] });
+    }
+    const ago = (r) => { const s = Math.max(0, Math.round((now - new Date(r.updated_at)) / 1e3)); return s < 60 ? "gerade eben" : `vor ${Math.round(s / 60)} Min.`; };
+    for (const g of clusterNear(P, 22)) {
+      const n = g.items.length, own = g.items.some((i) => i.t.user_id === S.me.id);
+      const pos = n === 1 ? g.items[0].p : map.layerPointToLatLng(g.xy);
+      const icon = L.divIcon({ className: "personpin" + (own ? " own" : ""), html: `<span>🧍</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [26, 26], iconAnchor: [13, 13] });
+      const tip = g.items.map(({ t, r }) => `<b>${esc(t.rider)}</b> · GPS ${ago(r)}${r.acc ? ` · ±${r.acc} m` : ""}`).join("<br>");
+      const m = L.marker(pos, { icon, title: `Standort von ${g.items.map((i) => i.t.rider).join(", ")}`, keyboard: true, zIndexOffset: 500 }).bindTooltip(tip).addTo(liveLayer);
+      if (n === 1) m.on("click", () => { location.hash = "#/fahrt/" + g.items[0].t.id; });
+      if (n === 1 && g.items[0].r.acc > 50) L.circle(pos, { radius: g.items[0].r.acc, color: own ? "#c60018" : "#16a34a", weight: 1, fillOpacity: .08, interactive: false }).addTo(liveLayer);
+    }
     return out;
   }
   function draw(main) {
@@ -56,12 +83,12 @@ export function mapView() {
       (t.stops || []).filter((s) => s.c && s.n).forEach((s) => { (seen[s.n] ||= { c: s.c, n: 0 }).n++; });
     });
     Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#c60018", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(`${name} · ${s.n}×`).addTo(layer));
-    const live = drawLive();
+    const live = drawLive(); pullLocs();
     const pts = scope === "live" && live.length ? live : Object.values(seen).map((s) => s.c);
     if (pts.length && fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: scope === "live" ? 12 : 11, animate: false });
     fit = false;
     const sum = main.querySelector("#msum");
-    if (scope === "live") sum.textContent = T.length ? `${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"} gerade unterwegs · Position geschätzt aus Fahrplan und Verspätung` : "Gerade ist niemand unterwegs.";
+    if (scope === "live") sum.textContent = T.length ? `${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"} gerade unterwegs · 🚆 geschätzt aus Fahrplan und Verspätung, 🧍 GPS-Standort (wenn geteilt)` : "Gerade ist niemand unterwegs.";
     else if (T.length) sum.textContent = `${T.length} Fahrten · ${num(km)} km · ${Object.keys(seen).length} Bahnhöfe`;
     else sum.innerHTML = scope === "meine" && !year ? 'Noch keine Fahrten. Nach dem ersten Check-in siehst du hier deine Strecken. <a href="#/checkin">Jetzt einchecken →</a>' : "Keine Fahrten in dieser Auswahl.";
   }
@@ -80,11 +107,16 @@ export function mapView() {
       });
       let stop = false;
       ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
-      // Laufende Fahrten: alle 30 s weiterrücken, Verspätung höchstens 1× pro Minute holen
-      const tick = () => { if (stop || document.hidden || !map) return; liveTrips().forEach((t) => refreshDelay(t, () => !stop && map && drawLive())); drawLive(); };
+      // Laufende Fahrten: alle 15 s weiterrücken und geteilte Standorte holen, Verspätung höchstens 1× pro Minute holen
+      const tick = async () => {
+        if (stop || document.hidden || !map) return;
+        const L0 = liveTrips(); L0.forEach((t) => refreshDelay(t, () => !stop && map && drawLive()));
+        await pullLocs(true);
+        if (!stop && map) drawLive();
+      };
       tick();
-      const iv = setInterval(tick, 30000);
-      return () => { stop = true; clearInterval(iv); map?.remove(); map = null; };
+      const iv = setInterval(tick, 15000), offOwn = onOwnPos(() => !stop && map && drawLive());
+      return () => { stop = true; clearInterval(iv); offOwn(); map?.remove(); map = null; };
     },
   };
 }
