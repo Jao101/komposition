@@ -54,16 +54,18 @@ export function longestStreak(dates) {
 export function badges(trips) {
   const s = summarize(trips);
   const hour = (t) => (t.dep ? +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24 : -1);
+  // [Symbol, Name, erreicht, bisher, Ziel]: bisher/Ziel nur bei Abzeichen, die man Schritt für Schritt sammelt (für «Nächstes Ziel»)
+  const top = s.vehicles[0]?.[1] || 0;
   return [
-    ["🎫", "Erste Fahrt", s.n >= 1], ["🔟", "10 Fahrten", s.n >= 10], ["💯", "100 Fahrten", s.n >= 100],
-    ["🛤️", "1000 km", s.km >= 1000], ["🌍", "10 000 km", s.km >= 10000],
-    ["🚆", "25 Fahrzeuge", s.vehicles.length >= 25], ["🔁", "Stammfahrzeug (5×)", (s.vehicles[0]?.[1] || 0) >= 5],
-    ["🏙️", "50 Bahnhöfe", s.stations.length >= 50],
+    ["🎫", "Erste Fahrt", s.n >= 1, s.n, 1], ["🔟", "10 Fahrten", s.n >= 10, s.n, 10], ["💯", "100 Fahrten", s.n >= 100, s.n, 100],
+    ["🛤️", "1000 km", s.km >= 1000, Math.round(s.km), 1000], ["🌍", "10 000 km", s.km >= 10000, Math.round(s.km), 10000],
+    ["🚆", "25 Fahrzeuge", s.vehicles.length >= 25, s.vehicles.length, 25], ["🔁", "Stammfahrzeug (5×)", top >= 5, top, 5],
+    ["🏙️", "50 Bahnhöfe", s.stations.length >= 50, s.stations.length, 50],
     ["🐌", "60 min Verspätung", trips.some((t) => t.delay_min >= 60)],
     ["🌙", "Nachteule (nach 23 Uhr)", trips.some((t) => hour(t) >= 23)],
     ["🌅", "Frühzug (vor 6 Uhr)", trips.some((t) => { const h = hour(t); return h >= 0 && h < 6; })],
-    ["🔥", "5 Tage in Folge", s.streak >= 5],
-  ].map(([icon, name, ok]) => ({ icon, name, ok }));
+    ["🔥", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
+  ].map(([icon, name, ok, have, need]) => ({ icon, name, ok, ...(need ? { have: Math.min(have, need), need } : {}) }));
 }
 
 // ---- Pünktlichkeit ----
