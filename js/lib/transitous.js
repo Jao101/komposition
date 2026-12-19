@@ -219,3 +219,23 @@ export function delayAt(data, target) {
   const v = minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture);
   return Number.isFinite(v) ? Math.max(0, v) : null;
 }
+
+/** Name zum Vergleichen (ohne Akzente, «Hbf» usw.). */
+export const normName = norm;
+
+/**
+ * Live-Angaben pro Halt aus einer Transitous-Fahrt: [{ d: Verspätung in Minuten oder null, pl: Gleis oder null }],
+ * passend zu stops ([{ n, c }]). Nur Halte mit Echtzeit bekommen eine Verspätung.
+ */
+export function stopsLive(data, stops) {
+  const L = data?.legs?.[0];
+  if (!L) return null;
+  const all = [L.from, ...(L.intermediateStops || []), L.to].filter(Boolean);
+  return (stops || []).map((st) => {
+    let s = st.c && all.reduce((b, x) => { const d = x.lat != null ? dist([x.lat, x.lon], st.c) : Infinity; return d < b.d ? { x, d } : b; }, { x: null, d: 1.5 }).x;
+    if (!s && st.n) s = all.find((x) => norm(cleanName(x.name)) === norm(st.n));
+    if (!s) return { d: null, pl: null };
+    const rt = L.realTime || s.realTime;
+    return { d: rt ? minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture) : null, pl: s.track || s.scheduledTrack || null };
+  });
+}

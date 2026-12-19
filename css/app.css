@@ -88,6 +88,9 @@ a.tag{min-height:32px;padding:4px 11px;text-decoration:none}a.tag:active{filter:
 .live{border:2px solid var(--ac)}
 .live .prog{height:6px;border-radius:3px;background:var(--ln);overflow:hidden;margin:10px 0 6px}
 .live .prog i{display:block;height:100%;background:var(--ac);border-radius:3px;transition:width .6s}
+.prog.sm{height:4px;border-radius:2px;background:var(--ln);overflow:hidden;margin:6px 0 4px}
+.prog.sm i{display:block;height:100%;background:#2563eb;border-radius:2px;transition:width .6s}
+.li.uw{align-items:flex-start;padding:10px 0}
 .pulse{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ac);margin-right:6px;animation:pulse 1.6s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ac) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
 
@@ -274,3 +277,23 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .livelist a:first-child{border-top:0}
 @keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.45)}100%{box-shadow:0 0 0 12px transparent}}
 @media (prefers-reduced-motion:reduce){.livepin{animation:none}}
+
+/* Live-Seite (wie ein Display im Zug) */
+.lv-top{background:#14213d;color:#fff;border-radius:16px;padding:14px 16px 12px}
+.lv-top .lv-sm{opacity:.75;font-size:13px}
+.lv-sm{font-size:13px}
+.lv-clock{font:700 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px}
+.lv-next{text-align:center;margin:16px 0 8px}
+.lv-name{font-size:30px;font-weight:800;line-height:1.15;margin:4px 0 6px;word-break:break-word}
+.lv-pl{background:#fff;color:#14213d;border-radius:6px;padding:1px 8px;font-weight:700}
+.lv-prog{height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:12px}
+.lv-prog i{display:block;height:100%;background:#ffd166;border-radius:4px;transition:width .8s}
+.lv-stops{position:relative}
+.lv-s{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--ln)}
+.lv-s:first-child{border-top:0}
+.lv-s.done{opacity:.45}
+.lv-s.cur b.grow{color:var(--ac)}
+.lv-t{width:64px;flex:none;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;font-size:14px}
+.lv-dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--ac);flex:none}
+.lv-s.done .lv-dot{background:var(--ac)}
+.lv-here{font-size:13px;font-weight:700;color:var(--ac);padding:4px 0 0 74px}

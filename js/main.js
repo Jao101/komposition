@@ -12,6 +12,7 @@ import { vehicleView, fleetView } from "./views/vehicles.js";
 import { profileView } from "./views/profile.js";
 import { mapView } from "./views/map.js";
 import { settingsView } from "./views/settings.js";
+import { liveView } from "./views/live.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 
@@ -27,6 +28,7 @@ const ROUTES = [
   [/^#\/events$/, "ev", () => feedView("ev")],
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/fahrt\/(\d+)$/, "feed", (m) => tripView(m[1])],
+  [/^#\/live\/(\d+)$/, "feed", (m) => liveView(m[1])],
   [/^#\/karte(?:\/(live))?$/, "karte", (m) => mapView(m[1])],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],

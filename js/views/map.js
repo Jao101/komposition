@@ -4,8 +4,8 @@ import { years } from "../lib/stats.js";
 import { num } from "../lib/format.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
-import { isActive, delayOf, refreshDelay } from "../live.js";
-import { positionOf, clusterNear } from "../lib/livepos.js";
+import { isActive, delayOf, refreshDelay, progressOf } from "../live.js";
+import { clusterNear } from "../lib/livepos.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
 import { hm, arrTz } from "../lib/format.js";
@@ -38,7 +38,7 @@ export function mapView(pre) {
     // Eigene Fahrt läuft und «Unterwegs» ist offen: Bildschirm anlassen
     keepAwake(scope === "live" && liveTrips(now).some((t) => t.user_id === S.me.id));
     for (const t of liveTrips(now)) {
-      const p = positionOf(t, now, delayOf(t));
+      const p = progressOf(t, now).point; // Fahrplan + Verspätung pro Halt (ohne GPS: das zeigt die Person)
       if (!p) continue;
       out.push(p);
       const pt = map.latLngToLayerPoint(p);

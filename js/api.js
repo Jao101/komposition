@@ -105,6 +105,8 @@ export async function realTargets(board, st) {
 export async function trDelay(tripId, target) {
   return delayAt(await trGet("v5/trip", new URLSearchParams({ tripId })), target);
 }
+/** Ganze Transitous-Fahrt (für Live-Angaben pro Halt). */
+export const trTrip = (tripId) => trGet("v5/trip", new URLSearchParams({ tripId }));
 
 export async function extendAbroad(j, st) {
   if (!st?.coordinate?.x || !j.stop?.departure) return null;

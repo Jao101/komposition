@@ -1,11 +1,14 @@
-import { searchStations, stationboard, trDelay } from "./api.js";
+import { searchStations, stationboard, trTrip } from "./api.js";
 import { infoOf } from "./lib/modes.js";
-import { inSwitzerland } from "./lib/transitous.js";
+import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
+import { liveProgress } from "./lib/liveprog.js";
 import { S } from "./store.js";
 
 const inSwiss = (s) => !s?.c || inSwitzerland(s.c[0], s.c[1]);
 
 export const liveDelay = {};
+/** Live-Angaben pro Halt: liveStops[tripId] = [{ d: Minuten oder null, pl: Gleis oder null }] (gleiche Reihenfolge wie t.stops). */
+export const liveStops = {};
 let liveAt = {};
 
 /** Fahrt, die jetzt läuft (Abfahrt bis Ankunft + Verspätung + 5 min). */
@@ -27,11 +30,18 @@ export async function refreshDelay(t, done) {
   const now = Date.now();
   if (now - (liveAt[t.id] || 0) < 6e4) return;
   liveAt[t.id] = now;
-  const set = (v) => { const n = Math.max(0, +v || 0), changed = liveDelay[t.id] !== n; liveDelay[t.id] = n; if (changed) done?.(); };
+  const S0 = t.stops || [];
+  const apply = (rows, dest) => {
+    const before = JSON.stringify([liveDelay[t.id], liveStops[t.id]]);
+    if (rows) liveStops[t.id] = rows;
+    const v = dest ?? rows?.at(-1)?.d;
+    if (v != null) liveDelay[t.id] = Math.max(0, +v || 0);
+    if (JSON.stringify([liveDelay[t.id], liveStops[t.id]]) !== before) done?.();
+  };
   // Ausland: Echtzeit aus Transitous (Fahrt-ID beim Check-in gespeichert)
-  const trip = t.details?.tr?.trip, last = (t.stops || []).at(-1);
+  const trip = t.details?.tr?.trip, last = S0.at(-1);
   if (trip && (!t.details?.ojp?.j || !inSwiss(last))) {
-    try { const v = await trDelay(trip, { n: t.to_station, c: last?.c }); if (v != null) return set(v); } catch { /* offline */ }
+    try { const rows = stopsLive(await trTrip(trip), S0); if (rows && rows.some((r) => r.d != null)) return apply(rows); } catch { /* offline */ }
     if (!t.details?.ojp?.j) return;
   }
   try {
@@ -42,7 +52,30 @@ export async function refreshDelay(t, done) {
     const oj = t.details?.ojp?.j;
     const j = (oj && board.find((j) => j.ojp?.j === oj)) || board.find((j) => String(+((j.name || "").match(/\d+/) || [NaN])[0]) === String(t.train));
     if (!j) return;
-    const p = j.passList.find((p) => p.station?.name === t.to_station), v = p?.delay ?? j.stop.delay;
-    if (v != null) set(v);
+    // Halte der Fahrt in der Liste des Zuges suchen (der Reihe nach)
+    let from = 0;
+    const rows = S0.map((st, i) => {
+      if (i === 0) return { d: num(j.stop.delay), pl: j.stop.platform || null };
+      const k = j.passList.findIndex((p, q) => q >= from && normName(p.station?.name) === normName(st.n));
+      if (k < 0) return { d: null, pl: null };
+      from = k; const p = j.passList[k];
+      return { d: num(p.delay), pl: p.platform || null };
+    });
+    const p = j.passList.find((p) => p.station?.name === t.to_station);
+    apply(rows, num(p?.delay) ?? rows.at(-1)?.d ?? num(j.stop.delay));
   } catch { /* offline */ }
+}
+const num = (v) => (v == null || v === "" || !Number.isFinite(+v) ? null : Math.max(0, +v));
+
+/**
+ * Fortschritt einer laufenden Fahrt (siehe lib/liveprog.js). gps: { lat, lon, acc, at } oder null.
+ * Verspätung pro Halt aus liveStops, sonst die am Ziel (bzw. beim Check-in erfasste).
+ */
+export function progressOf(t, now = Date.now(), gps = null) {
+  const stops = t.stops || [], rows = liveStops[t.id];
+  const delays = stops.map((_, i) => rows?.[i]?.d ?? null);
+  if (!delays.some((d) => d != null)) delays[stops.length - 1] = delayOf(t);
+  const line = t.route?.length > 1 ? t.route : stops.filter((s) => s.c).map((s) => s.c);
+  const r = liveProgress({ line, stops, delays, dep: t.dep, arr: t.arr, now, gps });
+  return { ...r, platforms: stops.map((_, i) => rows?.[i]?.pl || null) };
 }

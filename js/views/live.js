@@ -1,0 +1,98 @@
+// Live-Seite einer laufenden Fahrt, wie ein Display im Zug: Uhr, nächster Halt, Ankunft, alle Halte, kleine Karte.
+// Aktualisiert sich selbst (Uhr jede Sekunde, Position alle 5 s, Verspätung jede Minute). Bildschirm bleibt an.
+import { S, tripById } from "../store.js";
+import { html } from "../lib/util.js";
+import { hm, arrTz } from "../lib/format.js";
+import { lineBadge, emptyBox } from "../ui.js";
+import { isActive, progressOf, refreshDelay } from "../live.js";
+import { livePositions, ownPos } from "../locshare.js";
+import { keepAwake } from "../wakelock.js";
+import { makeMap, lineOf, leaflet } from "../maps.js";
+import { infoOf } from "../lib/modes.js";
+import { ridesWith } from "../lib/together.js";
+
+// Uhr in der Zeitzone der Strecke (wie alle anderen Zeiten; im Ausland die dortige Ortszeit)
+let clockTz = "Europe/Zurich";
+const clock = () => { try { return new Date().toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: clockTz }); } catch { return new Date().toLocaleTimeString("de-CH"); } };
+const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
+
+export function liveView(id) {
+  let locs = [], locsAt = 0, map = null, layer = null, fitted = false;
+  const t = () => tripById(id);
+  const gpsOf = (x) => {
+    const r = (x.user_id === S.me.id && ownPos()?.trip_id === x.id && ownPos()) || locs.find((l) => l.trip_id === x.id);
+    return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), r } : null;
+  };
+
+  // Liefert [oberer Teil, unterer Teil]; die Karte dazwischen bleibt beim Aktualisieren stehen
+  function body() {
+    const x = t(), now = Date.now();
+    if (!x) return [html`<div class="card">${emptyBox("🚆", "Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, ""];
+    const S0 = x.stops || [], gps = gpsOf(x), p = progressOf(x, now, gps), arr = p.eta.at(-1);
+    const dArr = Math.round((arr - +new Date(x.arr)) / 6e4) || 0, z = (i) => S0[i]?.z || (i === S0.length - 1 ? arrTz(x) : undefined);
+    const ns = p.status === "before" ? S0[0] : S0[p.next], nEta = p.status === "before" ? p.eta[0] : p.eta[p.next], nPl = p.platforms[p.status === "before" ? 0 : p.next];
+    const own = x.user_id === S.me.id, running = isActive(x, now);
+    clockTz = z(p.status === "before" ? 0 : p.next) || arrTz(x) || "Europe/Zurich";
+    const mates = ridesWith(x, S.trips).map((o) => o.rider);
+    const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${own ? "Deine Fahrt" : x.rider}</div><b class="ell">nach ${x.to_station}</b></div><div class="lv-clock" id="lvclock">${clock()}</div></div>`;
+    const big = p.status === "arrived"
+      ? html`<div class="lv-next"><div class="lv-sm">Angekommen</div><div class="lv-name">${x.to_station}</div><div>${hm(arr, arrTz(x))}</div></div>`
+      : html`<div class="lv-next"><div class="lv-sm">${p.status === "before" ? `Abfahrt ab ${S0[0]?.n || x.from_station}` : "Nächster Halt"}</div>
+          <div class="lv-name">${p.status === "before" ? hm(nEta, z(0)) : ns?.n || x.to_station}</div>
+          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">${p.status !== "before" && Number.isFinite(nEta) ? html`<span>${hm(nEta, z(p.next))}</span>` : ""}<b>${Number.isFinite(nEta) ? inMin(nEta, now) : ""}</b>${nPl ? html`<span class="lv-pl">Gleis ${nPl}</span>` : ""}</div></div>`;
+    return [html`${head}${big}
+      <div class="lv-prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
+      <div class="row lv-sm" style="margin-top:4px"><span class="grow">${Math.round(p.km)} von ${Math.round(p.total)} km</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div></div>
+      ${!running && p.status !== "arrived" && p.status !== "before" ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}
+      <div class="card row"><div class="grow"><div class="mu">Ankunft ${x.to_station}</div><b style="font-size:22px">${hm(arr, arrTz(x))}</b> ${dArr > 0 ? html`<b class="bad">+${dArr}'</b>` : html`<b class="ok">pünktlich</b>`}</div>
+        <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px">${p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", "")}</b></div></div>
+      ${mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : ""}`, html`
+      <div class="card"><h3>Halte</h3><div class="lv-stops">${S0.map((s, i) => {
+        const passed = p.status === "arrived" || (p.status !== "before" && i < p.next), cur = p.status !== "before" && p.status !== "arrived" && i === p.next;
+        const plan = i === 0 && x.dep ? +new Date(x.dep) : i === S0.length - 1 && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0;
+        return html`${cur ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${cur ? "cur" : ""}">
+          <span class="lv-t">${Number.isFinite(plan) ? hm(plan, z(i)) : ""}${d > 0 ? html`<b class="bad">${hm(p.eta[i], z(i))}</b>` : ""}</span>
+          <span class="lv-dot"></span><b class="grow">${s.n}</b>${p.platforms[i] ? html`<span class="mu">Gl. ${p.platforms[i]}</span>` : ""}</div>`;
+      })}</div></div>
+      <a class="btn s" href="#/fahrt/${x.id}">Fahrt-Details</a>`];
+  }
+
+  function drawMap(main) {
+    const x = t(), el = main.querySelector("#lvmap");
+    if (!x || !el || !window.L) return;
+    if (!map) { map = makeMap(el); layer = L.layerGroup().addTo(map); fitted = false; }
+    layer.clearLayers();
+    const line = lineOf(x), m = infoOf(x), gps = gpsOf(x), p = progressOf(x, Date.now(), gps);
+    if (line.length > 1) L.polyline(line, { color: m.color, weight: 4, opacity: .8, dashArray: m.dash }).addTo(layer);
+    (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+    if (p.point) L.marker(p.point, { icon: L.divIcon({ className: "livepin" + (x.user_id === S.me.id ? " own" : ""), html: `<span>${m.icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(layer);
+    if (gps) L.marker([gps.lat, gps.lon], { icon: L.divIcon({ className: "personpin" + (x.user_id === S.me.id ? " own" : ""), html: "<span>🧍</span>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: "Standort", zIndexOffset: 500 }).addTo(layer);
+    // Karte folgt dem Zug; zu Beginn ganze Strecke zeigen
+    if (!fitted && line.length > 1) { map.fitBounds(L.latLngBounds(line), { padding: [20, 20], animate: false }); fitted = true; }
+    else if (p.point && !map.getBounds().pad(-0.15).contains(p.point)) map.panTo(p.point);
+  }
+
+  return {
+    back: "#/", title: "Live", keepScroll: true, busy: () => true,
+    html: () => { const [a, b] = body(); return html`<div class="stack lv"><div id="lvtop" class="stack">${a}</div><div class="card" style="padding:0;overflow:hidden"><div id="lvmap" class="map" style="height:220px;border-radius:0"></div></div><div id="lvrest" class="stack">${b}</div></div>`; },
+    refresh(main) { paint(main); },
+    mount(main) {
+      let stop = false;
+      const paint0 = () => paint(main);
+      paint = (m) => { const a = m.querySelector("#lvtop"), b = m.querySelector("#lvrest"); if (!a || !b) return; const [x, y] = body(); a.innerHTML = String(x); b.innerHTML = String(y); drawMap(m); };
+      if (window.L) drawMap(main); else leaflet().then(() => !stop && drawMap(main), () => {});
+      const tick = async () => {
+        const x = t(); if (stop || document.hidden || !x) return;
+        keepAwake(isActive(x));
+        refreshDelay(x, paint0);
+        if (Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
+        if (!stop) paint0();
+      };
+      tick();
+      const iv = setInterval(tick, 5000);
+      const ivc = setInterval(() => { const c = main.querySelector("#lvclock"); if (c) c.textContent = clock(); }, 1000);
+      return () => { stop = true; clearInterval(iv); clearInterval(ivc); keepAwake(false); map?.remove(); map = null; };
+    },
+  };
+}
+let paint = () => {};
