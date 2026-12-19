@@ -1,0 +1,70 @@
+// Live-Standort: Solange eine eigene, nicht private Fahrt läuft und die App offen ist, wird der GPS-Standort
+// geteilt (Tabelle live_positions, nur der letzte Punkt, kein Verlauf). Ausschalten in den Einstellungen.
+import { sb } from "./api.js";
+import { S, mine } from "./store.js";
+import { isActive } from "./live.js";
+
+const KEY = "komp-loc";
+export const shareOn = () => { try { return localStorage.getItem(KEY) !== "0"; } catch { return true; } };
+export const setShare = (on) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* privat */ } sync(); if (!on) clearOwn(); };
+
+let watch = null, trip = null, lastSent = 0, lastPos = null, missing = false;
+const EVERY = 15e3, FRESH = 10 * 6e4;
+
+/** Laufende eigene Fahrt, die geteilt werden darf. */
+export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private && isActive(t, now)) || null;
+
+async function send(p) {
+  if (missing || !trip || !S.me) return;
+  lastSent = Date.now();
+  const row = { user_id: S.me.id, trip_id: trip.id, lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), updated_at: new Date().toISOString() };
+  const { error } = await sb.from("live_positions").upsert(row);
+  if (error && /live_positions|relation|schema cache/i.test(error.message)) missing = true; // Tabelle fehlt: still aufhören
+  else if (!error) own.set(row);
+}
+function clearOwn() { if (S.me && !missing) sb.from("live_positions").delete().eq("user_id", S.me.id).then(() => {}, () => {}); }
+
+/** Startet oder beendet das Teilen je nach laufender Fahrt. Mehrfach aufrufen ist harmlos. */
+export function sync() {
+  const t = shareOn() && !document.hidden && navigator.geolocation ? shareTrip() : null;
+  if (t && !watch) {
+    trip = t;
+    watch = navigator.geolocation.watchPosition((p) => {
+      lastPos = p;
+      if (Date.now() - lastSent >= EVERY) send(p);
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 10e3, timeout: 30e3 });
+  } else if (t && watch) {
+    trip = t;
+    if (lastPos && Date.now() - lastSent >= EVERY) send(lastPos);
+  } else if (!t && watch) {
+    navigator.geolocation.clearWatch(watch); watch = null;
+    if (trip && !isActive(trip)) clearOwn(); // angekommen: Standort löschen
+    trip = null;
+  }
+}
+
+// Eigener Standort sofort (ohne Server-Runde) auf der Karte
+const ownListeners = new Set();
+const own = { row: null, set(r) { this.row = r; ownListeners.forEach((f) => f()); } };
+/** Meldet, wenn der eigene Standort gesendet wurde (für die Karte). Gibt eine Abmelde-Funktion zurück. */
+export const onOwnPos = (f) => (ownListeners.add(f), () => ownListeners.delete(f));
+/** Letzter selbst gesendeter Standort (oder null). */
+export const ownPos = () => own.row;
+
+/** Standorte der anderen (und der eigene), nur frische. Gibt [] zurück, wenn die Tabelle fehlt. */
+export async function livePositions() {
+  if (missing) return own.row ? [own.row] : [];
+  const { data, error } = await sb.from("live_positions").select("user_id,trip_id,lat,lon,acc,updated_at");
+  if (error) { if (/live_positions|relation|schema cache/i.test(error.message)) missing = true; return []; }
+  const now = Date.now(), rows = (data || []).filter((r) => now - new Date(r.updated_at) < FRESH);
+  if (own.row && !rows.some((r) => r.user_id === own.row.user_id)) rows.push(own.row);
+  return rows;
+}
+
+let iv = null;
+export function startLocShare() {
+  if (iv) return;
+  iv = setInterval(sync, EVERY);
+  document.addEventListener("visibilitychange", sync);
+  sync();
+}

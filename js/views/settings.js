@@ -12,6 +12,7 @@ import { zurichDate } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
+import { shareOn, setShare } from "../locshare.js";
 
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
@@ -21,6 +22,8 @@ export function settingsView() {
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
     <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen"><div id="mapping"></div></div>
+    <div class="card"><h3>Live-Standort</h3><label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
+      <p class="mu" style="margin:6px 0 0">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht.</p></div>
     <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button>
       <p class="mu" style="margin:10px 0 4px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><select id="ics-year" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select> <button class="btn s" data-ics>Als Kalender (.ics)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
@@ -35,6 +38,7 @@ export function settingsView() {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {
       let rows = [];
+      main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.out !== undefined) sb.auth.signOut();
