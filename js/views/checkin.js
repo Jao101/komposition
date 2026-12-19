@@ -6,7 +6,7 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor, unitsOnRide } from "../lib/types.js";
+import { typeFor, unitsOnRide, evuOf, realNo } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
@@ -19,12 +19,9 @@ let ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", whe
 const reset = () => (ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
-const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
 // Nummer für die Anzeige: Liniennummer aus dem Namen (IC 61, S5); Fernzüge ohne Liniennummer (EC, RJX, NJ) bekommen die Zugnummer
 const trainNo = (j) => { const m = (j.name || "").match(/\d+/) || String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : ""; };
 // Für die Zugformation zählt die echte Zugnummer (IC 61 fährt z. B. als Zug 861)
-// Nie die Liniennummer nehmen (IC 1 ≠ Zug 1): ohne Zugnummer nur eine mindestens dreistellige Zahl aus dem Namen
-const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/) || String(j.name || "").match(/\d{3,}/); return m ? String(+m[0]) : ""; };
 const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "TGV", "RJ", "RJX", "NJ"].includes(c) ? "fern" : ["IR", "IRE", "RE", "PE"].includes(c) ? "regio" : c.startsWith("S") ? "s" : "andere"; };
 
 export function checkinView(preStation) {

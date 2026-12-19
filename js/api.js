@@ -145,6 +145,15 @@ export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
 }
+/** Fahrzeugsuche testen (Einstellungen): wie formation(), gibt aber auch die Fehlermeldung des Dienstes zurück. */
+export async function formationTest({ evu, date, train }) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error("nicht angemeldet");
+  const r = await fetch(`${SB_URL}/functions/v1/formation?` + new URLSearchParams({ evu, date, train }), { headers: { Authorization: "Bearer " + session.access_token } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { let msg = body.detail || body.error || ""; try { msg = JSON.parse(msg).error || msg; } catch { /* Text */ } return { ok: false, status: body.status || r.status, msg: String(msg).slice(0, 160) }; }
+  return { ok: true, ...extractUnits(body) };
+}
 export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
 

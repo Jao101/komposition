@@ -4,7 +4,9 @@ import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearF
 import { html } from "../lib/util.js";
 import { toGPX } from "../lib/gpx.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
-import { searchStations } from "../api.js";
+import { searchStations, stationboard, formationTest } from "../api.js";
+import { evuOf, realNo } from "../lib/types.js";
+import { zurichDate } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
@@ -20,6 +22,10 @@ export function settingsView() {
     <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>
+    <div class="card"><h3>Fahrzeugsuche testen</h3><p class="mu">Fragt für die nächsten Züge ab einem Bahnhof die Formationsdaten ab und zeigt, was der Dienst antwortet.</p>
+      <label class="f">Bahnhof</label><input id="ft-st" value="Arth-Goldau">
+      <label class="f">Betreiber</label><select id="ft-evu">${["SOB", "SBBP", "BLSP", "THURBO", "RhB", "ZB", "SZU", "MBC", "TPF", "TRN"].map((e) => html`<option>${e}</option>`)}</select>
+      <button class="btn s" data-ftest style="margin-top:8px">Testen</button><div id="ft-out" class="list" style="margin-top:8px"></div></div>
     <div class="card"><h3>Über Komposition</h3><p class="mu" style="margin:0">Freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
       <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter.</p></div></div>`;
   return {
@@ -40,6 +46,7 @@ export function settingsView() {
         } else if (d.gpx !== undefined) {
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toGPX(mine())], { type: "application/gpx+xml" })); a.download = "komposition-fahrten.gpx"; a.click();
         } else if (d.doimport !== undefined) doImport(b);
+        else if (d.ftest !== undefined) formTest(main, b);
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
       main.querySelector("#file").onchange = async (e) => {
@@ -75,4 +82,22 @@ export function settingsView() {
       }
     },
   };
+}
+
+async function formTest(main, btn) {
+  const out = main.querySelector("#ft-out"), evu = main.querySelector("#ft-evu").value, q = main.querySelector("#ft-st").value.trim();
+  btn.disabled = true; out.innerHTML = String(html`<div class="mu"><span class="spin"></span> Suche Züge …</div>`);
+  try {
+    const st = (await searchStations(q))[0]; if (!st) { out.textContent = "Bahnhof nicht gefunden."; return; }
+    const board = await stationboard(st.id, "", "train");
+    const seen = new Set(), list = board.filter((j) => evuOf(j.operator) === evu && realNo(j) && !seen.has(realNo(j)) && seen.add(realNo(j))).slice(0, 6);
+    if (!list.length) { out.textContent = `Keine Züge von ${evu} ab ${st.name} gefunden.`; return; }
+    out.innerHTML = "";
+    for (const j of list) {
+      const no = realNo(j), r = await formationTest({ evu, date: zurichDate(j.stop.departure), train: no }).catch((e) => ({ ok: false, msg: e.message }));
+      const res = r.ok ? (r.units.length ? "✅ " + r.units.join(", ") : r.coaches ? `✅ nur Wagen (${r.coaches})` : "⚪ keine Fahrzeuge in der Antwort") : `❌ ${r.status || ""} ${r.msg || ""}`;
+      out.insertAdjacentHTML("beforeend", String(html`<div class="li" style="padding:6px 0"><div class="grow"><b>${j.name || j.category} · Zug ${no}</b> → ${j.to}<div class="mu">${res}</div></div></div>`));
+    }
+  } catch (e) { out.textContent = "Fehler: " + e.message; }
+  finally { btn.disabled = false; }
 }
