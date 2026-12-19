@@ -17,6 +17,7 @@ test("Abfahrtstafel: «in X Min.» nur für die nächste Stunde, weg = leer", ()
   assert.equal(inMin(now + 4 * 6e4, now), "in 4 Min.");
   assert.equal(inMin(now + 20e3, now), "jetzt");
   assert.equal(inMin(now - 50e3, now), "jetzt");
-  assert.equal(inMin(now - 5 * 6e4, now), "");
+  assert.equal(inMin(now - 5 * 6e4, now), "vor 5 Min.", "eben abgefahren");
+  assert.equal(inMin(now - 90 * 6e4, now), "");
   assert.equal(inMin(now + 75 * 6e4, now), "");
 });

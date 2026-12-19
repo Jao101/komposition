@@ -1095,6 +1095,25 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Check-in im fahrenden Zug: eben abgefahrene Züge eingeklappt, aufklappen, einchecken", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const row = (name, cat, num, to, m) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "2", platformPlan: "2", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Rapperswil SG" }, arrival: null, departure: isoS(m), delay: 0, platform: "2" }, { station: { name: to }, arrival: isoS(m + 35), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 15", "S", "15", "Zürich HB", -6), row("IR 35", "IR", "35", "Chur", 10)] };
+  await page.goto(BASE + "#/abfahrten"); await page.waitForSelector(".bd-row", { timeout: 10000 });
+  eq(await page.locator(".bd-row").count(), 1, "abgefahrener Zug ist eingeklappt");
+  ok((await page.textContent("[data-gone]")).includes("1 eben abgefahren"), "Hinweis auf abgefahrene Züge fehlt");
+  await page.click("[data-gone]"); await page.waitForSelector(".bd-row.past");
+  const t = (await page.textContent(".bd-row.past")).replace(/\s+/g, " ");
+  ok(t.includes("Zürich HB") && /vor [567] Min\./.test(t), "abgefahrener Zug: " + t);
+  await page.click(".bd-row.past"); await page.waitForSelector("[data-x]", { timeout: 8000 });
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/live/")); // läuft schon
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.to_station, "Zürich HB"); eq(r.category, "S");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in: Zeitwahl auf der Tafel eingeklappt, öffnet sich beim Antippen", async () => {
   const { ctx, page } = await setup(browser, { touch: true });
   const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));

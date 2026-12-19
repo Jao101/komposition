@@ -26,6 +26,7 @@ const reset = () => (ck = fresh());
 // main: Inhalt der zuletzt geöffneten Check-in-Seite. Modulweit, damit späte Antworten (GPS, Tafel) einer früheren Seite dort zeichnen.
 let main = null;
 let gpsSeq = 0, boardSeq = 0; // spätere Antworten von GPS bzw. Tafel verwerfen, wenn inzwischen etwas anderes gewählt wurde
+const GONE_MS = 15 * 6e4; // so weit zurück zeigt die Tafel «ab jetzt» eben abgefahrene Züge (eingeklappt)
 const offline = () => navigator.onLine === false || S.offline;
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
@@ -113,7 +114,8 @@ export function checkinView(preStation, opts = {}) {
     const st = ck.st, seq = ++boardSeq; if (!st) return;
     if (!silent) { ck.board = null; ck.err = null; draw(); }
     let B;
-    try { B = await stationboard(st.id, ck.when, MODES[ck.mode].api, st.tz); } catch { B = null; }
+    // «ab jetzt»: auch die letzten 15 Min. holen, damit man im schon fahrenden Zug noch einchecken kann (eingeklappt angezeigt)
+    try { B = await stationboard(st.id, ck.when || localInput(Date.now() - GONE_MS, st.tz), MODES[ck.mode].api, st.tz); } catch { B = null; }
     if (seq !== boardSeq || ck.st !== st) return; // inzwischen anderer Bahnhof, Zeit oder Verkehrsmittel
     if (!B) { if (silent) return; ck.board = []; ck.err = { k: offline() ? "offline" : "load" }; }
     else {
@@ -143,7 +145,9 @@ export function checkinView(preStation, opts = {}) {
   // ---------- Schritt 2: Abfahrtstafel (eine Tafel für Check-in und #/abfahrten) ----------
   function board() {
     const B = ck.board || [], now = Date.now(), T = !ck.prev && transfer();
-    const L = B.filter((j) => ck.filter === "alle" || (ck.filter === "hint" ? hintMatch(j) : kind(j.category) === ck.filter));
+    const L0 = B.filter((j) => ck.filter === "alle" || (ck.filter === "hint" ? hintMatch(j) : kind(j.category) === ck.filter));
+    const isGone = (j) => !ck.when && boardRow(j).dep < now - 6e4, gone = L0.filter(isGone), L = L0.filter((j) => !isGone(j));
+    const openGone = ck.showGone || !L.length; // fährt nichts mehr (z.B. nachts): abgefahrene gleich zeigen
     const kinds = uniq(B.map((j) => kind(j.category)));
     const nearOn = ck.near.length > 1 && ck.near.some((x) => x.id === ck.st?.id);
     return html`${steps()}${T ? transferCard(T) : ""}
@@ -157,15 +161,16 @@ export function checkinView(preStation, opts = {}) {
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten: <button class="btn g sm" data-manual style="padding:6px 0">Fahrt von Hand erfassen</button></div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && B.some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && B.some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
       ${ck.err ? errCard(ck.err) : ck.board === null || ck.locating ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-        L.length ? html`<div class="card list bd">${L.map((j) => row(j, now))}</div>` : B.length ? html`<div class="card">${emptyBox("🤷", "Keine Abfahrten mit diesem Filter.")}</div>` : errCard({ k: "none" })}
+        L.length || gone.length ? html`${gone.length && L.length ? html`<button class="ck-gone" data-gone aria-expanded="${openGone ? "true" : "false"}">${openGone ? "▴" : "▾"} ${gone.length === 1 ? "1 eben abgefahren" : `${gone.length} eben abgefahren`}<span class="mu"> · schon im Zug?</span></button>` : ""}
+          <div class="card list bd">${openGone ? gone.map((j) => row(j, now, true)) : ""}${L.map((j) => row(j, now))}</div>` : B.length ? html`<div class="card">${emptyBox("🤷", "Keine Abfahrten mit diesem Filter.")}</div>` : errCard({ k: "none" })}
       ${!ck.when && ck.at && L.length ? html`<div class="mu" style="text-align:center;margin-top:8px">Stand ${new Date(ck.at).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })} · aktualisiert sich alle 30 s</div>` : ""}
       ${ck.st && isTr(ck.st.id) ? trNote() : ""}`;
   }
   // Zeile: Zeit und Verspätung, Linie, Ziel (fällt aus, über, Auslastung, hält in), grosses Gleis mit Gleisänderung, «in X Min.»
-  function row(j, now) {
+  function row(j, now, past = false) {
     const r = boardRow(j);
     const sub = r.cancelled ? html`<span class="bad">fällt aus</span>` : [j.toCH && "über " + j.toCH, LOAD[r.load], hintMatch(j) && "hält in " + hintName()].filter(Boolean).join(" · ");
-    return html`<button class="li tap bd-row ${r.cancelled ? "gone" : ""}" data-j="${ck.board.indexOf(j)}">
+    return html`<button class="li tap bd-row ${r.cancelled ? "gone" : ""} ${past ? "past" : ""}" data-j="${ck.board.indexOf(j)}">
       <div class="bd-t"><b>${hm(j.stop.departure, ck.st.tz)}</b>${r.delay > 0 ? html`<span class="bad">+${r.delay}'</span>` : ""}</div>
       ${lineBadge({ category: j.category, line: j.number && !/^\d{3,}$/.test(j.number) ? j.number : !j.number && kind(j.category) === "fern" ? trainNo(j) : "" })}
       <div class="grow ell"><b>${j.to}</b><div class="mu ell">${sub}</div></div>
@@ -443,6 +448,7 @@ export function checkinView(preStation, opts = {}) {
         else if (d.mode) { ck.mode = d.mode; if (ck.st) loadBoard(); else draw(); }
         else if (d.filter) { ck.filter = d.filter; draw(); }
         else if (d.whent !== undefined) { ck.whenOpen = !ck.whenOpen; draw(); }
+        else if (d.gone !== undefined) { ck.showGone = !ck.showGone; draw(); }
         else if (d.now !== undefined) { ck.when = ""; loadBoard(); }
         else if (d.shift) { ck.when = shiftInput(ck.when || localInput(Date.now(), ck.st?.tz), +d.shift); loadBoard(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
