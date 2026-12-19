@@ -48,3 +48,16 @@ test("Anschluss-Wächter: knapp, weg mit Alternative, wieder sicher", () => {
   // Geplant nur 2 Min. (gleicher Perron): bleibt ok, solange es nicht schlechter wird
   assert.equal(connWatch({ t, n: { ...n, dep: at(32) }, ae: ms(30), de: ms(32), now: ms(10) }).conn.s, "ok");
 });
+
+import { tickerOf } from "../../supabase/functions/live-push/watch.js";
+test("Live-Mitteilung: vor Abfahrt, unterwegs, angekommen", () => {
+  const tr = { ...trip, category: "S", train: "7" };
+  assert.equal(tickerOf(tr, live(0), T - 20 * 6e4), null);
+  const b = tickerOf(tr, live(0), T - 5 * 6e4);
+  assert.equal(b.title, "S 7 → Zürich HB"); assert.match(b.body, /^Abfahrt \d\d:\d\d ab Rapperswil, Gleis 1 · Ankunft/);
+  const r = tickerOf(tr, live(4), T + 10 * 6e4);
+  assert.match(r.body, /^Nächster Halt Meilen \d\d:\d\d \(\+4'\) · Gleis 1 · Ankunft Zürich HB \d\d:\d\d \(\+4'\)$/);
+  assert.match(tickerOf(tr, live(4), T + 25 * 6e4).body, /^Nächster Halt Zürich HB \d\d:\d\d \(\+4'\) · Gleis 1$/);
+  assert.match(tickerOf(tr, live(4), T + 36 * 6e4).body, /^Angekommen in Zürich HB \d\d:\d\d \(\+4'\)$/);
+  assert.equal(tickerOf(tr, live(4), T + 60 * 6e4), null);
+});

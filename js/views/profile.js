@@ -25,8 +25,9 @@ const nf = (v) => String(v).replace(".", ",");
 function punctualityCard(T) {
   const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
   return html`<div class="card"><div class="row"><h3 class="grow">Pünktlichkeit</h3><label class="mu" for="plim">Verspätet ab</label><select id="plim" data-plim style="width:auto;margin-left:6px">${DELAY_LIMITS.map((m) => html`<option value="${m}" ${m === limit() ? "selected" : ""}>${m} Min.</option>`)}</select></div>
-    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} Fahrten pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.</div></div>
+    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} Fahrten pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>📡 ${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
     ${p.buckets.map((b) => html`<div style="margin:8px 0"><div class="row"><span class="grow">${b.label}</span><b>${b.value}</b></div><div class="meter"><i style="width:${Math.round(b.value / max * 100)}%"></i></div></div>`)}
+    ${p.lines.length ? html`<h3 style="margin-top:14px">Nach Linie</h3>${p.lines.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} Fahrten · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}
     ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} Fahrten · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
 }
 

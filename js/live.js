@@ -1,4 +1,4 @@
-import { searchStations, stationboard, trTrip, ojpLive } from "./api.js";
+import { searchStations, stationboard, trTrip, ojpLive, sb } from "./api.js";
 import { infoOf } from "./lib/modes.js";
 import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
 import { liveProgress } from "./lib/liveprog.js";
@@ -103,4 +103,19 @@ export function progressOf(t, now = Date.now(), gps = null) {
   const r = liveProgress({ line, stops, delays, dep: t.dep, arr: t.arr, now, gps });
   return { ...r, platforms: stops.map((_, i) => rows?.[i]?.pl || null), platformPlan: stops.map((_, i) => rows?.[i]?.plPlan || null),
     gone: stops.map((_, i) => !!rows?.[i]?.gone), info: liveInfo[t.id] || null };
+}
+
+/**
+ * Echte Ankunft speichern: Kurz nach der Ankunft wird die gemessene Verspätung am Ziel in die eigene Fahrt geschrieben
+ * (delay_min, details.rt). Nur einmal, nur mit Live-Daten. Die Funktion live-push macht das auch auf dem Server.
+ */
+export async function saveRealDelay(t, now = Date.now()) {
+  if (!S.me || t.user_id !== S.me.id || t.details?.rt || !t.arr || liveStops[t.id] == null || liveDelay[t.id] == null) return false;
+  const d = Math.max(0, Math.round(liveDelay[t.id])), real = +new Date(t.arr) + d * 6e4;
+  if (now < real || now > real + 30 * 6e4) return false;
+  const details = { ...(t.details || {}), rt: { d, arr: new Date(real).toISOString(), src: liveInfo[t.id]?.src || "app" } };
+  const { error } = await sb.from("trips").update({ delay_min: d, details }).eq("id", t.id);
+  if (error) return false;
+  t.delay_min = d; t.details = details;
+  return true;
 }

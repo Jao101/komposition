@@ -21,7 +21,7 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
   const state = {
     d, cancelled: !!live?.cancelled, goneA: !!A?.notServiced, goneB: !!B?.notServiced,
     plA: A?.quay || null, plB: B?.quay || null, near: !!p.near, done: now > arrEst + 5 * MIN,
-    ae: arrEst, de: depEst, refA: A?.ref || null,
+    ae: arrEst, de: depEst, refA: A?.ref || null, hasB: !!B, liveB: !!(B?.arrEst || B?.depEst),
   };
   if (state.cancelled && !p.cancelled) msgs.push({ kind: "cancel", title: "Zug fällt aus", body: `${trip.from_station} → ${trip.to_station}. Prüfe deine Verbindung.` });
   if (!state.cancelled) {
@@ -58,4 +58,29 @@ export function connWatch({ t, n, ae, de, plA, plB, prev, alts = [], now = Date.
     if (s === "ok") msgs.push({ kind: "conn", title: `Anschluss wieder sicher: ${label}`, body: `${buf} Min. zum Umsteigen in ${at}${gl}.` });
   }
   return { conn: { s: now < ae ? s : prev?.s ?? s, buf, id: n.id }, msgs };
+}
+
+/**
+ * Live-Mitteilung (Ticker): ein Text, der sich bei jedem Halt ersetzt. Von 10 Min. vor der Abfahrt bis zur Ankunft,
+ * danach einmal «Angekommen». Gibt { key, title, body } oder null zurück; senden nur, wenn key sich ändert.
+ */
+export function tickerOf(trip, live, now = Date.now()) {
+  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station;
+  const calls = live?.calls || [];
+  const iA = calls.findIndex((c) => norm(c.name) === norm(a)), iB = calls.findIndex((c, i) => i > iA && norm(c.name) === norm(b));
+  if (iA < 0 || iB < 0 || live?.cancelled) return null;
+  const A = calls[iA], B = calls[iB], est = (c, k) => Date.parse(c[k + "Est"] || c[k]);
+  const depEst = est(A, "dep"), arrEst = est(B, "arr") || est(B, "dep"), dB = late(B.arr, B.arrEst) ?? 0;
+  if (!Number.isFinite(depEst) || !Number.isFinite(arrEst) || now < depEst - 10 * MIN || now > arrEst + 15 * MIN) return null;
+  const title = `${[trip.category, trip.train].filter(Boolean).join(" ") || "Fahrt"} → ${b}`;
+  const lateTxt = (c, k) => { const d = late(c[k], c[k + "Est"]); return d > 0 ? ` (+${d}')` : ""; };
+  let body;
+  if (now >= arrEst) body = `Angekommen in ${b} ${hm(arrEst)}${dB > 0 ? ` (+${dB}')` : ""}`;
+  else if (now < depEst) body = `Abfahrt ${hm(depEst)}${lateTxt(A, "dep")} ab ${a}${A.quay ? `, Gleis ${A.quay}` : ""} · Ankunft ${hm(arrEst)}`;
+  else {
+    const k = calls.findIndex((c, i) => i > iA && i <= iB && !c.notServiced && (est(c, "arr") || est(c, "dep")) > now);
+    const n = calls[k] ?? B, t = est(n, "arr") || est(n, "dep");
+    body = `Nächster Halt ${n.name} ${hm(t)}${lateTxt(n, "arr")}${n.quay ? ` · Gleis ${n.quay}` : ""}${k !== iB ? ` · Ankunft ${b} ${hm(arrEst)}${dB > 0 ? ` (+${dB}')` : ""}` : ""}`;
+  }
+  return { key: body, title, body };
 }

@@ -7,7 +7,7 @@ import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf } from "../lib/coaches.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
-import { isActive, progressOf, refreshDelay, liveStops, liveInfo } from "../live.js";
+import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay } from "../live.js";
 import { livePositions, ownPos } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
 import { makeMap, lineOf, leaflet } from "../maps.js";
@@ -142,7 +142,7 @@ export function liveView(id) {
       const tick = async () => {
         const x = t(); if (stop || document.hidden || !x) return;
         keepAwake(isActive(x));
-        refreshDelay(x, paint0);
+        refreshDelay(x, paint0); saveRealDelay(x);
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
         loadFz(x).then((ch) => ch && !stop && paint0());
         const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0); // Live-Daten des Anschlusses
