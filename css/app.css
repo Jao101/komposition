@@ -325,3 +325,10 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-my.cn-ok .cn-tag { background: color-mix(in srgb, var(--ok, #16a34a) 15%, transparent); color: var(--ok, #16a34a); }
 .lv-my.cn-knapp .cn-tag { background: color-mix(in srgb, #d97706 18%, transparent); color: #b45309; }
 .lv-my.cn-weg .cn-tag { background: color-mix(in srgb, var(--bad, #dc2626) 15%, transparent); color: var(--bad, #dc2626); }
+/* Live-Abfahrtstafel */
+.bd-row { gap: 10px; align-items: center; }
+.bd-t { min-width: 52px; display: flex; flex-direction: column; line-height: 1.2; }
+.bd-pl { font-weight: 800; font-size: 17px; }
+.bd-pl.chg { color: var(--bad, #dc2626); }
+.bd-pl s { font-weight: 500; font-size: 13px; color: var(--mu, #667085); }
+.bd-row.gone .grow b, .bd-row.gone .bd-t b { text-decoration: line-through; opacity: .6; }

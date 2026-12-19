@@ -44,6 +44,7 @@ export function checkinView(preStation) {
     const routes = count(my.map((t) => `${t.from_station}→${t.to_station}`)).slice(0, 3);
     return html`${fresh ? html`<button class="card btn-card" data-transfer="${last.id}" style="width:100%;text-align:left;border:2px solid var(--ac)"><div class="mu">Umsteigen</div><b>Weiter ab ${last.to_station}</b></button>` : ""}
       <div class="card"><div class="row ck-find"><div class="search grow">${icon.search}<input id="q" placeholder="Bahnhof suchen" autocomplete="off" enterkeyhint="search" aria-label="Bahnhof suchen"></div><button class="btn s sm" data-gps title="Abfahrten in meiner Nähe">📍 In der Nähe</button></div>
+        <a class="btn g sm" href="#/abfahrten" style="margin-top:8px">🕒 Live-Abfahrtstafel hier</a>
         <div id="hits" class="list" style="margin-top:8px"></div>
         ${recent.length ? html`<div class="chips" style="margin-top:10px">${recent.map((n) => html`<button class="chip" data-st="${n}">${n}</button>`)}</div>` : ""}
         <div class="chips scroll" style="margin-top:12px">${PICK.map((k) => html`<button class="chip ${ck.mode === k ? "on" : ""}" data-mode="${k}">${MODES[k].icon} ${MODES[k].label}</button>`)}</div>
@@ -368,7 +369,7 @@ export function checkinView(preStation) {
       // Von der Live-Seite (Anschluss gewählt): Abfahrt gleich auswählen
       let pre = null; try { pre = JSON.parse(sessionStorage.getItem("komp-ck") || "null"); sessionStorage.removeItem("komp-ck"); } catch { /* privat */ }
       if (pre && preStation && pre.st === preStation) {
-        reset(); ck.prev = pre.prev ?? null; ck.when = pre.when || "";
+        reset(); ck.prev = pre.prev ?? null; ck.when = pre.when || ""; if (pre.mode && MODES[pre.mode]) ck.mode = pre.mode;
         pick(preStation).then(() => { const j = (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.name === pre.name) || (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.to === pre.to); if (j && main.isConnected && ck.step === "board") chooseJourney(j); });
       } else if (preStation) { reset(); pick(preStation); } else { draw(); syncLayer(); }
       if (sessionStorage.getItem("komposition-open-late")) { sessionStorage.removeItem("komposition-open-late"); const d = el("#late"); if (d) { d.open = true; el("#qdate")?.focus(); } }
