@@ -208,6 +208,25 @@ await test("Zug ins Ausland ab der Tafel: Halte bis Wien, Linie aus dem Laufweg,
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Zusammen unterwegs: Hinweis im Feed und auf der Fahrt, nur bei gleicher Zeit", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const S2 = TRIPS.find((t) => t.id === 2);
+  log.trips.push(mk({ id: 5, user_id: FRIEND, rider: "Mia", from_station: "Zürich HB", to_station: "Sargans", train: "563", category: "IC", traveled_on: "2026-11-30", dep: "2026-11-30T10:00:00Z", arr: "2026-11-30T11:00:00Z", stops: S2.stops.slice(0, 2), created_at: "2026-11-30T09:00:00Z" }));
+  log.trips.push(mk({ id: 6, user_id: "33333333-3333-3333-3333-333333333333", rider: "Tom", from_station: "Zürich HB", to_station: "Chur", train: "563", category: "IC", traveled_on: "2026-11-30", dep: "2026-11-30T15:00:00Z", arr: "2026-11-30T16:30:00Z", created_at: "2026-11-30T08:00:00Z" }));
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  const card = page.locator(".trip", { has: page.locator("a[href='#/fahrt/2']") }).first();
+  const txt = (await card.textContent()).replace(/\s+/g, " ");
+  ok(txt.includes("mit Mia im selben Zug"), "Hinweis auf der Karte fehlt: " + txt.slice(0, 300));
+  ok(!txt.includes("Tom"), "Tom fuhr später, darf nicht erscheinen");
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");
+  const main = (await page.textContent("main")).replace(/\s+/g, " ");
+  ok(main.includes("Zusammen unterwegs") && main.includes("gemeinsam Zürich HB → Sargans"), "Teilstück fehlt: " + main.slice(0, 500));
+  ok(!main.includes("Tom"), "Tom auf der Fahrt sichtbar");
+  ok(await page.locator("a[href='#/fahrt/5']").count() >= 1, "Link zur Fahrt von Mia fehlt");
+  await shot(page, "40-zusammen");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Preis fremder Fahrt wird nicht angezeigt", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");

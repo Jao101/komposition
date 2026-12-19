@@ -6,6 +6,7 @@ import { dateDe, hm, num, arrTz } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { isActive, delayOf, progress, nextStop, refreshDelay } from "../live.js";
+import { ridesWith, vehicleWord } from "../lib/together.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 
@@ -19,12 +20,12 @@ function liveBlock() {
 }
 function liveCard(t, now) {
   const dl = delayOf(t), ns = nextStop(t, now);
-  const mates = uniq(S.trips.filter((o) => o.user_id !== S.me.id && !o.is_private && o.train && o.train === t.train && o.traveled_on === t.traveled_on).map((o) => o.rider));
+  const mates = uniq(ridesWith(t, S.trips).map((o) => o.rider));
   return html`<a href="#/fahrt/${t.id}" class="card live" style="display:block"><div class="mu"><span class="pulse"></span>Deine Fahrt läuft</div>
     <div class="row" style="margin-top:6px">${lineBadge(t)}<b class="grow ell">${t.from_station} → ${t.to_station}</b></div>
     <div class="prog"><i style="width:${Math.round(progress(t, now) * 100)}%"></i></div>
     <div class="row mu"><span class="grow">${ns ? html`Nächster Halt <b>${ns.n}</b> ${hm(+new Date(ns.t) + dl * 6e4, ns.z)}` : "Gleich am Ziel"}</span><span>Ankunft ${hm(+new Date(t.arr) + dl * 6e4, arrTz(t))} ${dl > 0 ? html`<b class="bad">+${dl}'</b>` : html`<b class="ok">pünktlich</b>`}</span></div>
-    ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} sitzt im selben Zug</div>` : ""}</a>`;
+    ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sitzen" : "sitzt"} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
 
 function feedList() {

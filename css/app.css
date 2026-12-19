@@ -258,3 +258,4 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 
 /* Feinschliff: Zoom-Knöpfe der Karte auf Touch gross genug */
 @media(pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}}
+.trip .together{margin-top:8px}

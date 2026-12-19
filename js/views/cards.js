@@ -4,11 +4,12 @@ import { html } from "../lib/util.js";
 import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num, actualArr, depTz, arrTz } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
+import { ridesWith, vehicleWord } from "../lib/together.js";
 
 export function tripCard(t, { showUser = true } = {}) {
   const L = S.likes.filter((l) => l.trip_id === t.id), C = S.comments.filter((c) => c.trip_id === t.id);
   const liked = L.some((l) => l.user_id === S.me.id), ev = t.event_id && S.events.find((x) => x.id === t.event_id);
-  const min = minutes(t), who = t.rider || S.name;
+  const min = minutes(t), who = t.rider || S.name, mates = [...new Set(ridesWith(t, S.trips).map((o) => o.rider).filter(Boolean))];
   return html`<article class="card trip">
     <a href="#/fahrt/${t.id}" style="display:block">
       <div class="head">${showUser ? avatar(who, "", t.user_id) : ""}<div class="grow"><b>${showUser ? who : dateShort(t.traveled_on)}</b>
@@ -27,6 +28,7 @@ export function tripCard(t, { showUser = true } = {}) {
     </div>
     ${t.vehicle_numbers.length ? html`<div class="tags">${vehicleLinks(t.vehicle_numbers)}</div>` : ""}
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}
+    ${mates.length ? html`<div class="mu together">🤝 mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
     <div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${liked}" aria-label="Gefällt mir">${liked ? "♥" : "♡"} ${L.length}</button>
       <a href="#/fahrt/${t.id}">💬 ${C.length}</a></div>
   </article>`;
