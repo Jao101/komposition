@@ -40,6 +40,11 @@ label.f{display:block;font-size:13px;color:var(--mu);margin:12px 0 4px}
 input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px solid var(--ln);background:var(--soft);color:var(--tx);font:inherit;font-size:16px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);outline-offset:-1px}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
+/* Schalter (z. B. «Nur für mich sichtbar») */
+input[type=checkbox].sw{appearance:none;flex:none;position:relative;width:48px;height:28px;margin:0;padding:0;border:0;border-radius:99px;background:var(--ln);cursor:pointer;transition:background .15s}
+input[type=checkbox].sw::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:translate .15s}
+input[type=checkbox].sw:checked{background:var(--ac)}
+input[type=checkbox].sw:checked::before{translate:20px 0}
 .chk{display:flex;align-items:center;gap:10px;margin-top:12px}
 /* Einstellungen: Gruppen mit Titel, ruhige Zeilen, eingeklappte Teile */
 .set>.sec{margin:24px 2px 8px}.set>.sec:first-child{margin-top:4px}.set>.sec+*{margin-top:0}
@@ -301,6 +306,30 @@ details.psec>.stack{margin-top:6px}
 /* Check-in */
 .ck-find .btn.sm{flex:none;padding:11px 14px;border-radius:12px}
 .ck-when input{flex:0 1 170px;width:auto;padding:8px}
+.ck-recent .chip{max-width:13em;overflow:hidden;text-overflow:ellipsis}
+.ck-transfer{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;border:2px solid var(--ac);cursor:pointer}
+.ck-head{align-items:flex-start}
+.ck-head h2{font-size:22px}
+.ck-head .chip{flex:none;display:inline-flex;align-items:center;gap:6px}
+.ck-head .chip svg{width:15px;height:15px}
+.ck-whent{display:inline-flex;align-items:center;min-height:32px;padding:0;border:0;background:none;color:var(--ac);font-weight:600;font-size:14px}
+.ck-whent span{margin-left:5px}
+.ck-near{margin-top:10px}
+.ck-modes{margin:10px -14px}
+.ck-err{border-color:color-mix(in srgb,var(--warn) 45%,var(--ln))}
+.ck-err-i{font-size:24px;line-height:1.2}
+.ck-err .mu{font-size:14px;margin-top:2px}
+.ck-err .btn+.btn{margin-top:0}
+.ck-fix summary{display:flex;align-items:center;min-height:36px;margin-top:6px;color:var(--ac);font-weight:600;font-size:14px;cursor:pointer;list-style:none}
+.ck-fix summary::-webkit-details-marker{display:none}
+/* «Einchecken» bleibt unten im Daumenbereich, über der Leiste und dem runden Knopf (auch wenn die Seite kurz ist) */
+.ck-fill{display:flex;flex-direction:column;min-height:calc(100dvh - var(--nav) - env(safe-area-inset-bottom) - 104px)}
+.ck-gap{flex:1 0 12px}
+.ck-send{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 28px);z-index:5;padding:6px 10px 10px;background:var(--card);border:1px solid var(--ln);border-radius:var(--r);box-shadow:0 -6px 24px rgba(15,23,42,.10)}
+.ck-priv{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 4px 6px;cursor:pointer}
+.ck-priv b{display:block;font-size:15px}
+.ck-priv .mu{display:block}
+@media(min-width:1000px){.ck-send{bottom:16px}.ck-fill{min-height:calc(100dvh - 150px)}}
 .steps{display:flex;gap:6px;list-style:none;margin:0 0 12px;padding:0;font-size:13px;font-weight:600}
 .steps li{flex:1;padding:7px 8px;border-radius:10px;background:var(--soft);color:var(--mu);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .steps li.on{background:var(--ac);color:var(--ac-tx)}
@@ -405,5 +434,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .bd-pl.chg { color: var(--bad, #dc2626); }
 .bd-pl s { font-weight: 500; font-size: 13px; color: var(--mu, #667085); }
 .bd-row.gone .grow b, .bd-row.gone .bd-t b { text-decoration: line-through; opacity: .6; }
+.bd-row.past { opacity: .6; }
+.ck-gone { display: flex; align-items: center; gap: 4px; min-height: 44px; width: 100%; padding: 0 4px; border: 0; background: none; color: var(--tx); font: inherit; font-weight: 600; text-align: left; }
 [data-dyn]{font-variant-numeric:tabular-nums}
 #lvmid:empty{display:none}

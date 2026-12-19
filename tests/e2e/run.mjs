@@ -40,8 +40,8 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
-async function setup(browser, { dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false } = {}) {
-  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: ["geolocation"], serviceWorkers: sw ? "allow" : "block" });
+async function setup(browser, { dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true } = {}) {
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
   const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
   const page = await ctx.newPage();
@@ -370,7 +370,7 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   await page.click(".lv-conn .cn-ok");
   await page.waitForSelector("[data-x]", { timeout: 8000 });
   await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
-  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  await page.waitForFunction(() => location.hash.startsWith("#/live/")); // Anschluss fährt in 35 Min.: gleich auf die Live-Seite
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.previous_id, 21); eq(r.category, "IC"); eq(r.to_station, "Lausanne");
   eq(log.errors, []); await ctx.close();
 });
@@ -464,10 +464,14 @@ await test("Live-Abfahrtstafel: Bahnhof per GPS, Gleisänderung, Ausfall, Tippen
   ok(t1.includes("Winterthur") && t1.includes("+2'") && t1.includes("Gl. 3 1"), "Zeile 1: " + t1);
   ok(await page.$(".bd-row >> nth=0 >> .bd-pl.chg"), "Gleisänderung nicht markiert");
   ok((await page.textContent(".bd-row >> nth=1")).includes("fällt aus"), "Ausfall fehlt");
+  ok(/in [5-7] Min\./.test(t1), "«in X Min.» (4 Min. + 2 Min. Verspätung) fehlt: " + t1);
+  ok(await page.locator("[data-near]").count() >= 2, "Bahnhöfe in der Nähe fehlen");
+  eq(await page.locator("[data-mode]").count(), 5, "Verkehrsmittel auf der Tafel");
+  eq(await page.textContent("header h1"), "Abfahrten");
   await page.waitForTimeout(300); await shot(page, "50-abfahrtstafel");
   await page.click(".bd-row >> nth=2"); await page.waitForSelector("[data-x]", { timeout: 8000 });
   await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
-  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  await page.waitForFunction(() => location.hash.startsWith("#/live/")); // fährt in 12 Min.
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.category, "IR"); eq(r.to_station, "Chur");
   eq(log.errors, []); await ctx.close();
 });
@@ -663,7 +667,7 @@ await test("Offizielle Schnittstelle (OJP) liefert die Abfahrtstafel", async () 
   eq(await page.locator("[data-j]").count(), 1); ok(!(await page.textContent("main")).includes("Ersatz-Fahrplan"), "kein Ersatzhinweis erwartet");
   ok(log.ojpHits?.length >= 1, "OJP-Funktion nicht aufgerufen");
   await page.click("[data-j='0']"); await page.waitForSelector("[data-x]"); await page.click("[data-x]:last-of-type");
-  await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/live/")); // fährt in 10 Min.
   const [, row] = log.posts.find((q) => q[0] === "trips"); eq(row.category, "IC"); eq(row.to_station, "Zürich HB");
   eq(log.errors, []); await ctx.close();
 });
@@ -676,8 +680,8 @@ await test("Check-in per Standort", async () => {
 
 await test("Check-in ohne Netz wird vorgemerkt", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-manual]");
-  await page.click("[data-manual]"); await page.fill("#mfrom", "Bern"); await page.fill("#mto", "Thun");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#late summary");
+  await page.click("#late summary"); await page.click("[data-manual]"); await page.fill("#mfrom", "Bern"); await page.fill("#mto", "Thun");
   log.failNet = true;
   await page.click("[data-send]"); await page.waitForFunction(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]").length > 0, null, { timeout: 5000 }).catch(async () => { throw new Error("nicht vorgemerkt; Toast: " + (await page.textContent("#toast")) + " | " + log.errors.join(";")); });
   const q = await page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]"));
@@ -817,8 +821,12 @@ await test("Android-Zurück: schliesst zuerst Fenster und Check-in-Schritte", as
   await page.click(".sheet-bg", { position: { x: 5, y: 5 } }); await page.waitForFunction(() => !document.querySelector(".sheet"));
   await page.waitForTimeout(200);
   await page.goBack(); await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
-  // Check-in: Bahnhof gewählt → Zurück zeigt wieder die Suche, nochmals Zurück verlässt den Check-in
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  // Check-in: Tafel per GPS → Abfahrt → Zurück zeigt die Tafel; «Anderer Bahnhof» → Bahnhof gewählt → Zurück zeigt die Suche, nochmals Zurück verlässt den Check-in
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]");
+  await page.click("[data-j='0']"); await page.waitForSelector("[data-x]");
+  await page.goBack(); await page.waitForSelector("[data-j]");
+  eq(await page.evaluate(() => location.hash), "#/checkin");
+  await page.click("[data-change]"); await page.waitForSelector("#q");
   await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-j]");
   await page.goBack(); await page.waitForSelector("#q");
@@ -836,7 +844,7 @@ await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", 
   ok(await page.evaluate(() => window.__prompted), "Installation nicht angeboten");
   await page.waitForFunction(() => !document.querySelector("[data-install]"));
   await page.goto(BASE + "#/karte/live"); await page.waitForSelector('[data-s="live"].on');
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-change]"); await page.click("[data-change]"); await page.waitForSelector("#q");
   eq(await page.getAttribute("#q", "enterkeyhint"), "search");
   const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.webmanifest"), "utf8"));
   ok(m.icons.some((i) => i.purpose === "maskable"), "kein maskable Symbol"); ok(m.shortcuts.some((x) => x.url.endsWith("#/karte/live")), "Kurzbefehl Unterwegs fehlt");
@@ -965,12 +973,16 @@ await test("Abgelehnte Check-ins sind sichtbar und lassen sich verwerfen", async
 
 await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speichern", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-mode='bus']");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  eq(await page.locator("[data-mode]").count(), 0, "Verkehrsmittel sind auf der Tafel, nicht auf dem Start");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-mode='bus']"); await page.waitForSelector("[data-j]");
   eq(await page.locator("[data-mode]").count(), 5, "Verkehrsmittel-Auswahl"); eq(await page.locator("[data-mode='plane'],[data-mode='flug']").count(), 0, "kein Flugzeug");
-  await page.click("[data-mode='bus']"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
-  await page.waitForSelector("[data-j]"); eq(log.board, ["bus"], "Abfrage nach Bus");
-  await page.click("[data-back]"); await page.click("[data-back]").catch(() => {});
-  await page.waitForSelector("[data-manual]"); await page.click("[data-manual]");
+  eq(log.board, ["train"], "erst Zug");
+  await page.click("[data-mode='bus']"); await page.waitForFunction(() => document.querySelector("[data-mode='bus']")?.classList.contains("on"));
+  await page.waitForSelector("[data-j]"); eq(log.board, ["train", "bus"], "Abfrage nach Bus");
+  await page.click("[data-change]"); await page.waitForSelector("#late summary");
+  await page.click("#late summary"); await page.click("[data-manual]");
   await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
@@ -1047,11 +1059,143 @@ for (const [w, h, name] of [[320, 568, "iPhone SE (klein)"], [360, 740, "Android
 }
 
 await test("Touch-Gerät: Check-in per Tippen bis zum Bestätigen", async () => {
-  const { ctx, page } = await setup(browser, { touch: true, viewport: { width: 390, height: 844 } });
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-gps]");
-  await page.tap("[data-gps]"); await page.waitForSelector("[data-j], [data-hit]");
+  const { ctx, page, log } = await setup(browser, { touch: true, viewport: { width: 390, height: 844 } });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]", { timeout: 5000 }).catch(async () => { throw new Error((await page.textContent("main")).replace(/\s+/g, " ").slice(0, 400) + " | " + log.errors.join(";")); }); // Handy: Tafel des nächsten Bahnhofs ohne Tippen
   await page.tap("[data-j='4']"); await page.waitForSelector("[data-x]"); await page.tap("[data-x]");
   await page.waitForSelector("[data-send]"); await ctx.close();
+});
+
+// Tafel mit Abfahrten ab jetzt (OJP): S 7 in 4 Min. mit Gleisänderung, IR 35 in 12 Min.
+const liveBoard = (log) => {
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const row = (name, cat, num, to, m, o = {}) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: o.pl || "2", platformPlan: o.plan || o.pl || "2", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Rapperswil SG" }, arrival: null, departure: isoS(m), delay: 0, platform: "2" }, { station: { name: "Meilen" }, arrival: isoS(m + 15), departure: null, delay: 0, platform: null }, { station: { name: to }, arrival: isoS(m + 35), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 7", "S", "7", "Winterthur", 4, { pl: "3", plan: "1" }), row("IR 35", "IR", "35", "Chur", 12)] };
+};
+
+await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  liveBoard(log);
+  await page.goto(BASE + "#/"); await page.waitForSelector(".trip");
+  await page.tap("nav.tabs a.fab"); // Tap 1: «+»
+  await page.waitForSelector(".bd-row", { timeout: 8000 });
+  eq(await page.locator("#q").count(), 0, "keine Suche, wenn der Standort klappt");
+  ok((await page.textContent(".ck-head h2")).includes("Rapperswil SG"), "nächster Bahnhof fehlt");
+  ok(await page.locator("[data-near]").count() >= 2, "Chips für Bahnhöfe in der Nähe fehlen");
+  ok(await page.locator("[data-mode='rail'].on").count() === 1, "Verkehrsmittel-Chips fehlen auf der Tafel");
+  ok(/in [345] Min\./.test(await page.textContent(".bd-row >> nth=0")), "«in X Min.» fehlt");
+  ok(await page.$(".bd-row >> nth=0 >> .bd-pl.chg"), "Gleisänderung nicht markiert");
+  await page.waitForTimeout(200); await shot(page, "60-gps-tafel");
+  await page.tap("[data-j='1']"); // Tap 2: Zug
+  await page.waitForSelector("[data-x]"); await page.tap("[data-x]:last-of-type"); // Tap 3: Ausstieg
+  await page.waitForSelector("[data-send]"); await page.waitForTimeout(200); await shot(page, "61-bestaetigen");
+  await page.tap("[data-send]"); // Tap 4: Einchecken
+  await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.from_station, "Rapperswil SG"); eq(r.to_station, "Chur"); eq(r.category, "IR"); eq(r.is_private, false);
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in im fahrenden Zug: eben abgefahrene Züge eingeklappt, aufklappen, einchecken", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const row = (name, cat, num, to, m) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "2", platformPlan: "2", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Rapperswil SG" }, arrival: null, departure: isoS(m), delay: 0, platform: "2" }, { station: { name: to }, arrival: isoS(m + 35), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 15", "S", "15", "Zürich HB", -6), row("IR 35", "IR", "35", "Chur", 10)] };
+  await page.goto(BASE + "#/abfahrten"); await page.waitForSelector(".bd-row", { timeout: 10000 });
+  eq(await page.locator(".bd-row").count(), 1, "abgefahrener Zug ist eingeklappt");
+  ok((await page.textContent("[data-gone]")).includes("1 eben abgefahren"), "Hinweis auf abgefahrene Züge fehlt");
+  await page.click("[data-gone]"); await page.waitForSelector(".bd-row.past");
+  const t = (await page.textContent(".bd-row.past")).replace(/\s+/g, " ");
+  ok(t.includes("Zürich HB") && /vor [567] Min\./.test(t), "abgefahrener Zug: " + t);
+  await page.click(".bd-row.past"); await page.waitForSelector("[data-x]", { timeout: 8000 });
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/live/")); // läuft schon
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.to_station, "Zürich HB"); eq(r.category, "S");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in: Zeitwahl auf der Tafel eingeklappt, öffnet sich beim Antippen", async () => {
+  const { ctx, page } = await setup(browser, { touch: true });
+  const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]");
+  eq(await page.locator("[data-shift], #wdate").count(), 0, "Zeitwahl müsste eingeklappt sein");
+  eq((await page.textContent("[data-whent]")).trim(), "ab jetzt ▾");
+  await page.tap("[data-whent]"); await page.waitForSelector("[data-shift='30']");
+  ok(await page.isVisible("#wdate") && await page.isVisible("[data-now].on"), "Datum/Jetzt fehlen");
+  await page.waitForTimeout(200); await shot(page, "62-zeitwahl-offen");
+  const n = boards.length;
+  await page.tap("[data-shift='30']"); await page.waitForFunction(() => /^ab \d\d:\d\d/.test(document.querySelector("[data-whent]")?.textContent.trim()));
+  await page.waitForSelector("[data-j]"); ok(boards.length > n, "Tafel nicht neu geladen");
+  await page.tap("[data-whent]"); await page.waitForFunction(() => !document.querySelector("[data-shift]"));
+  ok(/^ab \d\d:\d\d ▾$/.test((await page.textContent("[data-whent]")).trim()), "eingeklappte Zeile zeigt die Zeit nicht");
+  await ctx.close();
+});
+
+await test("Check-in bestätigen: Schalter «Nur für mich», Nummer hinter Link, kein doppeltes Zurück, Knopf frei", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]");
+  await page.tap("[data-j='4']"); await page.waitForSelector("[data-x]"); await page.tap("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.waitForSelector("[data-u='502 015']");
+  ok(await page.isVisible("#d-priv"), "Schalter muss ohne «Mehr Angaben» sichtbar sein");
+  eq(await page.getAttribute("#d-priv", "role"), "switch");
+  ok(!(await page.isVisible("#nr")) && !(await page.isVisible("[data-raw]")), "Nummernfeld und Rohdaten gehören hinter den Link");
+  eq(await page.locator("main [data-back]").count(), 0, "kein Zurück-Knopf unten");
+  // Knopf liegt über der Leiste unten, auch ganz oben auf der Seite
+  const free = () => page.evaluate(() => { const b = document.querySelector("[data-send]").getBoundingClientRect(), n = document.querySelector("nav.tabs").getBoundingClientRect(); return b.bottom <= n.top - 20 && b.top >= 0 && b.bottom <= innerHeight; });
+  await page.evaluate(() => window.scrollTo(0, 0)); ok(await free(), "Einchecken verdeckt oder nicht im Bild");
+  await page.tap("#nrfix summary"); await page.waitForSelector("#nr", { state: "visible" });
+  eq(await page.inputValue("#nr"), "", "noch nichts gewählt");
+  await page.tap("[data-u='502 015']"); ok(await page.isVisible("#nr"), "Link muss offen bleiben"); eq(await page.inputValue("#nr"), "502 015");
+  await page.tap("label.ck-priv"); ok(await page.isChecked("#d-priv"), "Schalter lässt sich nicht antippen");
+  await page.waitForTimeout(200); await shot(page, "63-nur-fuer-mich");
+  await page.tap("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.is_private, true); eq(r.vehicle_numbers, ["502 015"]);
+  ok(r.details.fz?.no && r.details.fz?.evu, "Wagenreihung (details.fz) fehlt: " + JSON.stringify(r.details));
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in: Fehlerkarten (kein GPS, Bahnhof nicht gefunden, keine Abfahrten)", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, geo: false });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".ck-err[data-err='gps']", { timeout: 15000 });
+  const t = (await page.textContent(".ck-err")).replace(/\s+/g, " ");
+  ok(t.includes("Standort") && t.includes("Erlaube"), "Hinweis auf die Berechtigung fehlt: " + t);
+  ok(await page.isVisible(".ck-err [data-gps]") && await page.isVisible(".ck-err [data-find]"), "Knöpfe «Nochmals» und «Bahnhof suchen» fehlen");
+  ok(await page.isVisible("#q"), "Suche fehlt");
+  await page.waitForSelector(".ck-recent .chip"); const chips = await page.locator(".ck-recent .chip").count(); ok(chips >= 1 && chips <= 4, "höchstens 4 letzte Bahnhöfe, waren " + chips);
+  ok(!(await page.isVisible("[data-manual]")), "«Von Hand» steckt unter «Andere Fahrt erfassen»");
+  ok(!(await page.isVisible(".kbd-hint")), "Tastatur-Tipp nur am PC");
+  await page.waitForTimeout(200); await shot(page, "64-fehler-kein-gps");
+  await page.tap(".ck-err [data-find]"); await page.waitForFunction(() => document.activeElement?.id === "q");
+  // Bahnhof gibt es nicht
+  await page.route("https://transport.opendata.ch/**", (r) => r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(new URL(r.request().url()).pathname.endsWith("/stationboard") ? { stationboard: [] } : { stations: [] }) }));
+  await page.goto(BASE + "#/checkin/Xyzwil"); await page.waitForSelector(".ck-err[data-err='notfound']");
+  ok((await page.textContent(".ck-err")).includes("Xyzwil"), "Name fehlt in der Karte");
+  // Bahnhof ohne Abfahrten
+  await page.unroute("https://transport.opendata.ch/**");
+  await page.route("https://transport.opendata.ch/**", (r) => r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(new URL(r.request().url()).pathname.endsWith("/stationboard") ? { station: {}, stationboard: [] } : FX("loc-rapperswil.json")) }));
+  await page.goto(BASE + "#/"); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector(".ck-err[data-err='none']", { timeout: 15000 });
+  ok(await page.isVisible(".ck-err [data-retry]") && await page.isVisible(".ck-err [data-find]"), "Knöpfe fehlen bei «Keine Abfahrten»");
+  await shot(page, "65-fehler-keine-abfahrten");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Nach dem Einchecken: laufende Fahrt auf die Live-Seite, nachgetragene auf die Fahrt-Seite", async () => {
+  const { ctx, page, log } = await setup(browser);
+  liveBoard(log);
+  await page.goto(BASE + "#/abfahrten/Rapperswil"); await page.waitForSelector(".bd-row");
+  await page.click("[data-j='0']"); await page.waitForSelector("[data-x]"); await page.fill("#xq", "Meilen"); await page.click("[data-x]");
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => /^#\/live\/\d+$/.test(location.hash));
+  const id = await page.evaluate(() => location.hash.split("/")[2]);
+  eq(log.posts.filter((q) => q[0] === "trips").at(-1)[1].to_station, "Meilen"); ok(+id > 100, "Live-Seite der neuen Fahrt erwartet: " + id);
+  await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Meilen"));
+  // Nachgetragen (aufgezeichnete Tafel liegt in der Vergangenheit)
+  delete log.ojp;
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j='0']"); await page.waitForSelector("[data-x]"); await page.click("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Service Worker: installiert und speichert die ganze App-Hülle", async () => {
