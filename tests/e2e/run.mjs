@@ -69,7 +69,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
-    if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: null } : { sent: 1 }); }
+    if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
     if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
@@ -583,7 +583,13 @@ if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () 
 await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-Funktion", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
-  await page.waitForSelector("[data-pushon]");
+  // Server ohne Schlüssel: Schlüssel auf dem Handy erzeugen (Public 65 Byte, Private 32 Byte, base64url)
+  await page.waitForSelector("[data-vapid]"); await page.click("[data-vapid]");
+  await page.waitForSelector("#vapidout input");
+  const [pub, priv] = await page.$$eval("#vapidout input", (l) => l.map((x) => x.value));
+  ok(/^[A-Za-z0-9_-]{87}$/.test(pub) && /^[A-Za-z0-9_-]{43}$/.test(priv), "Schlüssel-Format: " + pub.length + "/" + priv.length);
+  log.pushKey = pub;
+  await page.goto(BASE + "#/"); await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pushon]");
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("[data-like]");
   await page.click("[data-like]");
   for (let i = 0; i < 30 && !(log.push || []).some((x) => x.startsWith("like:")); i++) await page.waitForTimeout(100);
