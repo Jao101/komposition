@@ -160,3 +160,49 @@ export function sliceTrackPart(line, stops) {
 }
 /** Teil der Linie zwischen Ein- und Ausstieg (Kurzform von sliceTrackVia). */
 export const sliceTrack = (line, from, to) => sliceTrackVia(line, [from, to]);
+
+/** Anfrage für Live-Daten einer Fahrt: alle Halte mit Echtzeit, Gleis, Ausfällen und Störungsmeldungen. */
+export function tripLiveXML(journey, day, nowISO = new Date().toISOString()) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0">
+<OJPRequest><siri:ServiceRequest>
+<siri:RequestTimestamp>${nowISO}</siri:RequestTimestamp>
+<siri:RequestorRef>komposition</siri:RequestorRef>
+<OJPTripInfoRequest>
+<siri:RequestTimestamp>${nowISO}</siri:RequestTimestamp>
+<JourneyRef>${esc(journey)}</JourneyRef><OperatingDayRef>${esc(day)}</OperatingDayRef>
+<Params><UseRealtimeData>explanatory</UseRealtimeData><IncludeCalls>true</IncludeCalls><IncludeService>true</IncludeService><IncludeTrackProjection>false</IncludeTrackProjection><IncludePlacesContext>false</IncludePlacesContext><IncludeSituationsContext>true</IncludeSituationsContext></Params>
+</OJPTripInfoRequest>
+</siri:ServiceRequest></OJPRequest>
+</OJP>`;
+}
+const yes = (x, tag) => /^(true|1)$/i.test(text(x, tag));
+/**
+ * Antwort -> { cancelled, deviation, calls: [{ name, ref, arr, arrEst, dep, depEst, quay, quayPlan, notServiced }], situations: [{ summary, detail }] }.
+ * Zeiten als ISO, Schätzungen null, wenn es keine Echtzeit gibt. Ohne Halte: null.
+ */
+export function parseTripLive(xml) {
+  const x = strip(xml);
+  const res = first(x, "TripInfoResult") ?? x;
+  const calls = [...res.matchAll(/<(PreviousCall|OnwardCall)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)].map((m) => {
+    const c = m[2], arr = first(c, "ServiceArrival") ?? "", dep = first(c, "ServiceDeparture") ?? "";
+    const quayPlan = text(c, "PlannedQuay") || null, quayEst = text(c, "EstimatedQuay") || null;
+    return {
+      name: text(c, "StopPointName"), ref: text(c, "StopPointRef"), order: +text(c, "Order") || 0,
+      arr: text(arr, "TimetabledTime") || null, arrEst: text(arr, "EstimatedTime") || null,
+      dep: text(dep, "TimetabledTime") || null, depEst: text(dep, "EstimatedTime") || null,
+      quay: quayEst || quayPlan, quayPlan, notServiced: yes(c, "NotServicedStop") || yes(c, "Cancelled"),
+    };
+  });
+  if (!calls.length) return null;
+  if (calls.some((c) => c.order)) calls.sort((a, b) => a.order - b.order);
+  const svc = first(res, "Service") ?? "";
+  // Störungsmeldungen (SIRI-SX im Antwort-Kontext); doppelte Texte nur einmal
+  const seen = new Set(), situations = [];
+  for (const s of blocks(x, "PtSituation")) {
+    const summary = text(s, "Summary"), detail = text(s, "Description") || text(s, "Detail") || text(s, "Advice");
+    const k = summary + "|" + detail;
+    if ((summary || detail) && !seen.has(k)) { seen.add(k); situations.push({ summary, detail }); }
+  }
+  return { cancelled: yes(svc, "Cancelled"), deviation: yes(svc, "Deviation"), calls, situations: situations.slice(0, 5) };
+}

@@ -6,7 +6,7 @@ import { dateDe, hm, num, arrTz } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { isActive, delayOf, progressOf, refreshDelay } from "../live.js";
-import { livePositions, ownPos } from "../locshare.js";
+import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
@@ -27,6 +27,12 @@ function stateText(t, p, now, short = false) {
   const ns = S0[p.next], eta = p.eta[p.next];
   if (!ns) return "Unterwegs";
   return html`${short ? "" : "Nächster Halt "}<b>${ns.n}</b> ${Number.isFinite(eta) ? html`${hm(eta, z(p.next))} <span class="mu">(${inMin(eta, now)})</span>` : ""}${!short && p.platforms[p.next] ? html` · Gleis ${p.platforms[p.next]}` : ""}`;
+}
+// Wichtige Live-Hinweise: Ausfall, Gleisänderung am nächsten Halt, Störungsmeldungen
+function alertLine(p) {
+  const i = p.status === "before" ? 0 : p.next, chg = p.platforms[i] && p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i];
+  const a = [p.info?.cancelled && "Zug fällt aus", p.gone[i] && "Nächster Halt fällt aus", chg && `Gleisänderung: neu Gleis ${p.platforms[i]}`, p.info?.situations?.length && (p.info.situations.length > 1 ? `${p.info.situations.length} Meldungen` : p.info.situations[0].summary || "Meldung")].filter(Boolean);
+  return a.length ? html`<div class="bad" style="font-weight:600;margin-top:4px">⚠ ${a.join(" · ")}</div>` : "";
 }
 const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">📍 GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">🕒 Fahrplan</span>`);
 
@@ -53,6 +59,7 @@ function liveCard(t, now) {
     <div class="row" style="margin-top:6px">${lineBadge(t)}<b class="grow ell">${t.from_station} → ${t.to_station}</b></div>
     <div class="prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
     <div>${stateText(t, p, now)}</div>
+    ${alertLine(p)}
     <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d)}</span><span>Live-Anzeige ›</span></div>
     ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sitzen" : "sitzt"} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
@@ -143,8 +150,8 @@ export function feedView(initial = "feed") {
       };
       const paintLive = () => { if (!main.isConnected) return; const h = String(liveBlock()); main.querySelectorAll(".liveblock").forEach((el) => { el.outerHTML = h; }); };
       kick = liveTick; liveTick();
-      const iv = setInterval(liveTick, 10000);
-      return () => { clearInterval(iv); kick = () => {}; };
+      const iv = setInterval(liveTick, 10000), off = onOwnPos(paintLive); // eigener GPS-Punkt: sofort neu zeichnen
+      return () => { clearInterval(iv); off(); kick = () => {}; };
     },
   };
 }

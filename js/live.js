@@ -1,4 +1,4 @@
-import { searchStations, stationboard, trTrip } from "./api.js";
+import { searchStations, stationboard, trTrip, ojpLive } from "./api.js";
 import { infoOf } from "./lib/modes.js";
 import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
 import { liveProgress } from "./lib/liveprog.js";
@@ -9,6 +9,8 @@ const inSwiss = (s) => !s?.c || inSwitzerland(s.c[0], s.c[1]);
 export const liveDelay = {};
 /** Live-Angaben pro Halt: liveStops[tripId] = [{ d: Minuten oder null, pl: Gleis oder null }] (gleiche Reihenfolge wie t.stops). */
 export const liveStops = {};
+/** Weitere Live-Angaben pro Fahrt: liveInfo[tripId] = { cancelled, situations: [{ summary, detail }], src: "ojp" | "board" | "tr", at } */
+export const liveInfo = {};
 let liveAt = {};
 
 /** Fahrt, die jetzt läuft (Abfahrt bis Ankunft + Verspätung + 5 min). */
@@ -31,18 +33,40 @@ export async function refreshDelay(t, done) {
   if (now - (liveAt[t.id] || 0) < 6e4) return;
   liveAt[t.id] = now;
   const S0 = t.stops || [];
+  const snap = () => JSON.stringify([liveDelay[t.id], liveStops[t.id], liveInfo[t.id]?.cancelled, liveInfo[t.id]?.situations]);
+  const before = snap();
   const apply = (rows, dest) => {
-    const before = JSON.stringify([liveDelay[t.id], liveStops[t.id]]);
     if (rows) liveStops[t.id] = rows;
     const v = dest ?? rows?.at(-1)?.d;
     if (v != null) liveDelay[t.id] = Math.max(0, +v || 0);
-    if (JSON.stringify([liveDelay[t.id], liveStops[t.id]]) !== before) done?.();
+    if (snap() !== before) done?.();
   };
   // Ausland: Echtzeit aus Transitous (Fahrt-ID beim Check-in gespeichert)
   const trip = t.details?.tr?.trip, last = S0.at(-1);
   if (trip && (!t.details?.ojp?.j || !inSwiss(last))) {
     try { const rows = stopsLive(await trTrip(trip), S0); if (rows && rows.some((r) => r.d != null)) return apply(rows); } catch { /* offline */ }
     if (!t.details?.ojp?.j) return;
+  }
+  // Schweiz: Live-Daten direkt zur Fahrt (OJP), mit Gleisänderungen, Ausfällen und Störungsmeldungen
+  const oj = t.details?.ojp;
+  if (oj?.j && oj?.d) {
+    try {
+      const L = await ojpLive(oj.j, oj.d);
+      if (L?.calls?.length) {
+        const late = (plan, est) => (plan && est ? Math.max(0, Math.round((Date.parse(est) - Date.parse(plan)) / 6e4)) : null);
+        let from = 0;
+        const rows = S0.map((st, i) => {
+          const k = L.calls.findIndex((c, q) => q >= from && normName(c.name) === normName(st.n));
+          if (k < 0) return { d: null, pl: null };
+          from = k; const c = L.calls[k];
+          // Ein-/Ausstieg: Abfahrt bzw. Ankunft zählt; dazwischen die Ankunft (wie die Fahrplanzeiten der Halte)
+          const d = i === 0 ? late(c.dep, c.depEst) ?? late(c.arr, c.arrEst) : late(c.arr, c.arrEst) ?? late(c.dep, c.depEst);
+          return { d, pl: c.quay || null, plPlan: c.quayPlan || null, gone: !!c.notServiced, live: !!(c.arrEst || c.depEst) };
+        });
+        liveInfo[t.id] = { cancelled: !!L.cancelled, situations: L.situations || [], src: "ojp", at: Date.now() };
+        return apply(rows, rows.at(-1)?.d);
+      }
+    } catch { /* Schnittstelle nicht erreichbar: weiter mit der Abfahrtstafel */ }
   }
   try {
     const x = (await searchStations(t.from_station))[0];
@@ -77,5 +101,6 @@ export function progressOf(t, now = Date.now(), gps = null) {
   if (!delays.some((d) => d != null)) delays[stops.length - 1] = delayOf(t);
   const line = t.route?.length > 1 ? t.route : stops.filter((s) => s.c).map((s) => s.c);
   const r = liveProgress({ line, stops, delays, dep: t.dep, arr: t.arr, now, gps });
-  return { ...r, platforms: stops.map((_, i) => rows?.[i]?.pl || null) };
+  return { ...r, platforms: stops.map((_, i) => rows?.[i]?.pl || null), platformPlan: stops.map((_, i) => rows?.[i]?.plPlan || null),
+    gone: stops.map((_, i) => !!rows?.[i]?.gone), info: liveInfo[t.id] || null };
 }

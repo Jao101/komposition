@@ -297,3 +297,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--ac);flex:none}
 .lv-s.done .lv-dot{background:var(--ac)}
 .lv-here{font-size:13px;font-weight:700;color:var(--ac);padding:4px 0 0 74px}
+.lv-pl.chg{background:#ffd166}
+.lv-pl s{opacity:.6;font-weight:400}
+.lv-alert{margin-top:8px;background:#e63946;color:#fff;border-radius:8px;padding:4px 10px;display:inline-block;font-weight:700}
+.lv-s b.gone{text-decoration:line-through;text-decoration-color:var(--bad)}
+.banner.bad{background:var(--bad);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700}
