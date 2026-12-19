@@ -108,7 +108,7 @@ export function checkinView(preStation) {
   async function extendTrip(j) {
     j.ext = true;
     ck.trLoading = true;
-    try { const x = await extendAbroad(j, ck.st); if (x) { j.passList = x.passList; j.trLine = x.line; j.to = x.passList.at(-1).station.name; j.extended = true; } } catch { /* Schweizer Halte reichen */ }
+    try { const x = await extendAbroad(j, ck.st); if (x) { j.passList = x.passList; j.trLine = x.line; j.trTrip = x.trip; j.to = x.passList.at(-1).station.name; j.extended = true; } } catch { /* Schweizer Halte reichen */ }
     ck.trLoading = false;
     if (ck.j === j) { ck.P = stopsOf(j, ck.st); if (ck.step === "exit") draw(); }
   }
@@ -240,6 +240,9 @@ export function checkinView(preStation) {
         } else if (j.extended && j.trLine) { // Zug ins Ausland: vorläufig der Laufweg aus Transitous; die App ersetzt den Schweizer Teil danach durch den SBB-Verlauf
           const c = cutLine(j.trLine, stops);
           if (c) { row.route = c.line; row.km = c.km; row.details = { ...row.details, rs: "trx" }; }
+        }
+        if (j.extended && j.trTrip) { // für die Live-Verspätung im Ausland
+          row.details = { ...row.details, tr: { ...row.details?.tr, trip: j.trTrip } };
         }
       }
       const r = await insertTrip(row, g("d-price"));

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { stationsFromTr, boardFromTr, tripFromTr, cutLine, parseLine, decodePolyline, isTr, inSwitzerland } from "../../js/lib/transitous.js";
+import { stationsFromTr, boardFromTr, tripFromTr, cutLine, parseLine, decodePolyline, isTr, inSwitzerland, delayAt } from "../../js/lib/transitous.js";
 import { stopsOf } from "../../js/lib/stops.js";
 
 const fx = (n) => JSON.parse(fs.readFileSync(new URL("../fixtures/" + n, import.meta.url)));
@@ -141,4 +141,15 @@ test("Haltestellennamen: Anhängsel weg, Namen ohne Ort ergänzen", async () => 
   assert.equal(placeName("Bahnhof", [{ name: "Busbahnhof", lat: 48.7838, lon: 9.1813, areas: [{ name: "Deutschland", adminLevel: 2 }, { name: "Ulm", adminLevel: 6, default: true }] }], c), "Ulm Bahnhof");
   // Treffer zu weit weg: nichts
   assert.equal(placeName("Hauptbahnhof", [{ name: "Stuttgart Hauptbahnhof", lat: 48.9, lon: 9.3, areas: [] }], c), null);
+});
+
+test("delayAt: Live-Verspätung am Ausstieg aus Transitous", () => {
+  const s = (name, lat, lon, sch, real) => ({ name, lat, lon, scheduledArrival: sch, arrival: real });
+  const data = { legs: [{ realTime: true, from: s("Feldkirch", 47.24, 9.6, null, null),
+    intermediateStops: [s("Innsbruck Hauptbahnhof", 47.263, 11.401, "2026-12-19T12:00:00Z", "2026-12-19T12:07:00Z")],
+    to: s("Wien Hauptbahnhof", 48.185, 16.376, "2026-12-19T17:00:00Z", "2026-12-19T17:12:00Z") }] };
+  assert.equal(delayAt(data, { n: "Innsbruck Hbf", c: [47.2632, 11.4012] }), 7);
+  assert.equal(delayAt(data, { n: "Wien Hauptbahnhof" }), 12);
+  assert.equal(delayAt(data, { n: "Bern" }), null);
+  assert.equal(delayAt({ legs: [{ ...data.legs[0], realTime: false }] }, { n: "Wien Hauptbahnhof" }), null);
 });

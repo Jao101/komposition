@@ -204,3 +204,18 @@ export function realDestinations(board, rows) {
     return alt || null;
   });
 }
+
+/**
+ * Verspätung (Minuten) am eigenen Ausstieg aus einer Transitous-Fahrt (v5/trip). target = { n, c:[lat,lon] }.
+ * null, wenn es keine Echtzeit gibt oder der Halt nicht gefunden wird.
+ */
+export function delayAt(data, target) {
+  const L = data?.legs?.[0];
+  if (!L || !target) return null;
+  const all = [L.from, ...(L.intermediateStops || []), L.to].filter(Boolean);
+  let s = target.c && all.reduce((b, x) => { const d = x.lat != null ? dist([x.lat, x.lon], target.c) : Infinity; return d < b.d ? { x, d } : b; }, { x: null, d: 1.5 }).x;
+  if (!s && target.n) s = all.find((x) => norm(cleanName(x.name)) === norm(target.n));
+  if (!s || !(L.realTime || s.realTime)) return null;
+  const v = minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture);
+  return Number.isFinite(v) ? Math.max(0, v) : null;
+}

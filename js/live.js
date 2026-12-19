@@ -1,6 +1,9 @@
-import { searchStations, stationboard } from "./api.js";
+import { searchStations, stationboard, trDelay } from "./api.js";
 import { infoOf } from "./lib/modes.js";
+import { inSwitzerland } from "./lib/transitous.js";
 import { S } from "./store.js";
+
+const inSwiss = (s) => !s?.c || inSwitzerland(s.c[0], s.c[1]);
 
 export const liveDelay = {};
 let liveAt = {};
@@ -24,6 +27,13 @@ export async function refreshDelay(t, done) {
   const now = Date.now();
   if (now - (liveAt[t.id] || 0) < 6e4) return;
   liveAt[t.id] = now;
+  const set = (v) => { const n = Math.max(0, +v || 0), changed = liveDelay[t.id] !== n; liveDelay[t.id] = n; if (changed) done?.(); };
+  // Ausland: Echtzeit aus Transitous (Fahrt-ID beim Check-in gespeichert)
+  const trip = t.details?.tr?.trip, last = (t.stops || []).at(-1);
+  if (trip && (!t.details?.ojp?.j || !inSwiss(last))) {
+    try { const v = await trDelay(trip, { n: t.to_station, c: last?.c }); if (v != null) return set(v); } catch { /* offline */ }
+    if (!t.details?.ojp?.j) return;
+  }
   try {
     const x = (await searchStations(t.from_station))[0];
     if (!x) return;
@@ -33,6 +43,6 @@ export async function refreshDelay(t, done) {
     const j = (oj && board.find((j) => j.ojp?.j === oj)) || board.find((j) => String(+((j.name || "").match(/\d+/) || [NaN])[0]) === String(t.train));
     if (!j) return;
     const p = j.passList.find((p) => p.station?.name === t.to_station), v = p?.delay ?? j.stop.delay;
-    if (v != null) { const n = Math.max(0, +v || 0), changed = liveDelay[t.id] !== n; liveDelay[t.id] = n; if (changed) done?.(); }
+    if (v != null) set(v);
   } catch { /* offline */ }
 }
