@@ -17,25 +17,45 @@ import { pushSupported, pushPermission, pushState, enablePush, disablePush, setP
 
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
-  const page = () => html`<div class="stack">
+  const page = () => html`<div class="stack set">
     ${bad.length ? html`<div class="card"><b>${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt</b><div class="mu">${bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ")}</div><div class="row" style="margin-top:8px"><button class="btn s" data-retryfail>Nochmals versuchen</button><button class="btn s" data-clearfail>Verwerfen</button></div></div>` : ""}
     ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
-    <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
+
+    <h2 class="sec">Mitteilungen</h2>
+    <div class="card" id="pushcard"><p class="mu set-lead">Aufs Handy, auch wenn die App zu ist. Auf dem iPhone nur, wenn Komposition auf dem Home-Bildschirm installiert ist.</p><div id="pushbody" class="mu">…</div></div>
+
+    <h2 class="sec">Privatsphäre</h2>
+    <div class="card"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
+      <p class="mu set-lead" style="margin-top:4px">Andere sehen dich auf der Karte, nur solange du eingecheckt bist.</p>
+      <details class="more"><summary>Mehr erfahren</summary><p class="mu">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht.</p></details></div>
+
+    <h2 class="sec">Konto</h2>
+    <div class="card set-acc">
+      <div class="row"><div class="grow"><div class="mu">Angemeldet als</div><b>${S.name || "Unbekannt"}</b></div></div>
+      <form id="pwform" class="set-part"><label class="f" for="newpw">Passwort setzen</label><p class="mu set-lead">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><div class="row"><input id="newpw" class="grow" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s sm">Speichern</button></div></form>
+      <button class="set-out" data-out>Abmelden</button></div>
+
+    <h2 class="sec">Meine Daten</h2>
+    <div class="card"><h3>Exportieren</h3><div class="set-btns"><button class="btn s sm" data-export>Als CSV</button><button class="btn s sm" data-gpx>Als GPX (Karten-Apps)</button></div>
+      <p class="mu set-lead" style="margin-top:12px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><div class="row"><select id="ics-year" class="grow" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select><button class="btn s sm" data-ics>Als Kalender (.ics)</button></div>
+      <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
+      <input type="file" id="file" class="set-file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen" tabindex="-1"><label for="file" class="btn s sm" id="filebtn" tabindex="0" role="button">CSV-Datei wählen</label><span class="mu" id="filename"></span><div id="mapping"></div></div></div>
+
+    <h2 class="sec">Kollegen einladen</h2>
+    <div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
-    <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen"><div id="mapping"></div></div>
-    <div class="card" id="pushcard"><h3>Mitteilungen</h3><p class="mu" style="margin:0 0 8px">Aufs Handy, auch wenn die App zu ist. Auf dem iPhone nur, wenn Komposition auf dem Home-Bildschirm installiert ist.</p><div id="pushbody" class="mu">…</div></div>
-    <div class="card"><h3>Live-Standort</h3><label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
-      <p class="mu" style="margin:6px 0 0">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht.</p></div>
-    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button>
-      <p class="mu" style="margin:10px 0 4px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><select id="ics-year" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select> <button class="btn s" data-ics>Als Kalender (.ics)</button></div>
-    <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
-    <button class="btn s" data-out>Abmelden</button>
-    <div class="card"><h3>Fahrzeugsuche testen</h3><p class="mu">Fragt für die nächsten Züge ab einem Bahnhof die Formationsdaten ab und zeigt, was der Dienst antwortet.</p>
-      <label class="f">Bahnhof</label><input id="ft-st" value="Arth-Goldau" aria-label="Bahnhof">
-      <label class="f">Betreiber</label><select id="ft-evu" aria-label="Betreiber">${["SOB", "SBBP", "BLSP", "THURBO", "RhB", "ZB", "SZU", "MBC", "TPF", "TRN"].map((e) => html`<option>${e}</option>`)}</select>
-      <button class="btn s" data-ftest style="margin-top:8px">Testen</button><div id="ft-out" class="list" style="margin-top:8px"></div></div>
-    <div class="card"><h3>Über Komposition</h3><p class="mu" style="margin:0">Freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
-      <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter.</p></div></div>`;
+
+    <h2 class="sec">Über</h2>
+    <div class="card"><p class="mu" style="margin:0">Komposition ist freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
+      <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter.</p></div>
+
+    <details class="card dev" id="dev"><summary>Für Entwickler</summary>
+      <div class="set-part"><h3>Schlüssel für Mitteilungen</h3><p class="mu set-lead">Erzeugt die zwei VAPID-Schlüssel für den Server. Sie entstehen nur auf diesem Handy und werden nirgends hingeschickt.</p>
+        <button class="btn s sm" data-vapid>Schlüssel erzeugen</button><div id="vapidout"></div></div>
+      <div class="set-part"><h3>Fahrzeugsuche testen</h3><p class="mu set-lead">Fragt für die nächsten Züge ab einem Bahnhof die Formationsdaten ab und zeigt, was der Dienst antwortet.</p>
+        <label class="f" for="ft-st">Bahnhof</label><input id="ft-st" value="Arth-Goldau">
+        <label class="f" for="ft-evu">Betreiber</label><select id="ft-evu">${["SOB", "SBBP", "BLSP", "THURBO", "RhB", "ZB", "SZU", "MBC", "TPF", "TRN"].map((e) => html`<option>${e}</option>`)}</select>
+        <button class="btn s" data-ftest style="margin-top:8px">Testen</button><div id="ft-out" class="list" style="margin-top:8px"></div></div></details></div>`;
   return {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {
@@ -46,10 +66,10 @@ export function settingsView() {
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
         const st = await pushState().catch(() => null);
         if (!st && (await serverKey().catch(() => "?")) === null) {
-          // Server noch ohne Schlüssel: hier auf dem Handy erzeugen, der Besitzer kopiert sie selbst in Supabase
+          // Server noch ohne Schlüssel: erzeugen geht unten unter «Für Entwickler», der Besitzer kopiert sie selbst in Supabase
           box.className = "";
-          box.innerHTML = String(html`<p class="mu" style="margin:0 0 8px">Auf dem Server fehlen noch die zwei Schlüssel. Du kannst sie hier erzeugen. Sie entstehen nur auf diesem Handy und werden nirgends hingeschickt.</p>
-            <button class="btn s" data-vapid>Schlüssel erzeugen</button><div id="vapidout"></div>`);
+          box.innerHTML = String(html`<p class="mu" style="margin:0 0 8px">Mitteilungen sind auf dem Server noch nicht eingerichtet. Es fehlen zwei Schlüssel.</p>
+            <button class="btn s sm" data-opendev>Schlüssel einrichten</button>`);
           return;
         }
         if (!st) {
@@ -74,7 +94,8 @@ export function settingsView() {
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-        if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
+        if (d.opendev !== undefined) { const dev = main.querySelector("#dev"); dev.open = true; dev.scrollIntoView({ block: "start" }); }
+        else if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.vapid !== undefined) {
           const k = await generateVapid();
@@ -108,8 +129,11 @@ export function settingsView() {
         else if (d.ftraw) { try { await navigator.clipboard.writeText(JSON.stringify(ftRaw[d.ftraw], null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
+      // Eigener Knopf statt des Browser-Dateifelds (sonst englisch beschriftet): Enter und Leertaste öffnen die Auswahl
+      main.querySelector("#filebtn").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); main.querySelector("#file").click(); } };
       main.querySelector("#file").onchange = async (e) => {
         const f = e.target.files[0], map = main.querySelector("#mapping"); if (!f) return;
+        main.querySelector("#filename").textContent = f.name;
         rows = parseCSV(await f.text());
         if (rows.length < 2) { map.innerHTML = '<p class="mu">In der Datei stehen keine Fahrten.</p>'; return; }
         const g = guessColumns(rows[0]);
@@ -137,7 +161,7 @@ export function settingsView() {
         }
         if (T.length) { const { error } = await sb.from("trips").insert(T); if (error) { btn.disabled = false; btn.textContent = "Importieren"; return toast(error.message); } }
         main.querySelector("#mapping").innerHTML = `<p>${T.length} Fahrten importiert${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.</p>`;
-        main.querySelector("#file").value = ""; await load();
+        main.querySelector("#file").value = ""; main.querySelector("#filename").textContent = ""; await load();
       }
     },
   };
