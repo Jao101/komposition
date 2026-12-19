@@ -375,20 +375,42 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Live: Wagen und Sektor am Ziel aus der Wagenreihung", async () => {
+await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen antippen, geteilter Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
-  const sp = (name, sectors) => ({ sectors, stopPoint: { name }, track: "7" });
-  const car = (position, number, typeCodeName, a, b) => ({ position, number, formationVehicleAtScheduledStops: [sp("Rapperswil", a), sp("Zürich HB", b)], vehicleIdentifier: { evn: "94 85 0 000 000-0", typeCodeName }, vehicleProperties: {} });
-  log.fz = { formations: [{ formationVehicles: [car(1, 0, "Re460", "A", "D"), car(2, 1, "A", "A", "D"), car(3, 5, "WR", "B", "C"), car(4, 7, "B", "C", "B"), car(5, 9, "B", "D", "A")] }] };
-  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz", { timeout: 8000 });
-  const txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
-  ok(txt.includes("am Ziel Zürich HB") && txt.includes("Wagen 7: Sektor B") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Wagen: " + txt);
-  eq(await page.locator(".lv-car").count(), 5); eq(await page.locator(".lv-car.me").count(), 1);
+  const sp = (name, sectors, acc = true) => ({ sectors, stopPoint: { name }, track: "7", accessToPreviousVehicle: acc });
+  const car = (position, number, typeCodeName, a, b, props = {}) => ({ position, number, formationVehicleAtScheduledStops: [sp("Rapperswil", a), ...(b ? [sp("Zürich HB", b, !props.gap)] : [])], vehicleIdentifier: { evn: "94 85 0 000 000-0", typeCodeName }, vehicleProperties: { toStop: { name: b ? "Zürich HB" : "Meilen" }, ...props } });
+  log.fz = { formations: [{ formationVehicles: [car(1, 0, "Re460", "A", "D"), car(2, 1, "A", "A", "D", { pictoProperties: { businessZonePicto: true }, number1class: 48 }), car(3, 5, "WR", "B", "C"),
+    car(4, 7, "B", "C", "B", { numberBikeHooks: 6, number2class: 72, pictoProperties: { familyZonePicto: true } }), car(5, 9, "B", "D", "A", { pictoProperties: { wheelchairPicto: true }, gap: true }), car(6, 11, "B", "E", null)] }] };
+  log.fz.formations[0].formationVehicles[5].formationVehicleAtScheduledStops.push(sp("Meilen", "E"));
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz .pf-car", { timeout: 8000 });
+  let txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
+  ok(txt.includes("Wagen 7: Sektor B") && txt.includes("Gleis 7") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Ziel: " + txt);
+  eq(await page.locator(".lv-fz .chip.on").textContent(), "Ziel Zürich HB");
+  eq(await page.locator(".pf-car").count(), 5); eq(await page.locator(".pf-car.me").count(), 1);
+  eq((await page.locator(".pf-band span").allTextContents()).join(""), "ABCD", "Sektor-Band");
+  ok(await page.locator(".pf-car.gap").count() === 1, "kein Durchgang fehlt");
+  eq(await page.locator(".pf-car").nth(1).evaluate((e) => e.classList.contains("gap")), true, "Lücke zwischen Wagen 9 und 7");
+  ok((await page.locator(".pf-car.me .ic").textContent()).includes("🚲"), "Velo-Symbol fehlt");
   ok((log.fzHits || [])[0]?.includes("train=18566"), "Formation nicht gefragt");
+  // Wagen antippen: Details
+  await page.click(".pf-car.me"); await page.waitForSelector(".pf-detail");
+  txt = (await page.textContent(".pf-detail")).replace(/\s+/g, " ");
+  ok(txt.includes("Wagen 7") && txt.includes("72 Plätze 2. Klasse") && txt.includes("6 Velohaken") && txt.includes("Familienzone"), "Details: " + txt);
   await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "48-live-wagen");
+  // Einstieg wählen: Wagen 11 fährt nicht bis Zürich → Hinweis, gestrichelt, zwei Zugteile
+  await page.click(".lv-fz [data-fzs='0']");
+  await page.waitForFunction(() => document.querySelector(".lv-fz .chip.on")?.textContent.startsWith("Einstieg"));
+  txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
+  ok(txt.includes("Wagen 7: Sektor C"), "Einstieg: " + txt);
+  ok(txt.includes("Sektor A–D → Zürich HB") && txt.includes("Sektor E → Meilen"), "Zugteile: " + txt);
+  eq(await page.locator(".pf-car.short").count(), 1);
+  eq(await page.locator(".pf-detail").count(), 0, "Auswahl beim Haltwechsel zurücksetzen");
+  await page.waitForTimeout(5500); // eine Aktualisierungsrunde: gewählter Halt bleibt
+  ok((await page.locator(".lv-fz .chip.on").textContent()).startsWith("Einstieg"), "Halt-Wahl ging verloren");
+  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await shot(page, "48b-live-wagen-einstieg");
   eq(log.errors, []); await ctx.close();
 });
 

@@ -312,14 +312,35 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-conn .cn-weg .cn-tag { background: color-mix(in srgb, var(--bad, #dc2626) 15%, transparent); color: var(--bad, #dc2626); }
 /* Wagenreihung (Live-Seite) */
 .lv-fzbig { font-size: 20px; margin-bottom: 8px; }
-.lv-strip { display: flex; gap: 3px; overflow-x: auto; padding: 2px 0 4px; }
-.lv-car { flex: 0 0 auto; min-width: 34px; border: 1.5px solid var(--line, #d0d5dd); border-radius: 8px; padding: 2px 4px; text-align: center; display: flex; flex-direction: column; font-size: 12px; background: var(--card, #fff); }
-.lv-car .sec { font-weight: 700; color: var(--mu, #667085); }
-.lv-car b { font-size: 14px; }
-.lv-car .cl { min-height: 14px; color: var(--mu, #667085); }
-.lv-car.first { border-color: #d4a017; background: color-mix(in srgb, #facc15 14%, var(--card, #fff)); }
-.lv-car.lok { opacity: .7; }
-.lv-car.me { border-color: var(--ac, #c8102e); box-shadow: 0 0 0 2px var(--ac, #c8102e); }
+.pf-stops { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.pf-stops .chip { flex: 0 0 auto; white-space: nowrap; }
+.pf-warn { margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #d97706 16%, transparent); color: #92400e; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .pf-warn { color: #fbbf24; } }
+.pf-parts { display: grid; gap: 2px; margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
+.pf-wrap { overflow-x: auto; margin: 4px -4px 0; padding: 0 4px 6px; -webkit-overflow-scrolling: touch; }
+.pf { position: relative; }
+.pf-band { display: flex; height: 22px; border-bottom: 3px solid var(--mu); margin-bottom: 6px; }
+.pf-band span { flex: 0 0 auto; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--mu); border-left: 1.5px dashed color-mix(in srgb, var(--mu) 55%, transparent); }
+.pf-band span:first-child { border-left: 0; }
+.pf-train { display: flex; gap: 3px; align-items: stretch; }
+.pf-car { flex: 0 0 auto; min-height: 64px; padding: 3px 2px; border: 1.5px solid var(--ln); border-radius: 7px; background: var(--card); color: var(--tx); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; }
+.pf-car .nr { font-size: 11px; color: var(--mu); min-height: 13px; }
+.pf-car b { font-size: 18px; line-height: 1; }
+.pf-car .ic { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; min-height: 15px; font-size: 11px; line-height: 1.2; }
+.pf-car .ic i { font-style: normal; }
+.pf-car:first-child { border-top-left-radius: 18px; border-bottom-left-radius: 18px; }
+.pf-car:last-child { border-top-right-radius: 18px; border-bottom-right-radius: 18px; }
+.pf-car.gap { margin-left: 7px; }
+.pf-car.cls1, .pf-car.cls12 { border-color: #d4a017; background: color-mix(in srgb, #facc15 16%, var(--card)); }
+.pf-car.clsWR { border-color: #b45309; background: color-mix(in srgb, #f97316 12%, var(--card)); }
+.pf-car.lok { background: var(--soft); }
+.pf-car.closed { opacity: .5; background: repeating-linear-gradient(45deg, var(--soft) 0 6px, var(--card) 6px 12px); }
+.pf-car.short { opacity: .45; border-style: dashed; }
+.pf-car.me { border-color: var(--ac); box-shadow: 0 0 0 2px var(--ac); }
+.pf-car.sel { outline: 3px solid #2563eb; outline-offset: 1px; }
+.pf-detail { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
+.pf-detail ul { margin: 4px 0 0; padding-left: 18px; }
+.pf-hint { margin-top: 6px; }
 .lv-my { display: block; color: inherit; text-decoration: none; border-left: 4px solid var(--ok, #16a34a); }
 .lv-my.cn-knapp { border-left-color: #d97706; }
 .lv-my.cn-weg { border-left-color: var(--bad, #dc2626); }
