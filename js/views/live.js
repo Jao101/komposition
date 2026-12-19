@@ -62,7 +62,7 @@ export function liveView(id) {
     if (!L.length) return null;
     const good = L.filter((c) => c.state === "ok"), nx = good[0];
     const sum = nx ? html`${good.length} erreichbar · <span class="mu">${nx.j.to} ${hm(nx.j.stop.departure, z)}</span>` : html`<span class="bad">keiner sicher erreichbar</span>`;
-    return { sum, body: html`<div class="list">${L.map((c, i) => html`<button class="li tap cn-${c.state}" data-cn="${i}">
+    return { sum, body: html`<div class="mu" style="margin-bottom:4px">Ab ${x.to_station}, nach deiner Ankunft</div><div class="list">${L.map((c, i) => html`<button class="li tap cn-${c.state}" data-cn="${i}">
       ${lineBadge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" })}<div class="grow ell"><b>${c.j.to}</b><div class="mu">Gleis ${c.j.stop.platform || "–"} · ${c.buf < 0 ? "fährt vorher" : c.buf + " Min. Zeit"}</div></div>
       <div class="right"><b>${hm(c.j.stop.departure, z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`)}</div>
       <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div>` };
@@ -196,12 +196,12 @@ export function liveView(id) {
       ${!running && p.status !== "arrived" && !before ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}`;
     const msgs = p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : "";
     const F = p.status !== "arrived" ? fzInfo(x, p) : null;
-    const wagons = F ? fold("fz", phase === "before", "Wagen und Sektor", F.sum, F.body, "lv-fz") : "";
+    const wagons = F ? fold("fz", phase === "before", "Wagen", F.sum, F.body, "lv-fz") : "";
     let conns = "";
     if (own && p.status !== "arrived") {
       const c = myConn(x, arr), near = arr - now < 90 * 6e4;
-      if (c) { const I = c.s !== "ok" && near ? connInfo(x, arr, now) : null; conns = html`${myConnCard(x, c)}${I ? fold("alt", phase === "soon", `Alternativen in ${x.to_station}`, I.sum, I.body, "lv-conn") : ""}`; }
-      else if (near) { const I = connInfo(x, arr, now); conns = I ? fold("conn", phase === "soon", `Anschlüsse in ${x.to_station}`, I.sum, I.body, "lv-conn") : ""; }
+      if (c) { const I = c.s !== "ok" && near ? connInfo(x, arr, now) : null; conns = html`${myConnCard(x, c)}${I ? fold("alt", phase === "soon", "Alternativen", I.sum, I.body, "lv-conn") : ""}`; }
+      else if (near) { const I = connInfo(x, arr, now); conns = I ? fold("conn", phase === "soon", "Anschlüsse", I.sum, I.body, "lv-conn") : ""; }
     }
     const together = mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : "";
     const mid = phase === "before" ? html`${banners}${wagons}${msgs}${conns}${together}`

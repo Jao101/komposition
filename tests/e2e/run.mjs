@@ -441,7 +441,7 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   await page.waitForFunction(() => document.querySelector(".lv-my")?.textContent.includes("knapp"), null, { timeout: 8000 }).catch(() => {});
   const my = (await page.textContent(".lv-my")).replace(/\s+/g, " ");
   ok(my.includes("Dein Anschluss") && my.includes("Basel SBB") && my.includes("Gleis 7") && my.includes("2 Min. zum Umsteigen") && my.includes("knapp"), "Anschluss: " + my);
-  await page.waitForSelector("text=Alternativen in Zürich HB");
+  await page.waitForSelector(".lv-conn .lv-ft >> text=Alternativen");
   await page.locator(".lv-my").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "49-live-mein-anschluss");
   eq(log.errors, []); await ctx.close();
 });
