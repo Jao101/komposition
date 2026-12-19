@@ -3,7 +3,7 @@ import { S, tripById, load, mine, flushQueue } from "../store.js";
 import { html, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, arrTz } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
-import { makeMap, lineOf, ensureRoute, retryRoute } from "../maps.js";
+import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
@@ -40,7 +40,7 @@ export function tripView(id) {
       ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
       ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div></div>` : ""}
       <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="mu" style="border:0;background:none">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
-        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required placeholder="Kommentar schreiben …" class="grow"><button class="btn sm">Senden</button></form></div>
+        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn sm">Senden</button></form></div>
       ${own ? html`<button class="btn g" data-del style="color:var(--bad)">Fahrt löschen</button>` : ""}
     </div></div>`;
   };
@@ -49,6 +49,7 @@ export function tripView(id) {
   const drawMap = (main) => {
     const x = t(), el = main.querySelector("#tmap");
     if (!x || !el) return;
+    if (!window.L) return void leaflet().then(() => main.isConnected && drawMap(main), () => { el.innerHTML = '<div class="empty">Karte konnte nicht geladen werden.</div>'; });
     if (map) layer.clearLayers(); else { map = makeMap(el); layer = L.layerGroup().addTo(map); }
     const line = lineOf(x), P = (x.stops || []).filter((s) => s.c), m = infoOf(x);
     if (line.length > 1) L.polyline(line, { color: m.color, weight: 5, opacity: .85, dashArray: m.dash }).addTo(layer);
@@ -97,9 +98,9 @@ export function tripView(id) {
 function edit(t) {
   const d = t.details || {};
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
-    <label class="f">Fahrzeuge (mit Komma)</label><input name="nr" value="${t.vehicle_numbers.join(", ")}">
+    <label class="f">Fahrzeuge (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${t.vehicle_numbers.join(", ")}">
     <label class="f">Fahrzeugtyp</label><input name="typ" value="${t.vehicle_type}">
-    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" value="${t.delay_min}">
+    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min}">
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
@@ -107,7 +108,7 @@ function edit(t) {
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
     <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${(d.via || []).map((x) => x.n).join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
-    <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" value="${t.price ?? ""}">
+    <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" inputmode="decimal" value="${t.price ?? ""}">
     <label class="chk"><input type="checkbox" name="priv" ${t.is_private ? "checked" : ""}>Nur für mich sichtbar</label>
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
   s.el.querySelector("form").onsubmit = async (e) => {

@@ -526,6 +526,58 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Android-Zurück: schliesst zuerst Fenster und Check-in-Schritte", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  await page.goto(BASE + "#/"); await page.waitForSelector(".card");
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet");
+  await page.goBack(); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  eq(await page.evaluate(() => location.hash), "#/fahrt/2");
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=note]");
+  await page.click(".sheet-bg", { position: { x: 5, y: 5 } }); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  await page.waitForTimeout(200);
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
+  // Check-in: Bahnhof gewählt → Zurück zeigt wieder die Suche, nochmals Zurück verlässt den Check-in
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]");
+  await page.goBack(); await page.waitForSelector("#q");
+  eq(await page.evaluate(() => location.hash), "#/checkin");
+  await page.goBack(); await page.waitForFunction(() => location.hash !== "#/checkin");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-head");
+  ok(!(await page.$("[data-install]")), "Knopf ohne Angebot des Browsers");
+  await page.evaluate(() => { const e = new Event("beforeinstallprompt"); e.prompt = () => { window.__prompted = true; }; e.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(e); });
+  await page.waitForSelector("[data-install]"); await page.click("[data-install]");
+  ok(await page.evaluate(() => window.__prompted), "Installation nicht angeboten");
+  await page.waitForFunction(() => !document.querySelector("[data-install]"));
+  await page.goto(BASE + "#/karte/live"); await page.waitForSelector('[data-s="live"].on');
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  eq(await page.getAttribute("#q", "enterkeyhint"), "search");
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.webmanifest"), "utf8"));
+  ok(m.icons.some((i) => i.purpose === "maskable"), "kein maskable Symbol"); ok(m.shortcuts.some((x) => x.url.endsWith("#/karte/live")), "Kurzbefehl Unterwegs fehlt");
+  eq(log.errors, []); await ctx.close();
+});
+
+// Ladezeit auf einem schwachen Android-Handy (Prozessor 4× langsamer, langsames Netz). Nur mit PERF=1.
+if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () => {
+  const { ctx, page } = await setup(browser, { touch: true });
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Network.enable");
+  if (!process.env.PERF_NONET) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 300, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const files = []; page.on("request", (r) => { if (r.url().startsWith(BASE)) files.push(r.url().slice(BASE.length)); });
+  const t0 = Date.now(); await page.goto(BASE + "#/"); await page.waitForSelector(".card .row", { timeout: 60000 });
+  const ms = Date.now() - t0;
+  const nav = await page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; const p = performance.getEntriesByType("paint").find((x) => x.name === "first-contentful-paint"); return { dcl: Math.round(n.domContentLoadedEventEnd), fcp: Math.round(p?.startTime || 0) }; });
+  console.log(`     Feed sichtbar nach ${ms} ms · erster Inhalt ${nav.fcp} ms · DOM fertig ${nav.dcl} ms · ${files.length} Dateien: ${files.join(" ")}`);
+  await ctx.close();
+});
+
 await test("Fremde Fahrt hat keine Bearbeiten-/Lösch-Knöpfe", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");

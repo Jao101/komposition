@@ -1,7 +1,7 @@
 {
   "name": "Komposition",
   "short_name": "Komposition",
-  "description": "Zug-Check-in mit Fahrzeugerkennung",
+  "description": "Zug-Check-in mit Fahrzeugerkennung, Karte und Live-Standort",
   "lang": "de-CH",
   "start_url": "./",
   "scope": "./",
@@ -9,11 +9,77 @@
   "background_color": "#c60018",
   "theme_color": "#c60018",
   "icons": [
-    {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
   ],
   "shortcuts": [
-    {"name": "Check-in", "url": "./#/checkin", "icons": [{"src": "icon-180.png", "sizes": "180x180"}]},
-    {"name": "Karte", "url": "./#/karte", "icons": [{"src": "icon-180.png", "sizes": "180x180"}]}
+    {
+      "name": "Einchecken",
+      "short_name": "Check-in",
+      "url": "./#/checkin",
+      "icons": [
+        {
+          "src": "icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Wer ist unterwegs",
+      "short_name": "Unterwegs",
+      "url": "./#/karte/live",
+      "icons": [
+        {
+          "src": "icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Karte",
+      "url": "./#/karte",
+      "icons": [
+        {
+          "src": "icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "id": "./",
+  "orientation": "portrait",
+  "categories": [
+    "travel",
+    "navigation"
   ]
 }

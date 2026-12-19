@@ -4,6 +4,19 @@ import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 import { computeLine, saveFields, ROUTE_VERSION, needsRoute } from "./lib/linecalc.js";
 
+// Karten-Bibliothek erst laden, wenn eine Karte gebraucht wird (Feed startet so schneller).
+let leafletP = null;
+export function leaflet() {
+  if (window.L) return Promise.resolve();
+  return (leafletP ||= new Promise((ok, fail) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/leaflet.css";
+    document.head.insertBefore(css, document.querySelector('link[href="css/app.css"]')); // vor app.css, damit unsere Anpassungen gelten
+    const js = document.createElement("script"); js.src = "vendor/leaflet.js";
+    js.onload = () => ok(); js.onerror = () => { leafletP = null; js.remove(); fail(new Error("Karte konnte nicht geladen werden")); };
+    document.head.append(js);
+  }));
+}
+
 export function makeMap(el) {
   const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([46.85, 8.2], 7);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 18 }).addTo(map);

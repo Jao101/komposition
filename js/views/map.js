@@ -2,11 +2,12 @@ import { S, mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { years } from "../lib/stats.js";
 import { num } from "../lib/format.js";
-import { makeMap, lineOf, ensureRoutes, needsRoute } from "../maps.js";
+import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { isActive, delayOf, refreshDelay } from "../live.js";
 import { positionOf, clusterNear } from "../lib/livepos.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
+import { keepAwake } from "../wakelock.js";
 import { hm, arrTz } from "../lib/format.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
@@ -15,7 +16,8 @@ const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 let scope = "meine", year = "";
 
-export function mapView() {
+export function mapView(pre) {
+  if (pre === "live") scope = "live";
   let map, layer;
   const trips = () => (scope === "live" ? liveTrips() : (scope === "meine" ? mine() : S.trips).filter((t) => !year || t.traveled_on.startsWith(year)));
   const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button></div></div>
@@ -33,6 +35,8 @@ export function mapView() {
   function drawLive() {
     liveLayer.clearLayers();
     const now = Date.now(), out = [], items = [];
+    // Eigene Fahrt läuft und «Unterwegs» ist offen: Bildschirm anlassen
+    keepAwake(scope === "live" && liveTrips(now).some((t) => t.user_id === S.me.id));
     for (const t of liveTrips(now)) {
       const p = positionOf(t, now, delayOf(t));
       if (!p) continue;
@@ -98,14 +102,18 @@ export function mapView() {
     title: "Karte", html: shell, keepScroll: true,
     refresh(main) { draw(main); },
     mount(main) {
-      map = makeMap(main.querySelector("#map")); layer = L.layerGroup().addTo(map); liveLayer = L.layerGroup().addTo(map); draw(main);
-      map.on("zoomend", () => map && drawLive());
+      let stop = false;
+      const start = () => {
+        if (stop) return;
+        map = makeMap(main.querySelector("#map")); layer = L.layerGroup().addTo(map); liveLayer = L.layerGroup().addTo(map); draw(main);
+        map.on("zoomend", () => map && drawLive());
+      };
+      if (window.L) start(); else leaflet().then(start, () => { main.querySelector("#map").innerHTML = '<div class="empty">Karte konnte nicht geladen werden.</div>'; });
       main.addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
         if (b.dataset.s) scope = b.dataset.s; else if (b.dataset.y !== undefined) year = b.dataset.y; else return;
         fit = true; main.querySelector("#mctl").innerHTML = String(controls()); draw(main);
       });
-      let stop = false;
       ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
       // Laufende Fahrten: alle 15 s weiterrücken und geteilte Standorte holen, Verspätung höchstens 1× pro Minute holen
       const tick = async () => {
@@ -123,7 +131,7 @@ export function mapView() {
       const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!stop && map) drawLive(); }); };
       const offRt = subscribeLive((r) => { locs = [...locs.filter((x) => x.user_id !== r.user_id), r]; redraw(); },
         (uid) => { if (uid) { locs = locs.filter((x) => x.user_id !== uid); redraw(); } });
-      return () => { stop = true; clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); map?.remove(); map = null; };
+      return () => { stop = true; keepAwake(false); clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); map?.remove(); map = null; };
     },
   };
 }
