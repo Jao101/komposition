@@ -31,8 +31,38 @@ export function parseEvn(raw) {
   return { kind, uic: d.slice(0, 2), series: d.slice(5, 8), number: `${d.slice(5, 8)} ${d.slice(8, 11)}`, evn: d };
 }
 
+const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));
+
 /**
- * Sucht alle EVNs in einer beliebigen OTD-Antwort.
+ * Liest die Antwort des Formation Service v2 (formations[].formationVehicles[]) und gibt nur die Fahrzeuge
+ * zurück, die auf der eigenen Strecke im Zug sind: Halt beim Einstieg und (falls bekannt) beim Ausstieg.
+ * Ohne diese Struktur (unbekanntes Format) → null, dann gilt die tolerante Suche unten.
+ * from/to: { n: Name, id?: UIC-Nummer }.
+ */
+export function unitsOnRide(json, from, to) {
+  const forms = json?.formations;
+  if (!Array.isArray(forms) || !forms.some((f) => Array.isArray(f?.formationVehicles))) return null;
+  const vehicles = forms.flatMap((f) => f?.formationVehicles || []);
+  const stopsOfV = (v) => (v.formationVehicleAtScheduledStops || []).map((x) => x.stopPoint);
+  const knows = (q) => q && vehicles.some((v) => stopsOfV(v).some((sp) => sameStop(sp, q)));
+  const useFrom = knows(from), useTo = knows(to);
+  const units = new Set(), coaches = new Set();
+  for (const v of vehicles) {
+    const sps = stopsOfV(v);
+    if (useFrom && !sps.some((sp) => sameStop(sp, from))) continue;
+    if (useTo && !sps.some((sp) => sameStop(sp, to))) continue;
+    const id = v.vehicleIdentifier || {};
+    const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
+    const unit = parent?.kind === "unit" ? parent : own?.kind === "unit" ? own : null;
+    if (unit) units.add(unit.number);
+    else if (own && !/^0000/.test(own.evn)) coaches.add(own.evn);
+  }
+  return { units: [...units], coaches: coaches.size, filtered: useFrom || useTo };
+}
+
+/**
+ * Sucht alle EVNs in einer beliebigen OTD-Antwort (Notlösung, falls das Format unbekannt ist).
  * Laut Dokumentation haben Teile eines Gliederzugs oft nur eine «generierte» EVN und verweisen mit einer
  * Parent-EVN auf die echte. Darum: Felder mit «parent…evn» zählen zuerst; gibt es keine, gelten die normalen «evn»-Felder.
  * Die genauen Feldnamen der echten Antwort sind NICHT verifiziert (kein API-Schlüssel); deshalb bewusst tolerant.
