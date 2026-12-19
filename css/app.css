@@ -259,3 +259,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 /* Feinschliff: Zoom-Knöpfe der Karte auf Touch gross genug */
 @media(pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}}
 .trip .together{margin-top:8px}
+/* Laufende Fahrten auf der Karte */
+.livepin{display:grid;place-items:center;border-radius:50%;background:var(--card,#fff);border:3px solid #2563eb;box-shadow:0 1px 4px rgba(0,0,0,.35);animation:livepulse 1.8s infinite;cursor:pointer}
+.livepin.own{border-color:var(--ac)}
+.livepin span{font-size:15px;line-height:1}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.45)}100%{box-shadow:0 0 0 12px transparent}}
+@media (prefers-reduced-motion:reduce){.livepin{animation:none}}
