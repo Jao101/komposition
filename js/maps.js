@@ -26,6 +26,17 @@ export function makeMap(el) {
   return map;
 }
 
+/** Marker gleitend an einen neuen Punkt schieben (linear, ms lang). Grosse Sprünge ohne Animation. */
+export function glide(m, to, ms = 1000) {
+  const a = m.getLatLng(); cancelAnimationFrame(m._glide);
+  const dl = to[0] - a.lat, dn = to[1] - a.lng;
+  if (Math.abs(dl) < 1e-7 && Math.abs(dn) < 1e-7) return;
+  if (Math.hypot(dl, dn) > 0.05 || document.hidden || !window.requestAnimationFrame) return void m.setLatLng(to);
+  const t0 = performance.now();
+  const step = (now) => { const k = Math.min(1, (now - t0) / ms); m.setLatLng([a.lat + dl * k, a.lng + dn * k]); if (k < 1) m._glide = requestAnimationFrame(step); };
+  m._glide = requestAnimationFrame(step);
+}
+
 export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((s) => s.c);
 
 export { ROUTE_VERSION, needsRoute };

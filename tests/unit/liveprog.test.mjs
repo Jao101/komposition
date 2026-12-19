@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveProgress, fillDelays, pointAt } from "../../js/lib/liveprog.js";
+import { liveProgress, fillDelays, pointAt, speedOf } from "../../js/lib/liveprog.js";
 
 const T0 = Date.parse("2026-12-19T10:00:00Z"), at = (m) => new Date(T0 + m * 6e4).toISOString(), now = (m) => T0 + m * 6e4;
 // Linie Süd → Nord (0.01° ≈ 1.11 km), Halte A (0'), B (10', bei 2/3), C (15')
@@ -36,7 +36,30 @@ test("liveProgress: GPS schlägt den Fahrplan", () => {
   assert.equal(far.src, "plan", "weit weg von der Linie zählt nicht");
 });
 
+test("liveProgress: mit GPS-Tempo rollt der Zug zwischen zwei Punkten weiter, aber nicht über den Halt", () => {
+  const g = { lat: 47.25, lon: 8.5, acc: 20, at: now(5), v: 30 }; // 30 m/s = 108 km/h
+  const a = liveProgress({ ...base, delays: [], now: now(5), gps: g });
+  const b = liveProgress({ ...base, delays: [], now: now(5) + 10e3, gps: g });
+  assert.ok(Math.abs(b.km - a.km - 0.3) < 0.01, `${a.km} → ${b.km}`);
+  const c = liveProgress({ ...base, delays: [], now: now(5) + 60e3, gps: g });
+  assert.ok(Math.abs(c.km - a.km - 0.6) < 0.01, "höchstens 20 s weiterrollen");
+  const nearB = { lat: 47.199, lon: 8.5, acc: 20, at: now(9), v: 30 };
+  const d = liveProgress({ ...base, delays: [], now: now(9) + 15e3, gps: nearB });
+  assert.ok(d.km <= d.stopKm[1] + 1e-9, "hält am nächsten Halt an");
+  const slow = liveProgress({ ...base, delays: [], now: now(5) + 10e3, gps: { ...g, v: 1 } });
+  assert.equal(slow.km, a.km, "steht (fast) still: kein Weiterrollen");
+});
+
 test("pointAt: Punkt bei km", () => {
   const p = pointAt(line, 0.5 * 111.2 * 0.3);
   assert.ok(Math.abs(p[0] - 47.15) < 0.002, String(p));
+});
+
+test("speedOf: Tempo vom Gerät, sonst aus zwei Punkten, Ausreisser und ungenaue Punkte zählen nicht", () => {
+  assert.equal(speedOf(null, { lat: 47, lon: 8, acc: 5, speed: 25, at: 0 }), 25);
+  const a = { lat: 47, lon: 8.5, acc: 10, at: 0 }, b = { lat: 47.001, lon: 8.5, acc: 10, at: 5000 }; // 111 m in 5 s
+  assert.ok(Math.abs(speedOf(a, b) - 22.2) < 0.3, String(speedOf(a, b)));
+  assert.equal(speedOf(a, { ...b, acc: 500 }, 7), 7, "ungenau: altes Tempo bleibt");
+  assert.equal(speedOf(a, { ...b, lat: 48 }, 7), 7, "Sprung: Ausreisser");
+  assert.equal(speedOf(null, { ...b, speed: 30 }, 20), 26, "geglättet");
 });

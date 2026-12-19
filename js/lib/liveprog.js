@@ -40,7 +40,8 @@ export function fillDelays(delays, n) {
 
 /**
  * line: [[lat, lon]…] (Strecke oder Halte), stops: [{ n, c, t }] (t = Fahrplanzeit), delays: Minuten pro Halt (null = unbekannt),
- * dep/arr: geplante Abfahrt/Ankunft, gps: { lat, lon, acc, at } (optional, nur wenn frisch).
+ * dep/arr: geplante Abfahrt/Ankunft, gps: { lat, lon, acc, at, v } (optional, nur wenn frisch; v = Tempo in m/s).
+ * Mit Tempo rollt die Position zwischen zwei GPS-Punkten weiter (höchstens 20 s und nie über den nächsten Halt hinaus).
  * → { km, total, f, next, eta: [ms pro Halt], status: "before" | "running" | "arrived", src: "gps" | "plan", point }
  */
 export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), gps = null }) {
@@ -77,7 +78,12 @@ export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), 
   // GPS: echte Position, wenn frisch (≤ 3 Min.), genau genug und nahe an der Linie
   if (gps && L.length > 1 && now - (gps.at || 0) < 3 * 6e4 && (gps.acc || 0) < 1000) {
     const p = project(L, C, [gps.lat, gps.lon]);
-    if (p.off < 1.5) { km = p.km; src = "gps"; status = km >= total - 0.3 ? "arrived" : km < 0.2 && status === "before" ? "before" : "running"; }
+    if (p.off < 1.5) {
+      km = p.km; src = "gps";
+      const age = Math.min(20, (now - (gps.at || now)) / 1000);
+      if (gps.v > 2 && age > 0) { const stopAt = K.find((k) => k > km + 0.05) ?? total; km = Math.min(stopAt, km + (gps.v * age) / 1000); }
+      status = km >= total - 0.3 ? "arrived" : km < 0.2 && status === "before" ? "before" : "running";
+    }
   }
   let next = n - 1;
   for (let i = 1; i < n; i++) {
@@ -85,4 +91,17 @@ export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), 
   }
   if (status === "before") next = 0;
   return { km, total, f: total ? Math.max(0, Math.min(1, km / total)) : 0, next, eta, stopKm: K, status, src, point: pointAt(L, km, C) };
+}
+
+const R = 6371e3, rad = (d) => (d * Math.PI) / 180;
+const meters = (a, b) => { const x = rad(b.lon - a.lon) * Math.cos(rad((a.lat + b.lat) / 2)), y = rad(b.lat - a.lat); return Math.hypot(x, y) * R; };
+/** Tempo in m/s: vom Gerät, sonst aus den letzten zwei Punkten; leicht geglättet. Ungenaue Punkte zählen nicht. */
+export function speedOf(prev, cur, last = null) {
+  let v = cur.speed != null && Number.isFinite(cur.speed) && cur.speed >= 0 ? cur.speed : null;
+  if (v == null && prev) {
+    const dt = (cur.at - prev.at) / 1000;
+    if (dt >= 1 && dt < 60 && (cur.acc || 0) < 100 && (prev.acc || 0) < 100) v = meters(prev, cur) / dt;
+  }
+  if (v == null || v > 120) return last; // > 430 km/h: Ausreisser
+  return last == null ? v : last * 0.4 + v * 0.6;
 }
