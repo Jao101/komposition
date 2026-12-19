@@ -6,7 +6,7 @@ import { makeMap, lineOf, ensureRoutes, needsRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { isActive, delayOf, refreshDelay } from "../live.js";
 import { positionOf, clusterNear } from "../lib/livepos.js";
-import { livePositions, ownPos, onOwnPos } from "../locshare.js";
+import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
 import { hm, arrTz } from "../lib/format.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
@@ -116,7 +116,14 @@ export function mapView() {
       };
       tick();
       const iv = setInterval(tick, 15000), offOwn = onOwnPos(() => !stop && map && drawLive());
-      return () => { stop = true; clearInterval(iv); offOwn(); map?.remove(); map = null; };
+      // Zug-Symbole alle 5 s weiterrücken (nur Rechnen, keine Abfrage)
+      const iv2 = setInterval(() => { if (!stop && map && !document.hidden && liveTrips().length) drawLive(); }, 5000);
+      // Standorte anderer sofort, sobald sie gesendet werden (Realtime)
+      let raf = 0;
+      const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!stop && map) drawLive(); }); };
+      const offRt = subscribeLive((r) => { locs = [...locs.filter((x) => x.user_id !== r.user_id), r]; redraw(); },
+        (uid) => { if (uid) { locs = locs.filter((x) => x.user_id !== uid); redraw(); } });
+      return () => { stop = true; clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); map?.remove(); map = null; };
     },
   };
 }

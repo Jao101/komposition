@@ -9,7 +9,7 @@ export const shareOn = () => { try { return localStorage.getItem(KEY) !== "0"; }
 export const setShare = (on) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* privat */ } sync(); if (!on) clearOwn(); };
 
 let watch = null, trip = null, lastSent = 0, lastPos = null, missing = false;
-const EVERY = 15e3, FRESH = 10 * 6e4;
+const EVERY = 5e3, FRESH = 10 * 6e4; // GPS höchstens alle 5 s senden
 
 /** Laufende eigene Fahrt, die geteilt werden darf. */
 export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private && isActive(t, now)) || null;
@@ -64,7 +64,23 @@ export async function livePositions() {
 let iv = null;
 export function startLocShare() {
   if (iv) return;
-  iv = setInterval(sync, EVERY);
+  iv = setInterval(sync, 15e3);
   document.addEventListener("visibilitychange", sync);
   sync();
+}
+
+/**
+ * Standorte in Echtzeit (Supabase Realtime). onRow(row) bei neuem/geändertem Standort, onGone(user_id) beim Löschen.
+ * Realtime prüft die Policies; ohne Freigabe der Tabelle kommt einfach nichts (die Karte holt dann alle 15 s ab).
+ * Gibt eine Abmelde-Funktion zurück.
+ */
+export function subscribeLive(onRow, onGone) {
+  if (missing || !sb.channel) return () => {};
+  const ch = sb.channel("live-positions")
+    .on("postgres_changes", { event: "*", schema: "public", table: "live_positions" }, (m) => {
+      if (m.eventType === "DELETE") onGone?.(m.old?.user_id);
+      else if (m.new?.user_id) onRow(m.new);
+    })
+    .subscribe();
+  return () => { sb.removeChannel(ch); };
 }
