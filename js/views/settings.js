@@ -23,8 +23,8 @@ export function settingsView() {
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>
     <div class="card"><h3>Fahrzeugsuche testen</h3><p class="mu">Fragt für die nächsten Züge ab einem Bahnhof die Formationsdaten ab und zeigt, was der Dienst antwortet.</p>
-      <label class="f">Bahnhof</label><input id="ft-st" value="Arth-Goldau">
-      <label class="f">Betreiber</label><select id="ft-evu">${["SOB", "SBBP", "BLSP", "THURBO", "RhB", "ZB", "SZU", "MBC", "TPF", "TRN"].map((e) => html`<option>${e}</option>`)}</select>
+      <label class="f">Bahnhof</label><input id="ft-st" value="Arth-Goldau" aria-label="Bahnhof">
+      <label class="f">Betreiber</label><select id="ft-evu" aria-label="Betreiber">${["SOB", "SBBP", "BLSP", "THURBO", "RhB", "ZB", "SZU", "MBC", "TPF", "TRN"].map((e) => html`<option>${e}</option>`)}</select>
       <button class="btn s" data-ftest style="margin-top:8px">Testen</button><div id="ft-out" class="list" style="margin-top:8px"></div></div>
     <div class="card"><h3>Über Komposition</h3><p class="mu" style="margin:0">Freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
       <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter.</p></div></div>`;
