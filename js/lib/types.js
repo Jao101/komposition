@@ -79,10 +79,10 @@ export function unitsOnRide(json, from, to) {
     const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
     // Schmalspur (z. B. RhB): Ersatz-EVN. Erkennbar an einer Hausnummer unter 7 Stellen (echte EVN: 7 Stellen)
     // oder an einer Baureihe, die mit 0 beginnt. Dann zählen Typ (Ge, ABe …) und Hausnummer.
-    // Wagen eines Triebzugs zeigen mit der Parent-EVN auf den Endwagen; gezählt wird nur dieser.
+    // Der Endwagen (Parent) ist oft ein Steuerwagen (ABt, At); gezählt wird darum der Wagen mit Antrieb (ABe, Be, Ge).
+    // Mehrere Triebwagen desselben Zugs ergeben dieselbe Nummer und werden über den Namen zusammengefasst.
     if (own && (own.series[0] === "0" || (id.vehicleNumber && String(id.vehicleNumber).length < 7))) {
-      const lead = !id.parentEvn || parseEvn(id.parentEvn)?.evn === own.evn;
-      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber && lead) units.add(localName(id.typeCodeName, id.vehicleNumber));
+      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber) units.add(localName(id.typeCodeName, id.vehicleNumber));
       else coaches.add(own.evn);
       continue;
     }

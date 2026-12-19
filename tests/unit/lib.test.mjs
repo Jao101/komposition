@@ -262,4 +262,9 @@ test("unitsOnRide RhB Capricorn und Glacier Express (echte Antworten, gekürzt)"
   // GEX 905: Glacier-Wagen haben Ersatz-EVN mit «Baureihe» 104, aber nur 6-stellige Hausnummer
   const gex = { formations: [{ formationVehicles: [v("808500006206", "808500006206", "Ge", "620"), v("918501040458", "808500006206", "Ap", "104045"), v("918501038353", "808500006206", "WRp", "103835"), v("918501040656", "808500006206", "Bp", "104065")] }] };
   assert.deepEqual(unitsOnRide(gex, null, null), { units: ["Ge 4/4 II 620"], coaches: 3, filtered: false });
+  // Endwagen ist ein Steuerwagen (ABt / At): S1 1547 und S2 1513 ab Schiers
+  const s1 = { formations: [{ formationVehicles: [v("808500318023", "808500318023", "ABt", "31802"), v("808500312026", "808500318023", "B", "31202"), v("808500316027", "808500318023", "Bi", "31602"), v("808500310020", "808500318023", "ABe", "31002")] }] };
+  assert.deepEqual(unitsOnRide(s1, null, null), { units: ["ABe 4/16 3102"], coaches: 3, filtered: false });
+  const s2 = { formations: [{ formationVehicles: [v("808500318494", "808500318494", "At", "31849"), v("808500317496", "808500318494", "B", "31749"), v("808500316498", "808500318494", "Bi", "31649"), v("808500310491", "808500318494", "Be", "31049")] }] };
+  assert.deepEqual(unitsOnRide(s2, null, null), { units: ["ABe 4/16 Capricorn 3149"], coaches: 3, filtered: false });
 });
