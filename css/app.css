@@ -319,3 +319,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-car.first { border-color: #d4a017; background: color-mix(in srgb, #facc15 14%, var(--card, #fff)); }
 .lv-car.lok { opacity: .7; }
 .lv-car.me { border-color: var(--ac, #c8102e); box-shadow: 0 0 0 2px var(--ac, #c8102e); }
+.lv-my { display: block; color: inherit; text-decoration: none; border-left: 4px solid var(--ok, #16a34a); }
+.lv-my.cn-knapp { border-left-color: #d97706; }
+.lv-my.cn-weg { border-left-color: var(--bad, #dc2626); }
+.lv-my.cn-ok .cn-tag { background: color-mix(in srgb, var(--ok, #16a34a) 15%, transparent); color: var(--ok, #16a34a); }
+.lv-my.cn-knapp .cn-tag { background: color-mix(in srgb, #d97706 18%, transparent); color: #b45309; }
+.lv-my.cn-weg .cn-tag { background: color-mix(in srgb, var(--bad, #dc2626) 15%, transparent); color: var(--bad, #dc2626); }

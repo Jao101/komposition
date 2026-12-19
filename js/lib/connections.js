@@ -17,3 +17,18 @@ export function connectionsAt(board, { arr, train = "", now = Date.now(), max = 
   return out.sort((a, b) => a.dep - b.dep).slice(0, max);
 }
 export const CONN_TEXT = { ok: "erreichbar", knapp: "knapp", weg: "weg" };
+
+// ---------- Gewählter Anschluss (eingecheckte Folgefahrt) ----------
+const nn = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+/** Eigene Folgefahrt: zuerst über previous_id, sonst gleiche Person ab dem Ziel, Abfahrt bis 90 Min. nach der Ankunft. */
+export function nextTrip(t, trips) {
+  const later = trips.filter((o) => o.id !== t.id && o.user_id === t.user_id);
+  const byLink = later.find((o) => o.previous_id === t.id);
+  if (byLink) return byLink;
+  const arr = Date.parse(t.arr);
+  if (!Number.isFinite(arr)) return null;
+  return later.filter((o) => nn(o.from_station) === nn(t.to_station) && Date.parse(o.dep) >= arr - 5 * 6e4 && Date.parse(o.dep) <= arr + 90 * 6e4)
+    .sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep))[0] || null;
+}
+/** Zustand eines gewählten Anschlusses: buf = echte Umsteigezeit, plan = geplante (Minuten). Was der Fahrplan vorsieht, gilt als machbar. */
+export const connStatus = (buf, plan) => (buf >= Math.min(plan, 5) ? "ok" : buf >= 2 ? "knapp" : "weg");

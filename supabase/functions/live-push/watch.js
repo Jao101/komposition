@@ -1,3 +1,5 @@
+import { connStatus } from "./connections.js";
+
 // Was hat sich an einer laufenden Fahrt geändert? Reine Funktion (getestet in tests/unit/livewatch.test.mjs).
 // trip = { from_station, to_station, stops: [{ n }], dep, arr }, live = Antwort von parseTripLive, prev = letzter Zustand (oder null).
 // Gibt { state, msgs: [{ kind, title, body }] } zurück. Meldet nur Änderungen, nie zweimal dasselbe.
@@ -19,6 +21,7 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
   const state = {
     d, cancelled: !!live?.cancelled, goneA: !!A?.notServiced, goneB: !!B?.notServiced,
     plA: A?.quay || null, plB: B?.quay || null, near: !!p.near, done: now > arrEst + 5 * MIN,
+    ae: arrEst, de: depEst, refA: A?.ref || null,
   };
   if (state.cancelled && !p.cancelled) msgs.push({ kind: "cancel", title: "Zug fällt aus", body: `${trip.from_station} → ${trip.to_station}. Prüfe deine Verbindung.` });
   if (!state.cancelled) {
@@ -36,4 +39,23 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
   state.told = msgs.some((m) => m.kind === "delay") ? d : p.told ?? 0;
   if (state.plA === null) state.plA = p.plA ?? null;
   return { state, msgs };
+}
+
+/**
+ * Gewählter Anschluss: t = Zubringer, n = eingecheckte Folgefahrt, ae = echte Ankunft von t, de = echte Abfahrt von n (ms),
+ * plB = Ankunftsgleis von t, plA = Abfahrtsgleis von n, prev = letzter Anschluss-Zustand, alts = Alternativen als Text (nur bei «weg» gebraucht).
+ * Meldet nur, wenn sich der Zustand ändert (ok → knapp → weg, oder wieder sicher).
+ */
+/** @param {{ t: any, n: any, ae: number, de: number, plA?: string | null, plB?: string | null, prev?: any, alts?: string[], now?: number }} o */
+export function connWatch({ t, n, ae, de, plA, plB, prev, alts = [], now = Date.now() }) {
+  const plan = Math.floor((Date.parse(n.dep) - Date.parse(t.arr)) / MIN), buf = Math.floor((de - ae) / MIN);
+  const s = connStatus(buf, Number.isFinite(plan) ? plan : 5), msgs = [];
+  const label = `${[n.category, n.train].filter(Boolean).join(" ")} nach ${n.to_station}`.trim(), at = n.from_station;
+  const gl = plB && plA ? ` (Gleis ${plB} → ${plA})` : plA ? ` (ab Gleis ${plA})` : "";
+  if (now < ae && s !== (prev?.s ?? "ok")) {
+    if (s === "knapp") msgs.push({ kind: "conn", title: `Anschluss knapp: ${label}`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}.` });
+    if (s === "weg") msgs.push({ kind: "conn", title: `Anschluss weg: ${label}`, body: alts.length ? `Alternative ab ${at}: ${alts.join(" · ")}` : `Prüfe die nächsten Abfahrten in ${at}.` });
+    if (s === "ok") msgs.push({ kind: "conn", title: `Anschluss wieder sicher: ${label}`, body: `${buf} Min. zum Umsteigen in ${at}${gl}.` });
+  }
+  return { conn: { s: now < ae ? s : prev?.s ?? s, buf, id: n.id }, msgs };
 }
