@@ -71,6 +71,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
+    if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); return log.ojpLive ? json(route, log.ojpLive) : json(route, { error: "no_calls" }, 502); }
     if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
@@ -289,6 +290,31 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   const c1 = await page.textContent("#lvclock"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("#lvclock")), "Uhr läuft nicht");
   await page.waitForSelector("#lvmap .livepin");
   await page.waitForTimeout(400); await shot(page, "45-live-seite");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live Schweiz (OJP): Gleisänderung, Halt fällt aus, Meldung, Verspätung pro Halt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Stäfa", 47.2396, 8.7232, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { ojp: { j: "ch:1:sjyid:100001:18566-001", d: today } } }));
+  const c = (name, plan, late, quay, quayPlan, extra = {}) => ({ name, ref: "x", order: 0, arr: iso(plan), arrEst: iso(plan + late), dep: iso(plan), depEst: iso(plan + late), quay, quayPlan, notServiced: false, ...extra });
+  log.ojpLive = { cancelled: false, deviation: false, calls: [c("Rapperswil", -10, 2, "2", "2"), c("Stäfa", -2, 4, "1", "1"), c("Meilen", 6, 4, "3", "2", { notServiced: true }), c("Zürich HB", 20, 5, "41/42", "33")],
+    situations: [{ summary: "Bauarbeiten Zürich HB", detail: "Gleisänderungen möglich." }] };
+  await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 });
+  await page.goto(BASE); await page.waitForSelector(".card.live");
+  await page.waitForFunction(() => document.querySelector(".card.live")?.textContent.includes("+5'") && document.querySelector(".card.live")?.textContent.includes("GPS"), null, { timeout: 8000 }).catch(() => {});
+  const card = (await page.textContent(".card.live")).replace(/\s+/g, " ");
+  ok(card.includes("+5'"), "Verspätung am Ziel fehlt: " + card);
+  ok(card.includes("Nächster Halt fällt aus"), "Hinweis fehlt: " + card);
+  ok((log.ojpLiveHits || []).includes("ch:1:sjyid:100001:18566-001"), "OJP live nicht gefragt");
+  ok(!(log.board || []).length, "Abfahrtstafel trotz OJP gefragt");
+  await page.click(".card.live"); await page.waitForSelector(".lv-name");
+  await page.waitForSelector(".lv-alert");
+  ok((await page.textContent(".lv-msg")).includes("Bauarbeiten Zürich HB"), "Meldung fehlt");
+  const list = (await page.textContent("#lvrest")).replace(/\s+/g, " ");
+  ok(list.includes("Meilen fällt aus") && list.includes("Gl. 41/42 33"), "Halte-Liste: " + list);
+  await page.waitForTimeout(400); await shot(page, "46-live-ojp");
   eq(log.errors, []); await ctx.close();
 });
 

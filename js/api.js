@@ -156,6 +156,8 @@ export async function formationTest({ evu, date, train }) {
   if (!r.ok) { let msg = body.detail || body.error || ""; try { msg = JSON.parse(msg).error || msg; } catch { /* Text */ } return { ok: false, status: body.status || r.status, msg: String(msg).slice(0, 160) }; }
   return { ok: true, ...(unitsOnRide(body, null, null) || extractUnits(body)), raw: body };
 }
+/** Live-Daten einer Fahrt aus OJP: { cancelled, calls: [{ name, ref, arr, arrEst, dep, depEst, quay, quayPlan, notServiced }], situations }. */
+export const ojpLive = (journey, day) => fn("timetable", { live: 1, journey, day });
 export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
 // Linie(n) als Linienstücke ablegen (eine Fahrt oder alle). Fehler sind egal: dann gibt es einfach keine Stücke.

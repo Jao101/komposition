@@ -30,7 +30,7 @@ export function liveView(id) {
     if (!x) return [html`<div class="card">${emptyBox("🚆", "Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, ""];
     const S0 = x.stops || [], gps = gpsOf(x), p = progressOf(x, now, gps), arr = p.eta.at(-1);
     const dArr = Math.round((arr - +new Date(x.arr)) / 6e4) || 0, z = (i) => S0[i]?.z || (i === S0.length - 1 ? arrTz(x) : undefined);
-    const ns = p.status === "before" ? S0[0] : S0[p.next], nEta = p.status === "before" ? p.eta[0] : p.eta[p.next], nPl = p.platforms[p.status === "before" ? 0 : p.next];
+    const ns = p.status === "before" ? S0[0] : S0[p.next], nEta = p.status === "before" ? p.eta[0] : p.eta[p.next], nI = p.status === "before" ? 0 : p.next, nPl = p.platforms[nI], nChg = nPl && p.platformPlan[nI] && p.platformPlan[nI] !== nPl;
     const own = x.user_id === S.me.id, running = isActive(x, now);
     clockTz = z(p.status === "before" ? 0 : p.next) || arrTz(x) || "Europe/Zurich";
     const mates = ridesWith(x, S.trips).map((o) => o.rider);
@@ -39,11 +39,13 @@ export function liveView(id) {
       ? html`<div class="lv-next"><div class="lv-sm">Angekommen</div><div class="lv-name">${x.to_station}</div><div>${hm(arr, arrTz(x))}</div></div>`
       : html`<div class="lv-next"><div class="lv-sm">${p.status === "before" ? `Abfahrt ab ${S0[0]?.n || x.from_station}` : "Nächster Halt"}</div>
           <div class="lv-name">${p.status === "before" ? hm(nEta, z(0)) : ns?.n || x.to_station}</div>
-          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">${p.status !== "before" && Number.isFinite(nEta) ? html`<span>${hm(nEta, z(p.next))}</span>` : ""}<b>${Number.isFinite(nEta) ? inMin(nEta, now) : ""}</b>${nPl ? html`<span class="lv-pl">Gleis ${nPl}</span>` : ""}</div></div>`;
+          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">${p.status !== "before" && Number.isFinite(nEta) ? html`<span>${hm(nEta, z(p.next))}</span>` : ""}<b>${Number.isFinite(nEta) ? inMin(nEta, now) : ""}</b>${nPl ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[nI]}</s>` : ""}</span>` : ""}</div>${p.gone[nI] ? html`<div class="lv-alert">Halt fällt aus</div>` : ""}</div>`;
     return [html`${head}${big}
       <div class="lv-prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
       <div class="row lv-sm" style="margin-top:4px"><span class="grow">${Math.round(p.km)} von ${Math.round(p.total)} km</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div></div>
+      ${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && p.status !== "before" ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}
+      ${p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : ""}
       <div class="card row"><div class="grow"><div class="mu">Ankunft ${x.to_station}</div><b style="font-size:22px">${hm(arr, arrTz(x))}</b> ${dArr > 0 ? html`<b class="bad">+${dArr}'</b>` : html`<b class="ok">pünktlich</b>`}</div>
         <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px">${p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", "")}</b></div></div>
       ${mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : ""}`, html`
@@ -52,7 +54,7 @@ export function liveView(id) {
         const plan = i === 0 && x.dep ? +new Date(x.dep) : i === S0.length - 1 && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0;
         return html`${cur ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${cur ? "cur" : ""}">
           <span class="lv-t">${Number.isFinite(plan) ? hm(plan, z(i)) : ""}${d > 0 ? html`<b class="bad">${hm(p.eta[i], z(i))}</b>` : ""}</span>
-          <span class="lv-dot"></span><b class="grow">${s.n}</b>${p.platforms[i] ? html`<span class="mu">Gl. ${p.platforms[i]}</span>` : ""}</div>`;
+          <span class="lv-dot"></span><b class="grow ${p.gone[i] ? "gone" : ""}">${s.n}${p.gone[i] ? html` <span class="bad" style="font-weight:600">fällt aus</span>` : ""}</b>${p.platforms[i] ? (p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i] ? html`<span class="bad" title="Gleisänderung">Gl. ${p.platforms[i]} <s class="mu">${p.platformPlan[i]}</s></span>` : html`<span class="mu">Gl. ${p.platforms[i]}</span>`) : ""}</div>`;
       })}</div></div>
       <a class="btn s" href="#/fahrt/${x.id}">Fahrt-Details</a>`];
   }
