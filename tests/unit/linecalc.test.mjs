@@ -30,3 +30,26 @@ test("computeLine: Routing-Ausfall → nicht final; saveFields ohne Version", as
   assert.equal(saveFields({ details: {} }, { ...r, final: true }).details.rv, ROUTE_VERSION);
   assert.ok(needsRoute({ route: [[1, 1]], details: { rv: ROUTE_VERSION - 1 } }));
 });
+
+test("computeLine: Zug ins Ausland (rs trx) → Schweizer Teil aus dem SBB-Verlauf, Rest aus dem Laufweg von Transitous, ohne Routing", async () => {
+  const buchs = { n: "Buchs SG", c: [47.16973, 9.47851] }, fk = { n: "Feldkirch", c: [47.24098, 9.6041] }, bl = { n: "Bludenz", c: [47.15518, 9.81415] };
+  const ojp = [buchs.c, [47.2, 9.53], fk.c];
+  const trx = [buchs.c, [47.21, 9.54], fk.c, [47.2, 9.7], [47.18, 9.76], bl.c];
+  const calls = [];
+  const io = { track: async () => ({ line: ojp }), route: async (cs) => { calls.push(cs); return { km: 1, line: cs, failed: 0 }; } };
+  const t = { id: 2, category: "RJX", stops: [buchs, fk, bl], route: trx, details: { ojp: { j: "x", d: "2026-12-18" }, rs: "trx" } };
+  assert.ok(needsRoute(t));
+  const r = await computeLine(t, [], io);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(r.line, [buchs.c, [47.2, 9.53], fk.c, [47.2, 9.7], [47.18, 9.76], bl.c]);
+  assert.equal(r.rs, "mix");
+  const f = saveFields(t, r);
+  assert.equal(f.details.rs, "mix"); assert.equal(f.details.rv, ROUTE_VERSION);
+  // SBB-Verlauf fällt aus: ganz aus dem Laufweg von Transitous
+  const r2 = await computeLine(t, [], { ...io, track: async () => null });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(r2.line, trx);
+  // ohne Vorlage (normale Fahrt): Abschnitt ohne SBB-Verlauf wird geroutet
+  await computeLine({ ...t, details: { ojp: t.details.ojp } }, [], io);
+  assert.equal(calls.length, 1);
+});

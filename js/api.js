@@ -88,7 +88,7 @@ export async function realTargets(board, st) {
  * Zug ab der Schweiz ins Ausland: die Schweizer Dienste hören kurz nach der Grenze auf (z. B. IC 284 «nach Singen», fährt bis Stuttgart).
  * Ob ein Zug ins Ausland fährt, lässt sich aus den Schweizer Daten nicht sicher ablesen; darum wird bei jedem Fern- und Regionalzug nachgeschaut.
  * Derselbe Zug wird in Transitous gesucht (gleiche Nummer und Abfahrt) und seine weiteren Halte angehängt.
- * Ergebnis: verlängerte Halteliste oder null.
+ * Ergebnis: { passList: verlängerte Halteliste, line: Laufweg aus Transitous } oder null.
  */
 export async function extendAbroad(j, st) {
   if (!st?.coordinate?.x || !j.stop?.departure) return null;
@@ -96,7 +96,7 @@ export async function extendAbroad(j, st) {
   let best = null;
   for (const c of C.slice(0, 2)) { const t = await tripTr(c).catch(() => null); if (t && (!best || t.passList.length > best.passList.length)) best = t; }
   const out = best && extendPassList(j.passList, best.passList);
-  return out && out.length > j.passList.length ? out : null;
+  return out && out.length > j.passList.length ? { passList: out, line: best.line || null } : null;
 }
 const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {

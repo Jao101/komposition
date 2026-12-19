@@ -7,7 +7,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { ferryRoute, lengthKm } from './ferry.js';
 import { pickSegment, join } from './segments.js';
-import { tripInfoXML, parseTrack, sliceTrackVia } from './ojp.js';
+import { tripInfoXML, parseTrack, sliceTrackVia, sliceTrackPart } from './ojp.js';
 import { computeLine, saveFields, needsRoute, ROUTE_VERSION } from './lib/linecalc.js';
 import { infoOf } from './lib/modes.js';
 
@@ -45,7 +45,7 @@ async function ojpTrack(journey: string, day: string, stops: number[][]) {
   if (!key) return null;
   const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripInfoXML(journey, day), signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r?.ok) return null;
-  const line = sliceTrackVia(parseTrack(await r.text()), stops as [number, number][]);
+  const full = parseTrack(await r.text()), line = sliceTrackVia(full, stops as [number, number][]) ?? sliceTrackPart(full, stops as [number, number][]);
   return line ? { line: line.map((c: number[]) => [+c[0].toFixed(5), +c[1].toFixed(5)]) } : null;
 }
 

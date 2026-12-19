@@ -137,5 +137,22 @@ export function sliceTrackVia(line, stops) {
   if (!best) return null;
   return [stops[0], ...line.slice(best.a + 1, best.b), stops[stops.length - 1]];
 }
+/**
+ * Wenn nicht alle Halte auf der Linie liegen (Züge ins Ausland: der SBB-Verlauf endet an der Grenze):
+ * das längste zusammenhängende Stück Halte, die nahe (1.5 km) an der Linie liegen, mindestens 2. Sonst null.
+ */
+export function sliceTrackPart(line, stops) {
+  if (!line || line.length < 2 || !stops || stops.length < 2) return null;
+  const near = stops.map((c) => line.some((p) => dm(p, c) <= 1500));
+  let best = null;
+  for (let i = 0; i < stops.length; i++) {
+    if (!near[i]) continue;
+    let j = i;
+    while (j + 1 < stops.length && near[j + 1]) j++;
+    if (j > i && (!best || j - i > best[1] - best[0])) best = [i, j];
+    i = j;
+  }
+  return best ? sliceTrackVia(line, stops.slice(best[0], best[1] + 1)) : null;
+}
 /** Teil der Linie zwischen Ein- und Ausstieg (Kurzform von sliceTrackVia). */
 export const sliceTrack = (line, from, to) => sliceTrackVia(line, [from, to]);
