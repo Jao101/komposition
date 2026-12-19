@@ -68,6 +68,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
+    if (p.startsWith("/functions/v1/formation") && log.fz) { (log.fzHits ||= []).push(u.search); return json(route, log.fz); }
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
@@ -338,6 +339,23 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.previous_id, 21); eq(r.category, "IC"); eq(r.to_station, "Lausanne");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live: Wagen und Sektor am Ziel aus der Wagenreihung", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
+  const sp = (name, sectors) => ({ sectors, stopPoint: { name }, track: "7" });
+  const car = (position, number, typeCodeName, a, b) => ({ position, number, formationVehicleAtScheduledStops: [sp("Rapperswil", a), sp("Zürich HB", b)], vehicleIdentifier: { evn: "94 85 0 000 000-0", typeCodeName }, vehicleProperties: {} });
+  log.fz = { formations: [{ formationVehicles: [car(1, 0, "Re460", "A", "D"), car(2, 1, "A", "A", "D"), car(3, 5, "WR", "B", "C"), car(4, 7, "B", "C", "B"), car(5, 9, "B", "D", "A")] }] };
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz", { timeout: 8000 });
+  const txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
+  ok(txt.includes("am Ziel Zürich HB") && txt.includes("Wagen 7: Sektor B") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Wagen: " + txt);
+  eq(await page.locator(".lv-car").count(), 5); eq(await page.locator(".lv-car.me").count(), 1);
+  ok((log.fzHits || [])[0]?.includes("train=18566"), "Formation nicht gefragt");
+  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "48-live-wagen");
   eq(log.errors, []); await ctx.close();
 });
 

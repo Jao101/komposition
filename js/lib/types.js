@@ -48,7 +48,7 @@ export function parseEvn(raw) {
 export const normNr = (s) => { s = String(s).trim(); const e = /^[\d\s-]+$/.test(s) && parseEvn(s); return e && e.kind === "unit" ? e.number : s; };
 
 const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));
+export const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));
 
 // Triebfahrzeug nach Schweizer Bezeichnung: Grossbuchstaben + e/m/h (Ge, ABe, BDe, Gem); Wagen sind A, B, WR, Bt …
 const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
@@ -69,7 +69,7 @@ export function localName(type, nr) {
  * from/to: { n: Name, id?: UIC-Nummer }.
  */
 // «formations» liegt oben in der Antwort; je nach Weg auch eingepackt (z. B. in «document»)
-function findFormations(o, depth = 0) {
+export function findFormations(o, depth = 0) {
   if (!o || typeof o !== "object" || depth > 3) return null;
   if (Array.isArray(o.formations)) return o.formations;
   for (const v of Object.values(o)) { const f = !Array.isArray(v) && findFormations(v, depth + 1); if (f) return f; }
