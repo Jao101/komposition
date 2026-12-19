@@ -57,7 +57,11 @@ function call(block) {
 }
 // Betreiber: OJP liefert nur die Nummer der Geschäftsorganisation (OperatorRef, z. B. "ojp:11"). Bestätigte Nummern -> Kurzname.
 // Unbekannte Nummern bleiben leer (statt «ojp:…» anzuzeigen) und werden von der Funktion protokolliert, damit wir sie ergänzen können.
-export const OPERATORS = { 11: "SBB", 838: "VZO" };
+// Transportunternehmen-Nummern (wie agency_id im Schweizer GTFS). Die Kürzel passen zu den EVU-Codes der Formationsdaten.
+export const OPERATORS = {
+  11: "SBB", 10785: "SBB", 33: "BLS", 82: "SOB", 65: "THURBO", 10492: "THURBO", 72: "RhB", 86: "ZB", 78: "SZU", 29: "MBC", 53: "TPF", 73: "TRN",
+  35: "BOB", 88: "RBS", 22: "AB", 838: "VZO", 801: "PostAuto", 849: "VBZ", 827: "Bernmobil", 151: "tl", 820: "VBL", 885: "VBSG",
+};
 export const operatorName = (ref) => OPERATORS[String(ref || "").replace(/^\D+/, "")] ?? "";
 // Kürzel wie bei opendata (js/lib/modes.js), damit das Verkehrsmittel stimmt, auch wenn der Name nur "733" heisst
 const CAT = { tram: "T", metro: "M", bus: "B", coach: "B", trolleyBus: "B", water: "BAT", ferry: "BAT", telecabin: "GB", cableway: "GB", funicular: "GB", lift: "GB" };
