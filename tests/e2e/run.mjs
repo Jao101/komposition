@@ -375,6 +375,15 @@ await test("Einstellungen: GPX-Export lädt eine Datei", async () => {
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Einstellungen: Kalender-Export lädt eine .ics-Datei", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-ics]");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-ics]")]);
+  eq(dl.suggestedFilename(), "komposition-fahrten.ics");
+  const txt = fs.readFileSync(await dl.path(), "utf8"); ok(txt.startsWith("BEGIN:VCALENDAR") && txt.includes("BEGIN:VEVENT"), "ICS-Inhalt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Offizielle Schnittstelle (OJP) liefert die Abfahrtstafel", async () => {
   const { ctx, page, log } = await setup(browser);
   const dep = new Date(Date.now() + 6e5).toISOString().slice(0, 19) + "+00:00", arr = new Date(Date.now() + 18e5).toISOString().slice(0, 19) + "+00:00";
