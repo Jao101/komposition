@@ -166,6 +166,48 @@ await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafe
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Zug ins Ausland ab der Tafel: Halte bis Wien, Linie aus dem Laufweg, ohne grobes Routing", async () => {
+  const { ctx, page, log } = await setup(browser);
+  // Schweizer Quelle: RJX 569 ab Feldkirch, endet (wie in echt) kurz nach der Grenze in Bludenz
+  const T = FX("tr-trip.json"), L0 = T.legs[0], fk = L0.from, bl = L0.intermediateStops[0];
+  const st = (p) => ({ id: "81" + p.stopId.slice(-6).replace(/\D/g, "0"), name: p.name.replace(" Bahnhof", ""), coordinate: { type: "WGS84", x: p.lat, y: p.lon } });
+  const row = { stop: { station: st(fk), departure: "2026-12-18T16:17:00+0100", delay: 0, platform: "3", prognosis: {} }, name: "RJX 569", category: "RJX", number: "569", operator: "ÖBB", to: "Bludenz",
+    passList: [{ station: st(fk), arrival: null, departure: "2026-12-18T16:17:00+0100" }, { station: st(bl), arrival: "2026-12-18T16:30:00+0100", departure: null }] };
+  await page.route("https://transport.opendata.ch/**", (r) => {
+    const u = new URL(r.request().url());
+    const body = u.pathname.endsWith("/stationboard") ? { station: st(fk), stationboard: [row] } : { stations: [{ ...st(fk), icon: "train" }] };
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
+  await page.route("https://api.transitous.org/**", (r) => {
+    const u = new URL(r.request().url()), p = u.pathname; (log.tr ||= []).push(p + u.search);
+    const S = FX("tr-stoptimes.json"), base = S.stopTimes.find((x) => /569/.test(x.displayName || x.tripShortName || "")) || S.stopTimes[0];
+    const body = p.endsWith("/reverse-geocode") ? [{ type: "STOP", id: fk.stopId, name: fk.name, lat: fk.lat, lon: fk.lon, country: "AT", tz: "Europe/Vienna" }]
+      : p.endsWith("/stoptimes") ? { ...S, stopTimes: [{ ...base, tripId: L0.tripId, displayName: "RJX 569", tripShortName: "RJX 569", headsign: "Flughafen Wien Bahnhof", place: { ...base.place, name: fk.name, stopId: fk.stopId, parentId: undefined, lat: fk.lat, lon: fk.lon, scheduledDeparture: fk.scheduledDeparture, departure: fk.scheduledDeparture } }] }
+      : p.endsWith("/trip") ? T : [];
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Feldkirch"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]");
+  await page.waitForFunction(() => document.querySelector("[data-j]")?.textContent.includes("Flughafen Wien"), null, { timeout: 8000 }).catch(async () => { throw new Error("echtes Ziel fehlt: " + (await page.textContent("main")).replace(/\s+/g, " ").slice(0, 300) + " | " + JSON.stringify(log.tr)); });
+  ok((await page.textContent("[data-j]")).includes("über Bludenz"), "Hinweis «über Bludenz» fehlt");
+  await page.click("[data-j='0']");
+  await page.waitForFunction(() => document.querySelectorAll("[data-x]").length > 5, null, { timeout: 8000 }).catch(async () => { throw new Error("Halte im Ausland fehlen: " + (await page.textContent("main")).replace(/\s+/g, " ").slice(0, 400)); });
+  ok((await page.textContent("main")).includes("St. Anton a. A."), "Anhängsel «Bahnhof» nicht entfernt");
+  await page.fill("#xq", "Innsbruck"); await page.waitForSelector("[data-x]"); await page.click("[data-x]");
+  await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, r0] = log.posts.find((q) => q[0] === "trips");
+  eq(r0.to_station, "Innsbruck Hauptbahnhof"); eq(r0.category, "RJX");
+  ok(r0.details.rs === "trx" && !r0.details.rv, "vorläufige Linie aus dem Laufweg erwartet: " + JSON.stringify(r0.details));
+  ok(r0.route.length > 50 && r0.km > 120 && r0.km < 200, `Laufweg/km unplausibel: ${r0.route?.length} Punkte, ${r0.km} km`);
+  // Die App rechnet die Linie danach neu: ohne SBB-Verlauf ganz aus dem Laufweg, ohne grobes Routing durch die Halte
+  await page.waitForFunction(() => true); await page.waitForTimeout(1500);
+  eq(log.routes || [], [], "kein Routing erwartet");
+  const pt = log.posts.find((q) => q[0] === "trips-patch" && q[1].route);
+  ok(pt && pt[1].details.rs === "mix" && pt[1].details.rv >= 5 && pt[1].route.length > 50, "Linie nicht neu gespeichert: " + JSON.stringify(log.posts.map((q) => q[0])));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Preis fremder Fahrt wird nicht angezeigt", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
