@@ -227,6 +227,24 @@ await test("Zusammen unterwegs: Hinweis im Feed und auf der Fahrt, nur bei gleic
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live im Ausland: Verspätung am Ziel kommt aus Transitous", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.trips.unshift(mk({ id: 7, from_station: "Feldkirch", to_station: "Innsbruck Hauptbahnhof", train: "569", category: "RJX", operator: "ÖBB", traveled_on: today, dep: iso(-30), arr: iso(60),
+    details: { tr: { trip: "20261219_ÖBB_RJX569" }, rs: "tr" }, stops: [st("Feldkirch", 47.2405, 9.6026, iso(-30)), st("St. Anton a. A.", 47.1286, 10.2683, iso(10)), st("Innsbruck Hauptbahnhof", 47.2633, 11.4011, iso(60))] }));
+  const s = (name, lat, lon, m, late) => ({ name, lat, lon, scheduledArrival: iso(m), arrival: iso(m + late) });
+  await page.route("https://api.transitous.org/api/v5/trip**", (r) => { (log.trLive ||= []).push(r.request().url());
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ legs: [{ realTime: true, from: s("Feldkirch", 47.2405, 9.6026, -30, 0), intermediateStops: [s("St. Anton a. A.", 47.1286, 10.2683, 10, 6)], to: s("Innsbruck Hbf", 47.2633, 11.4011, 60, 9) }] }) }); });
+  await page.goto(BASE); await page.waitForSelector(".card.live");
+  await page.waitForFunction(() => document.querySelector(".card.live")?.textContent.includes("+9'"), null, { timeout: 5000 }).catch(() => {});
+  const txt = (await page.textContent(".card.live")).replace(/\s+/g, " ");
+  ok(txt.includes("+9'"), "Verspätung fehlt: " + txt);
+  ok((log.trLive || []).some((u) => u.includes("tripId=")), "Transitous nicht gefragt");
+  ok(!(log.board || []).length && !(log.ojpHits || []).length, "Schweizer Fahrplan gefragt");
+  await shot(page, "41-live-ausland");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Preis fremder Fahrt wird nicht angezeigt", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");

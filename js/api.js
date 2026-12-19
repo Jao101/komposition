@@ -1,6 +1,6 @@
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
-import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName } from "./lib/transitous.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -101,13 +101,18 @@ export async function realTargets(board, st) {
  * Derselbe Zug wird in Transitous gesucht (gleiche Nummer und Abfahrt) und seine weiteren Halte angehängt.
  * Ergebnis: { passList: verlängerte Halteliste, line: Laufweg aus Transitous } oder null.
  */
+/** Live-Verspätung am Ausstieg für Fahrten mit Transitous-Fahrt-ID (Ausland). */
+export async function trDelay(tripId, target) {
+  return delayAt(await trGet("v5/trip", new URLSearchParams({ tripId })), target);
+}
+
 export async function extendAbroad(j, st) {
   if (!st?.coordinate?.x || !j.stop?.departure) return null;
   const C = sameTrain(j, await trRowsAt(st, j.stop.departure));
   let best = null;
-  for (const c of C.slice(0, 2)) { const t = await tripTr(c).catch(() => null); if (t && (!best || t.passList.length > best.passList.length)) best = t; }
+  for (const c of C.slice(0, 2)) { const t = await tripTr(c).catch(() => null); if (t && (!best || t.passList.length > best.passList.length)) best = { ...t, trip: c.tr?.trip }; }
   const out = best && extendPassList(j.passList, best.passList);
-  return out && out.length > j.passList.length ? { passList: out, line: best.line || null } : null;
+  return out && out.length > j.passList.length ? { passList: out, line: best.line || null, trip: best.trip || null } : null;
 }
 const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {
