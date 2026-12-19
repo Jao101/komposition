@@ -47,6 +47,7 @@ export function settingsView() {
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toGPX(mine())], { type: "application/gpx+xml" })); a.download = "komposition-fahrten.gpx"; a.click();
         } else if (d.doimport !== undefined) doImport(b);
         else if (d.ftest !== undefined) formTest(main, b);
+        else if (d.ftraw) { try { await navigator.clipboard.writeText(JSON.stringify(ftRaw[d.ftraw], null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
       main.querySelector("#file").onchange = async (e) => {
@@ -84,6 +85,7 @@ export function settingsView() {
   };
 }
 
+const ftRaw = {};
 async function formTest(main, btn) {
   const out = main.querySelector("#ft-out"), evu = main.querySelector("#ft-evu").value, q = main.querySelector("#ft-st").value.trim();
   btn.disabled = true; out.innerHTML = String(html`<div class="mu"><span class="spin"></span> Suche Züge …</div>`);
@@ -96,7 +98,8 @@ async function formTest(main, btn) {
     for (const j of list) {
       const no = realNo(j), r = await formationTest({ evu, date: zurichDate(j.stop.departure), train: no }).catch((e) => ({ ok: false, msg: e.message }));
       const res = r.ok ? (r.units.length ? "✅ " + r.units.join(", ") : r.coaches ? `✅ nur Wagen (${r.coaches})` : "⚪ keine Fahrzeuge in der Antwort") : `❌ ${r.status || ""} ${r.msg || ""}`;
-      out.insertAdjacentHTML("beforeend", String(html`<div class="li" style="padding:6px 0"><div class="grow"><b>${j.name || j.category} · Zug ${no}</b> → ${j.to}<div class="mu">${res}</div></div></div>`));
+      out.insertAdjacentHTML("beforeend", String(html`<div class="li" style="padding:6px 0"><div class="grow"><b>${j.name || j.category} · Zug ${no}</b> → ${j.to}<div class="mu">${res}</div></div>${r.raw ? html`<button type="button" class="btn g s" data-ftraw="${no}">Rohdaten</button>` : ""}</div>`));
+      if (r.raw) ftRaw[no] = r.raw;
     }
   } catch (e) { out.textContent = "Fehler: " + e.message; }
   finally { btn.disabled = false; }

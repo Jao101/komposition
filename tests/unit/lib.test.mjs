@@ -69,7 +69,7 @@ test("unitsOnRide mit echter Antwort: KISS-Wagen ergeben ein Fahrzeug, Halte per
 
 test("Typen", () => {
   assert.equal(typeOf("502 015"), "FV-Dosto");
-  assert.equal(typeOf("526 650", "THURBO"), "GTW");
+  assert.equal(typeOf("526 650", "THURBO"), "GTW"); assert.equal(typeOf("526 011", "SOB"), "FLIRT"); assert.equal(typeOf("526 105", "SOB"), "Traverso"); assert.equal(typeOf("515 009"), "MUTZ");
   assert.equal(typeFor(["511 001", "512 002", "999 001"]), "KISS");
   assert.equal(typeOf("12"), "");
 });

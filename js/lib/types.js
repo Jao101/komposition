@@ -7,7 +7,7 @@ export const SER = {
   420: "Re 420", 421: "Re 421", 430: "Re 430", 450: "Re 450", 460: "Re 460", 465: "Re 465", 475: "Re 475", 484: "Re 484", 485: "Re 485", 486: "Re 486",
   193: "Vectron", 187: "Traxx", 186: "Traxx", 610: "Ae 610", 620: "Re 620",
   // Triebzüge
-  500: "ICN", 501: "Giruno", 502: "FV-Dosto", 503: "Astoro", 504: "RABe 504", 511: "KISS", 512: "KISS", 514: "DTZ",
+  500: "ICN", 501: "Giruno", 502: "FV-Dosto", 503: "Astoro", 504: "RABe 504", 505: "RABe 505", 515: "MUTZ", 511: "KISS", 512: "KISS", 514: "DTZ",
   520: "GTW", 521: "FLIRT", 522: "FLIRT", 523: "FLIRT", 524: "FLIRT", 525: "NINA", 527: "FLIRT", 528: "MIKA",
   535: "Lötschberger", 560: "Domino", 562: "Domino",
 };
@@ -17,7 +17,8 @@ export function typeOf(n, op) {
   if (!m) return "";
   if (m[1] === "526") {
     op = String(op || "").toUpperCase();
-    return /THU/.test(op) ? "GTW" : /SOB/.test(op) ? "Traverso / FLIRT" : "RABe 526";
+    if (/SOB/.test(op)) return /^526 1[0-2]\d$/.test(n) ? "Traverso" : "FLIRT";
+    return /THU/.test(op) ? "GTW" : "RABe 526";
   }
   return SER[m[1]] || "";
 }
