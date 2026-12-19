@@ -5,7 +5,7 @@ import { S, tripById } from "../store.js";
 import { html } from "../lib/util.js";
 import { hm, arrTz, localInput } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
-import { coachLayout, coachOf } from "../lib/coaches.js";
+import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
@@ -13,6 +13,7 @@ import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locs
 import { keepAwake } from "../wakelock.js";
 import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
+import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
 
 // Uhr in der Zeitzone der Strecke (wie alle anderen Zeiten; im Ausland die dortige Ortszeit)
@@ -63,24 +64,52 @@ export function liveView(id) {
       <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div></div>`;
   };
   // Wagenreihung (Formationsdaten, einmal pro Seite): wo hält mein Wagen?
-  let fz = { raw: null, state: "idle" };
+  let fz = { raw: null, state: "idle", sel: null, car: null };
   async function loadFz(x) {
     const f = x.details?.fz; if (!f || fz.state !== "idle") return false;
     fz.state = "busy";
     try { fz.raw = (await formation({ evu: f.evu, date: f.date, train: f.no })).raw; fz.state = "ok"; } catch { fz.state = "fail"; }
     return true;
   }
+  // Perron-Ansicht: Sektor-Band über dem Zug, Wagen nach Länge, Symbole, Halt wählbar, Wagen antippen für Details
+  const PX = 2.4; // Pixel pro Meter Zug
+  const clsText = (c) => (c.kind === "lok" ? "Lok" : c.cls === "WR" ? "Speisewagen" : c.cls === "1/2" ? "1. und 2. Klasse" : c.cls ? `${c.cls}. Klasse` : "Wagen");
+  const icons = (c) => [c.restaurant && c.cls !== "WR" && ["🍴", "Speisewagen"], c.wheelchair && ["♿", "Rollstuhl"], c.bikes && ["🚲", "Velo"], c.family && ["👪", "Familienzone"], c.business && ["💼", "Businesszone"], c.stroller && !c.wheelchair && ["🍼", "Kinderwagen"]].filter(Boolean);
+  const carDetail = (c, stop) => {
+    const L = [c.seats1 && `${c.seats1} Plätze 1. Klasse`, c.seats2 && `${c.seats2} Plätze 2. Klasse`, c.bikes > 0 ? `${c.bikes} Velohaken` : c.bikes && "Velo-Plätze", c.wheelchair && "Rollstuhlplätze",
+      c.family && "Familienzone", c.business && "Businesszone", c.lowFloor && "Niederflur-Einstieg (Kinderwagen)", c.restaurant && "Speisewagen", c.gapBefore && "kein Durchgang zum Nachbarwagen",
+      c.to && (sameStop({ name: c.to }, { n: stop.n }) ? "endet hier" : `fährt bis ${c.to}`)].filter(Boolean);
+    return html`<div class="pf-detail"><b>${c.nr ? `Wagen ${c.nr}` : clsText(c)}</b> · ${c.nr ? clsText(c) + " · " : ""}Sektor ${c.sector || "?"}${c.closed ? html` · <span class="bad">geschlossen</span>` : ""}
+      ${L.length ? html`<ul>${L.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>`;
+  };
   const fzCard = (x, p) => {
     if (fz.state !== "ok") return "";
-    const S0 = x.stops || [], atStart = p.status === "before", stop = atStart ? S0[0] : S0.at(-1);
-    const L = coachLayout(fz.raw, stop && { n: stop.n }); if (L.length < 2 || !L.some((c) => c.sector)) return "";
-    if ((L[0].sector || "") > (L.at(-1).sector || "")) L.reverse(); // wie die Sektortafeln am Perron: A links
-    const mine = coachOf(L, x.details?.wagon), first = L.find((c) => c.cls === "1" || c.cls === "1/2"), wr = L.find((c) => c.cls === "WR");
-    const where = atStart ? `in ${stop.n}` : `am Ziel ${stop.n}`;
-    return html`<div class="card lv-fz"><h3>Wagen und Sektor ${where}</h3>
-      ${mine ? html`<div class="lv-fzbig">Wagen ${mine.nr}: <b>Sektor ${mine.sector || "?"}</b></div>` : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist in der Reihung nicht zu finden.</div>` : ""}
-      <div class="lv-strip" role="img" aria-label="Wagenreihung">${L.map((c) => html`<div class="lv-car ${c.kind} ${c === mine ? "me" : ""} ${c.cls === "1" || c.cls === "1/2" ? "first" : ""} ${c.cls === "WR" ? "wr" : ""}"><span class="sec">${c.sector}</span><b>${c.kind === "lok" ? "🚂" : c.cls === "WR" ? "🍴" : c.nr || "·"}</b><span class="cl">${c.kind === "lok" ? "" : c.cls === "1/2" ? "1/2" : c.cls}</span></div>`)}</div>
-      <div class="mu" style="margin-top:6px">${[first && `1. Klasse: Sektor ${first.sector}`, wr && `Speisewagen: Sektor ${wr.sector}`].filter(Boolean).join(" · ")}${first || wr ? " · " : ""}laut Plan, kann abweichen</div></div>`;
+    const S0 = x.stops || [], last = S0.length - 1, avail = fzStops(fz.raw, S0); if (!avail.length) return "";
+    const auto = p.status === "before" ? 0 : last;
+    let si = fz.sel ?? auto; if (!avail.some((a) => a.i === si)) si = avail.some((a) => a.i === auto) ? auto : avail[0].i;
+    const stop = S0[si], dest = S0[last];
+    const L = sectorOrder(coachLayout(fz.raw, { n: stop.n }, { dest: si < last ? { n: dest.n } : null }));
+    const mine = coachOf(L, x.details?.wagon), parts = trainParts(L), band = sectorBand(L), track = L.find((c) => c.track)?.track;
+    const reach = si < last ? L.filter((c) => c.kind !== "lok" && c.reaches) : [], short = si < last && reach.length && L.some((c) => c.kind !== "lok" && c.reaches === false);
+    const off = si < last ? L.filter((c) => c.kind !== "lok" && c.endsHere) : [], sel = L.find((c) => c.pos === fz.car) || null;
+    const first = L.filter((c) => c.cls === "1" || c.cls === "1/2"), wr = L.filter((c) => c.restaurant);
+    const chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n);
+    return html`<div class="card lv-fz"><h3>Wagen und Sektor</h3>
+      ${avail.length > 1 ? html`<div class="pf-stops">${avail.map((a) => html`<button class="chip ${a.i === si ? "on" : ""}" data-fzs="${a.i}" aria-pressed="${a.i === si}">${chipName(a)}</button>`)}</div>` : html`<div class="mu">${chipName({ i: si, n: stop.n })}</div>`}
+      ${mine ? html`<div class="lv-fzbig">Wagen ${mine.nr}: <b>Sektor ${mine.sector || "?"}</b>${track ? html` <span class="mu">· Gleis ${track}</span>` : ""}</div>`
+        : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}</div>` : track ? html`<div class="mu">Gleis ${track}</div>` : ""}
+      ${mine && mine.reaches === false ? html`<div class="pf-warn">⚠ Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
+        : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
+      ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
+      ${off.length ? html`<div class="mu">Endet hier: ${off.length === 1 ? "1 Wagen" : `${off.length} Wagen`} (Sektor ${sectorSpan(off)}), nicht einsteigen</div>` : ""}
+      <div class="pf-wrap"><div class="pf" style="width:${Math.round(L.reduce((n, c) => n + c.len, 0) * PX + 8)}px">
+        <div class="pf-band">${band.map((b) => html`<span style="width:${Math.round(b.len * PX)}px">${b.s}</span>`)}</div>
+        <div class="pf-train">${L.map((c) => html`<button class="pf-car ${c.kind} cls${c.cls.replace("/", "")} ${c === mine ? "me" : ""} ${c === sel ? "sel" : ""} ${c.closed ? "closed" : ""} ${c.gapLeft ? "gap" : ""} ${si < last && (c.reaches === false || c.endsHere) ? "short" : ""}"
+          style="width:${Math.round(c.len * PX) - 3}px" data-car="${c.pos}" aria-label="${c.nr ? `Wagen ${c.nr}, ` : ""}${clsText(c)}, Sektor ${c.sector || "?"}${c.closed ? ", geschlossen" : ""}">
+          <span class="nr">${c.kind === "lok" ? "" : c.nr}</span><b>${c.kind === "lok" ? "🚂" : c.cls === "WR" ? "🍴" : c.closed ? "zu" : c.cls || "·"}</b>
+          <span class="ic">${icons(c).map(([e, t]) => html`<i title="${t}">${e}</i>`)}</span></button>`)}</div></div></div>
+      ${sel ? carDetail(sel, stop) : html`<div class="mu pf-hint">Wagen antippen für Details.</div>`}
+      <div class="mu" style="margin-top:6px">${[first.length && `1. Klasse: Sektor ${sectorSpan(first)}`, wr.length && `Speisewagen: Sektor ${sectorSpan(wr)}`].filter(Boolean).join(" · ")}${first.length || wr.length ? " · " : ""}laut Plan, kann abweichen</div></div>`;
   };
   const connList = () => { const x = t(); return x && conn.board ? connectionsAt(conn.board, { arr: progressOf(x, Date.now(), gpsOf(x)).eta.at(-1), train: x.train }) : []; };
   const t = () => tripById(id);
@@ -175,7 +204,12 @@ export function liveView(id) {
       paint = (m) => {
         const a = m.querySelector("#lvtop"), mid = m.querySelector("#lvmid"), b = m.querySelector("#lvrest"); if (!a || !mid || !b) return;
         const [x, x2, y] = body(), ha = String(x), hm2 = String(x2).trim(), hb = String(y), na = norm(ha), nm = norm(hm2), nb = norm(hb);
-        if (nm !== lastM) { mid.innerHTML = hm2; lastM = nm; }
+        if (nm !== lastM) {
+          const w0 = mid.querySelector(".pf-wrap")?.scrollLeft; mid.innerHTML = hm2; lastM = nm;
+          const w = mid.querySelector(".pf-wrap"), me = w?.querySelector(".pf-car.me");
+          if (w && w0 != null) w.scrollLeft = w0; // gleiche Ansicht: Position behalten
+          else if (w && me) w.scrollLeft = me.offsetLeft - w.clientWidth / 2 + me.offsetWidth / 2; // sonst: eigener Wagen in die Mitte
+        }
         if (na !== lastA) { const w = a.querySelector("#lvbar")?.style.width; a.innerHTML = ha; lastA = na; const bar = a.querySelector("#lvbar"); if (bar && w) { const nw = bar.style.width; bar.style.width = w; requestAnimationFrame(() => { bar.style.width = nw; }); } }
         if (nb !== lastB) { b.innerHTML = hb; lastB = nb; }
         fast(m);
@@ -204,6 +238,9 @@ export function liveView(id) {
         if (!stop) paint0();
       };
       main.addEventListener("click", (e) => {
+        const fs = e.target.closest("[data-fzs]"), car = e.target.closest("[data-car]");
+        if (fs) { fz.sel = +fs.dataset.fzs; fz.car = null; return paint0(); }
+        if (car) { fz.car = fz.car === +car.dataset.car ? null : +car.dataset.car; return paint0(); }
         const b = e.target.closest("[data-cn]"), x = t(); if (!b || !x) return;
         const c = connList()[+b.dataset.cn]; if (!c) return;
         // Check-in mit dieser Abfahrt vorbereiten (Umsteigen: gleiche Kette wie «Weiter ab …»)
