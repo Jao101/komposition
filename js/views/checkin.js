@@ -19,7 +19,7 @@ let ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", whe
 const reset = () => (ck = { mode: "rail", step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null });
 
 const EVU = [["SBBP", "SBB"], ["BLSP", "BLS"], ["SOB", "SOB"], ["THURBO", "Thurbo"], ["RhB", "RhB"], ["ZB", "zb"], ["TPF", "TPF"], ["TRN", "TRN"], ["MBC", "MBC"], ["OeBB", "ÖBB"], ["VDBB", "DB"]];
-const evuOf = (op = "") => { const o = op.toUpperCase(); return /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
+const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
 // Nummer für die Anzeige: Liniennummer aus dem Namen (IC 61, S5); Fernzüge ohne Liniennummer (EC, RJX, NJ) bekommen die Zugnummer
 const trainNo = (j) => { const m = (j.name || "").match(/\d+/) || String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : ""; };
 // Für die Zugformation zählt die echte Zugnummer (IC 61 fährt z. B. als Zug 861)
@@ -153,6 +153,8 @@ export function checkinView(preStation) {
     const known = evuOf(j.operator); ck.evu = known || "SBBP";
     if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
     if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
+    // Bekannter Betreiber ohne Formationsdaten (z. B. BOB, RBS): gar nicht fragen
+    if (!known && j.operator && !/^\d+$/.test(j.operator)) { ck.lookup = "none"; return; }
     ck.lookup = "busy";
     try {
       // Betreiber unbekannt (OJP liefert ihn oft nicht): nacheinander die grossen Normalspur-EVU probieren

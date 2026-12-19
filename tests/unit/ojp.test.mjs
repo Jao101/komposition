@@ -72,7 +72,7 @@ test("Liniennummer und Verkehrsmittel: Bus nur mit Nummer, Tram, Schiff, S-Bahn"
 });
 test("Betreiber: bestätigte Nummern als Kurzname, unbekannte leer", async () => {
   const { operatorName } = await import("../../supabase/functions/timetable/ojp.js");
-  assert.equal(operatorName("ojp:11"), "SBB"); assert.equal(operatorName("ojp:838"), "VZO"); assert.equal(operatorName("ojp:99999"), ""); assert.equal(operatorName(""), "");
+  assert.equal(operatorName("ojp:11"), "SBB"); assert.equal(operatorName("ojp:838"), "VZO"); assert.equal(operatorName("ojp:65"), "THURBO"); assert.equal(operatorName("ojp:72"), "RhB"); assert.equal(operatorName("ojp:99999"), ""); assert.equal(operatorName(""), "");
 });
 test("Zug ins Ausland: SBB-Verlauf endet an der Grenze → Stück bis zum letzten Halt auf der Linie", () => {
   // Linie Buchs SG → Feldkirch (endet dort), Halte bis Wien
