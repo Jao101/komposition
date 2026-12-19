@@ -55,9 +55,9 @@ export function boardFromTr(data) {
     const dep = p.departure || p.scheduledDeparture;
     return {
       name: l.trainNumber && l.category ? `${l.category} ${l.trainNumber}` : s.displayName || s.routeShortName || "",
-      category: l.category, number: l.number, trainNumber: l.trainNumber, operator: s.agencyName || "", to: s.headsign || "",
+      category: l.category, number: l.number, trainNumber: l.trainNumber, operator: s.agencyName || "", to: cleanName(s.headsign),
       stop: { departure: p.scheduledDeparture || dep, platform: p.track || p.scheduledTrack || null, delay: minutesLate(dep, p.scheduledDeparture), prognosis: {} },
-      passList: [{ station: { name: p.name, coordinate: p.lat != null ? { type: "WGS84", x: p.lat, y: p.lon } : null, tz: p.tz || "" }, arrival: null, departure: p.scheduledDeparture || dep, delay: minutesLate(dep, p.scheduledDeparture), platform: null }],
+      passList: [{ station: { name: cleanName(p.name), coordinate: p.lat != null ? { type: "WGS84", x: p.lat, y: p.lon } : null, tz: p.tz || "" }, arrival: null, departure: p.scheduledDeparture || dep, delay: minutesLate(dep, p.scheduledDeparture), platform: null }],
       tr: { trip: s.tripId, stop: p.stopId || "", parent: p.parentId || "" }, rt: !!s.realTime,
     };
   });
@@ -92,7 +92,28 @@ export function decodePolyline(str, precision = 6) {
   return out;
 }
 
-const stopRow = (s) => ({ station: { name: s.name, coordinate: s.lat != null ? { type: "WGS84", x: s.lat, y: s.lon } : null, tz: s.tz || "" },
+// Haltestellennamen: Die deutschen Daten (DELFI) hängen oft «Bahnhof» an («Engen Bahnhof», «Horb Bahnhof/ZOB») oder lassen den Ort weg
+// («Hauptbahnhof» für Stuttgart Hbf). Anhängsel weg; Namen ohne Ort ergänzt die App über die Umgebungssuche (placeName).
+export const cleanName = (n) => {
+  const t = String(n || "").trim(), r = t.replace(/\s+(Bahnhof(\s*\/?\s*ZOB)?|Bf\.?)$/i, "").replace(/,\s*$/, "");
+  return r && !isGenericName(r) ? r : t;
+};
+const GENERIC_STOP = /^(haupt)?bahnhof(\s*\/?\s*zob)?$|^hbf\.?$|^zob$|^busbahnhof$|^bahnhof(platz|strasse|straße)$|^gare( sncf)?$|^stazione$|^station$/i;
+export const isGenericName = (n) => GENERIC_STOP.test(String(n || "").trim());
+/**
+ * Voller Name für einen Halt ohne Ort. rev = Antwort von reverse-geocode am Halt (nächste zuerst).
+ * 1. ein Treffer in der Nähe, der den Namen enthält und länger ist («Stuttgart Hauptbahnhof»); 2. sonst Ort + Name. Sonst null.
+ */
+export function placeName(n, rev, c) {
+  const L = (Array.isArray(rev) ? rev : []).filter((x) => x.name && (!c || x.lat == null || dist([x.lat, x.lon], c) < 0.6));
+  const want = String(n || "").toLowerCase();
+  const full = L.find((x) => x.name.toLowerCase().includes(want) && x.name.trim().length > want.length && !isGenericName(x.name));
+  if (full) return cleanName(full.name);
+  const a = (L[0]?.areas || []).filter((x) => x.adminLevel >= 6 && x.adminLevel <= 8);
+  const city = (a.find((x) => x.default) || a.find((x) => x.unique) || a[0])?.name;
+  return city ? `${city} ${n}` : null;
+}
+const stopRow = (s) => ({ station: { name: cleanName(s.name), coordinate: s.lat != null ? { type: "WGS84", x: s.lat, y: s.lon } : null, tz: s.tz || "" },
   arrival: s.scheduledArrival || s.arrival || null, departure: s.scheduledDeparture || s.departure || null,
   delay: minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture), platform: s.track || s.scheduledTrack || null });
 
@@ -167,7 +188,6 @@ export function sameTrain(j, cands) {
   });
 }
 
-const GENERIC = /^(haupt)?bahnhof$|^hbf\.?$|^gare$|^stazione$|^station$/i;
 /**
  * Echte Ziele für eine Schweizer Abfahrtstafel: Die Schweizer Dienste nennen bei Zügen ins Ausland oft nur den Grenzbahnhof
  * (z. B. «Feldkirch» statt «Wien Hauptbahnhof»). rows = einzelne Transitous-Abfahrten am selben Bahnhof (ohne Zusammenfassen).
@@ -179,7 +199,7 @@ export function realDestinations(board, rows) {
     if (/^S/i.test(j.category || "")) return null; // S-Bahnen: Schweizer Ziel stimmt (auch S6 nach Zell)
     const own = norm(j.to), seen = (j.passList || []).map((p) => norm(p.station?.name));
     const word = (n) => norm(String(n || "").split(/[\s,(/-]+/).find((w) => w.length >= 4) || "");
-    const alt = m.map((c) => c.to).find((t) => t && !GENERIC.test(t.trim()) && norm(t) !== own && !norm(t).includes(own) && !own.includes(norm(t))
+    const alt = m.map((c) => c.to).find((t) => t && !isGenericName(t) && norm(t) !== own && !norm(t).includes(own) && !own.includes(norm(t))
       && !seen.includes(norm(t)) && word(t) !== word(j.to)); // nicht ein Halt davor und nicht derselbe Ort anders geschrieben
     return alt || null;
   });

@@ -1,6 +1,6 @@
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
-import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations } from "./lib/transitous.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName } from "./lib/transitous.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -63,7 +63,18 @@ export async function tripTr(j) {
   const R = await Promise.allSettled(ids.map(async (id, i) => tripFromTr(await trGet("v5/trip", new URLSearchParams({ tripId: id })), j, { strict: i > 0 })));
   const ok = R.filter((r) => r.status === "fulfilled" && r.value?.passList?.length).map((r) => r.value);
   if (!ok.length) { if (R[0].status === "rejected") throw R[0].reason; return null; }
-  return ok.reduce((a, b) => (b.passList.length > a.passList.length ? b : a));
+  const best = ok.reduce((a, b) => (b.passList.length > a.passList.length ? b : a));
+  await fullNames(best.passList);
+  if (isGenericName(j.to)) j.to = best.passList.at(-1).station.name;
+  return best;
+}
+/** Halte ohne Ort («Hauptbahnhof») bekommen den vollen Namen aus der Umgebungssuche (höchstens 4 Anfragen, Fehler egal). */
+async function fullNames(passList) {
+  const todo = passList.filter((p) => isGenericName(p.station?.name) && p.station.coordinate?.x).slice(0, 4);
+  await Promise.all(todo.map(async (p) => {
+    const c = [p.station.coordinate.x, p.station.coordinate.y];
+    try { const n = placeName(p.station.name, await trGet("v1/reverse-geocode", new URLSearchParams({ place: c.join(","), type: "STOP" })), c); if (n) p.station.name = n; } catch { /* Name bleibt */ }
+  }));
 }
 
 /** Transitous-Abfahrten am Schweizer Bahnhof st ab der Zeit from, einzeln (ohne Zusammenfassen), für Ziel und Halte im Ausland. */
