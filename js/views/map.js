@@ -140,7 +140,7 @@ export function mapView(pre) {
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
   function fitHeight(main) {
     const el = main.querySelector("#map"); if (!el) return;
-    const nav = document.querySelector("nav.tabs")?.getBoundingClientRect(), bottom = nav && nav.top > innerHeight / 2 ? innerHeight - nav.top : 0;
+    const band = document.getElementById("lband"), nav = (band && !band.hidden && band.offsetHeight ? band : document.querySelector("nav.tabs"))?.getBoundingClientRect(), bottom = nav && nav.top > innerHeight / 2 ? innerHeight - nav.top : 0;
     const top = el.getBoundingClientRect().top + scrollY;
     el.style.height = Math.max(280, Math.round(innerHeight - top - bottom - (bottom ? 10 : 30))) + "px";
     map?.invalidateSize();

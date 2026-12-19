@@ -1,9 +1,11 @@
 import { sb } from "./api.js";
-import { S, load, cached, on, flushQueue, emit } from "./store.js";
+import { S, load, cached, on, flushQueue, emit, mine } from "./store.js";
 import { html, str } from "./lib/util.js";
-import { icon, toast, resetLayers } from "./ui.js";
+import { icon, toast, resetLayers, lineBadge } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
-import { startLocShare, sync as syncLoc } from "./locshare.js";
+import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
+import { isActive, progressOf } from "./live.js";
+import { hm, arrTz } from "./lib/format.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
 import { checkinView } from "./views/checkin.js";
@@ -28,14 +30,15 @@ const ROUTES = [
   [/^#\/rangliste$/, "rang", () => feedView("rang")],
   [/^#\/events$/, "ev", () => feedView("ev")],
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
-  [/^#\/fahrt\/(\d+)$/, "feed", (m) => tripView(m[1])],
-  [/^#\/live\/(\d+)$/, "feed", (m) => liveView(m[1])],
+  // «*tab»: Seite markiert den Tab, von dem man kam (sonst den nach dem Stern)
+  [/^#\/fahrt\/(\d+)$/, "*feed", (m) => tripView(m[1])],
+  [/^#\/live\/(\d+)$/, "*feed", (m) => liveView(m[1])],
   [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m) => boardView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/karte(?:\/(live))?$/, "karte", (m) => mapView(m[1])],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
-  [/^#\/profil\/([\w-]+)$/, "ich", (m) => profileView(m[1], m[1] === S.me.id)],
+  [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
   [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
 ];
 let current = null, cleanup = null;
@@ -54,10 +57,61 @@ const NAV = [
   { k: "einst", href: "#/einstellungen", label: "Einstellungen", ic: icon.gear, d: true },
 ];
 const MOBILE_ORDER = ["feed", "karte", "checkin", "fahrzeuge", "ich"];
+// Laufende eigene Fahrt: Der mittlere Knopf wird zu «Live» (ausser auf der Live-Seite selbst, dort bleibt «Einchecken»)
+const liveTrip = () => { const now = Date.now(); return S.me ? mine().find((t) => isActive(t, now)) || null : null; };
+let tabsKey = "", curTab = "", curHash = "";
 function renderTabs(active) {
-  const a = (n) => `<a href="${n.href}" class="${n.k === active ? "on" : n.sub?.includes(active) ? "on msub" : ""}${n.fab ? " fab" : ""}${n.d ? " d" : ""}" style="--mo:${MOBILE_ORDER.indexOf(n.k)}" aria-label="${n.label}"${n.k === active ? ' aria-current="page"' : ""}>${n.fab ? `<span>${str(n.ic)}</span><em>${n.label}</em>` : `${str(n.ic)}<em>${n.label}</em>`}</a>`;
+  const lt = liveTrip(), onLive = /^#\/live\//.test(curHash), key = `${active}|${lt && !onLive ? lt.id : ""}`;
+  curTab = active;
+  if (key === tabsKey && !tabs.hidden) return; // nichts geändert: nicht neu aufbauen
+  tabsKey = key;
+  const a = (n) => {
+    const live = n.fab && lt && !onLive, href = live ? `#/live/${lt.id}` : n.href, label = live ? "Live" : n.label;
+    const inner = n.fab ? (live ? `<span><i class="lvdot"></i><b>Live</b></span><em>Live</em>` : `<span>${str(n.ic)}</span><em>${label}</em>`) : `${str(n.ic)}<em>${label}</em>`;
+    return `<a href="${href}" class="${n.k === active ? "on" : n.sub?.includes(active) ? "on msub" : ""}${n.fab ? " fab" : ""}${live ? " golive" : ""}${n.d ? " d" : ""}" style="--mo:${MOBILE_ORDER.indexOf(n.k)}" aria-label="${live ? "Live: deine Fahrt läuft" : label}"${n.k === active ? ' aria-current="page"' : ""}>${inner}</a>`;
+  };
   tabs.innerHTML = `<div class="in"><a href="#/" class="brand"><span class="logo">K</span>Komposition</a>${NAV.map(a).join("")}</div>`;
   tabs.hidden = false;
+}
+
+// ---- Live-Band: schmale Zeile über der unteren Leiste, solange die eigene Fahrt läuft ----
+// Nicht im Feed (dort ist die Live-Karte), nicht auf der Live-Seite und nicht im Check-in.
+const band = document.createElement("a");
+band.id = "lband"; band.className = "lband"; band.hidden = true;
+document.body.insertBefore(band, tabs);
+const BAND_OFF = ["feed", "checkin"];
+const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
+export function bandText(t, now = Date.now()) {
+  const own = ownPos(), gps = own?.trip_id === t.id ? { lat: own.lat, lon: own.lon, acc: own.acc, at: Date.parse(own.updated_at) } : null;
+  const p = progressOf(t, now, gps), S0 = t.stops || [];
+  if (p.status === "before") return `Abfahrt ${hm(p.eta[0], S0[0]?.z)} ${inMin(p.eta[0], now)}${p.platforms[0] ? ` · Gleis ${p.platforms[0]}` : ""}`;
+  if (p.status === "arrived") return `Angekommen in ${t.to_station}`;
+  const ns = S0[p.next];
+  return ns ? `${ns.n} ${inMin(p.eta[p.next], now)}` : "Unterwegs";
+}
+function paintBand() {
+  const t = liveTrip(), on = !!t && !!S.name && !BAND_OFF.includes(curTab) && !/^#\/(live|checkin)/.test(curHash);
+  const was = !band.hidden;
+  document.body.classList.toggle("has-band", on);
+  if (!on) { band.hidden = true; if (was) dispatchEvent(new Event("resize")); return; }
+  if (!was) requestAnimationFrame(() => dispatchEvent(new Event("resize"))); // z.B. Kartenhöhe neu rechnen
+  const h = `#/live/${t.id}`;
+  if (band.getAttribute("href") !== h) band.setAttribute("href", h);
+  const txt = bandText(t), html0 = str(html`<i class="lvdot"></i>${lineBadge(t)}<span class="ell grow"><b>→ ${t.to_station}</b> · ${txt}</span><span class="lb-go" aria-hidden="true">›</span>`);
+  if (band.dataset.h !== html0) { band.innerHTML = html0; band.dataset.h = html0; band.setAttribute("aria-label", `Live: ${t.to_station}, ${txt}`); }
+  band.hidden = false;
+}
+// Zustand regelmässig prüfen: Knopf und Band verschwinden nach der Ankunft wieder
+setInterval(() => { if (!S.name || tabs.hidden) return; renderTabs(curTab); paintBand(); }, 5000);
+
+// ---- Verlauf: Zurück-Knopf und markierter Tab ----
+// Jeder Seiteneintrag im Verlauf merkt sich die vorige App-Seite (kprev) und den markierten Tab (ktab).
+function navState(h, tab) {
+  const st = history.state || {};
+  if (st.kh === h && st.ktab) return st.ktab;
+  const ktab = tab.startsWith("*") ? (curHash && curTab ? curTab : tab.slice(1)) : tab;
+  try { history.replaceState({ ...st, kh: h, ktab, kprev: curHash && curHash !== h ? curHash : st.kprev || null }, ""); } catch { /* */ }
+  return ktab;
 }
 
 export function route() {
@@ -67,11 +121,14 @@ export function route() {
   for (const [re, tab, make] of ROUTES) {
     const m = h.match(re);
     if (!m) continue;
+    const ktab = navState(h, tab);
+    curHash = h;
     current = make(m);
-    renderTabs(tab);
+    renderTabs(ktab);
     root.innerHTML = str(frame(current));
     cleanup = current.mount?.(root.querySelector("main")) || null;
     hydrateAvatars(root);
+    paintBand();
     window.scrollTo(0, current.keepScroll ? scrollY : 0);
     return;
   }
@@ -80,15 +137,21 @@ export function route() {
 
 function frame(v) {
   return html`<header class="top">
-    ${v.back ? html`<a class="ib" href="${v.back}" aria-label="Zurück">${icon.back}</a>` : html`<span class="logo">K</span>`}
+    ${v.back ? html`<a class="ib" href="${v.back}" data-back aria-label="Zurück">${icon.back}</a>` : html`<span class="logo">K</span>`}
     <h1>${v.title}</h1>${v.action || ""}
   </header>
   ${S.offline ? html`<div class="banner warn">Kein Netz. Du siehst den letzten Stand${v.noQueue ? "" : "; Check-ins werden später gesendet"}.</div>` : ""}
   <main>${v.html()}</main>`;
 }
+// Zurück in der Kopfzeile: echte vorige Seite, wenn sie aus der App stammt (nicht aus dem Check-in), sonst das feste Ziel
+root.addEventListener("click", (e) => {
+  const b = e.target.closest("a[data-back]"); if (!b || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const prev = history.state?.kh === curHash ? history.state.kprev : null;
+  if (prev && !prev.startsWith("#/checkin")) { e.preventDefault(); history.back(); }
+});
 
 let wasOffline = S.offline;
-on(() => { if (S.loaded) syncLoc(); if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
+on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", () => { resetLayers(); route(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
@@ -108,7 +171,7 @@ document.addEventListener("keydown", (e) => {
 // ---- Anmeldung ----
 let uid = null;
 function authView(kind) {
-  tabs.hidden = true;
+  tabs.hidden = true; band.hidden = true; document.body.classList.remove("has-band");
   if (kind === "join") {
     root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Du bist eingeladen 🎉</h2>
       <form id="join"><label class="f" for="jname">Dein Vorname (für Feed und Rangliste)</label><input id="jname" maxlength="40" required autocomplete="given-name">
