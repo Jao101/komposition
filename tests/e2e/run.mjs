@@ -245,6 +245,17 @@ await test("Live im Ausland: Verspätung am Ziel kommt aus Transitous", async ()
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrzeugsuche testen (Einstellungen): zeigt Antwort pro Zug", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#ft-st");
+  await page.fill("#ft-st", "Rapperswil"); await page.selectOption("#ft-evu", "SBBP"); await page.click("[data-ftest]");
+  await page.waitForFunction(() => document.querySelector("#ft-out")?.textContent.includes("Zug "), null, { timeout: 8000 });
+  await page.waitForTimeout(500);
+  const txt = (await page.textContent("#ft-out")).replace(/\s+/g, " ");
+  ok(txt.includes("✅ 502 015, 502 004") && txt.includes("Zug 18566"), "Ergebnis fehlt: " + txt.slice(0, 300));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Preis fremder Fahrt wird nicht angezeigt", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
