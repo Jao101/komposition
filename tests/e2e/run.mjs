@@ -246,22 +246,29 @@ await test("Live im Ausland: Verspätung am Ziel kommt aus Transitous", async ()
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Karte: laufende Fahrten als Punkt, private fremde Fahrt nicht", async () => {
+await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fremde Fahrt nicht", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const run = { traveled_on: today, dep: iso(-10), arr: iso(20), route: [[47.2266, 8.8184], [47.3, 8.7], [47.3779, 8.5403]], stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] };
-  log.trips.unshift(mk({ id: 21, ...run }), mk({ id: 22, user_id: FRIEND, rider: "Mia", ...run }), mk({ id: 23, user_id: FRIEND, rider: "Mia", is_private: true, ...run }));
+  const bern = { traveled_on: today, dep: iso(-5), arr: iso(25), route: [[46.949, 7.439], [46.75, 7.63]], stops: [st("Bern", 46.949, 7.439, iso(-5)), st("Thun", 46.755, 7.629, iso(25))] };
+  log.trips.unshift(mk({ id: 21, ...run }), mk({ id: 22, user_id: FRIEND, rider: "Mia", ...run }), mk({ id: 23, user_id: FRIEND, rider: "Mia", is_private: true, ...run }), mk({ id: 24, user_id: FRIEND, rider: "Mia", ...bern }));
   await page.goto(BASE + "#/karte"); await page.waitForSelector('[data-s="live"]');
   await page.click('[data-s="live"]');
   await page.waitForSelector(".livepin");
   eq(await page.locator(".livepin").count(), 2);
   eq(await page.locator(".livepin.own").count(), 1);
+  eq(await page.textContent(".livepin.own .livecount"), "2");
   const sum = await page.textContent("#msum");
-  ok(sum.includes("2 Fahrten gerade unterwegs"), "Zusammenfassung: " + sum);
-  ok((await page.textContent('[data-s="live"]')).includes("(2)"), "Anzahl im Knopf fehlt");
+  ok(sum.includes("3 Fahrten gerade unterwegs"), "Zusammenfassung: " + sum);
+  ok((await page.textContent('[data-s="live"]')).includes("(3)"), "Anzahl im Knopf fehlt");
   await page.waitForTimeout(400); await shot(page, "42-karte-unterwegs");
-  await page.click(".livepin:not(.own)");
+  await page.click(".livepin.own"); await page.waitForSelector(".livelist a");
+  eq(await page.locator(".livelist a").count(), 2);
+  await page.click('.livelist a[href="#/fahrt/22"]');
   await page.waitForFunction(() => location.hash === "#/fahrt/22");
+  await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin:not(.own)");
+  await page.click(".livepin:not(.own)");
+  await page.waitForFunction(() => location.hash === "#/fahrt/24");
   eq(log.errors, []); await ctx.close();
 });
 

@@ -30,3 +30,10 @@ test("positionOf: ohne Zeiten der Halte gleichmässig von Abfahrt bis Ankunft", 
   const p = positionOf(t, T0 + 5 * 6e4);
   assert.ok(Math.abs(p[0] - 47.05) < 0.001, String(p));
 });
+
+test("clusterNear: nahe Punkte zusammen, ferne einzeln", async () => {
+  const { clusterNear } = await import("../../js/lib/livepos.js");
+  const g = clusterNear([{ xy: [0, 0] }, { xy: [10, 0] }, { xy: [200, 0] }]);
+  eq2(g.length, 2); eq2(g[0].items.length, 2); eq2(g[0].xy, [5, 0]); eq2(g[1].items.length, 1);
+});
+const eq2 = (a, b) => assert.deepEqual(a, b);
