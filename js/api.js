@@ -156,5 +156,7 @@ export async function formationTest({ evu, date, train }) {
 }
 export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
+// Linie(n) als Linienstücke ablegen (eine Fahrt oder alle). Fehler sind egal: dann gibt es einfach keine Stücke.
+export const harvestRoute = (id) => fn("route", { harvest: 1, ...(id ? { id } : {}) }).catch(() => null);
 
 export { stopsOf } from "./lib/stops.js";
