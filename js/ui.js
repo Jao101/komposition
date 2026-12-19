@@ -44,18 +44,52 @@ export function toast(t) {
   const el = document.getElementById("toast");
   el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => (el.hidden = true), 3800);
 }
+// ---- Zurück-Taste (Android, Wischgeste, Browser) ----
+// Ein offenes Fenster oder ein Check-in-Schritt legt einen Eintrag in den Verlauf. «Zurück» schliesst dann zuerst
+// dieses Fenster, statt die Seite zu verlassen. Schliesst man es in der App, wird der Eintrag wieder entfernt.
+const layers = [];
+let skip = 0, waiters = [];
+export function pushLayer(onBack) {
+  const e = { onBack };
+  layers.push(e);
+  history.pushState({ komp: 1 }, "");
+  return e;
+}
+/** Entfernt den Eintrag (und alle darüber), ohne onBack aufzurufen. Wartet, bis der Verlauf zurückgesetzt ist. */
+export function dropLayer(e) {
+  const i = layers.indexOf(e);
+  if (i < 0) return Promise.resolve();
+  const n = layers.length - i;
+  layers.length = i;
+  return new Promise((r) => { skip++; waiters.push(r); history.go(-n); setTimeout(r, 500); });
+}
+/** Bei einem Seitenwechsel: alte Einträge vergessen. */
+export const resetLayers = () => { layers.length = 0; };
+window.addEventListener("popstate", (ev) => {
+  if (skip) { skip--; waiters.splice(0).forEach((r) => r()); return; }
+  const e = layers.pop();
+  if (e) return e.onBack();
+  if (ev.state?.komp) history.back(); // übrig gebliebener Eintrag ohne Fenster: überspringen
+});
+
 export function sheet(content, { onClose } = {}) {
   const bg = document.createElement("div");
   bg.className = "sheet-bg";
   bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${str(content)}</div>`;
-  const close = () => { bg.remove(); onClose?.(); };
+  let open = true;
+  const shut = () => { if (!open) return false; open = false; bg.remove(); onClose?.(); return true; };
+  const layer = pushLayer(shut);
+  // Schliessen in der App: Fenster weg und Verlaufseintrag entfernen (Promise: erst danach navigieren)
+  const close = () => (shut() ? dropLayer(layer) : Promise.resolve());
   bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
   document.body.append(bg);
   return { el: bg.firstChild, close };
 }
 export const confirmSheet = (title, body, yes = "Ja") => new Promise((res) => {
-  const s = sheet(html`<h3>${title}</h3><p class="mu">${body}</p><button class="btn" data-y>${yes}</button><button class="btn s" data-n>Abbrechen</button>`, { onClose: () => res(false) });
-  s.el.querySelector("[data-y]").onclick = () => { res(true); s.close(); };
+  let ok = false;
+  // «Ja» antwortet erst, wenn das Fenster zu und der Verlauf zurückgesetzt ist (danach darf der Aufrufer navigieren)
+  const s = sheet(html`<h3>${title}</h3><p class="mu">${body}</p><button class="btn" data-y>${yes}</button><button class="btn s" data-n>Abbrechen</button>`, { onClose: () => { if (!ok) res(false); } });
+  s.el.querySelector("[data-y]").onclick = async () => { ok = true; await s.close(); res(true); };
   s.el.querySelector("[data-n]").onclick = () => s.close();
 });
 

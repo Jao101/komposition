@@ -1,9 +1,10 @@
 import { sb } from "./api.js";
 import { S, load, cached, on, flushQueue, emit } from "./store.js";
 import { html, str } from "./lib/util.js";
-import { icon, toast } from "./ui.js";
+import { icon, toast, resetLayers } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc } from "./locshare.js";
+import "./install.js";
 import { feedView } from "./views/feed.js";
 import { checkinView } from "./views/checkin.js";
 import { tripView } from "./views/trip.js";
@@ -26,7 +27,7 @@ const ROUTES = [
   [/^#\/events$/, "ev", () => feedView("ev")],
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/fahrt\/(\d+)$/, "feed", (m) => tripView(m[1])],
-  [/^#\/karte$/, "karte", () => mapView()],
+  [/^#\/karte(?:\/(live))?$/, "karte", (m) => mapView(m[1])],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
@@ -83,7 +84,7 @@ function frame(v) {
 
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { resetLayers(); route(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
 new MutationObserver(() => tips(root)).observe(root, { childList: true, subtree: true });

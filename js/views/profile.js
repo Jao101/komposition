@@ -6,6 +6,7 @@ import { avatar, bars, topList, emptyBox, icon } from "../ui.js";
 import { profileOf, editProfile } from "../profiles.js";
 import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
+import { installCard, promptInstall } from "../install.js";
 
 let year = "";
 const LIM = "komposition-delay-limit";
@@ -38,7 +39,7 @@ function head(uid, isMe, name, T, s) {
       <div class="mu">${isMe ? "Das bist du" : `${T.length} öffentliche Fahrten`}${S.followsOk && isMe ? ` · ${followerCount()} Follower · folgt ${followingCount()}` : ""}</div></div></div>
     ${profileOf(uid)?.bio ? html`<p class="p-bio">${profileOf(uid).bio}</p>` : ""}
     ${s.n ? html`<div class="p-big"><div><b>${num(s.km)}</b><span>km</span></div><div><b>${s.n}</b><span>Fahrten</span></div><div><b>${s.points}</b><span>Punkte</span></div></div>` : ""}
-    ${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}</div>`;
+    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">↗ Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}</div>`;
 }
 
 function moreNumbers(s, isMe) {
@@ -72,10 +73,10 @@ export function profileView(uid, isMe) {
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
     const s = summarize(T, year), Y = years(T), b = badges(T);
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
-    if (!T.length) return html`<div class="stack">${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
+    if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
     const body = ptab === "stat" ? statistics(s) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b);
     return html`<div class="p-grid">
-      <aside class="stack p-side">${head(uid, isMe, name, T, s)}${yearChips}${moreNumbers(s, isMe)}</aside>
+      <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}${moreNumbers(s, isMe)}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${ptab === k}">${l}</button>`)}</div>
       ${s.n ? body : html`<div class="card">${emptyBox("📅", "In diesem Jahr keine Fahrten.")}</div>`}</div>
     </div>`;
@@ -90,6 +91,11 @@ export function profileView(uid, isMe) {
       main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
         if (e.target.closest("[data-editprofile]")) return editProfile();
+        if (e.target.closest("[data-install]")) return promptInstall();
+        if (e.target.closest("[data-shareprofile]")) {
+          const T = visibleTo(uid), st = summarize(T, ""), who = isMe ? S.name : T[0]?.rider || "Profil";
+          return navigator.share({ title: `${who} auf Komposition`, text: `${who}: ${num(st.km)} km in ${st.n} Fahrten`, url: location.origin + location.pathname + "#/profil/" + uid }).catch(() => {});
+        }
         if (e.target.closest("[data-late]")) sessionStorage.setItem("komposition-open-late", "1");
         const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow);
         const t = e.target.closest("[data-ptab]"); if (t) { ptab = t.dataset.ptab; redraw(main); main.querySelector(".p-main")?.scrollIntoView({ block: "nearest" }); return; }

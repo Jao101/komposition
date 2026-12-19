@@ -6,13 +6,53 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Komposition">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css">
+<!-- Alle Module gleichzeitig laden statt nacheinander (schneller bei langsamem Netz) -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/api.js">
+<link rel="modulepreload" href="js/follows.js">
+<link rel="modulepreload" href="js/install.js">
+<link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/locshare.js">
+<link rel="modulepreload" href="js/maps.js">
+<link rel="modulepreload" href="js/profiles.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/wakelock.js">
+<link rel="modulepreload" href="js/lib/csv.js">
+<link rel="modulepreload" href="js/lib/fleetdata.js">
+<link rel="modulepreload" href="js/lib/format.js">
+<link rel="modulepreload" href="js/lib/geo.js">
+<link rel="modulepreload" href="js/lib/gpx.js">
+<link rel="modulepreload" href="js/lib/hybrid.js">
+<link rel="modulepreload" href="js/lib/ics.js">
+<link rel="modulepreload" href="js/lib/linecalc.js">
+<link rel="modulepreload" href="js/lib/livepos.js">
+<link rel="modulepreload" href="js/lib/modes.js">
+<link rel="modulepreload" href="js/lib/points.js">
+<link rel="modulepreload" href="js/lib/searchch.js">
+<link rel="modulepreload" href="js/lib/segcache.js">
+<link rel="modulepreload" href="js/lib/stats.js">
+<link rel="modulepreload" href="js/lib/stops.js">
+<link rel="modulepreload" href="js/lib/tags.js">
+<link rel="modulepreload" href="js/lib/together.js">
+<link rel="modulepreload" href="js/lib/transitous.js">
+<link rel="modulepreload" href="js/lib/types.js">
+<link rel="modulepreload" href="js/lib/util.js">
+<link rel="modulepreload" href="js/lib/via.js">
+<link rel="modulepreload" href="js/views/cards.js">
+<link rel="modulepreload" href="js/views/checkin.js">
+<link rel="modulepreload" href="js/views/feed.js">
+<link rel="modulepreload" href="js/views/map.js">
+<link rel="modulepreload" href="js/views/profile.js">
+<link rel="modulepreload" href="js/views/settings.js">
+<link rel="modulepreload" href="js/views/trip.js">
+<link rel="modulepreload" href="js/views/vehicles.js">
 </head><body>
 <div id="root" class="app"></div>
 <nav class="tabs" id="tabs" hidden></nav>
 <div id="toast" hidden></div>
 <noscript>Komposition braucht JavaScript.</noscript>
-<script src="vendor/supabase.js"></script>
-<script src="vendor/leaflet.js"></script>
+<script src="vendor/supabase.js" defer></script>
 <script type="module" src="js/main.js"></script>
 </body></html>

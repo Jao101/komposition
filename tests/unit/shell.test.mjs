@@ -10,3 +10,12 @@ test("Service-Worker-Liste enthält genau die vorhandenen js-Dateien", () => {
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = d + "/" + e.name; e.isDirectory() ? walk(p) : p.endsWith(".js") && js.push(p); } })("js");
   assert.deepEqual(js.filter((f) => !list.includes(f)), [], "js-Datei nicht in der Offline-Liste");
 });
+
+test("index.html lädt alle js-Dateien vor (modulepreload)", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  const pre = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  const js = [];
+  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = d + "/" + e.name; e.isDirectory() ? walk(p) : p.endsWith(".js") && js.push(p); } })("js");
+  assert.deepEqual(js.filter((f) => !pre.includes(f)), [], "js-Datei fehlt als modulepreload");
+  assert.deepEqual(pre.filter((f) => !fs.existsSync(f)), [], "modulepreload auf fehlende Datei");
+});

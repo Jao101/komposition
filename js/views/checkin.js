@@ -9,7 +9,7 @@ import { pathKm } from "../lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, realNo, normNr } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
-import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
+import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
 const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz)}T${t || localInput(Date.now(), tz).slice(11, 16)}`); // tz: Ortszeit des Bahnhofs
@@ -26,7 +26,14 @@ const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "T
 
 export function checkinView(preStation) {
   let main;
-  const go = (step) => { ck.step = step; draw(); window.scrollTo(0, 0); };
+  // Android-Zurück: geht einen Check-in-Schritt zurück statt die Seite zu verlassen (ein Verlaufseintrag, solange nicht am Start)
+  let layer = null;
+  const onCheckin = () => main?.isConnected && (location.hash || "").startsWith("#/checkin");
+  const syncLayer = () => {
+    if (ck.step !== "start" && !layer && onCheckin()) layer = pushLayer(() => { layer = null; if (onCheckin()) back(); });
+    else if (ck.step === "start" && layer) { const l = layer; layer = null; dropLayer(l); }
+  };
+  const go = (step) => { ck.step = step; draw(); window.scrollTo(0, 0); syncLayer(); };
   const el = (s) => main.querySelector(s);
 
   // ---------- Schritt 1: Start ----------
@@ -44,7 +51,7 @@ export function checkinView(preStation) {
       ${routes.length ? html`<div><div class="sec">Meine Strecken</div><div class="card list">${routes.map(([r]) => { const [a, b] = r.split("→"); return html`<button class="li tap" data-st="${a}" data-hint="${b}"><div class="grow"><b>${a}</b> → ${b}</div><span class="chev">›</span></button>`; })}</div></div>` : ""}
       <div class="card"><details id="late" ${ck.when || ck.to ? "open" : ""}><summary style="font-weight:600;cursor:pointer">Fahrt nachtragen (anderes Datum, Ziel)</summary>
           <div class="row"><div class="grow"><label class="f" for="qdate">Datum (leer = heute)</label><input id="qdate" type="date" value="${ck.when.slice(0, 10)}"></div><div class="grow"><label class="f" for="qtime">Zeit</label><input id="qtime" type="time" value="${ck.when.slice(11, 16)}"></div></div>
-          <label class="f" for="qto">Nach (optional)</label><input id="qto" placeholder="z. B. Zürich HB" value="${ck.to}" autocomplete="off" maxlength="60">
+          <label class="f" for="qto">Nach (optional)</label><input id="qto" enterkeyhint="search" placeholder="z. B. Zürich HB" value="${ck.to}" autocomplete="off" maxlength="60">
           <p class="mu" style="margin:8px 0 0">Dann Bahnhof wählen: du siehst die Abfahrten zu dieser Zeit, Züge die im Ziel halten stehen zuoberst. Nachträglich gibt es nur 1 Punkt. Der Fahrplan reicht etwa 7 Tage zurück, ältere Fahrten gehen nur von Hand.</p></details></div>
       <button class="btn g" data-manual>Fahrt von Hand erfassen</button>`;
   }
@@ -128,7 +135,7 @@ export function checkinView(preStation) {
     const row = (p) => html`<button class="li tap" data-x="${p.i}"><div class="grow"><b>${p.n}</b></div><span class="mu">${p.t ? hm(p.t, p.z) : ""}${p.d > 0 ? html` <span class="bad">+${p.d}'</span>` : ""}</span></button>`;
     return html`${steps()}<div class="row">${lineBadge(j)}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="chip" data-back>Zurück</button></div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
-      <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
+      <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
       <div class="sec">Alle Halte</div>
       ${stops.length ? html`<div class="card list">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("🤷", "Keine Halte. Bitte von Hand erfassen.")}</div>`}
@@ -188,7 +195,7 @@ export function checkinView(preStation) {
     <div class="row"><div class="grow"><label class="f">Ticket</label><input id="d-ticket" maxlength="60" placeholder="GA, Halbtax …"></div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
     <label class="f">Tags (mit Komma)</label><input id="d-tags" maxlength="120" placeholder="pendeln, nachtzug …">
     <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>
-    <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
+    <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" inputmode="numeric" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
     <label class="f">Event</label><select id="d-event"><option value="">Kein Event</option>${S.events.map((e) => html`<option value="${e.id}" ${ev && e.id === ev.id ? "selected" : ""}>${e.name}</option>`)}</select>
     <label class="chk"><input type="checkbox" id="d-priv">Nur für mich sichtbar</label>`;
 
@@ -201,14 +208,14 @@ export function checkinView(preStation) {
         ${typeFor([...ck.picked], ck.j?.operator) ? html`<div class="mu" style="margin-top:8px">${typeFor([...ck.picked], ck.j.operator)}</div>` : ""}` :
         !busy ? html`<div class="mu">${ck.lookup === "fail" ? "Fahrzeugsuche gerade nicht möglich." : ck.lookup === "abroad" ? "Fahrzeugsuche gibt es nur für Züge in der Schweiz. Nummer gern von Hand eintragen." : ck.coaches ? "Nur Wagen gemeldet, kein Triebfahrzeug." : "Keine Formationsdaten für diesen Zug."}</div>` : ""}
       ${ck.raw ? html`<button type="button" class="btn g" data-raw style="padding:4px 0;text-align:left;font-size:13px">Rohdaten der Fahrzeugsuche kopieren (falls etwas nicht stimmt)</button>` : ""}
-      <label class="f">Fahrzeugnummern von Hand (mit Komma)</label><input id="nr" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`);
+      <label class="f">Fahrzeugnummern von Hand (mit Komma)</label><input id="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`);
   }
 
   function manualForm() {
     return html`<div class="card"><h3>Fahrt von Hand</h3><label class="f">Von</label><input id="mfrom" required><label class="f">Nach</label><input id="mto" required>
       <label class="f">Datum</label><input id="mdate" type="date" value="${zurichDate()}" required>
       <label class="f">Verkehrsmittel</label><select id="mmode">${PICK.concat("metro").map((k) => html`<option value="${k}">${MODES[k].icon} ${MODES[k].label}</option>`)}</select>
-      <label class="f">Zug- oder Liniennummer</label><input id="mzug"><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
+      <label class="f">Zug- oder Liniennummer</label><input id="mzug" autocapitalize="characters" autocorrect="off" spellcheck="false"><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
       <div class="card"><div id="veh"></div></div><div class="card">${extra(null)}</div><button class="btn" data-send>Speichern</button><button class="btn g" data-back>Abbrechen</button>`;
   }
 
@@ -246,7 +253,7 @@ export function checkinView(preStation) {
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
-      else toast(r.points ? `Eingecheckt ✓ +${r.points} Punkte` : "Gespeichert ✓");
+      else { toast(r.points ? `Eingecheckt ✓ +${r.points} Punkte` : "Gespeichert ✓"); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       reset(); const { load } = await import("../store.js"); await load(); location.hash = "#/fahrt/" + r.id;
     } catch (e) { toast(e.message || "Fehler beim Speichern"); }
     finally { btn.disabled = false; }
@@ -357,7 +364,7 @@ export function checkinView(preStation) {
         if (id === "wdate" || id === "wtime") { ck.when = joinWhen(el("#wdate").value, el("#wtime").value, ck.st?.tz); loadBoard(); }
       });
       document.addEventListener("keydown", onKey);
-      if (preStation) { reset(); pick(preStation); } else draw();
+      if (preStation) { reset(); pick(preStation); } else { draw(); syncLayer(); }
       if (sessionStorage.getItem("komposition-open-late")) { sessionStorage.removeItem("komposition-open-late"); const d = el("#late"); if (d) { d.open = true; el("#qdate")?.focus(); } }
       return () => document.removeEventListener("keydown", onKey);
     },
