@@ -8,6 +8,7 @@ import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
+import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -16,8 +17,8 @@ export function tripView(id) {
     if (!x) return html`<div class="card">${S.loaded ? emptyBox("🔒", "Diese Fahrt gibt es nicht oder sie ist privat.") : html`<div class="skel"></div>`}</div>`;
     const own = x.user_id === S.me.id, d = x.details || {}, min = minutes(x);
     const L = S.likes.filter((l) => l.trip_id === x.id), C = S.comments.filter((c) => c.trip_id === x.id), liked = L.some((l) => l.user_id === S.me.id);
-    const mates = uniq(S.trips.filter((o) => o.id !== x.id && o.user_id !== x.user_id && !o.is_private && x.train && o.train === x.train && o.traveled_on === x.traveled_on).map((o) => o.rider));
-    const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
+    const mates = ridesWith(x, S.trips);
+    const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
     const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
     const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert ✓"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
@@ -29,11 +30,11 @@ export function tripView(id) {
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>
         <div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom>💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}${navigator.share ? html`<button class="btn s sm" data-share>Teilen</button>` : ""}</div></div>
+      ${mates.length ? html`<div class="card"><h3>🤝 Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
       <div class="t-rest stack">
       ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
       ${x.vehicle_numbers.length ? html`<div class="card"><h3>Fahrzeug${x.vehicle_numbers.length > 1 ? "e" : ""}${vtype(x) ? " · " + vtype(x) : ""}</h3><div class="tags" style="margin-top:0">${vehicleLinks(x.vehicle_numbers)}</div>${same.length ? html`<div class="mu" style="margin-top:8px">🤝 ${uniq(same.map((o) => o.rider)).join(", ")} ${same.length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}</div>` : ""}
-      ${mates.length ? html`<div class="card">🤝 <b>${mates.join(", ")}</b> sass im selben Zug.</div>` : ""}
       ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
