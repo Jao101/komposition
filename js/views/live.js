@@ -3,7 +3,8 @@
 import { S, tripById } from "../store.js";
 import { html } from "../lib/util.js";
 import { hm, arrTz, localInput } from "../lib/format.js";
-import { searchStations, stationboard } from "../api.js";
+import { searchStations, stationboard, formation } from "../api.js";
+import { coachLayout, coachOf } from "../lib/coaches.js";
 import { connectionsAt, CONN_TEXT } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
 import { isActive, progressOf, refreshDelay } from "../live.js";
@@ -40,6 +41,26 @@ export function liveView(id) {
       <div class="right"><b>${hm(c.j.stop.departure, z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`)}</div>
       <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div></div>`;
   };
+  // Wagenreihung (Formationsdaten, einmal pro Seite): wo hält mein Wagen?
+  let fz = { raw: null, state: "idle" };
+  async function loadFz(x) {
+    const f = x.details?.fz; if (!f || fz.state !== "idle") return false;
+    fz.state = "busy";
+    try { fz.raw = (await formation({ evu: f.evu, date: f.date, train: f.no })).raw; fz.state = "ok"; } catch { fz.state = "fail"; }
+    return true;
+  }
+  const fzCard = (x, p) => {
+    if (fz.state !== "ok") return "";
+    const S0 = x.stops || [], atStart = p.status === "before", stop = atStart ? S0[0] : S0.at(-1);
+    const L = coachLayout(fz.raw, stop && { n: stop.n }); if (L.length < 2 || !L.some((c) => c.sector)) return "";
+    if ((L[0].sector || "") > (L.at(-1).sector || "")) L.reverse(); // wie die Sektortafeln am Perron: A links
+    const mine = coachOf(L, x.details?.wagon), first = L.find((c) => c.cls === "1" || c.cls === "1/2"), wr = L.find((c) => c.cls === "WR");
+    const where = atStart ? `in ${stop.n}` : `am Ziel ${stop.n}`;
+    return html`<div class="card lv-fz"><h3>Wagen und Sektor ${where}</h3>
+      ${mine ? html`<div class="lv-fzbig">Wagen ${mine.nr}: <b>Sektor ${mine.sector || "?"}</b></div>` : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist in der Reihung nicht zu finden.</div>` : ""}
+      <div class="lv-strip" role="img" aria-label="Wagenreihung">${L.map((c) => html`<div class="lv-car ${c.kind} ${c === mine ? "me" : ""} ${c.cls === "1" || c.cls === "1/2" ? "first" : ""} ${c.cls === "WR" ? "wr" : ""}"><span class="sec">${c.sector}</span><b>${c.kind === "lok" ? "🚂" : c.cls === "WR" ? "🍴" : c.nr || "·"}</b><span class="cl">${c.kind === "lok" ? "" : c.cls === "1/2" ? "1/2" : c.cls}</span></div>`)}</div>
+      <div class="mu" style="margin-top:6px">${[first && `1. Klasse: Sektor ${first.sector}`, wr && `Speisewagen: Sektor ${wr.sector}`].filter(Boolean).join(" · ")}${first || wr ? " · " : ""}laut Plan, kann abweichen</div></div>`;
+  };
   const connList = () => { const x = t(); return x && conn.board ? connectionsAt(conn.board, { arr: progressOf(x, Date.now(), gpsOf(x)).eta.at(-1), train: x.train }) : []; };
   const t = () => tripById(id);
   const gpsOf = (x) => {
@@ -71,6 +92,7 @@ export function liveView(id) {
       ${p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : ""}
       <div class="card row"><div class="grow"><div class="mu">Ankunft ${x.to_station}</div><b style="font-size:22px">${hm(arr, arrTz(x))}</b> ${dArr > 0 ? html`<b class="bad">+${dArr}'</b>` : html`<b class="ok">pünktlich</b>`}</div>
         <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px">${p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", "")}</b></div></div>
+      ${p.status !== "arrived" ? fzCard(x, p) : ""}
       ${own && p.status !== "arrived" && arr - now < 90 * 6e4 ? connCard(x, arr, now) : ""}
       ${mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : ""}`, html`
       <div class="card"><h3>Halte</h3><div class="lv-stops">${S0.map((s, i) => {
@@ -112,6 +134,7 @@ export function liveView(id) {
         keepAwake(isActive(x));
         refreshDelay(x, paint0);
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
+        loadFz(x).then((ch) => ch && !stop && paint0());
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
         if (Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         if (!stop) paint0();

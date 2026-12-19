@@ -309,3 +309,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-conn .cn-knapp .cn-tag { background: color-mix(in srgb, #d97706 18%, transparent); color: #b45309; }
 .lv-conn .cn-weg { opacity: .55; }
 .lv-conn .cn-weg .cn-tag { background: color-mix(in srgb, var(--bad, #dc2626) 15%, transparent); color: var(--bad, #dc2626); }
+/* Wagenreihung (Live-Seite) */
+.lv-fzbig { font-size: 20px; margin-bottom: 8px; }
+.lv-strip { display: flex; gap: 3px; overflow-x: auto; padding: 2px 0 4px; }
+.lv-car { flex: 0 0 auto; min-width: 34px; border: 1.5px solid var(--line, #d0d5dd); border-radius: 8px; padding: 2px 4px; text-align: center; display: flex; flex-direction: column; font-size: 12px; background: var(--card, #fff); }
+.lv-car .sec { font-weight: 700; color: var(--mu, #667085); }
+.lv-car b { font-size: 14px; }
+.lv-car .cl { min-height: 14px; color: var(--mu, #667085); }
+.lv-car.first { border-color: #d4a017; background: color-mix(in srgb, #facc15 14%, var(--card, #fff)); }
+.lv-car.lok { opacity: .7; }
+.lv-car.me { border-color: var(--ac, #c8102e); box-shadow: 0 0 0 2px var(--ac, #c8102e); }
