@@ -32,7 +32,7 @@ test("Transitous: Abfahrtstafel im opendata-Format", () => {
   const rjx = B.find((j) => j.category === "RJX");
   assert.ok(rjx, "RJX fehlt");
   assert.equal(rjx.trainNumber, "569");
-  assert.equal(rjx.to, "Flughafen Wien Bahnhof");
+  assert.equal(rjx.to, "Flughafen Wien");
   assert.ok(rjx.tr.trip && rjx.stop.departure && rjx.passList.length === 1);
   const ice = B.filter((j) => j.category === "ICE" && j.trainNumber === "1219");
   assert.equal(ice.length, 1, "ICE 1219 doppelt (AT- und DE-Datensatz)");
@@ -43,7 +43,7 @@ test("Transitous: Halte ab dem Einstieg und echter Laufweg", () => {
   const B = boardFromTr(fx("tr-stoptimes.json")), j = B.find((j) => j.category === "RJX");
   const t = tripFromTr(fx("tr-trip.json"), j);
   assert.equal(t.passList[0].station.name, "Wien Meidling", "Einstieg muss Meidling sein, nicht Feldkirch");
-  assert.equal(t.passList.at(-1).station.name, "Flughafen Wien Bahnhof");
+  assert.equal(t.passList.at(-1).station.name, "Flughafen Wien");
   assert.ok(t.line.length > 1000, "Laufweg zu kurz");
   const P = stopsOf({ ...j, passList: t.passList }, { name: "Wien Meidling" });
   const c = cutLine(t.line, P);
@@ -119,4 +119,26 @@ test("Grenze: echtes Ziel statt Grenzbahnhof auf der Schweizer Tafel", async () 
     { category: "IC", trainNumber: "284", number: "284", to: "Hauptbahnhof", stop: { departure: "2026-12-19T05:40:00Z" } }, // zu allgemein
   ];
   assert.deepEqual(realDestinations(board, rows), ["Wien Hauptbahnhof", null, null]);
+});
+
+test("Haltestellennamen: Anhängsel weg, Namen ohne Ort ergänzen", async () => {
+  const { cleanName, isGenericName, placeName } = await import("../../js/lib/transitous.js");
+  assert.equal(cleanName("Engen Bahnhof"), "Engen");
+  assert.equal(cleanName("Horb Bahnhof/ZOB"), "Horb");
+  assert.equal(cleanName("Singen (Htw) Bahnhof"), "Singen (Htw)");
+  assert.equal(cleanName("Wien Hauptbahnhof"), "Wien Hauptbahnhof");
+  assert.equal(cleanName("Hauptbahnhof"), "Hauptbahnhof");
+  assert.equal(cleanName("Zürich HB"), "Zürich HB");
+  assert.ok(isGenericName("Hauptbahnhof") && isGenericName("Bahnhof/ZOB") && isGenericName("hbf"));
+  assert.ok(!isGenericName("Stuttgart Hauptbahnhof") && !isGenericName("Engen"));
+  const c = [48.7841, 9.1817];
+  const rev = [
+    { name: "Stuttgart Hauptbahnhof", lat: 48.7838, lon: 9.1813, areas: [{ name: "Stuttgart", adminLevel: 6, default: true }] },
+    { name: "Hauptbahnhof (Pariser Platz)", lat: 48.786, lon: 9.18, areas: [] },
+  ];
+  assert.equal(placeName("Hauptbahnhof", rev, c), "Stuttgart Hauptbahnhof");
+  // kein voller Treffer: Ort + Name
+  assert.equal(placeName("Bahnhof", [{ name: "Busbahnhof", lat: 48.7838, lon: 9.1813, areas: [{ name: "Deutschland", adminLevel: 2 }, { name: "Ulm", adminLevel: 6, default: true }] }], c), "Ulm Bahnhof");
+  // Treffer zu weit weg: nichts
+  assert.equal(placeName("Hauptbahnhof", [{ name: "Stuttgart Hauptbahnhof", lat: 48.9, lon: 9.3, areas: [] }], c), null);
 });

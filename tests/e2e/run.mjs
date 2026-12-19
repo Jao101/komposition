@@ -160,7 +160,7 @@ await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafe
   ok((await page.textContent("#veh")).includes("nur für Züge in der Schweiz"), "Hinweis zur Fahrzeugsuche fehlt"); await shot(page, "32-ausland-bestaetigen");
   await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((q) => q[0] === "trips");
-  eq(row.from_station, "Wien Meidling"); eq(row.to_station, "Flughafen Wien Bahnhof"); eq(row.category, "RJX"); eq(row.train, "569");
+  eq(row.from_station, "Wien Meidling"); eq(row.to_station, "Flughafen Wien"); eq(row.category, "RJX"); eq(row.train, "569");
   ok(row.details.tr?.trip && row.details.rs === "tr" && row.details.rv >= 5, "Quelle fehlt: " + JSON.stringify(row.details));
   ok(row.route.length > 50 && row.km > 15 && row.km < 40, `Laufweg/km unplausibel: ${row.route?.length} Punkte, ${row.km} km`);
   eq(log.errors, []); await ctx.close();
