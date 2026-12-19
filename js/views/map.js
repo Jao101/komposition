@@ -5,7 +5,7 @@ import { num } from "../lib/format.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { isActive, delayOf, refreshDelay } from "../live.js";
-import { positionOf } from "../lib/livepos.js";
+import { positionOf, clusterNear } from "../lib/livepos.js";
 import { hm, arrTz } from "../lib/format.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
@@ -24,15 +24,24 @@ export function mapView() {
   // Punkte der laufenden Fahrten (in jeder Ansicht). → Positionen
   function drawLive() {
     liveLayer.clearLayers();
-    const now = Date.now(), out = [];
+    const now = Date.now(), out = [], items = [];
     for (const t of liveTrips(now)) {
       const p = positionOf(t, now, delayOf(t));
       if (!p) continue;
       out.push(p);
-      const d = delayOf(t), own = t.user_id === S.me.id;
-      const icon = L.divIcon({ className: "livepin" + (own ? " own" : ""), html: `<span>${infoOf(t).icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
-      L.marker(p, { icon, title: `${t.rider} unterwegs`, keyboard: true }).bindTooltip(`<b>${esc(t.rider)}</b> · ${esc(t.train || "")}<br>${esc(t.from_station)} → ${esc(t.to_station)}<br>an ${hm(+new Date(t.arr) + d * 6e4, arrTz(t))}${d ? ` (+${d}′)` : ""}`)
-        .on("click", () => { location.hash = "#/fahrt/" + t.id; }).addTo(liveLayer);
+      const pt = map.latLngToLayerPoint(p);
+      items.push({ t, p, xy: [pt.x, pt.y] });
+    }
+    // Wer im gleichen Zug oder am gleichen Ort ist, wird ein Punkt mit Zahl (beim Hineinzoomen wieder einzeln)
+    for (const g of clusterNear(items)) {
+      const T = g.items.map((i) => i.t), own = T.some((t) => t.user_id === S.me.id), n = T.length;
+      const pos = n === 1 ? g.items[0].p : map.layerPointToLatLng(g.xy);
+      const icon = L.divIcon({ className: "livepin" + (own ? " own" : ""), html: `<span>${infoOf(T[0]).icon}</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [30, 30], iconAnchor: [15, 15] });
+      const line = (t) => { const d = delayOf(t); return `<b>${esc(t.rider)}</b> · ${esc(t.train || "")}<br>${esc(t.from_station)} → ${esc(t.to_station)}<br>an ${hm(+new Date(t.arr) + d * 6e4, arrTz(t))}${d ? ` (+${d}′)` : ""}`; };
+      const m = L.marker(pos, { icon, title: n > 1 ? `${n} unterwegs: ${T.map((t) => t.rider).join(", ")}` : `${T[0].rider} unterwegs`, keyboard: true }).addTo(liveLayer);
+      if (n === 1) m.bindTooltip(line(T[0])).on("click", () => { location.hash = "#/fahrt/" + T[0].id; });
+      else m.bindTooltip(T.map((t) => `<b>${esc(t.rider)}</b> · ${esc(t.train || "")}`).join("<br>"))
+        .bindPopup(`<div class="livelist">${T.map((t) => `<a href="#/fahrt/${t.id}">${line(t)}</a>`).join("")}</div>`, { maxWidth: 260 });
     }
     return out;
   }
@@ -63,6 +72,7 @@ export function mapView() {
     refresh(main) { draw(main); },
     mount(main) {
       map = makeMap(main.querySelector("#map")); layer = L.layerGroup().addTo(map); liveLayer = L.layerGroup().addTo(map); draw(main);
+      map.on("zoomend", () => map && drawLive());
       main.addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
         if (b.dataset.s) scope = b.dataset.s; else if (b.dataset.y !== undefined) year = b.dataset.y; else return;

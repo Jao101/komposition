@@ -50,3 +50,19 @@ export function positionOf(t, now = Date.now(), delay = 0) {
   }
   return line[line.length - 1];
 }
+
+/**
+ * Fasst Punkte zusammen, die auf dem Bildschirm näher als r Pixel liegen (gleicher Zug, gleicher Bahnhof).
+ * items: [{ xy: [x, y], ... }] → [{ xy: Mitte, items: [...] }], Reihenfolge wie Eingabe.
+ */
+export function clusterNear(items, r = 26) {
+  const groups = [];
+  for (const it of items) {
+    const g = groups.find((g) => Math.hypot(g.xy[0] - it.xy[0], g.xy[1] - it.xy[1]) < r);
+    if (!g) { groups.push({ xy: [...it.xy], items: [it] }); continue; }
+    g.items.push(it);
+    const n = g.items.length;
+    g.xy = [g.xy[0] + (it.xy[0] - g.xy[0]) / n, g.xy[1] + (it.xy[1] - g.xy[1]) / n];
+  }
+  return groups;
+}
