@@ -288,7 +288,13 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   await page.waitForSelector(".lv-name");
   eq((await page.textContent(".lv-name")).trim(), "Meilen");
   eq(await page.locator(".lv-s").count(), 4); eq(await page.locator(".lv-s.done").count(), 2);
-  const c1 = await page.textContent("#lvclock"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("#lvclock")), "Uhr läuft nicht");
+  ok(/^\d\d:\d\d$/.test((await page.textContent("#lvclock")).trim()), "Uhr nur HH:MM");
+  const c1 = await page.textContent("[data-dyn=in]"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("[data-dyn=in]")), "Countdown läuft nicht");
+  const top = (await page.textContent("#lvtop")).replace(/\s+/g, " ");
+  ok(/Ziel Zürich HB \d\d:\d\d pünktlich · noch \d+ Min\./.test(top), "Ziel-Zeile im Display: " + top);
+  ok(!top.includes("vor ") && !top.includes("veraltet"), "Datenalter nur bei alten Daten: " + top);
+  eq(await page.locator("#lvmid .card", { hasText: "Ankunft Zürich HB" }).count(), 0, "Karte «Ankunft / Noch» fällt weg");
+  ok(await page.isVisible("#lvtop a[href='#/fahrt/21']"), "Fahrt-Details im Display");
   await page.waitForSelector("#lvmap .livepin");
   await page.waitForTimeout(400); await shot(page, "45-live-seite");
   eq(log.errors, []); await ctx.close();
@@ -303,7 +309,7 @@ await test("Live flüssig: Sekunden-Countdown, GPS sofort mit Tempo, gleitender 
   log.live = [{ user_id: FRIEND, trip_id: 22, lat: 47.245, lon: 8.70, acc: 10, updated_at: new Date(now - 2e3).toISOString() }];
   await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 });
   await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
-  await page.waitForFunction(() => document.querySelector("[data-dyn=fresh]")?.textContent.includes("GPS"), null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector("#lvtop")?.textContent.includes("Position aus GPS"), null, { timeout: 8000 });
   const cd1 = await page.textContent("[data-dyn=in]");
   ok(/^in \d:\d\d$/.test(cd1), "Countdown sekundengenau: " + cd1);
   await page.waitForTimeout(1300);
@@ -362,7 +368,11 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   const row = (name, cat, num, to, m, delay = 0) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "7", delay, prognosis: {} },
     passList: [{ station: { name: "Zürich HB" }, arrival: null, departure: isoS(m), delay, platform: "7" }, { station: { name: to }, arrival: isoS(m + 50), departure: null, delay: 0, platform: null }] });
   log.ojp = { stationboard: [row("S 7", "S", "7", "Winterthur", 25), row("IR 36", "IR", "36", "Basel SBB", 27, 1), row("IC 5", "IC", "5", "Lausanne", 35)] };
-  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-conn [data-cn]", { timeout: 8000 });
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-conn [data-fold]", { timeout: 8000 });
+  await page.waitForFunction(() => !document.querySelector(".lv-conn")?.textContent.includes("Wird geladen"), null, { timeout: 8000 });
+  ok(!(await page.$(".lv-conn [data-cn]")), "unterwegs (Ankunft in über 15 Min.) eingeklappt");
+  ok((await page.textContent(".lv-conn .lv-fs")).includes("erreichbar"), "Kurzinfo in der Kopfzeile");
+  await page.click(".lv-conn [data-fold]"); await page.waitForSelector(".lv-conn [data-cn]");
   const txt = (await page.textContent(".lv-conn")).replace(/\s+/g, " ");
   ok(txt.includes("Winterthur") && txt.includes("weg") && txt.includes("knapp") && txt.includes("erreichbar"), "Anschlüsse: " + txt);
   eq(await page.locator(".lv-conn .cn-ok").count(), 1);
@@ -385,7 +395,9 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   log.fz = { formations: [{ formationVehicles: [car(1, 0, "Re460", "A", "D"), car(2, 1, "A", "A", "D", { pictoProperties: { businessZonePicto: true }, number1class: 48 }), car(3, 5, "WR", "B", "C"),
     car(4, 7, "B", "C", "B", { numberBikeHooks: 6, number2class: 72, pictoProperties: { familyZonePicto: true } }), car(5, 9, "B", "D", "A", { pictoProperties: { wheelchairPicto: true }, gap: true }), car(6, 11, "B", "E", null)] }] };
   log.fz.formations[0].formationVehicles[5].formationVehicleAtScheduledStops.push(sp("Meilen", "E"));
-  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz .pf-car", { timeout: 8000 });
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz [data-fold]", { timeout: 8000 });
+  ok((await page.textContent(".lv-fz .lv-fh")).replace(/\s+/g, " ").includes("Wagen 7 · Sektor B am Ziel"), "eingeklappt mit Kurzinfo: " + await page.textContent(".lv-fz .lv-fh"));
+  await page.click(".lv-fz [data-fold]"); await page.waitForSelector(".lv-fz .pf-car");
   let txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
   ok(txt.includes("Wagen 7: Sektor B") && txt.includes("Gleis 7") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Ziel: " + txt);
   eq(await page.locator(".lv-fz .chip.on").textContent(), "Ziel Zürich HB");
@@ -432,6 +444,137 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   await page.waitForSelector("text=Alternativen in Zürich HB");
   await page.locator(".lv-my").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "49-live-mein-anschluss");
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf den anderen Seiten, nach der Ankunft wieder «Einchecken»", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await ctx.clock.install({ time: Date.now() });
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Stäfa", 47.2396, 8.7232, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, train: "7", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }));
+  await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 }); // zwischen Stäfa und Meilen
+  await page.goto(BASE + "#/karte"); await page.waitForSelector("nav.tabs a.fab.golive");
+  eq(await page.getAttribute("nav.tabs a.fab", "href"), "#/live/21");
+  ok((await page.textContent("nav.tabs a.fab")).includes("Live") && await page.$("nav.tabs a.fab .lvdot"), "Live mit Punkt");
+  await page.waitForSelector("#lband:not([hidden])");
+  const bt = (await page.textContent("#lband")).replace(/\s+/g, " ");
+  ok(bt.includes("S7") && bt.includes("→ Zürich HB") && /Meilen in \d+ Min\./.test(bt), "Band: " + bt);
+  // Band verdeckt nichts: liegt über der Leiste, unten ist genug Platz
+  const g = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { bb: b.bottom, bt: b.top, nt: n.top, pad: parseFloat(getComputedStyle(document.getElementById("root")).paddingBottom) }; });
+  ok(Math.abs(g.bb - g.nt) < 2 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
+  await shot(page, "51-live-band");
+  for (const h of ["#/fahrzeuge", "#/ich", "#/rangliste", "#/fahrt/2"]) { await page.evaluate((h) => { location.hash = h; }, h); await page.waitForTimeout(150); ok(await page.isVisible("#lband"), "Band fehlt auf " + h); }
+  for (const h of ["#/", "#/checkin"]) { await page.evaluate((h) => { location.hash = h; }, h); await page.waitForTimeout(150); ok(!(await page.isVisible("#lband")), "Band auf " + h); }
+  await page.evaluate(() => { location.hash = "#/karte"; }); await page.waitForSelector("#lband:not([hidden])");
+  await page.click("#lband"); await page.waitForFunction(() => location.hash === "#/live/21"); await page.waitForSelector(".lv-name");
+  ok(!(await page.isVisible("#lband")), "Band auf der Live-Seite");
+  eq(await page.getAttribute("nav.tabs a.fab", "href"), "#/checkin", "auf der Live-Seite: Einchecken");
+  ok(await page.isVisible("[data-newck]") && (await page.textContent("[data-cont]")).includes("Weiter ab Zürich HB"), "Neue Fahrt / Weiter ab");
+  eq(await page.$eval("nav.tabs a.on", (a) => a.getAttribute("href")), "#/karte", "Tab, von dem man kam");
+  // Nach der Ankunft (+5 Min.) wird der Knopf wieder «Einchecken», das Band verschwindet
+  await page.evaluate(() => { location.hash = "#/fahrzeuge"; }); await page.waitForSelector("#lband:not([hidden])");
+  await page.clock.fastForward(26 * 6e4); await page.clock.runFor(6000);
+  await page.waitForFunction(() => !document.querySelector("nav.tabs a.fab.golive"), null, { timeout: 5000 });
+  eq(await page.getAttribute("nav.tabs a.fab", "href"), "#/checkin"); ok(!(await page.isVisible("#lband")), "Band nach der Ankunft");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live-Knopf und Live-Band am PC: in der Seitenleiste", async () => {
+  const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }));
+  await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector("nav.tabs a.fab.golive"); await page.waitForSelector("#lband:not([hidden])");
+  eq(await page.$eval("nav.tabs a.fab.golive", (a) => a.innerText.trim()), "Live", "PC: Live-Knopf");
+  const r = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { l: b.left, r: b.right, nr: n.right, b: b.bottom }; });
+  ok(r.l >= 0 && r.r <= r.nr && r.b <= 900, "Band in der Seitenleiste: " + JSON.stringify(r));
+  await shot(page, "52-live-band-pc");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Zurück geht zur vorigen Seite der App und markiert deren Tab", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector("main");
+  await page.evaluate(() => { location.hash = "#/fahrt/2"; }); await page.waitForSelector("#tmap");
+  eq(await page.$eval("nav.tabs a.on", (a) => a.getAttribute("href")), "#/fahrzeuge", "Fahrt markiert den Tab, von dem man kam");
+  await page.click("header.top a[data-back]"); await page.waitForFunction(() => location.hash === "#/fahrzeuge");
+  // Vorwärts und wieder zurück: Tab bleibt richtig
+  await page.goForward(); await page.waitForSelector("#tmap");
+  eq(await page.$eval("nav.tabs a.on", (a) => a.getAttribute("href")), "#/fahrzeuge");
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#/fahrzeuge");
+  // Direkt geöffnet (keine vorige Seite der App): festes Ziel
+  await page.goto(BASE + "?x=1#/fahrt/2"); await page.waitForSelector("#tmap");
+  eq(await page.$eval("nav.tabs a.on", (a) => a.getAttribute("href")), "#/", "ohne vorige Seite: Feed");
+  await page.click("header.top a[data-back]"); await page.waitForFunction(() => location.hash === "#/");
+  await page.waitForTimeout(200); eq(page.url().startsWith(BASE), true, "App nicht verlassen");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live: frühere Halte eingeklappt, Halte und Karte einklappbar (gemerkt), Weiter ab Ziel", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-20)), st("Uerikon", 47.2349, 8.7600, iso(-14)), st("Stäfa", 47.2396, 8.7232, iso(-8)), st("Männedorf", 47.2547, 8.6950, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(30))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-20), arr: iso(30), stops, route: stops.map((s) => s.c) }));
+  await ctx.setGeolocation({ latitude: 47.2620, longitude: 8.6700 }); // zwischen Männedorf und Meilen
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
+  eq((await page.textContent(".lv-name")).trim(), "Meilen");
+  eq(await page.locator(".lv-s[hidden]").count(), 3, "drei frühere Halte versteckt");
+  ok(await page.isVisible(".lv-s.done >> text=Männedorf"), "letzter vorbeigefahrener Halt bleibt");
+  ok(await page.isVisible("text=Zug ungefähr hier") || await page.isVisible("text=Du bist hier"), "«hier» sichtbar");
+  eq((await page.textContent("[data-past]")).trim(), "3 frühere Halte anzeigen");
+  await shot(page, "53-live-halte");
+  await page.click("[data-past]"); await page.waitForFunction(() => !document.querySelector(".lv-s[hidden]"));
+  await page.waitForTimeout(5300); ok(!(await page.$(".lv-s[hidden]")), "Aufklappen bleibt nach der Aktualisierung");
+  // Halte einklappen: Kurzinfo bleibt, Zustand gemerkt
+  await page.click(".lv-halte [data-fold]"); await page.waitForFunction(() => !document.querySelector(".lv-s"));
+  ok((await page.textContent(".lv-halte .lv-fh")).includes("noch 1 bis zum Ziel"), "Kurzinfo Halte");
+  // Karte einklappen und wieder auf: gleiche Karte, richtige Grösse
+  await page.waitForSelector("#lvmap .livepin");
+  await page.evaluate(() => { window.__map = document.querySelector("#lvmap .leaflet-map-pane"); });
+  await page.click(".lv-mapc [data-fold]"); await page.waitForFunction(() => !document.querySelector("#lvmap").offsetHeight);
+  await page.click(".lv-mapc [data-fold]"); await page.waitForFunction(() => document.querySelector("#lvmap").offsetHeight > 100);
+  ok(await page.evaluate(() => window.__map === document.querySelector("#lvmap .leaflet-map-pane") && window.__map.isConnected), "Karte neu aufgebaut");
+  await page.click(".lv-mapc [data-fold]");
+  await page.reload(); await page.waitForSelector(".lv-name");
+  ok(!(await page.$(".lv-s")) && !(await page.evaluate(() => document.querySelector("#lvmap").offsetHeight)), "Halte und Karte bleiben eingeklappt");
+  await page.click(".lv-mapc [data-fold]"); await page.waitForSelector("#lvmap .livepin");
+  const sz = await page.evaluate(() => { const r = document.querySelector("#lvmap").getBoundingClientRect(), t = document.querySelector("#lvmap .leaflet-tile-container img"); return { w: r.width, tiles: !!t }; });
+  ok(sz.w > 300, "Karte nach dem Aufklappen: " + JSON.stringify(sz));
+  // Weiter ab Ziel: Check-in ab Zürich HB
+  await page.click("[data-cont]"); await page.waitForFunction(() => location.hash === "#/checkin/Z%C3%BCrich%20HB");
+  await page.waitForSelector("[data-j], .empty, .card", { timeout: 8000 });
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel Anschlüsse oben und Wagen eingeklappt", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const car = (position, number, typeCodeName, sec) => ({ position, number, formationVehicleAtScheduledStops: [{ sectors: sec, stopPoint: { name: "Rapperswil" }, track: "2" }, { sectors: sec, stopPoint: { name: "Zürich HB" }, track: "7" }], vehicleIdentifier: { evn: "94 85 0 000 000-0", typeCodeName }, vehicleProperties: { toStop: { name: "Zürich HB" } } });
+  log.fz = { formations: [{ formationVehicles: [car(1, 1, "A", "A"), car(2, 7, "B", "B"), car(3, 9, "B", "C")] }] };
+  // vor der Abfahrt
+  let stops = [st("Rapperswil", 47.2266, 8.8184, iso(5)), st("Meilen", 47.2696, 8.6436, iso(20)), st("Zürich HB", 47.3779, 8.5403, iso(35))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(5), arr: iso(35), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz.open .pf-car", { timeout: 8000 });
+  eq(await page.evaluate(() => document.querySelector("#lvmid > .card")?.classList.contains("lv-fz")), true, "Wagen direkt unter dem Display");
+  ok((await page.textContent(".lv-fz")).includes("Wagen 7: Sektor B"), "Sektor beim Einstieg");
+  await page.waitForTimeout(300); await shot(page, "54-live-vor-abfahrt");
+  // Selbst zugeklappt: bleibt zu
+  await page.click(".lv-fz [data-fold]"); await page.waitForFunction(() => !document.querySelector(".lv-fz.open"));
+  await page.waitForTimeout(5300); ok(!(await page.$(".lv-fz.open")), "eigene Wahl bleibt");
+  await ctx.close();
+  // kurz vor dem Ziel (Ankunft in 10 Min.)
+  const s2 = await setup(browser, { dark: true }), p2 = s2.page;
+  stops = [st("Rapperswil", 47.2266, 8.8184, iso(-25)), st("Meilen", 47.2696, 8.6436, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(10))];
+  s2.log.fz = log.fz;
+  s2.log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-25), arr: iso(10), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
+  const row = (name, cat, num, to, m) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "7", delay: 0, prognosis: {} }, passList: [{ station: { name: "Zürich HB" }, arrival: null, departure: isoS(m), delay: 0, platform: "7" }, { station: { name: to }, arrival: isoS(m + 50), departure: null, delay: 0, platform: null }] });
+  s2.log.ojp = { stationboard: [row("IR 36", "IR", "36", "Basel SBB", 17), row("IC 5", "IC", "5", "Lausanne", 25)] };
+  await p2.goto(BASE + "#/live/21"); await p2.waitForSelector(".lv-conn.open [data-cn]", { timeout: 8000 }); await p2.waitForSelector(".lv-fz");
+  const order = await p2.evaluate(() => [...document.querySelectorAll("#lvmid > .card")].map((c) => (c.classList.contains("lv-conn") ? "conn" : c.classList.contains("lv-fz") ? "fz" : "x")));
+  ok(order.indexOf("conn") < order.indexOf("fz"), "Anschlüsse vor den Wagen: " + order);
+  ok(!(await p2.$(".lv-fz.open")) && (await p2.textContent(".lv-fz .lv-fh")).includes("am Ziel"), "Wagen am Ziel eingeklappt");
+  await p2.waitForTimeout(300); await shot(p2, "55-live-kurz-vor-ziel-dunkel");
+  eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
 });
 
 await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Statistik nach Linie", async () => {

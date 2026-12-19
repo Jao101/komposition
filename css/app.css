@@ -138,6 +138,19 @@ nav.tabs a.fab{color:var(--ac)}
 nav.tabs a{order:var(--mo)}
 nav.tabs a em{font-style:normal}
 nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
+/* Laufende Fahrt: mittlerer Knopf wird zu «Live» mit pulsierendem Punkt */
+nav.tabs a.fab.golive span{flex-direction:column;gap:2px;font-size:12px;font-weight:800;letter-spacing:.3px}
+nav.tabs a.fab.golive span b{line-height:1}
+.lvdot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:currentColor;animation:pulse 1.6s infinite}
+nav.tabs a.fab.golive .lvdot{background:var(--ac-tx);box-shadow:0 0 0 0 rgba(255,255,255,.6);animation:lvpulse 1.6s infinite}
+@keyframes lvpulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}100%{box-shadow:0 0 0 8px transparent}}
+/* Live-Band über der unteren Leiste (Handy); am PC unten in der Seitenleiste */
+.lband{position:fixed;left:0;right:0;bottom:calc(var(--nav) + env(safe-area-inset-bottom));z-index:29;max-width:600px;margin:auto;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;background:#14213d;color:#fff;font-size:14px;border-radius:14px 14px 0 0;box-shadow:0 -4px 14px rgba(15,23,42,.18)}
+.lband .lvdot{color:#ff6b6b}
+.lband .ln{flex:none}
+.lband .lb-go{font-size:20px;opacity:.7}
+body.has-band .app{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 66px)}
+body.has-band #toast{bottom:calc(var(--nav) + 58px + env(safe-area-inset-bottom))}
 
 /* Sheet & Toast */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -221,6 +234,13 @@ nav.tabs a.fab em,nav.tabs a.d,nav.tabs .brand{display:none}
   nav.tabs a.fab span{width:auto;height:auto;margin:0;background:none;box-shadow:none;color:inherit}
   nav.tabs a.fab svg{width:20px;height:20px}
   nav.tabs a.fab em{display:inline}
+  nav.tabs a.fab.golive span{flex-direction:row}
+  nav.tabs a.fab.golive span b{display:none}
+  .lband{left:12px;right:auto;bottom:16px;width:calc(var(--side) - 24px);max-width:none;height:auto;min-height:44px;padding:8px 12px;border-radius:12px;flex-wrap:wrap;row-gap:2px;font-size:13px;z-index:31}
+  .lband .ell{white-space:normal;flex-basis:100%}
+  .lband .lb-go{display:none}
+  body.has-band .app{padding-bottom:48px}
+  body.has-band #toast{bottom:24px}
 
   /* Feed: Fahrten links, rechts laufende Fahrt, meine Woche, Rangliste */
   .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
@@ -283,12 +303,35 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-top .lv-sm{opacity:.75;font-size:13px}
 .lv-sm{font-size:13px}
 .lv-clock{font:700 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px}
+.lv-hr{text-align:right;flex:none}
+.lv-det{display:inline-block;margin-top:6px;padding:4px 0;font-size:12px;color:#fff;opacity:.8;text-decoration:underline;text-underline-offset:2px}
+.lv-dest{margin-top:8px;font-size:15px}
+.lv-late{color:#ff9b9b}.lv-ok{color:#86efac}
 .lv-next{text-align:center;margin:16px 0 8px}
 .lv-name{font-size:30px;font-weight:800;line-height:1.15;margin:4px 0 6px;word-break:break-word}
 .lv-pl{background:#fff;color:#14213d;border-radius:6px;padding:1px 8px;font-weight:700}
 .lv-prog{height:8px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:12px}
 .lv-prog i{display:block;height:100%;background:#ffd166;border-radius:4px;transition:width 1s linear}
-.lv-fresh{margin-top:2px;min-height:1.3em;opacity:.85;font-variant-numeric:tabular-nums}
+.lv-fresh{margin-top:2px;opacity:.9;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:4px 10px}
+.lv-fresh span:empty{display:none}
+.lv-stale{color:#14213d;background:#ffd166;border-radius:6px;padding:0 6px;font-weight:700}
+.lv-stale::before{content:"⚠ "}
+/* Einklappbare Karten: Titel und Kurzinfo in der Kopfzeile */
+.lv-fold{padding-top:0;padding-bottom:0}
+.lv-fold.open{padding-bottom:14px}
+.lv-fh{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0;border:0;background:none;text-align:left;color:inherit}
+.lv-ft{font-size:13px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;flex:0 3 auto;min-width:4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-fs{flex:1 1 auto;min-width:0;text-align:right;font-size:14px}
+.lv-chev{flex:none;font-size:20px;line-height:1;color:var(--mu);transition:transform .15s}
+.lv-fold.open>.lv-fh .lv-chev{transform:rotate(90deg)}
+.lv-fold.open>.lv-fh .lv-fs{visibility:hidden}
+.lv-mapc .lv-fh{padding:0 14px}
+.lv-mapc:not(.open) #lvmap{display:none}
+.lv-past{display:block;width:100%;min-height:40px;margin:0 0 4px;padding:0 0 0 74px;border:0;border-bottom:1px dashed var(--ln);background:none;text-align:left;font-size:14px;font-weight:600;color:var(--ac)}
+.lv-gone{display:inline-block;margin-left:4px;padding:0 6px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;font-weight:700;text-decoration:none}
+.lv-name.gone{text-decoration:line-through;text-decoration-color:#e63946;text-decoration-thickness:3px;opacity:.8}
+.lv-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.lv-acts .btn{margin:0}
 .lv-stops{position:relative}
 .lv-s{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--ln)}
 .lv-s:first-child{border-top:0}
