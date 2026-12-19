@@ -5,6 +5,7 @@ import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num, actualArr, depTz, arrTz } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
+import { notify } from "../push.js";
 
 export function tripCard(t, { showUser = true } = {}) {
   const L = S.likes.filter((l) => l.trip_id === t.id), C = S.comments.filter((c) => c.trip_id === t.id);
@@ -40,6 +41,7 @@ export async function toggleLike(id) {
   emit();
   const r = had ? await sb.from("likes").delete().match({ trip_id: id, user_id: S.me.id }) : await sb.from("likes").insert({ trip_id: id });
   if (r.error) { toast(r.error.message); load(); }
+  else if (!had) notify("like", id);
 }
 
 export function bindCards(main) {

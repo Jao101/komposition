@@ -9,6 +9,7 @@ import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
+import { notify } from "../push.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -87,7 +88,8 @@ export function tripView(id) {
       main.addEventListener("submit", async (e) => {
         if (!e.target.matches("[data-com]")) return; e.preventDefault();
         const inp = e.target.querySelector("input"), body = inp.value.trim(); if (!body) return;
-        const { error } = await sb.from("comments").insert({ trip_id: +id, author: S.name, body }); if (error) return toast(error.message);
+        const { data: cd, error } = await sb.from("comments").insert({ trip_id: +id, author: S.name, body }).select("id"); if (error) return toast(error.message);
+        if (cd?.[0]) notify("comment", cd[0].id);
         inp.value = ""; await load();
       });
       return () => { map?.remove(); map = null; };

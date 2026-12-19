@@ -1,5 +1,6 @@
 import { sb } from "./api.js";
 import { OLD_STATIONS, pathKm } from "./lib/geo.js";
+import { notify } from "./push.js";
 
 const listeners = new Set();
 export const S = { follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, offline: !navigator.onLine, pending: [] };
@@ -81,6 +82,7 @@ export async function insertTrip(row, price) {
       const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +price });
       priceError = r.error?.message || null;
     }
+    if (!row.is_private) notify("checkin", data[0].id); // Mitteilung an Follower (die Edge-Funktion prüft alles)
     return { id: data[0].id, points: data[0].points, priceError };
   } catch (e) {
     if (!isNetErr(e)) throw e;
@@ -135,6 +137,7 @@ async function doFlush() {
           if (error) throw error;
         } else if (!(await alreadySaved(q).catch(() => false))) {
           const { data, error } = await sb.from("trips").insert(q.row).select("id");
+          if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           if (error) throw error;
           n++;
           if (q.price !== "" && q.price != null && data?.[0]) {

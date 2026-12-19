@@ -69,6 +69,8 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
+    if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: null } : { sent: 1 }); }
+    if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
     if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
@@ -576,6 +578,17 @@ if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () 
   const nav = await page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; const p = performance.getEntriesByType("paint").find((x) => x.name === "first-contentful-paint"); return { dcl: Math.round(n.domContentLoadedEventEnd), fcp: Math.round(p?.startTime || 0) }; });
   console.log(`     Feed sichtbar nach ${ms} ms · erster Inhalt ${nav.fcp} ms · DOM fertig ${nav.dcl} ms · ${files.length} Dateien: ${files.join(" ")}`);
   await ctx.close();
+});
+
+await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-Funktion", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
+  await page.waitForSelector("[data-pushon]");
+  await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("[data-like]");
+  await page.click("[data-like]");
+  for (let i = 0; i < 30 && !(log.push || []).some((x) => x.startsWith("like:")); i++) await page.waitForTimeout(100);
+  ok((log.push || []).includes("like:3"), "Like nicht gemeldet: " + JSON.stringify(log.push));
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Fremde Fahrt hat keine Bearbeiten-/Lösch-Knöpfe", async () => {

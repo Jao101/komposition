@@ -13,6 +13,7 @@ import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
 import { shareOn, setShare } from "../locshare.js";
+import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush } from "../push.js";
 
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
@@ -22,6 +23,7 @@ export function settingsView() {
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
     <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen"><div id="mapping"></div></div>
+    <div class="card" id="pushcard"><h3>Mitteilungen</h3><p class="mu" style="margin:0 0 8px">Aufs Handy, auch wenn die App zu ist. Auf dem iPhone nur, wenn Komposition auf dem Home-Bildschirm installiert ist.</p><div id="pushbody" class="mu">…</div></div>
     <div class="card"><h3>Live-Standort</h3><label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
       <p class="mu" style="margin:6px 0 0">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht.</p></div>
     <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button>
@@ -38,10 +40,35 @@ export function settingsView() {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {
       let rows = [];
+      // Mitteilungen: Zustand dieses Geräts anzeigen
+      const pushBody = async () => {
+        const box = main.querySelector("#pushbody"); if (!box) return;
+        if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
+        const st = await pushState().catch(() => null);
+        if (!st) {
+          box.className = "";
+          box.innerHTML = String(html`${pushPermission() === "denied" ? html`<p class="mu" style="margin:0 0 8px">Mitteilungen sind für Komposition blockiert. Erlaube sie in den Einstellungen des Browsers (Website-Einstellungen → Benachrichtigungen).</p>` : ""}<button class="btn" data-pushon>Mitteilungen einschalten</button>`);
+          return;
+        }
+        const p = st.prefs || {};
+        box.className = "";
+        box.innerHTML = String(html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="checkin" ${p.checkin !== false ? "checked" : ""}>Check-ins von Leuten, denen ich folge</label>
+          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="social" ${p.social !== false ? "checked" : ""}>Likes und Kommentare zu meinen Fahrten</label>
+          <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
+      };
+      pushBody();
+      main.addEventListener("change", async (e) => {
+        if (!e.target.matches("[data-pp]")) return;
+        const prefs = Object.fromEntries([...main.querySelectorAll("[data-pp]")].map((x) => [x.dataset.pp, x.checked]));
+        await setPushPrefs(prefs); toast("Gespeichert");
+      });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-        if (d.out !== undefined) sb.auth.signOut();
+        if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
+        else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
+        else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
+        else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }
         else if (d.retryfail !== undefined) { retryFailed(); const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Wieder vorgemerkt"); location.hash = "#/einstellungen"; }
         else if (d.clearfail !== undefined) { clearFailed(); b.closest(".card")?.remove(); toast("Verworfen"); }
         else if (d.flush !== undefined) { const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Nichts gesendet (offline?)"); location.hash = "#/"; }
