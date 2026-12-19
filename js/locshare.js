@@ -3,13 +3,26 @@
 import { sb } from "./api.js";
 import { S, mine } from "./store.js";
 import { isActive } from "./live.js";
+import { speedOf } from "./lib/liveprog.js";
+export { speedOf };
 
 const KEY = "komp-loc";
 export const shareOn = () => { try { return localStorage.getItem(KEY) !== "0"; } catch { return true; } };
 export const setShare = (on) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* privat */ } sync(); if (!on) clearOwn(); };
 
-let watch = null, trip = null, lastSent = 0, lastPos = null, missing = false;
-const EVERY = 5e3, FRESH = 10 * 6e4; // GPS höchstens alle 5 s senden
+let watch = null, trip = null, lastSent = 0, lastPos = null, missing = false, prevFix = null, speed = null;
+const EVERY = 5e3, FRESH = 10 * 6e4; // GPS höchstens alle 5 s senden (auf dem eigenen Gerät jeden Punkt sofort zeigen)
+
+const rowOf = (p) => ({ user_id: S.me.id, trip_id: trip.id, lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), updated_at: new Date(p.timestamp || Date.now()).toISOString() });
+function fix(p) {
+  lastPos = p;
+  if (!trip || !S.me) return;
+  const cur = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0, speed: p.coords.speed, at: p.timestamp || Date.now() };
+  if (prevFix && cur.at <= prevFix.at) return; // gleicher Punkt nochmals
+  speed = speedOf(prevFix, cur, speed); prevFix = cur;
+  own.set({ ...rowOf(p), v: speed, local: true }); // sofort auf dem eigenen Gerät (Live-Seite, Karte)
+  if (Date.now() - lastSent >= EVERY) send(p);
+}
 
 /** Laufende eigene Fahrt, die geteilt werden darf. */
 export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private && isActive(t, now)) || null;
@@ -17,10 +30,10 @@ export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private 
 async function send(p) {
   if (missing || !trip || !S.me) return;
   lastSent = Date.now();
-  const row = { user_id: S.me.id, trip_id: trip.id, lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), updated_at: new Date().toISOString() };
+  const row = { ...rowOf(p), updated_at: new Date().toISOString() };
   const { error } = await sb.from("live_positions").upsert(row);
   if (error && /live_positions|relation|schema cache/i.test(error.message)) missing = true; // Tabelle fehlt: still aufhören
-  else if (!error) own.set(row);
+  else if (!error && !own.row?.local) own.set(row);
 }
 function clearOwn() { if (S.me && !missing) sb.from("live_positions").delete().eq("user_id", S.me.id).then(() => {}, () => {}); }
 
@@ -29,15 +42,12 @@ export function sync() {
   const t = shareOn() && !document.hidden && navigator.geolocation ? shareTrip() : null;
   if (t && !watch) {
     trip = t;
-    watch = navigator.geolocation.watchPosition((p) => {
-      lastPos = p;
-      if (Date.now() - lastSent >= EVERY) send(p);
-    }, () => {}, { enableHighAccuracy: true, maximumAge: 10e3, timeout: 30e3 });
+    watch = navigator.geolocation.watchPosition(fix, () => {}, { enableHighAccuracy: true, maximumAge: 2e3, timeout: 30e3 });
   } else if (t && watch) {
     trip = t;
     if (lastPos && Date.now() - lastSent >= EVERY) send(lastPos);
   } else if (!t && watch) {
-    navigator.geolocation.clearWatch(watch); watch = null;
+    navigator.geolocation.clearWatch(watch); watch = null; prevFix = null; speed = null;
     if (trip && !isActive(trip)) clearOwn(); // angekommen: Standort löschen
     trip = null;
   }
@@ -46,9 +56,9 @@ export function sync() {
 // Eigener Standort sofort (ohne Server-Runde) auf der Karte
 const ownListeners = new Set();
 const own = { row: null, set(r) { this.row = r; ownListeners.forEach((f) => f()); } };
-/** Meldet, wenn der eigene Standort gesendet wurde (für die Karte). Gibt eine Abmelde-Funktion zurück. */
+/** Meldet jeden neuen eigenen GPS-Punkt (etwa jede Sekunde, für Karte und Live-Seite). Gibt eine Abmelde-Funktion zurück. */
 export const onOwnPos = (f) => (ownListeners.add(f), () => ownListeners.delete(f));
-/** Letzter selbst gesendeter Standort (oder null). */
+/** Letzter eigener Standort (oder null); v = Tempo in m/s, falls bekannt. */
 export const ownPos = () => own.row;
 
 /** Standorte der anderen (und der eigene), nur frische. Gibt [] zurück, wenn die Tabelle fehlt. */

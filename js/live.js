@@ -12,6 +12,9 @@ export const liveStops = {};
 /** Weitere Live-Angaben pro Fahrt: liveInfo[tripId] = { cancelled, situations: [{ summary, detail }], src: "ojp" | "board" | "tr", at } */
 export const liveInfo = {};
 let liveAt = {};
+const liveOk = {};
+/** Zeitpunkt der letzten erfolgreichen Live-Abfrage einer Fahrt (0 = noch nie). */
+export const liveChecked = (id) => liveOk[id] || 0;
 
 /** Fahrt, die jetzt läuft (Abfahrt bis Ankunft + Verspätung + 5 min). */
 export const isActive = (t, now = Date.now()) =>
@@ -27,15 +30,16 @@ export function nextStop(t, now = Date.now()) {
   return (t.stops || []).slice(1).find((s) => s.t && +new Date(s.t) + delayOf(t) * 6e4 > now);
 }
 
-/** Holt die aktuelle Verspätung am Ziel vom Fahrplan (höchstens 1× pro Minute). Wird auch wieder 0, wenn der Zug aufgeholt hat. */
-export async function refreshDelay(t, done) {
+/** Holt die aktuelle Verspätung am Ziel vom Fahrplan (höchstens alle `gap` ms, normal 1× pro Minute). Wird auch wieder 0, wenn der Zug aufgeholt hat. */
+export async function refreshDelay(t, done, gap = 6e4) {
   const now = Date.now();
-  if (now - (liveAt[t.id] || 0) < 6e4) return;
+  if (now - (liveAt[t.id] || 0) < gap) return;
   liveAt[t.id] = now;
   const S0 = t.stops || [];
   const snap = () => JSON.stringify([liveDelay[t.id], liveStops[t.id], liveInfo[t.id]?.cancelled, liveInfo[t.id]?.situations]);
   const before = snap();
   const apply = (rows, dest) => {
+    liveOk[t.id] = Date.now();
     if (rows) liveStops[t.id] = rows;
     const v = dest ?? rows?.at(-1)?.d;
     if (v != null) liveDelay[t.id] = Math.max(0, +v || 0);

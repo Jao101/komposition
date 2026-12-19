@@ -1,5 +1,6 @@
 // Live-Seite einer laufenden Fahrt, wie ein Display im Zug: Uhr, nächster Halt, Ankunft, alle Halte, kleine Karte.
-// Aktualisiert sich selbst (Uhr jede Sekunde, Position alle 5 s, Verspätung jede Minute). Bildschirm bleibt an.
+// Läuft flüssig: Uhr, Balken, Kilometer, Countdown und Karte jede Sekunde (Zug gleitet), eigenes GPS bei jedem Punkt,
+// Standorte der anderen in Echtzeit, Live-Daten (Verspätung, Gleis) alle 30 s. Bildschirm bleibt an.
 import { S, tripById } from "../store.js";
 import { html } from "../lib/util.js";
 import { hm, arrTz, localInput } from "../lib/format.js";
@@ -7,10 +8,10 @@ import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf } from "../lib/coaches.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
-import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay } from "../live.js";
-import { livePositions, ownPos } from "../locshare.js";
+import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
+import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
-import { makeMap, lineOf, leaflet } from "../maps.js";
+import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { ridesWith } from "../lib/together.js";
 
@@ -18,9 +19,19 @@ import { ridesWith } from "../lib/together.js";
 let clockTz = "Europe/Zurich";
 const clock = () => { try { return new Date().toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: clockTz }); } catch { return new Date().toLocaleTimeString("de-CH"); } };
 const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
+// Countdown zum nächsten Halt: unter 10 Min. sekundengenau
+export const countdown = (ms, now) => {
+  if (!Number.isFinite(ms)) return "";
+  const s = Math.round((ms - now) / 1e3);
+  if (s <= 0) return "jetzt";
+  if (s >= 600) return inMin(ms, now);
+  return `in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const ago = (at, now) => { const s = Math.max(0, Math.round((now - at) / 1e3)); return s < 60 ? `vor ${s} s` : `vor ${Math.round(s / 60)} Min.`; };
 
 export function liveView(id) {
-  let locs = [], locsAt = 0, map = null, layer = null, fitted = false;
+  let locs = [], locsAt = 0, map = null, layer = null, fitted = false, lineKey = "", trainM = null, gpsM = null;
+  const spd = new Map(); // Tempo der anderen aus ihren letzten zwei Standorten (Echtzeit)
   // Anschlüsse am Ziel (nur eigene Fahrt): Abfahrtstafel ab der echten Ankunft, alle 2 Min. neu
   let conn = { board: null, at: 0, st: null, busy: false, arr: 0 };
   async function loadConn(x, arr) {
@@ -75,33 +86,46 @@ export function liveView(id) {
   const t = () => tripById(id);
   const gpsOf = (x) => {
     const r = (x.user_id === S.me.id && ownPos()?.trip_id === x.id && ownPos()) || locs.find((l) => l.trip_id === x.id);
-    return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), r } : null;
+    return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), v: r.v ?? spd.get(r.user_id)?.v, r } : null;
+  };
+  // Werte, die sich jede Sekunde ändern (werden ohne Neuaufbau direkt gesetzt)
+  const dyn = (x, p, now) => {
+    const S0 = x.stops || [], before = p.status === "before", nEta = before ? p.eta[0] : p.eta[p.next], arr = p.eta.at(-1), gps = gpsOf(x);
+    const v = p.src === "gps" && gps?.v != null && now - gps.at < 6e4 ? Math.round(gps.v * 3.6) : null, lc = liveChecked(x.id);
+    return {
+      in: p.status === "arrived" ? "" : countdown(nEta, now),
+      km: `${p.status === "running" ? p.km.toFixed(1) : Math.round(p.km)} von ${Math.round(p.total)} km`,
+      left: p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", ""),
+      fresh: [v != null && `🚄 ${v} km/h`, gps && p.src === "gps" && `GPS ${ago(gps.at, now)}`, lc && `Live-Daten ${ago(lc, now)}`].filter(Boolean).join(" · "),
+      bar: `${(p.f * 100).toFixed(1)}%`, key: `${p.status}|${p.next}|${p.src}|${S0.length}`,
+    };
   };
 
-  // Liefert [oberer Teil, unterer Teil]; die Karte dazwischen bleibt beim Aktualisieren stehen
+  // Liefert [Anzeige oben, Karten darunter, unterer Teil]; jeder Teil wird nur neu aufgebaut, wenn er sich ändert; die Karte bleibt stehen
   function body() {
     const x = t(), now = Date.now();
-    if (!x) return [html`<div class="card">${emptyBox("🚆", "Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, ""];
+    if (!x) return [html`<div class="card">${emptyBox("🚆", "Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, "", ""];
     const S0 = x.stops || [], gps = gpsOf(x), p = progressOf(x, now, gps), arr = p.eta.at(-1);
     const dArr = Math.round((arr - +new Date(x.arr)) / 6e4) || 0, z = (i) => S0[i]?.z || (i === S0.length - 1 ? arrTz(x) : undefined);
     const ns = p.status === "before" ? S0[0] : S0[p.next], nEta = p.status === "before" ? p.eta[0] : p.eta[p.next], nI = p.status === "before" ? 0 : p.next, nPl = p.platforms[nI], nChg = nPl && p.platformPlan[nI] && p.platformPlan[nI] !== nPl;
     const own = x.user_id === S.me.id, running = isActive(x, now);
     clockTz = z(p.status === "before" ? 0 : p.next) || arrTz(x) || "Europe/Zurich";
-    const mates = ridesWith(x, S.trips).map((o) => o.rider);
+    const mates = ridesWith(x, S.trips).map((o) => o.rider), D = dyn(x, p, now);
     const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${own ? "Deine Fahrt" : x.rider}</div><b class="ell">nach ${x.to_station}</b></div><div class="lv-clock" id="lvclock">${clock()}</div></div>`;
     const big = p.status === "arrived"
       ? html`<div class="lv-next"><div class="lv-sm">Angekommen</div><div class="lv-name">${x.to_station}</div><div>${hm(arr, arrTz(x))}</div></div>`
       : html`<div class="lv-next"><div class="lv-sm">${p.status === "before" ? `Abfahrt ab ${S0[0]?.n || x.from_station}` : "Nächster Halt"}</div>
           <div class="lv-name">${p.status === "before" ? hm(nEta, z(0)) : ns?.n || x.to_station}</div>
-          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">${p.status !== "before" && Number.isFinite(nEta) ? html`<span>${hm(nEta, z(p.next))}</span>` : ""}<b>${Number.isFinite(nEta) ? inMin(nEta, now) : ""}</b>${nPl ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[nI]}</s>` : ""}</span>` : ""}</div>${p.gone[nI] ? html`<div class="lv-alert">Halt fällt aus</div>` : ""}</div>`;
+          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">${p.status !== "before" && Number.isFinite(nEta) ? html`<span>${hm(nEta, z(p.next))}</span>` : ""}<b data-dyn="in">${D.in}</b>${nPl ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[nI]}</s>` : ""}</span>` : ""}</div>${p.gone[nI] ? html`<div class="lv-alert">Halt fällt aus</div>` : ""}</div>`;
     return [html`${head}${big}
-      <div class="lv-prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
-      <div class="row lv-sm" style="margin-top:4px"><span class="grow">${Math.round(p.km)} von ${Math.round(p.total)} km</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div></div>
+      <div class="lv-prog"><i id="lvbar" style="width:${D.bar}"></i></div>
+      <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div>
+      <div class="lv-sm lv-fresh" data-dyn="fresh">${D.fresh}</div></div>`, html`
       ${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && p.status !== "before" ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}
       ${p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : ""}
       <div class="card row"><div class="grow"><div class="mu">Ankunft ${x.to_station}</div><b style="font-size:22px">${hm(arr, arrTz(x))}</b> ${dArr > 0 ? html`<b class="bad">+${dArr}'</b>` : html`<b class="ok">pünktlich</b>`}</div>
-        <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px">${p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", "")}</b></div></div>
+        <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px" data-dyn="left">${D.left}</b></div></div>
       ${p.status !== "arrived" ? fzCard(x, p) : ""}
       ${own && p.status !== "arrived" ? (() => { const c = myConn(x, arr); return c ? html`${myConnCard(x, c)}${c.s !== "ok" && arr - now < 90 * 6e4 ? connCard(x, arr, now, `Alternativen in ${x.to_station}`) : ""}` : arr - now < 90 * 6e4 ? connCard(x, arr, now) : ""; })() : ""}
       ${mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : ""}`, html`
@@ -118,13 +142,21 @@ export function liveView(id) {
   function drawMap(main) {
     const x = t(), el = main.querySelector("#lvmap");
     if (!x || !el || !window.L) return;
-    if (!map) { map = makeMap(el); layer = L.layerGroup().addTo(map); fitted = false; }
-    layer.clearLayers();
-    const line = lineOf(x), m = infoOf(x), gps = gpsOf(x), p = progressOf(x, Date.now(), gps);
-    if (line.length > 1) L.polyline(line, { color: m.color, weight: 4, opacity: .8, dashArray: m.dash }).addTo(layer);
-    (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
-    if (p.point) L.marker(p.point, { icon: L.divIcon({ className: "livepin" + (x.user_id === S.me.id ? " own" : ""), html: `<span>${m.icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(layer);
-    if (gps) L.marker([gps.lat, gps.lon], { icon: L.divIcon({ className: "personpin" + (x.user_id === S.me.id ? " own" : ""), html: "<span>🧍</span>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: "Standort", zIndexOffset: 500 }).addTo(layer);
+    if (!map) { map = makeMap(el); layer = L.layerGroup().addTo(map); fitted = false; lineKey = ""; trainM = gpsM = null; }
+    const line = lineOf(x), m = infoOf(x), gps = gpsOf(x), p = progressOf(x, Date.now(), gps), own = x.user_id === S.me.id ? " own" : "";
+    // Strecke und Halte nur neu zeichnen, wenn sie sich ändern; Zug und Standort gleiten weiter
+    const key = `${line.length}|${line[0]}|${line.at(-1)}|${(x.stops || []).length}|${m.color}`;
+    if (key !== lineKey) {
+      lineKey = key; layer.clearLayers();
+      if (line.length > 1) L.polyline(line, { color: m.color, weight: 4, opacity: .8, dashArray: m.dash }).addTo(layer);
+      (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+    }
+    if (p.point && !trainM) trainM = L.marker(p.point, { icon: L.divIcon({ className: "livepin" + own, html: `<span>${m.icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(map);
+    else if (p.point) glide(trainM, p.point);
+    else if (trainM) { trainM.remove(); trainM = null; }
+    if (gps && !gpsM) gpsM = L.marker([gps.lat, gps.lon], { icon: L.divIcon({ className: "personpin" + own, html: "<span>🧍</span>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: "Standort", zIndexOffset: 500 }).addTo(map);
+    else if (gps) glide(gpsM, [gps.lat, gps.lon]);
+    else if (gpsM) { gpsM.remove(); gpsM = null; }
     // Karte folgt dem Zug; zu Beginn ganze Strecke zeigen
     if (!fitted && line.length > 1) { map.fitBounds(L.latLngBounds(line), { padding: [20, 20], animate: false }); fitted = true; }
     else if (p.point && !map.getBounds().pad(-0.15).contains(p.point)) map.panTo(p.point);
@@ -132,22 +164,43 @@ export function liveView(id) {
 
   return {
     back: "#/", title: "Live", keepScroll: true, busy: () => true,
-    html: () => { const [a, b] = body(); return html`<div class="stack lv"><div id="lvtop" class="stack">${a}</div><div class="card" style="padding:0;overflow:hidden"><div id="lvmap" class="map" style="height:220px;border-radius:0"></div></div><div id="lvrest" class="stack">${b}</div></div>`; },
+    html: () => { const [a, m, b] = body(); return html`<div class="stack lv"><div id="lvtop" class="stack">${a}</div><div id="lvmid" class="stack">${m}</div><div class="card" style="padding:0;overflow:hidden"><div id="lvmap" class="map" style="height:220px;border-radius:0"></div></div><div id="lvrest" class="stack">${b}</div></div>`; },
     refresh(main) { paint(main); },
     mount(main) {
       let stop = false;
       const paint0 = () => paint(main);
-      paint = (m) => { const a = m.querySelector("#lvtop"), b = m.querySelector("#lvrest"); if (!a || !b) return; const [x, y] = body(); a.innerHTML = String(x); b.innerHTML = String(y); drawMap(m); };
+      // Neu aufbauen nur, wenn sich mehr als die Sekundenwerte geändert hat (sonst flackert nichts)
+      const norm = (h) => h.replace(/(data-dyn="\w+"[^>]*>)[^<]*/g, "$1").replace(/id="lvbar" style="[^"]*"/, "").replace(/(id="lvclock">)[^<]*/, "$1");
+      let lastA = "", lastM = "", lastB = "", lastKey = "";
+      paint = (m) => {
+        const a = m.querySelector("#lvtop"), mid = m.querySelector("#lvmid"), b = m.querySelector("#lvrest"); if (!a || !mid || !b) return;
+        const [x, x2, y] = body(), ha = String(x), hm2 = String(x2).trim(), hb = String(y), na = norm(ha), nm = norm(hm2), nb = norm(hb);
+        if (nm !== lastM) { mid.innerHTML = hm2; lastM = nm; }
+        if (na !== lastA) { const w = a.querySelector("#lvbar")?.style.width; a.innerHTML = ha; lastA = na; const bar = a.querySelector("#lvbar"); if (bar && w) { const nw = bar.style.width; bar.style.width = w; requestAnimationFrame(() => { bar.style.width = nw; }); } }
+        if (nb !== lastB) { b.innerHTML = hb; lastB = nb; }
+        fast(m);
+      };
+      // jede Sekunde: nur die Zahlen, den Balken und die Karte
+      const fast = (m) => {
+        const x = t(); if (!x) return;
+        const now = Date.now(), p = progressOf(x, now, gpsOf(x)), D = dyn(x, p, now);
+        if (lastKey && D.key !== lastKey) { lastKey = D.key; return paint(m); } // neuer Halt, angekommen …: ganz neu
+        lastKey = D.key;
+        m.querySelectorAll("[data-dyn]").forEach((el) => { const v = D[el.dataset.dyn]; if (v != null && el.textContent !== v) el.textContent = v; });
+        const bar = m.querySelector("#lvbar"); if (bar && bar.style.width !== D.bar) bar.style.width = D.bar;
+        const c = m.querySelector("#lvclock"); if (c) c.textContent = clock();
+        if (window.L) drawMap(m); // legt die Karte auch an, falls die Fahrt beim Öffnen noch nicht geladen war
+      };
       if (window.L) drawMap(main); else leaflet().then(() => !stop && drawMap(main), () => {});
       const tick = async () => {
         const x = t(); if (stop || document.hidden || !x) return;
         keepAwake(isActive(x));
-        refreshDelay(x, paint0); saveRealDelay(x);
+        refreshDelay(x, paint0, 3e4); saveRealDelay(x);
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
         loadFz(x).then((ch) => ch && !stop && paint0());
-        const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0); // Live-Daten des Anschlusses
+        const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0, 3e4); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
-        if (Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
+        if (Date.now() - locsAt > 3e4) { locsAt = Date.now(); locs = await livePositions().catch(() => locs); } // Echtzeit unten; das hier nur zur Sicherheit
         if (!stop) paint0();
       };
       main.addEventListener("click", (e) => {
@@ -157,10 +210,18 @@ export function liveView(id) {
         try { sessionStorage.setItem("komp-ck", JSON.stringify({ st: x.to_station, prev: x.id, when: localInput(c.j.stop.departure, conn.st?.tz || arrTz(x) || "Europe/Zurich"), dep: c.j.stop.departure, name: c.j.name, to: c.j.to })); } catch { /* privat */ }
         location.hash = "#/checkin/" + encodeURIComponent(x.to_station);
       });
+      // Standorte der anderen in Echtzeit (sobald gesendet), mit Tempo aus den letzten zwei Punkten
+      const offRt = subscribeLive((r) => {
+        const old = locs.find((l) => l.user_id === r.user_id), at = Date.parse(r.updated_at);
+        if (old) { const o = spd.get(r.user_id); const prev = { lat: old.lat, lon: old.lon, acc: old.acc, at: Date.parse(old.updated_at) }; spd.set(r.user_id, { v: speedOf(prev, { lat: r.lat, lon: r.lon, acc: r.acc, at }, o?.v ?? null) }); }
+        locs = [...locs.filter((l) => l.user_id !== r.user_id), r];
+        if (!stop) fast(main);
+      }, (uid) => { locs = locs.filter((l) => l.user_id !== uid); });
+      const offOwn = onOwnPos(() => { if (!stop && !document.hidden) fast(main); }); // eigener GPS-Punkt: sofort
       tick();
       const iv = setInterval(tick, 5000);
-      const ivc = setInterval(() => { const c = main.querySelector("#lvclock"); if (c) c.textContent = clock(); }, 1000);
-      return () => { stop = true; clearInterval(iv); clearInterval(ivc); keepAwake(false); map?.remove(); map = null; };
+      const ivf = setInterval(() => { if (!stop && !document.hidden) fast(main); }, 1000);
+      return () => { stop = true; clearInterval(iv); clearInterval(ivf); offRt(); offOwn(); keepAwake(false); map?.remove(); map = null; trainM = gpsM = null; };
     },
   };
 }

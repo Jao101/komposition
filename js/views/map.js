@@ -123,9 +123,11 @@ export function mapView(pre) {
         if (!stop && map) drawLive();
       };
       tick();
-      const iv = setInterval(tick, 15000), offOwn = onOwnPos(() => !stop && map && drawLive());
-      // Zug-Symbole alle 5 s weiterrücken (nur Rechnen, keine Abfrage)
-      const iv2 = setInterval(() => { if (!stop && map && !document.hidden && liveTrips().length) drawLive(); }, 5000);
+      // eigener GPS-Punkt kommt etwa jede Sekunde: höchstens alle 2 s neu zeichnen (Tooltips bleiben bedienbar)
+      let ownAt = 0;
+      const iv = setInterval(tick, 15000), offOwn = onOwnPos(() => { if (stop || !map || Date.now() - ownAt < 2e3) return; ownAt = Date.now(); drawLive(); });
+      // Zug-Symbole alle 2 s weiterrücken (nur Rechnen, keine Abfrage)
+      const iv2 = setInterval(() => { if (!stop && map && !document.hidden && liveTrips().length) drawLive(); }, 2000);
       // Standorte anderer sofort, sobald sie gesendet werden (Realtime)
       let raf = 0;
       const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!stop && map) drawLive(); }); };

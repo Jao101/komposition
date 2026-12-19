@@ -15,7 +15,7 @@ let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 let locs = [], locsAt = 0, kick = () => {};
 const gpsOf = (t) => {
   const r = (t.user_id === S.me.id && ownPos()?.trip_id === t.id && ownPos()) || locs.find((x) => x.trip_id === t.id);
-  return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at) } : null;
+  return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), v: r.v } : null;
 };
 const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : `in ${m} Min.`; };
 const delayTag = (d) => (d > 0 ? html`<b class="bad">+${d}'</b>` : html`<b class="ok">pünktlich</b>`);
@@ -140,7 +140,7 @@ export function feedView(initial = "feed") {
         } else if (t.dataset.ev) { eventFilter = +t.dataset.ev; scope = "alle"; if (location.hash === "#/" || location.hash === "") { tab = "feed"; redraw(); } else location.hash = "#/"; }
         else if (t.dataset.newev !== undefined) newEvent();
       });
-      // Live-Teil alle 10 s neu rechnen (ohne die ganze Seite neu aufzubauen), Verspätung und Standorte nachladen
+      // Live-Teil alle 2 s neu rechnen (ohne die ganze Seite neu aufzubauen), alle 10 s Verspätung und Standorte nachladen
       const liveTick = async () => {
         if (document.hidden || !main.isConnected) return;
         const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
@@ -148,10 +148,23 @@ export function feedView(initial = "feed") {
         if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         paintLive();
       };
-      const paintLive = () => { if (!main.isConnected) return; const h = String(liveBlock()); main.querySelectorAll(".liveblock").forEach((el) => { el.outerHTML = h; }); };
+      // nur ersetzen, was sich geändert hat (kein Flackern, Fortschrittsbalken gleitet)
+      let paintAt = 0;
+      const paintLive = () => {
+        if (!main.isConnected) return; paintAt = Date.now();
+        const h = String(liveBlock());
+        main.querySelectorAll(".liveblock").forEach((el) => {
+          if (el._h === h) return;
+          const old = el.querySelector(".prog i")?.style.width, tpl = document.createElement("template"); tpl.innerHTML = h;
+          const nu = tpl.content.firstElementChild, bar = nu.querySelector(".prog i");
+          if (bar && old) { const w = bar.style.width; bar.style.width = old; requestAnimationFrame(() => { bar.style.width = w; }); }
+          nu._h = h; el.replaceWith(nu);
+        });
+      };
       kick = liveTick; liveTick();
-      const iv = setInterval(liveTick, 10000), off = onOwnPos(paintLive); // eigener GPS-Punkt: sofort neu zeichnen
-      return () => { clearInterval(iv); off(); kick = () => {}; };
+      const iv = setInterval(liveTick, 10000), iv2 = setInterval(() => { if (!document.hidden && Date.now() - paintAt > 1500) paintLive(); }, 2000);
+      const off = onOwnPos(() => { if (Date.now() - paintAt > 2e3) paintLive(); }); // eigener GPS-Punkt: bald neu zeichnen
+      return () => { clearInterval(iv); clearInterval(iv2); off(); kick = () => {}; };
     },
   };
 }

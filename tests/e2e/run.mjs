@@ -294,6 +294,39 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live flüssig: Sekunden-Countdown, GPS sofort mit Tempo, gleitender Zug, kein Neuaufbau, Echtzeit der anderen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Stäfa", 47.2396, 8.7232, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }),
+    mk({ id: 22, user_id: FRIEND, rider: "Mia", train: "S 7", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }));
+  log.live = [{ user_id: FRIEND, trip_id: 22, lat: 47.245, lon: 8.70, acc: 10, updated_at: new Date(now - 2e3).toISOString() }];
+  await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 });
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
+  await page.waitForFunction(() => document.querySelector("[data-dyn=fresh]")?.textContent.includes("GPS"), null, { timeout: 8000 });
+  const cd1 = await page.textContent("[data-dyn=in]");
+  ok(/^in \d:\d\d$/.test(cd1), "Countdown sekundengenau: " + cd1);
+  await page.waitForTimeout(1300);
+  ok(cd1 !== (await page.textContent("[data-dyn=in]")), "Countdown läuft nicht");
+  const name = await page.$(".lv-name"), pin0 = await page.locator("#lvmap .personpin").boundingBox(), km0 = await page.textContent("[data-dyn=km]");
+  // neuer GPS-Punkt ~45 m weiter Richtung Meilen: sofort sichtbar (nicht erst nach 5 s), Tempo aus zwei Punkten
+  await ctx.setGeolocation({ latitude: 47.2550, longitude: 8.6835 });
+  await page.waitForFunction((b) => { const r = document.querySelector("#lvmap .personpin")?.getBoundingClientRect(); return r && (Math.abs(r.x - b.x) > 1 || Math.abs(r.y - b.y) > 1); }, pin0, { timeout: 4000 });
+  await page.waitForFunction(() => /km\/h/.test(document.querySelector("[data-dyn=fresh]")?.textContent || ""), null, { timeout: 4000 });
+  await page.waitForFunction((k) => document.querySelector("[data-dyn=km]")?.textContent !== k, km0, { timeout: 3000 });
+  ok(/\d+\.\d von \d+ km/.test(await page.textContent("[data-dyn=km]")), "km mit Kommastelle");
+  await page.waitForTimeout(5200); // eine volle Runde (5 s): oberer Teil bleibt stehen, nur Zahlen ändern sich
+  ok(await name.evaluate((e) => e.isConnected), "Live-Seite wurde ganz neu aufgebaut (flackert)");
+  await shot(page, "46-live-fluessig");
+  // Fahrt von Mia: neuer Standort per Echtzeit erscheint sofort
+  await page.goto(BASE + "#/live/22"); await page.waitForSelector("#lvmap .personpin", { timeout: 8000 });
+  for (let i = 0; i < 40 && !log.rt.length; i++) await page.waitForTimeout(100);
+  const b0 = await page.locator("#lvmap .personpin").boundingBox();
+  log.rtPush({ user_id: FRIEND, trip_id: 22, lat: 47.2465, lon: 8.697, acc: 10, updated_at: new Date().toISOString() });
+  await page.waitForFunction((b) => { const r = document.querySelector("#lvmap .personpin")?.getBoundingClientRect(); return r && (Math.abs(r.x - b.x) > 1 || Math.abs(r.y - b.y) > 1); }, b0, { timeout: 2500 });
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live Schweiz (OJP): Gleisänderung, Halt fällt aus, Meldung, Verspätung pro Halt", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
