@@ -6,7 +6,7 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor, unitsOnRide, evuOf, realNo } from "../lib/types.js";
+import { typeFor, unitsOnRide, evuOf, realNo, normNr } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon } from "../ui.js";
@@ -219,7 +219,7 @@ export function checkinView(preStation) {
       let row;
       const common = { rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
         details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), tags: g("d-tags"), checked: !!el("#d-checked")?.checked }) };
-      const nrs = g("nr").split(",").map((x) => x.trim()).filter(Boolean);
+      const nrs = g("nr").split(",").map(normNr).filter(Boolean);
       if (ck.manual) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
         let s = [{ n: f, c: null }, { n: t, c: null }];

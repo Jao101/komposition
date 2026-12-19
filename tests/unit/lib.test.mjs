@@ -2,7 +2,7 @@ import test from "node:test";
 import { parseTags, tagsOf, buildDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
-import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor } from "../../js/lib/types.js";
+import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor, countryOf, normNr } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
@@ -267,4 +267,27 @@ test("unitsOnRide RhB Capricorn und Glacier Express (echte Antworten, gekürzt)"
   assert.deepEqual(unitsOnRide(s1, null, null), { units: ["ABe 4/16 3102"], coaches: 3, filtered: false });
   const s2 = { formations: [{ formationVehicles: [v("808500318494", "808500318494", "At", "31849"), v("808500317496", "808500318494", "B", "31749"), v("808500316498", "808500318494", "Bi", "31649"), v("808500310491", "808500318494", "Be", "31049")] }] };
   assert.deepEqual(unitsOnRide(s2, null, null), { units: ["ABe 4/16 Capricorn 3149"], coaches: 3, filtered: false });
+});
+
+test("Fahrzeuge aus Europa: Länderkürzel, Baureihe, Land", () => {
+  assert.equal(parseEvn("91 81 1116 200-5").number, "A 1116 200");
+  assert.equal(parseEvn("93 80 5412 013-1").number, "D 412 013");
+  assert.equal(parseEvn("94 85 0 511 069-0").number, "511 069");
+  assert.equal(typeOf("A 1116 200"), "Taurus");
+  assert.equal(typeOf("1116 200"), "Taurus");
+  assert.equal(typeOf("D 412 013"), "ICE 4");
+  assert.equal(typeOf("D 511 001"), "");
+  assert.equal(typeOf("511 069"), "KISS");
+  assert.equal(typeOf("482 001"), "Re 482");
+  assert.equal(typeOf("Ge 6/6 II 704"), "Ge 6/6 II");
+  assert.equal(localName("Ge", "704"), "Ge 6/6 II 704");
+  assert.equal(countryOf("D 412 013"), "Deutschland");
+  assert.equal(countryOf("511 069"), "Schweiz");
+  assert.equal(countryOf("PL 370 001"), "Polen");
+  assert.equal(normNr("91 81 1116 200-5"), "A 1116 200");
+  assert.equal(normNr("511 069"), "511 069");
+  assert.equal(normNr("50 85 20-73 301-4"), "50 85 20-73 301-4");
+  // Ausländische Lok in einer Schweizer Formation: keine Ersatz-EVN, normale Lok
+  const v = (evn, typeCodeName) => ({ formationVehicleAtScheduledStops: [], vehicleIdentifier: { evn, parentEvn: null, typeCodeName, vehicleNumber: null } });
+  assert.deepEqual(unitsOnRide({ formations: [{ formationVehicles: [v("918110160015", "Re"), v("738180900011", "Bt")] }] }, null, null), { units: ["A 1016 001"], coaches: 1, filtered: false });
 });
