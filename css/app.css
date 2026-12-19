@@ -302,3 +302,10 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-alert{margin-top:8px;background:#e63946;color:#fff;border-radius:8px;padding:4px 10px;display:inline-block;font-weight:700}
 .lv-s b.gone{text-decoration:line-through;text-decoration-color:var(--bad)}
 .banner.bad{background:var(--bad);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700}
+/* Anschlüsse am Ziel (Live-Seite) */
+.lv-conn .right { text-align: right; flex-shrink: 0; }
+.lv-conn .cn-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; display: table; margin: 2px 0 0 auto; }
+.lv-conn .cn-ok .cn-tag { background: color-mix(in srgb, var(--ok, #16a34a) 15%, transparent); color: var(--ok, #16a34a); }
+.lv-conn .cn-knapp .cn-tag { background: color-mix(in srgb, #d97706 18%, transparent); color: #b45309; }
+.lv-conn .cn-weg { opacity: .55; }
+.lv-conn .cn-weg .cn-tag { background: color-mix(in srgb, var(--bad, #dc2626) 15%, transparent); color: var(--bad, #dc2626); }

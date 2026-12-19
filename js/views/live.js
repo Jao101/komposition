@@ -2,7 +2,9 @@
 // Aktualisiert sich selbst (Uhr jede Sekunde, Position alle 5 s, Verspätung jede Minute). Bildschirm bleibt an.
 import { S, tripById } from "../store.js";
 import { html } from "../lib/util.js";
-import { hm, arrTz } from "../lib/format.js";
+import { hm, arrTz, localInput } from "../lib/format.js";
+import { searchStations, stationboard } from "../api.js";
+import { connectionsAt, CONN_TEXT } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
 import { isActive, progressOf, refreshDelay } from "../live.js";
 import { livePositions, ownPos } from "../locshare.js";
@@ -18,6 +20,27 @@ const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <=
 
 export function liveView(id) {
   let locs = [], locsAt = 0, map = null, layer = null, fitted = false;
+  // Anschlüsse am Ziel (nur eigene Fahrt): Abfahrtstafel ab der echten Ankunft, alle 2 Min. neu
+  let conn = { board: null, at: 0, st: null, busy: false, arr: 0 };
+  async function loadConn(x, arr) {
+    if (conn.busy || (Date.now() - conn.at < 12e4 && Math.abs(arr - conn.arr) < 3 * 6e4)) return false;
+    conn.busy = true; conn.at = Date.now(); conn.arr = arr;
+    try {
+      conn.st ||= (await searchStations(x.to_station))[0] || null;
+      if (conn.st) conn.board = await stationboard(conn.st.id, localInput(arr - 2 * 6e4, conn.st.tz || arrTz(x) || "Europe/Zurich"), "train", conn.st.tz || "");
+    } catch { /* offline: alte Liste bleibt */ } finally { conn.busy = false; }
+    return true;
+  }
+  const connCard = (x, arr, now) => {
+    if (!conn.board) return conn.st === null && conn.at ? "" : html`<div class="card"><h3>Anschlüsse in ${x.to_station}</h3><div class="mu">Wird geladen…</div></div>`;
+    const L = connectionsAt(conn.board, { arr, train: x.train, now }), z = arrTz(x);
+    if (!L.length) return "";
+    return html`<div class="card lv-conn"><h3>Anschlüsse in ${x.to_station}</h3><div class="list">${L.map((c, i) => html`<button class="li tap cn-${c.state}" data-cn="${i}">
+      ${lineBadge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" })}<div class="grow ell"><b>${c.j.to}</b><div class="mu">Gleis ${c.j.stop.platform || "–"} · ${c.buf < 0 ? "fährt vorher" : c.buf + " Min. Zeit"}</div></div>
+      <div class="right"><b>${hm(c.j.stop.departure, z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`)}</div>
+      <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div></div>`;
+  };
+  const connList = () => { const x = t(); return x && conn.board ? connectionsAt(conn.board, { arr: progressOf(x, Date.now(), gpsOf(x)).eta.at(-1), train: x.train }) : []; };
   const t = () => tripById(id);
   const gpsOf = (x) => {
     const r = (x.user_id === S.me.id && ownPos()?.trip_id === x.id && ownPos()) || locs.find((l) => l.trip_id === x.id);
@@ -48,6 +71,7 @@ export function liveView(id) {
       ${p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : ""}
       <div class="card row"><div class="grow"><div class="mu">Ankunft ${x.to_station}</div><b style="font-size:22px">${hm(arr, arrTz(x))}</b> ${dArr > 0 ? html`<b class="bad">+${dArr}'</b>` : html`<b class="ok">pünktlich</b>`}</div>
         <div style="text-align:right"><div class="mu">Noch</div><b style="font-size:22px">${p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", "")}</b></div></div>
+      ${own && p.status !== "arrived" && arr - now < 90 * 6e4 ? connCard(x, arr, now) : ""}
       ${mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : ""}`, html`
       <div class="card"><h3>Halte</h3><div class="lv-stops">${S0.map((s, i) => {
         const passed = p.status === "arrived" || (p.status !== "before" && i < p.next), cur = p.status !== "before" && p.status !== "arrived" && i === p.next;
@@ -87,9 +111,18 @@ export function liveView(id) {
         const x = t(); if (stop || document.hidden || !x) return;
         keepAwake(isActive(x));
         refreshDelay(x, paint0);
+        const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
+        if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
         if (Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         if (!stop) paint0();
       };
+      main.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-cn]"), x = t(); if (!b || !x) return;
+        const c = connList()[+b.dataset.cn]; if (!c) return;
+        // Check-in mit dieser Abfahrt vorbereiten (Umsteigen: gleiche Kette wie «Weiter ab …»)
+        try { sessionStorage.setItem("komp-ck", JSON.stringify({ st: x.to_station, prev: x.id, when: localInput(c.j.stop.departure, conn.st?.tz || arrTz(x) || "Europe/Zurich"), dep: c.j.stop.departure, name: c.j.name, to: c.j.to })); } catch { /* privat */ }
+        location.hash = "#/checkin/" + encodeURIComponent(x.to_station);
+      });
       tick();
       const iv = setInterval(tick, 5000);
       const ivc = setInterval(() => { const c = main.querySelector("#lvclock"); if (c) c.textContent = clock(); }, 1000);

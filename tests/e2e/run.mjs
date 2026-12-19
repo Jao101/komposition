@@ -318,6 +318,29 @@ await test("Live Schweiz (OJP): Gleis채nderung, Halt f채llt aus, Meldung, Versp�
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live: Anschl체sse am Ziel mit echter Ankunft, Tippen checkt ein (Umsteigen)", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Z체rich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { ojp: { j: "ch:1:sjyid:1", d: today } } }));
+  const c = (name, plan, late) => ({ name, ref: "x", order: 0, arr: iso(plan), arrEst: iso(plan + late), dep: iso(plan), depEst: iso(plan + late), quay: "1", quayPlan: "1", notServiced: false });
+  log.ojpLive = { cancelled: false, calls: [c("Rapperswil", -10, 5), c("Meilen", 6, 5), c("Z체rich HB", 20, 5)], situations: [] };
+  const row = (name, cat, num, to, m, delay = 0) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "7", delay, prognosis: {} },
+    passList: [{ station: { name: "Z체rich HB" }, arrival: null, departure: isoS(m), delay, platform: "7" }, { station: { name: to }, arrival: isoS(m + 50), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 7", "S", "7", "Winterthur", 25), row("IR 36", "IR", "36", "Basel SBB", 27, 1), row("IC 5", "IC", "5", "Lausanne", 35)] };
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-conn [data-cn]", { timeout: 8000 });
+  const txt = (await page.textContent(".lv-conn")).replace(/\s+/g, " ");
+  ok(txt.includes("Winterthur") && txt.includes("weg") && txt.includes("knapp") && txt.includes("erreichbar"), "Anschl체sse: " + txt);
+  eq(await page.locator(".lv-conn .cn-ok").count(), 1);
+  await page.waitForTimeout(300); await shot(page, "47-live-anschluesse");
+  await page.click(".lv-conn .cn-ok");
+  await page.waitForSelector("[data-x]", { timeout: 8000 });
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.previous_id, 21); eq(r.category, "IC"); eq(r.to_station, "Lausanne");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fremde Fahrt nicht", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
