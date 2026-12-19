@@ -6,6 +6,7 @@ import { computeLine, saveFields, needsRoute, ROUTE_VERSION } from "../../js/lib
 test("Server-Kopien von js/lib sind gleich wie das Original", () => {
   for (const f of ["linecalc", "geo", "via", "hybrid", "modes", "segcache"]) assert.equal(readFileSync(`supabase/functions/route/lib/${f}.js`, "utf8"), readFileSync(`js/lib/${f}.js`, "utf8"), f);
   assert.equal(readFileSync("supabase/functions/route/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "ojp.js");
+  assert.equal(readFileSync("supabase/functions/live-push/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "live-push/ojp.js");
 });
 
 const hb = { n: "Zürich HB", c: [47.37869, 8.53643] }, sa = { n: "Sargans", c: [47.0449, 9.44535] };
