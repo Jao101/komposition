@@ -61,7 +61,7 @@ export function badges(trips) {
     ["🛤️", "1000 km", s.km >= 1000, Math.round(s.km), 1000], ["🌍", "10 000 km", s.km >= 10000, Math.round(s.km), 10000],
     ["🚆", "25 Fahrzeuge", s.vehicles.length >= 25, s.vehicles.length, 25], ["🔁", "Stammfahrzeug (5×)", top >= 5, top, 5],
     ["🏙️", "50 Bahnhöfe", s.stations.length >= 50, s.stations.length, 50],
-    ["🐌", "60 min Verspätung", trips.some((t) => t.delay_min >= 60)],
+    ["🐌", "60 Min. Verspätung", trips.some((t) => t.delay_min >= 60)],
     ["🌙", "Nachteule (nach 23 Uhr)", trips.some((t) => hour(t) >= 23)],
     ["🌅", "Frühzug (vor 6 Uhr)", trips.some((t) => { const h = hour(t); return h >= 0 && h < 6; })],
     ["🔥", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
@@ -70,11 +70,11 @@ export function badges(trips) {
 
 // ---- Pünktlichkeit ----
 export const DELAY_LIMITS = [1, 3, 5, 10, 15];
-const BUCKETS = [["Pünktlich", 0, 0], ["1–4 min", 1, 4], ["5–9 min", 5, 9], ["10–14 min", 10, 14], ["15–29 min", 15, 29], ["30–59 min", 30, 59], ["60+ min", 60, Infinity]];
+const BUCKETS = [["Pünktlich", 0, 0], ["1–4 Min.", 1, 4], ["5–9 Min.", 5, 9], ["10–14 Min.", 10, 14], ["15–29 Min.", 15, 29], ["30–59 Min.", 30, 59], ["60+ Min.", 60, Infinity]];
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 
 /** Linie für die Statistik: «S 7», «IR 36»; lange Zugnummern (EC 123, Zug 18566) zählen nur mit der Gattung. */
-export const lineKey = (t) => { const c = String(t.category || "").trim(), n = String(t.train || "").trim(); return c ? (/^\d{1,3}$/.test(n) ? `${c} ${n}` : c) : ""; };
+export const lineKey = (t) => { const c = String(t.category || "").trim(), n = String(t.details?.line || t.train || "").trim(); return c ? (/^\d{1,3}$/.test(n) ? `${c} ${n}` : c) : ""; };
 /** Pünktlichkeits-Wert: Anteil der Fahrten, die weniger als `limit` Minuten Verspätung hatten. */
 export function punctuality(trips, limit = 5) {
   const D = trips.map((t) => Math.max(0, +t.delay_min || 0));

@@ -1,5 +1,5 @@
 import { html, raw, str, esc } from "./lib/util.js";
-import { hue, initials, hm, dateShort, duration, minutes, num, ago } from "./lib/format.js";
+import { hue, initials, hm, dateShort, duration, minutes, num, ago, lineLabel, lineKind } from "./lib/format.js";
 import { typeFor, typeOf } from "./lib/types.js";
 
 const svg = (d, extra = "") => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`);
@@ -22,10 +22,7 @@ export const icon = {
 export const avatar = (name, cls = "", uid = "") => html`<span class="av ${cls}" ${uid ? raw(`data-uid="${esc(uid)}"`) : ""} style="background:hsl(${hue(name)} 55% 42%)">${initials(name)}</span>`;
 
 export function lineBadge(t) {
-  const c = String(t.category || "").toUpperCase();
-  const k = ["IC", "ICE", "EC", "TGV", "RJ", "RJX"].includes(c) ? "ic" : c.startsWith("S") ? "s" : ["RE", "PE"].includes(c) ? "re" : ["IR", "IRE"].includes(c) ? "ir" : "";
-  const label = (t.category || "") + (t.line || (t.train && !/^\d{3,}$/.test(t.train) ? t.train : ""));
-  return html`<span class="ln ${k}">${label || "Zug"}</span>`;
+  return html`<span class="ln ${lineKind(t.category)}">${lineLabel(t) || "Zug"}</span>`;
 }
 
 export const delayText = (d) => d > 0 ? html`<span class="${d >= 5 ? "bad" : "warn"}">+${d}'</span>` : html`<span class="ok">pünktlich</span>`;
