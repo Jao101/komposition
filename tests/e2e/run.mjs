@@ -49,6 +49,21 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|tile\.openstreetmap|net::ERR/.test(m.text())) log.errors.push("console: " + m.text()); });
   const json = (route, body, status = 200) => route.fulfill({ status, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   await page.route("https://tile.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64") }));
+  // Realtime (Phoenix-Protokoll, vsn 1.0.0) nachgebildet: Beitritt bestätigen, Herzschlag beantworten.
+  // log.rtPush(record, type) schickt eine Änderung an live_positions an alle beigetretenen Kanäle.
+  log.rt = [];
+  await page.routeWebSocket(/supabase\.co\/realtime/, (ws) => {
+    ws.onMessage((raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.event === "phx_join") {
+        const pc = (m.payload?.config?.postgres_changes || []).map((c, i) => ({ ...c, id: 900 + i }));
+        log.rt.push({ ws, topic: m.topic, join_ref: m.join_ref, ids: pc.map((c) => c.id) });
+        ws.send(JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, join_ref: m.join_ref, payload: { status: "ok", response: { postgres_changes: pc } } }));
+      } else if (m.ref) ws.send(JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, join_ref: m.join_ref, payload: { status: "ok", response: {} } }));
+    });
+  });
+  log.rtPush = (record, type = "UPDATE") => log.rt.forEach((c) => c.ws.send(JSON.stringify({ topic: c.topic, event: "postgres_changes", ref: null, join_ref: c.join_ref,
+    payload: { ids: c.ids, data: { type, schema: "public", table: "live_positions", commit_timestamp: new Date().toISOString(), columns: [], errors: null, record: type === "DELETE" ? {} : record, old_record: type === "DELETE" ? record : {} } } })));
   await page.route("https://yxqvgmqafgfdzpvdlvhe.supabase.co/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
@@ -392,7 +407,15 @@ await test("Live-Standort: eigener wird geteilt, fremder als Person auf der Kart
   ok(up.length && up[0].trip_id === 21 && Math.abs(up[0].lat - 47.2249) < 1e-3, "eigener Standort nicht gesendet: " + JSON.stringify(up));
   eq(await page.locator(".personpin").count(), 2);
   eq(await page.locator(".personpin.own").count(), 1);
+  // Echtzeit: neuer Standort von Mia erscheint ohne Abfrage, Löschen entfernt ihn
+  for (let i = 0; i < 40 && !log.rt.length; i++) await page.waitForTimeout(100);
+  ok(log.rt.length > 0, "Realtime-Kanal nicht geöffnet");
+  const before = await page.locator(".personpin:not(.own)").boundingBox();
+  log.rtPush({ user_id: FRIEND, trip_id: 22, lat: 47.36, lon: 8.57, acc: 8, updated_at: new Date().toISOString() });
+  await page.waitForFunction((b) => { const e = document.querySelector(".personpin:not(.own)"); const r = e?.getBoundingClientRect(); return r && (Math.abs(r.x - b.x) > 5 || Math.abs(r.y - b.y) > 5); }, before, { timeout: 3000 });
   await page.waitForTimeout(300); await shot(page, "43-karte-standort");
+  log.rtPush({ user_id: FRIEND }, "DELETE");
+  await page.waitForFunction(() => !document.querySelector(".personpin:not(.own)"), null, { timeout: 3000 });
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare");
   ok(await page.isChecked("#locshare"), "Teilen sollte an sein");
   await page.uncheck("#locshare");
