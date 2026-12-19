@@ -50,6 +50,23 @@ test("unitsOnRide: nur Fahrzeuge zwischen Ein- und Ausstieg (Format laut OpenAPI
   assert.equal(unitsOnRide({ f: [] }, { n: "a" }), null);
 });
 
+test("unitsOnRide mit echter Antwort: KISS-Wagen ergeben ein Fahrzeug, Halte per Name oder UIC", () => {
+  const sp = (name, uic) => ({ accessToPreviousVehicle: false, sectors: "B", stopPoint: { name, uic }, stopTime: {}, track: "1" });
+  const run = [sp("Niederweningen", 8503319), sp("Zürich Oerlikon", 8503006), sp("Zürich HB", 8503000), sp("Rapperswil SG", 8503110)];
+  const car = (evn, typeCodeName, stops = run) => ({ formationVehicleAtScheduledStops: stops, number: 0, position: 1,
+    vehicleIdentifier: { buildTypeCode: "94", countryCode: "85", evn, parentEvn: null, typeCode: 6054, typeCodeName, vehicleNumber: evn.replace(/\D/g, "").slice(4, 11) },
+    vehicleProperties: { closed: false, vehicleWillBePutAway: true, fromStop: { name: "Niederweningen", uic: 8503319 }, toStop: { name: "Rapperswil SG", uic: 8503110 } } });
+  const raw = { vehicleJourneyType: "VehicleJourney", formations: [{ formationVehicles: [
+    car("94 85 1 511 069-0", "Bt511-SBZ"), car("94 85 2 511 069-8", "AB511-SBZ"),
+    car("94 85 1 511 012-0", "Bt511-SBZ", run.slice(0, 3)), // fährt nur bis Zürich HB
+  ] }] };
+  assert.deepEqual(unitsOnRide(raw, { n: "Niederweningen", id: "8503319" }, { n: "Rapperswil SG" }).units, ["511 069"]);
+  assert.deepEqual(unitsOnRide(raw, { n: "Zürich Oerlikon" }, { n: "Zürich HB" }).units, ["511 069", "511 012"]);
+  assert.deepEqual(unitsOnRide({ document: raw }, { n: "Niederweningen" }, { n: "Rapperswil SG" }).units, ["511 069"]);
+  assert.deepEqual(unitsOnRide(JSON.stringify(raw), { n: "Niederweningen" }, null).units, ["511 069", "511 012"]);
+  assert.equal(typeFor(["511 069"]), "KISS");
+});
+
 test("Typen", () => {
   assert.equal(typeOf("502 015"), "FV-Dosto");
   assert.equal(typeOf("526 650", "THURBO"), "GTW");

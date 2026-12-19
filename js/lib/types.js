@@ -37,11 +37,19 @@ const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).sl
 /**
  * Liest die Antwort des Formation Service v2 (formations[].formationVehicles[]) und gibt nur die Fahrzeuge
  * zurück, die auf der eigenen Strecke im Zug sind: Halt beim Einstieg und (falls bekannt) beim Ausstieg.
- * Ohne diese Struktur (unbekanntes Format) → null, dann gilt die tolerante Suche unten.
+ * Format mit echter Antwort geprüft (S-Bahn mit KISS, Dez. 2026). Ohne diese Struktur → null, dann gilt die tolerante Suche unten.
  * from/to: { n: Name, id?: UIC-Nummer }.
  */
+// «formations» liegt oben in der Antwort; je nach Weg auch eingepackt (z. B. in «document»)
+function findFormations(o, depth = 0) {
+  if (!o || typeof o !== "object" || depth > 3) return null;
+  if (Array.isArray(o.formations)) return o.formations;
+  for (const v of Object.values(o)) { const f = !Array.isArray(v) && findFormations(v, depth + 1); if (f) return f; }
+  return null;
+}
+
 export function unitsOnRide(json, from, to) {
-  const forms = json?.formations;
+  const forms = findFormations(typeof json === "string" ? (() => { try { return JSON.parse(json); } catch { return null; } })() : json);
   if (!Array.isArray(forms) || !forms.some((f) => Array.isArray(f?.formationVehicles))) return null;
   const vehicles = forms.flatMap((f) => f?.formationVehicles || []);
   const stopsOfV = (v) => (v.formationVehicleAtScheduledStops || []).map((x) => x.stopPoint);
