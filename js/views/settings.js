@@ -3,6 +3,8 @@ import { sb } from "../api.js";
 import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed } from "../store.js";
 import { html } from "../lib/util.js";
 import { toGPX } from "../lib/gpx.js";
+import { toICS } from "../lib/ics.js";
+import { years } from "../lib/stats.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
 import { searchStations, stationboard, formationTest } from "../api.js";
 import { evuOf, realNo } from "../lib/types.js";
@@ -19,7 +21,8 @@ export function settingsView() {
     <div class="card"><h3>Kollegen einladen</h3><p class="mu">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
     <div class="card"><h3>Fahrten importieren</h3><p class="mu">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p><input type="file" id="file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen"><div id="mapping"></div></div>
-    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button></div>
+    <div class="card"><h3>Exportieren</h3><button class="btn s" data-export>Meine Fahrten als CSV</button> <button class="btn s" data-gpx>Als GPX (Karten-Apps)</button>
+      <p class="mu" style="margin:10px 0 4px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><select id="ics-year" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select> <button class="btn s" data-ics>Als Kalender (.ics)</button></div>
     <form class="card" id="pwform"><h3>Passwort setzen</h3><p class="mu">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><input id="newpw" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s" style="margin-top:8px">Speichern</button></form>
     <button class="btn s" data-out>Abmelden</button>
     <div class="card"><h3>Fahrzeugsuche testen</h3><p class="mu">Fragt für die nächsten Züge ab einem Bahnhof die Formationsdaten ab und zeigt, was der Dienst antwortet.</p>
@@ -45,6 +48,11 @@ export function settingsView() {
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
         } else if (d.gpx !== undefined) {
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toGPX(mine())], { type: "application/gpx+xml" })); a.download = "komposition-fahrten.gpx"; a.click();
+        } else if (d.ics !== undefined) {
+          const y = main.querySelector("#ics-year").value, list = mine().filter((t) => !y || t.traveled_on?.startsWith(y));
+          if (!list.length) return toast("Keine Fahrten im Zeitraum");
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toICS(list)], { type: "text/calendar" })); a.download = `komposition-fahrten${y ? "-" + y : ""}.ics`; a.click();
+          toast(`${list.length} Fahrt${list.length > 1 ? "en" : ""} als Kalender`);
         } else if (d.doimport !== undefined) doImport(b);
         else if (d.ftest !== undefined) formTest(main, b);
         else if (d.ftraw) { try { await navigator.clipboard.writeText(JSON.stringify(ftRaw[d.ftraw], null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
