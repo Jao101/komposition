@@ -1,0 +1,19 @@
+// Anschlüsse am Ziel: welche Abfahrten erreiche ich mit der echten Ankunft noch?
+// board = Abfahrten wie opendata «stationboard», arr = echte Ankunft (ms), train = eigene Zugnummer (wird ausgelassen).
+// Umsteigezeit: ab 5 Min. «erreichbar», 2–4 Min. «knapp», darunter «weg».
+const no = (j) => { const m = (j.name || "").match(/\d+/) || String(j.trainNumber || "").match(/\d+/); return m ? String(+m[0]) : ""; };
+
+export function connectionsAt(board, { arr, train = "", now = Date.now(), max = 6, within = 90 } = {}) {
+  if (!Array.isArray(board) || !Number.isFinite(arr)) return [];
+  const out = [];
+  for (const j of board) {
+    const plan = Date.parse(j.stop?.departure), d = Math.max(0, +j.stop?.delay || 0);
+    if (!Number.isFinite(plan)) continue;
+    const dep = plan + d * 6e4, buf = Math.floor((dep - arr) / 6e4);
+    if (dep < now || buf < -1 || buf > within) continue; // schon weg oder zu weit weg
+    if (train && no(j) === String(train) && buf <= 3) continue; // der eigene Zug fährt weiter
+    out.push({ j, dep, buf, state: buf >= 5 ? "ok" : buf >= 2 ? "knapp" : "weg" });
+  }
+  return out.sort((a, b) => a.dep - b.dep).slice(0, max);
+}
+export const CONN_TEXT = { ok: "erreichbar", knapp: "knapp", weg: "weg" };

@@ -364,7 +364,12 @@ export function checkinView(preStation) {
         if (id === "wdate" || id === "wtime") { ck.when = joinWhen(el("#wdate").value, el("#wtime").value, ck.st?.tz); loadBoard(); }
       });
       document.addEventListener("keydown", onKey);
-      if (preStation) { reset(); pick(preStation); } else { draw(); syncLayer(); }
+      // Von der Live-Seite (Anschluss gewählt): Abfahrt gleich auswählen
+      let pre = null; try { pre = JSON.parse(sessionStorage.getItem("komp-ck") || "null"); sessionStorage.removeItem("komp-ck"); } catch { /* privat */ }
+      if (pre && preStation && pre.st === preStation) {
+        reset(); ck.prev = pre.prev ?? null; ck.when = pre.when || "";
+        pick(preStation).then(() => { const j = (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.name === pre.name) || (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.to === pre.to); if (j && main.isConnected && ck.step === "board") chooseJourney(j); });
+      } else if (preStation) { reset(); pick(preStation); } else { draw(); syncLayer(); }
       if (sessionStorage.getItem("komposition-open-late")) { sessionStorage.removeItem("komposition-open-late"); const d = el("#late"); if (d) { d.open = true; el("#qdate")?.focus(); } }
       return () => document.removeEventListener("keydown", onKey);
     },
