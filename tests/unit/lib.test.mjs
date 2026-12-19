@@ -291,3 +291,12 @@ test("Fahrzeuge aus Europa: Länderkürzel, Baureihe, Land", () => {
   const v = (evn, typeCodeName) => ({ formationVehicleAtScheduledStops: [], vehicleIdentifier: { evn, parentEvn: null, typeCodeName, vehicleNumber: null } });
   assert.deepEqual(unitsOnRide({ formations: [{ formationVehicles: [v("918110160015", "Re"), v("738180900011", "Bt")] }] }, null, null), { units: ["A 1016 001"], coaches: 1, filtered: false });
 });
+
+import { punctuality as pun2, lineKey } from "../../js/lib/stats.js";
+test("Pünktlichkeit nach Linie und gemessene Fahrten", () => {
+  const t = (category, train, delay_min, rt) => ({ category, train, delay_min, operator: "SBB", details: rt ? { rt: { d: delay_min } } : {} });
+  assert.equal(lineKey({ category: "S", train: "7" }), "S 7"); assert.equal(lineKey({ category: "EC", train: "123" }), "EC 123"); assert.equal(lineKey({ category: "IC", train: "18566" }), "IC");
+  const p = pun2([t("S", "7", 0, 1), t("S", "7", 6, 1), t("IR", "36", 0), t("IR", "36", 1), t("IC", "5", 9)], 5);
+  assert.deepEqual(p.lines.map((l) => [l.name, l.score]), [["S 7", 50], ["IR 36", 100]]);
+  assert.equal(p.measured, 2);
+});

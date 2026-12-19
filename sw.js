@@ -15,12 +15,13 @@ self.addEventListener("fetch", (e) => {
 });
 
 // ---- Mitteilungen (Web Push) ----
-// Die Edge-Funktion «push» schickt { title, body, url, tag }. Antippen öffnet die App an dieser Stelle.
+// Die Edge-Funktionen «push» und «live-push» schicken { title, body, url, tag, silent?, sticky? }. Antippen öffnet die App an dieser Stelle.
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || "Komposition", {
-    body: d.body || "", tag: d.tag, renotify: !!d.tag, icon: "icon-192.png", badge: "icon-maskable-192.png", lang: "de-CH",
+    // silent: Live-Mitteilung der Fahrt, ersetzt sich bei jedem Halt ohne Ton und Vibration
+    body: d.body || "", tag: d.tag, renotify: !!d.tag && !d.silent, silent: !!d.silent, requireInteraction: !!d.sticky, icon: "icon-192.png", badge: "icon-maskable-192.png", lang: "de-CH",
     data: { url: d.url || "./" },
   }));
 });

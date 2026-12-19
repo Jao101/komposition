@@ -1,21 +1,24 @@
 // Edge Function «live-push»: Mitteilungen während der eigenen Fahrt (Schweiz, OJP-Echtzeit).
 // Wird jede Minute von pg_cron aufgerufen (Migration 20261219180000_live_push.sql). Ohne JWT aufrufbar, darum:
 // - tut nur etwas, wenn seit dem letzten Lauf 50 s vergangen sind (Sperre über push_sent), sonst sofort fertig
-// - meldet nur an die Besitzer laufender Fahrten mit Gerät und Einstellung «live» (Standard: an)
+// - meldet nur an die Besitzer laufender Fahrten mit Gerät und passender Einstellung (Standard: an)
 // - jede Meldung nur einmal pro Änderung (Zustand in live_watch)
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
+// Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text, der sich bei jedem Halt ersetzt.
+// Pünktlichkeit: nach der Ankunft die echte Verspätung am Ziel in die Fahrt schreiben (delay_min, details.rt), auch ohne Gerät.
 // Secrets (setzt der Besitzer selbst): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, OTD_OJP_KEY (oder OTD_API_KEY).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
-import { liveEvents, connWatch } from './watch.js';
+import { liveEvents, connWatch, tickerOf } from './watch.js';
 import { nextTrip } from './connections.js';
 
 const MIN = 60_000;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const hm = (ms: number) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
 const nn = (n: string) => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+type Out = { to: Sub[]; p: Record<string, unknown>; urgency: 'high' | 'normal' };
 type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string; prefs: Record<string, boolean> | null };
 
 Deno.serve(async () => {
@@ -35,10 +38,10 @@ Deno.serve(async () => {
   const trips = (all ?? []).filter((t) => Date.parse(t.dep) <= now + 30 * MIN);
   if (!trips.length) return json({ trips: 0 });
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', [...new Set(trips.map((t) => t.user_id))]);
-  const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false);
+  const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false || s.prefs?.ticker !== false);
   const { data: watch } = await db.from('live_watch').select('trip_id,state').in('trip_id', trips.map((t) => t.id));
   const prevOf = new Map((watch ?? []).map((w: { trip_id: number; state: Record<string, unknown> }) => [w.trip_id, w.state]));
-  let checked = 0, sent = 0;
+  let checked = 0, sent = 0, saved = 0;
   // OJP-Live pro Fahrt, höchstens einmal pro Lauf
   const cache = new Map<number, ReturnType<typeof parseTripLive>>();
   const liveOf = async (t: { id: number; details?: { ojp?: { j?: string; d?: string } } }) => {
@@ -66,8 +69,8 @@ Deno.serve(async () => {
     } catch { return []; }
   };
   for (const t of trips.slice(0, 25)) {
-    const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean } | undefined;
-    if (!mine.length || prev?.done) continue;
+    const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean; tk?: string } | undefined;
+    if (prev?.done) continue; // auch ohne Gerät: für die echte Ankunft (Pünktlichkeit)
     const oj = t.details?.ojp;
     if (!oj?.j || !oj?.d) continue;
     const live = await liveOf(t);
@@ -88,11 +91,21 @@ Deno.serve(async () => {
         msgs.push(...cw.msgs);
       }
     }
+    const tk = tickerOf(t, live, now);
+    if (tk) (state as Record<string, unknown>).tk = tk.key;
+    else if (prev?.tk) (state as Record<string, unknown>).tk = prev.tk;
     await db.from('live_watch').upsert({ trip_id: t.id, state, updated_at: new Date().toISOString() });
-    for (const m of msgs) {
-      await Promise.all(mine.map(async (s) => {
+    // Angekommen: echte Verspätung am Ziel in die Fahrt schreiben (einmal, nur mit Echtzeit am Ziel)
+    if (state.done && state.hasB && state.liveB && !t.details?.rt) {
+      const { error: ue } = await db.from('trips').update({ delay_min: state.d, details: { ...(t.details || {}), rt: { d: state.d, arr: new Date(state.ae).toISOString(), src: 'ojp' } } }).eq('id', t.id);
+      if (ue) console.log('RT_FAIL', ue.message.slice(0, 120)); else saved++;
+    }
+    const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));
+    if (tk && tk.key !== prev?.tk) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true }, urgency: 'normal' });
+    for (const m of out) {
+      await Promise.all(m.to.map(async (s) => {
         try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: m.title, body: m.body, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }), { TTL: 600, urgency: 'high' });
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(m.p), { TTL: 600, urgency: m.urgency });
           sent++;
         } catch (e) {
           const code = (e as { statusCode?: number }).statusCode;
@@ -102,6 +115,6 @@ Deno.serve(async () => {
       }));
     }
   }
-  console.log('LIVEPUSH', JSON.stringify({ fahrten: trips.length, geprueft: checked, gesendet: sent }));
-  return json({ trips: trips.length, checked, sent });
+  console.log('LIVEPUSH', JSON.stringify({ fahrten: trips.length, geprueft: checked, gesendet: sent, gespeichert: saved }));
+  return json({ trips: trips.length, checked, sent, saved });
 });

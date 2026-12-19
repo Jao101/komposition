@@ -379,6 +379,24 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Statistik nach Linie", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-40)), st("Zürich HB", 47.3779, 8.5403, iso(-3))];
+  log.trips.unshift(mk({ id: 21, category: "S", train: "7", traveled_on: today, dep: iso(-40), arr: iso(-3), stops, route: stops.map((s) => s.c), details: { ojp: { j: "J1", d: today } } }),
+    mk({ id: 23, category: "S", train: "7", traveled_on: "2026-12-01", dep: "2026-12-01T07:00:00Z", arr: "2026-12-01T07:30:00Z", delay_min: 6, stops, details: { rt: { d: 6 } } }));
+  const c = (name, plan, late) => ({ name, ref: "x", order: 0, arr: iso(plan), arrEst: iso(plan + late), dep: iso(plan), depEst: iso(plan + late), quay: "1", quayPlan: "1", notServiced: false });
+  log.ojpLive = { cancelled: false, calls: [c("Rapperswil", -40, 0), c("Zürich HB", -3, 2)], situations: [] };
+  await page.goto(BASE);
+  for (let i = 0; i < 40 && !log.posts.some((q) => q[0] === "trips-patch"); i++) await page.waitForTimeout(250);
+  const [, row] = log.posts.find((q) => q[0] === "trips-patch") || [, null];
+  ok(row, "nicht gespeichert"); eq(row.delay_min, 2); eq(row.details.rt.d, 2); eq(row.details.ojp.j, "J1");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("text=Nach Linie");
+  const card = (await page.locator(".card", { hasText: "Pünktlichkeit" }).first().textContent()).replace(/\s+/g, " ");
+  ok(card.includes("S 7") && card.includes("echter Ankunft"), "Statistik: " + card);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fremde Fahrt nicht", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

@@ -5,7 +5,7 @@ import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge } from "../ui.j
 import { dateDe, hm, num, arrTz } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
-import { isActive, delayOf, progressOf, refreshDelay } from "../live.js";
+import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 
@@ -144,7 +144,7 @@ export function feedView(initial = "feed") {
       const liveTick = async () => {
         if (document.hidden || !main.isConnected) return;
         const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
-        act.forEach((t) => refreshDelay(t, paintLive));
+        act.forEach((t) => { refreshDelay(t, paintLive); saveRealDelay(t); }); // nach der Ankunft: echte Verspätung speichern
         if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         paintLive();
       };

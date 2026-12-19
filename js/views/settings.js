@@ -62,6 +62,7 @@ export function settingsView() {
         box.innerHTML = String(html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="checkin" ${p.checkin !== false ? "checked" : ""}>Check-ins von Leuten, denen ich folge</label>
           <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="social" ${p.social !== false ? "checked" : ""}>Likes und Kommentare zu meinen Fahrten</label>
           <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="live" ${p.live !== false ? "checked" : ""}>Während meiner Fahrt: Verspätung, Gleisänderung, Ausfall, gleich da</label>
+          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="ticker" ${p.ticker !== false ? "checked" : ""}>Live-Mitteilung während der Fahrt (nächster Halt, ohne Ton)</label>
           <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
       };
       pushBody();
