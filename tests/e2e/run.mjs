@@ -72,7 +72,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
-    if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); return log.ojpLive ? json(route, log.ojpLive) : json(route, { error: "no_calls" }, 502); }
+    if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); const L = typeof log.ojpLive === "function" ? log.ojpLive(u.searchParams.get("journey")) : log.ojpLive; return L ? json(route, L) : json(route, { error: "no_calls" }, 502); }
     if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
@@ -356,6 +356,26 @@ await test("Live: Wagen und Sektor am Ziel aus der Wagenreihung", async () => {
   eq(await page.locator(".lv-car").count(), 5); eq(await page.locator(".lv-car.me").count(), 1);
   ok((log.fzHits || [])[0]?.includes("train=18566"), "Formation nicht gefragt");
   await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "48-live-wagen");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternativen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  const s2 = [st("Zürich HB", 47.3779, 8.5403, iso(27)), st("Basel SBB", 47.5476, 7.5897, iso(80))];
+  log.trips.unshift(mk({ id: 22, from_station: "Zürich HB", to_station: "Basel SBB", category: "IR", train: "36", traveled_on: today, dep: iso(27), arr: iso(80), stops: s2, route: s2.map((s) => s.c), previous_id: 21, details: { ojp: { j: "J2", d: today } } }),
+    mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { ojp: { j: "J1", d: today } } }));
+  const c = (name, plan, late, quay = "1", quayPlan = quay) => ({ name, ref: "x", order: 0, arr: iso(plan), arrEst: iso(plan + late), dep: iso(plan), depEst: iso(plan + late), quay, quayPlan, notServiced: false });
+  log.ojpLive = (j) => j === "J2" ? { cancelled: false, calls: [c("Zürich HB", 27, 0, "7", "5"), c("Basel SBB", 80, 0)], situations: [] }
+    : { cancelled: false, calls: [c("Rapperswil", -10, 5), c("Meilen", 6, 5), c("Zürich HB", 20, 5, "3")], situations: [] };
+  log.ojp = { stationboard: [{ name: "IC 3", category: "IC", number: "3", operator: "11", to: "Basel SBB", stop: { departure: isoS(37), platform: "8", delay: 0, prognosis: {} }, passList: [{ station: { name: "Zürich HB" }, arrival: null, departure: isoS(37), delay: 0, platform: "8" }, { station: { name: "Basel SBB" }, arrival: isoS(90), departure: null, delay: 0, platform: null }] }] };
+  await page.goto(BASE + "#/live/21");
+  await page.waitForFunction(() => document.querySelector(".lv-my")?.textContent.includes("knapp"), null, { timeout: 8000 }).catch(() => {});
+  const my = (await page.textContent(".lv-my")).replace(/\s+/g, " ");
+  ok(my.includes("Dein Anschluss") && my.includes("Basel SBB") && my.includes("Gleis 7") && my.includes("2 Min. zum Umsteigen") && my.includes("knapp"), "Anschluss: " + my);
+  await page.waitForSelector("text=Alternativen in Zürich HB");
+  await page.locator(".lv-my").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "49-live-mein-anschluss");
   eq(log.errors, []); await ctx.close();
 });
 

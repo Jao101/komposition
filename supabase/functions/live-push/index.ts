@@ -3,15 +3,19 @@
 // - tut nur etwas, wenn seit dem letzten Lauf 50 s vergangen sind (Sperre über push_sent), sonst sofort fertig
 // - meldet nur an die Besitzer laufender Fahrten mit Gerät und Einstellung «live» (Standard: an)
 // - jede Meldung nur einmal pro Änderung (Zustand in live_watch)
-// Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher).
+// Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
+// Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
 // Secrets (setzt der Besitzer selbst): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, OTD_OJP_KEY (oder OTD_API_KEY).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { tripLiveXML, parseTripLive } from './ojp.js';
-import { liveEvents } from './watch.js';
+import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
+import { liveEvents, connWatch } from './watch.js';
+import { nextTrip } from './connections.js';
 
 const MIN = 60_000;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+const hm = (ms: number) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
+const nn = (n: string) => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string; prefs: Record<string, boolean> | null };
 
 Deno.serve(async () => {
@@ -24,29 +28,66 @@ Deno.serve(async () => {
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'https://github.com/Jao101/komposition', pub, priv);
   if (Math.floor(now / 50_000) % 60 === 0) await db.from('push_sent').delete().like('key', 'liverun:%').lt('sent_at', new Date(now - 864e5).toISOString()); // alte Sperren aufräumen
 
-  // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt
-  const { data: trips } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,details')
-    .lte('dep', new Date(now + 30 * MIN).toISOString()).gte('arr', new Date(now - 60 * MIN).toISOString())
+  // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)
+  const { data: all } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,category,previous_id,details')
+    .lte('dep', new Date(now + 150 * MIN).toISOString()).gte('arr', new Date(now - 60 * MIN).toISOString())
     .not('details->ojp->>j', 'is', null).limit(60);
-  if (!trips?.length) return json({ trips: 0 });
+  const trips = (all ?? []).filter((t) => Date.parse(t.dep) <= now + 30 * MIN);
+  if (!trips.length) return json({ trips: 0 });
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', [...new Set(trips.map((t) => t.user_id))]);
   const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false);
   const { data: watch } = await db.from('live_watch').select('trip_id,state').in('trip_id', trips.map((t) => t.id));
   const prevOf = new Map((watch ?? []).map((w: { trip_id: number; state: Record<string, unknown> }) => [w.trip_id, w.state]));
   let checked = 0, sent = 0;
+  // OJP-Live pro Fahrt, höchstens einmal pro Lauf
+  const cache = new Map<number, ReturnType<typeof parseTripLive>>();
+  const liveOf = async (t: { id: number; details?: { ojp?: { j?: string; d?: string } } }) => {
+    if (cache.has(t.id)) return cache.get(t.id);
+    const oj = t.details?.ojp; let live = null;
+    if (oj?.j && oj?.d) {
+      try {
+        const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripLiveXML(oj.j, oj.d), signal: AbortSignal.timeout(8000) });
+        if (r.ok) live = parseTripLive(await r.text());
+      } catch { /* nächstes Mal */ }
+    }
+    cache.set(t.id, live); return live;
+  };
+  // Alternativen, wenn der Anschluss weg ist: nächste Abfahrten ab dem Umsteigehalt, die am Ziel der Folgefahrt halten
+  const altsFor = async (stop: string, ae: number, n: { to_station: string; details?: { ojp?: { j?: string } } }) => {
+    try {
+      const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: requestXML(stop, new Date(ae + 2 * MIN).toISOString(), 30), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return [];
+      // deno-lint-ignore no-explicit-any
+      return (parseBoard(await r.text(), null) as any[])
+        .filter((j) => j.ojp?.j !== n.details?.ojp?.j && j.passList.slice(1).some((p: { station: { name: string } }) => nn(p.station.name) === nn(n.to_station)))
+        .map((j) => ({ j, dep: Date.parse(j.stop.departure) + (j.stop.delay || 0) * MIN })).filter((x) => x.dep >= ae + 2 * MIN)
+        .sort((a, b) => a.dep - b.dep).slice(0, 2)
+        .map(({ j, dep }) => `${j.name} ${hm(dep)}${j.stop.platform ? `, Gleis ${j.stop.platform}` : ''}`);
+    } catch { return []; }
+  };
   for (const t of trips.slice(0, 25)) {
     const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean } | undefined;
     if (!mine.length || prev?.done) continue;
     const oj = t.details?.ojp;
     if (!oj?.j || !oj?.d) continue;
-    let live = null;
-    try {
-      const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripLiveXML(oj.j, oj.d), signal: AbortSignal.timeout(8000) });
-      if (r.ok) live = parseTripLive(await r.text());
-    } catch { /* nächstes Mal */ }
+    const live = await liveOf(t);
     if (!live) continue;
     checked++;
     const { state, msgs } = liveEvents(t, live, prev ?? null, now);
+    // Anschluss-Wächter: eingecheckte Folgefahrt, solange der Zubringer noch nicht da ist (höchstens 60 Min. voraus)
+    const n = nextTrip(t, all ?? []);
+    if (n && state.ae > now && state.ae - now < 60 * MIN) {
+      const ln = await liveOf(n);
+      if (ln) {
+        const sn = liveEvents(n, ln, null, now).state;
+        const pc = (prev as { conn?: { s: string; id: number } } | undefined)?.conn;
+        const base = { t, n, ae: state.ae, de: sn.de, plA: sn.plA, plB: state.plB, prev: pc?.id === n.id ? pc : null, now };
+        let cw = connWatch(base);
+        if (cw.msgs.length && cw.conn.s === 'weg' && sn.refA) cw = connWatch({ ...base, alts: await altsFor(sn.refA, state.ae, n) });
+        (state as Record<string, unknown>).conn = cw.conn;
+        msgs.push(...cw.msgs);
+      }
+    }
     await db.from('live_watch').upsert({ trip_id: t.id, state, updated_at: new Date().toISOString() });
     for (const m of msgs) {
       await Promise.all(mine.map(async (s) => {

@@ -30,3 +30,21 @@ test("Gleisänderung, Ausfall und «gleich da» je einmal", () => {
   assert.deepEqual(c.msgs.map((m) => m.kind), ["cancel"]);
   assert.equal(liveEvents(trip, live(0), null, T + 40 * 6e4).state.done, true);
 });
+
+import { connWatch } from "../../supabase/functions/live-push/watch.js";
+test("Anschluss-Wächter: knapp, weg mit Alternative, wieder sicher", () => {
+  const t = { arr: at(30) }, n = { id: 9, dep: at(34), category: "IR", train: "36", to_station: "Basel SBB", from_station: "Zürich HB" };
+  const ms = (m) => T + m * 6e4;
+  let r = connWatch({ t, n, ae: ms(30), de: ms(34), prev: null, now: ms(10) });
+  assert.equal(r.conn.s, "ok"); assert.deepEqual(r.msgs, []);
+  r = connWatch({ t, n, ae: ms(32), de: ms(34), plB: "3", plA: "7", prev: r.conn, now: ms(11) });
+  assert.equal(r.msgs[0].title, "Anschluss knapp: IR 36 nach Basel SBB"); assert.match(r.msgs[0].body, /2 Min\..*Gleis 3 → 7/);
+  r = connWatch({ t, n, ae: ms(34), de: ms(34), prev: r.conn, alts: ["IC 5 18:16, Gleis 7"], now: ms(12) });
+  assert.equal(r.msgs[0].title, "Anschluss weg: IR 36 nach Basel SBB"); assert.match(r.msgs[0].body, /IC 5 18:16/);
+  r = connWatch({ t, n, ae: ms(34), de: ms(34), prev: r.conn, now: ms(13) });
+  assert.deepEqual(r.msgs, []);
+  r = connWatch({ t, n, ae: ms(30), de: ms(36), prev: r.conn, now: ms(14) });
+  assert.equal(r.msgs[0].title, "Anschluss wieder sicher: IR 36 nach Basel SBB");
+  // Geplant nur 2 Min. (gleicher Perron): bleibt ok, solange es nicht schlechter wird
+  assert.equal(connWatch({ t, n: { ...n, dep: at(32) }, ae: ms(30), de: ms(32), now: ms(10) }).conn.s, "ok");
+});
