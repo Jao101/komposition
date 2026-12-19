@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { computeLine, saveFields, needsRoute, ROUTE_VERSION } from "../../js/lib/linecalc.js";
 
 test("Server-Kopien von js/lib sind gleich wie das Original", () => {
-  for (const f of ["linecalc", "geo", "via", "hybrid", "modes"]) assert.equal(readFileSync(`supabase/functions/route/lib/${f}.js`, "utf8"), readFileSync(`js/lib/${f}.js`, "utf8"), f);
+  for (const f of ["linecalc", "geo", "via", "hybrid", "modes", "segcache"]) assert.equal(readFileSync(`supabase/functions/route/lib/${f}.js`, "utf8"), readFileSync(`js/lib/${f}.js`, "utf8"), f);
   assert.equal(readFileSync("supabase/functions/route/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "ojp.js");
 });
 

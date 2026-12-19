@@ -55,6 +55,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     const one = (req.headers().accept || "").includes("vnd.pgrst.object");
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
+    if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/trips") {

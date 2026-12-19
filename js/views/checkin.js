@@ -243,6 +243,7 @@ export function checkinView(preStation) {
         }
       }
       const r = await insertTrip(row, g("d-price"));
+      if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
       else toast(r.points ? `Eingecheckt ✓ +${r.points} Punkte` : "Gespeichert ✓");

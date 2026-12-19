@@ -1,4 +1,4 @@
-import { sb, railRoute, ojpTrack } from "./api.js";
+import { sb, railRoute, ojpTrack, harvestRoute } from "./api.js";
 import { S } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
@@ -44,8 +44,11 @@ async function ensureOwn(t) {
   const f = saveFields(t, r);
   const { error } = await sb.from("trips").update(f).eq("id", t.id);
   if (error) return false;
+  if (r.final) harvestRoute(t.id);
   Object.assign(t, f); return true;
 }
 export async function ensureRoutes(list, onOne) {
+  // Einmal pro Gerät: alle fertigen Linien als Linienstücke ablegen (füllt die Tabelle mit den alten Fahrten)
+  if (!localStorage.getItem("komp-harvest-1")) harvestRoute().then((r) => { if (r && !r.error) localStorage.setItem("komp-harvest-1", "1"); });
   for (const t of list) { if (await ensureRoute(t)) onOne?.(t); await sleep(1200); }
 }
