@@ -5,26 +5,55 @@ import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge } from "../ui.j
 import { dateDe, hm, num, arrTz } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
-import { isActive, delayOf, progress, nextStop, refreshDelay } from "../live.js";
+import { isActive, delayOf, progressOf, refreshDelay } from "../live.js";
+import { livePositions, ownPos } from "../locshare.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 
+// ---- Live: eigene Fahrt und wer gerade unterwegs ist (aktualisiert sich alle 10 s selbst) ----
+let locs = [], locsAt = 0, kick = () => {};
+const gpsOf = (t) => {
+  const r = (t.user_id === S.me.id && ownPos()?.trip_id === t.id && ownPos()) || locs.find((x) => x.trip_id === t.id);
+  return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at) } : null;
+};
+const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : `in ${m} Min.`; };
+const delayTag = (d) => (d > 0 ? html`<b class="bad">+${d}'</b>` : html`<b class="ok">pünktlich</b>`);
+// Text zum Stand der Fahrt: vor Abfahrt, unterwegs (nächster Halt), angekommen
+function stateText(t, p, now, short = false) {
+  const S0 = t.stops || [], z = (i) => S0[i]?.z || (i === S0.length - 1 ? arrTz(t) : undefined);
+  if (p.status === "before") return html`Abfahrt ${hm(p.eta[0], z(0))} <span class="mu">(${inMin(p.eta[0], now)})</span>${p.platforms[0] ? html` · Gleis ${p.platforms[0]}` : ""}`;
+  if (p.status === "arrived") return html`Angekommen in <b>${t.to_station}</b>`;
+  const ns = S0[p.next], eta = p.eta[p.next];
+  if (!ns) return "Unterwegs";
+  return html`${short ? "" : "Nächster Halt "}<b>${ns.n}</b> ${Number.isFinite(eta) ? html`${hm(eta, z(p.next))} <span class="mu">(${inMin(eta, now)})</span>` : ""}${!short && p.platforms[p.next] ? html` · Gleis ${p.platforms[p.next]}` : ""}`;
+}
+const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">📍 GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">🕒 Fahrplan</span>`);
+
 function liveBlock() {
   const now = Date.now(), act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
-  if (!act.length) return "";
+  if (!act.length) return html`<div class="liveblock"></div>`;
   const m = act.find((t) => t.user_id === S.me.id);
   const others = act.filter((t) => t !== m);
-  return html`${m ? liveCard(m, now) : ""}
-    ${others.length ? html`<div class="card"><h3>Gerade unterwegs</h3><div class="list">${others.map((t) => html`<a class="li tap" href="#/fahrt/${t.id}" style="padding:8px 0">${avatar(t.rider, "")}<div class="grow ell"><b>${t.rider}</b><div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div></div><span class="mu">bis ${hm(+new Date(t.arr) + delayOf(t) * 6e4, arrTz(t))}</span></a>`)}</div></div>` : ""}`;
+  return html`<div class="liveblock stack">${m ? liveCard(m, now) : ""}
+    ${others.length ? html`<div class="card"><h3>Gerade unterwegs · ${others.length}</h3><div class="list">${others.map((t) => otherRow(t, now))}</div></div>` : ""}</div>`;
+}
+function otherRow(t, now) {
+  const p = progressOf(t, now, gpsOf(t)), d = Math.round((p.eta.at(-1) - +new Date(t.arr)) / 6e4) || 0;
+  return html`<a class="li tap uw" href="#/fahrt/${t.id}">${avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
+    <div class="row" style="gap:6px"><b class="ell grow">${t.rider}</b>${p.src === "gps" ? html`<span title="GPS-Standort">📍</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
+    <div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div>
+    <div class="prog sm"><i style="width:${Math.round(p.f * 100)}%"></i></div>
+    <div class="mu ell" style="font-size:13px">${stateText(t, p, now, true)} · an ${hm(p.eta.at(-1), arrTz(t))}</div></div></a>`;
 }
 function liveCard(t, now) {
-  const dl = delayOf(t), ns = nextStop(t, now);
+  const p = progressOf(t, now, gpsOf(t)), arr = p.eta.at(-1), d = Math.round((arr - +new Date(t.arr)) / 6e4) || 0;
   const mates = uniq(ridesWith(t, S.trips).map((o) => o.rider));
-  return html`<a href="#/fahrt/${t.id}" class="card live" style="display:block"><div class="mu"><span class="pulse"></span>Deine Fahrt läuft</div>
+  return html`<a href="#/live/${t.id}" class="card live" style="display:block"><div class="row mu"><span class="grow"><span class="pulse"></span>Deine Fahrt läuft</span>${srcTag(p)}</div>
     <div class="row" style="margin-top:6px">${lineBadge(t)}<b class="grow ell">${t.from_station} → ${t.to_station}</b></div>
-    <div class="prog"><i style="width:${Math.round(progress(t, now) * 100)}%"></i></div>
-    <div class="row mu"><span class="grow">${ns ? html`Nächster Halt <b>${ns.n}</b> ${hm(+new Date(ns.t) + dl * 6e4, ns.z)}` : "Gleich am Ziel"}</span><span>Ankunft ${hm(+new Date(t.arr) + dl * 6e4, arrTz(t))} ${dl > 0 ? html`<b class="bad">+${dl}'</b>` : html`<b class="ok">pünktlich</b>`}</span></div>
+    <div class="prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
+    <div>${stateText(t, p, now)}</div>
+    <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d)}</span><span>Live-Anzeige ›</span></div>
     ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sitzen" : "sitzt"} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
 
@@ -84,7 +113,7 @@ export function feedView(initial = "feed") {
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   return {
     title: { feed: "Feed", rang: "Rangliste", ev: "Events" }[initial], html: () => page(),
-    refresh(main) { main.innerHTML = String(page()); if (tab === "feed") pokeLive(() => { if (main.isConnected && tab === "feed") main.innerHTML = String(page()); }); },
+    refresh(main) { main.innerHTML = String(page()); kick(); }, // neue Daten: Live-Teil gleich nachladen
     mount(main) {
       bindCards(main);
       const redraw = () => { main.innerHTML = String(page()); };
@@ -104,17 +133,22 @@ export function feedView(initial = "feed") {
         } else if (t.dataset.ev) { eventFilter = +t.dataset.ev; scope = "alle"; if (location.hash === "#/" || location.hash === "") { tab = "feed"; redraw(); } else location.hash = "#/"; }
         else if (t.dataset.newev !== undefined) newEvent();
       });
-      pokeLive(() => { if (main.isConnected && tab === "feed") redraw(); });
-      const iv = setInterval(() => { if (tab === "feed" && !document.hidden && main.isConnected) { main.innerHTML = String(page()); pokeLive(() => { if (main.isConnected && tab === "feed") redraw(); }); } }, 30000);
-      return () => clearInterval(iv);
+      // Live-Teil alle 10 s neu rechnen (ohne die ganze Seite neu aufzubauen), Verspätung und Standorte nachladen
+      const liveTick = async () => {
+        if (document.hidden || !main.isConnected) return;
+        const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
+        act.forEach((t) => refreshDelay(t, paintLive));
+        if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
+        paintLive();
+      };
+      const paintLive = () => { if (!main.isConnected) return; const h = String(liveBlock()); main.querySelectorAll(".liveblock").forEach((el) => { el.outerHTML = h; }); };
+      kick = liveTick; liveTick();
+      const iv = setInterval(liveTick, 10000);
+      return () => { clearInterval(iv); kick = () => {}; };
     },
   };
 }
 
-function pokeLive(redraw) {
-  const m = mine().find((t) => isActive(t));
-  if (m) refreshDelay(m, redraw);
-}
 
 function newEvent() {
   const today = new Date().toLocaleDateString("sv");
