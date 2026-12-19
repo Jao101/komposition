@@ -107,7 +107,7 @@ export function checkinView(preStation) {
   async function extendTrip(j) {
     j.ext = true;
     ck.trLoading = true;
-    try { const pl = await extendAbroad(j, ck.st); if (pl) { j.passList = pl; j.to = pl.at(-1).station.name; j.extended = true; } } catch { /* Schweizer Halte reichen */ }
+    try { const x = await extendAbroad(j, ck.st); if (x) { j.passList = x.passList; j.trLine = x.line; j.to = x.passList.at(-1).station.name; j.extended = true; } } catch { /* Schweizer Halte reichen */ }
     ck.trLoading = false;
     if (ck.j === j) { ck.P = stopsOf(j, ck.st); if (ck.step === "exit") draw(); }
   }
@@ -157,7 +157,7 @@ export function checkinView(preStation) {
   // ---------- Schritt 4: Bestätigen ----------
   function confirm() {
     if (ck.manual) return manualForm();
-    const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = (j.tr && cutLine(j.tr.line, ck.P.slice(0, ck.exitI + 1))?.km) || pathKm(ck.P.slice(0, ck.exitI + 1));
+    const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = ((j.tr?.line || j.trLine) && cutLine(j.tr?.line || j.trLine, ck.P.slice(0, ck.exitI + 1))?.km) || pathKm(ck.P.slice(0, ck.exitI + 1));
     const pts = previewPoints({ category: j.category, km, dep, arr });
     const ev = S.events.find((e) => e.starts_on <= zurichDate(dep) && e.ends_on >= zurichDate(dep));
     const min = arr && dep ? Math.round((new Date(arr) - new Date(dep)) / 6e4) : 0;
@@ -220,6 +220,9 @@ export function checkinView(preStation) {
           row.details = { ...row.details, tr: { trip: j.tr.trip } };
           const c = cutLine(j.tr.line, stops);
           if (c) { row.route = c.line; row.km = c.km; row.details.rv = ROUTE_VERSION; row.details.rs = "tr"; }
+        } else if (j.extended && j.trLine) { // Zug ins Ausland: vorläufig der Laufweg aus Transitous; die App ersetzt den Schweizer Teil danach durch den SBB-Verlauf
+          const c = cutLine(j.trLine, stops);
+          if (c) { row.route = c.line; row.km = c.km; row.details = { ...row.details, rs: "trx" }; }
         }
       }
       const r = await insertTrip(row, g("d-price"));

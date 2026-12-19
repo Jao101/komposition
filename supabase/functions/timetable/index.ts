@@ -3,7 +3,7 @@
 // Antwort: { stationboard: [...] } im Format von transport.opendata.ch. Nur für Mitglieder (members, RLS).
 // Der Schlüssel OTD_OJP_KEY (sonst OTD_API_KEY) liegt nur als Secret in Supabase, nie im Browser.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrackVia } from './ojp.js';
+import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrackVia, sliceTrackPart } from './ojp.js';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
     try { rr = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key0, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripInfoXML(journey, day), signal: AbortSignal.timeout(8000) }); } catch { return json({ error: 'upstream_unreachable' }, 502); }
     if (!rr.ok) return json({ error: 'upstream', status: rr.status }, 502);
     const full = parseTrack(await rr.text());
-    const line = sliceTrackVia(full, pts as [number, number][]);
+    const line = sliceTrackVia(full, pts as [number, number][]) ?? sliceTrackPart(full, pts as [number, number][]); // Zug ins Ausland: SBB-Verlauf bis zur Grenze
     console.log('OJPTRACK', JSON.stringify({ punkte: full.length, zugeschnitten: line?.length ?? 0 }));
     if (!line) return json({ error: 'no_track' }, 502);
     return json({ line: line.map((c) => [+c[0].toFixed(5), +c[1].toFixed(5)]) });

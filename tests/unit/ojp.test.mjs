@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack, sliceTrackVia } from "../../supabase/functions/timetable/ojp.js";
+import { requestXML, parseBoard, tripInfoXML, parseTrack, sliceTrack, sliceTrackVia, sliceTrackPart } from "../../supabase/functions/timetable/ojp.js";
 // Hinweis: Die Antwort-Datei ist von Hand nach der Schnittstellen-Beschreibung gebaut, keine echte Antwort.
 const xml = readFileSync(new URL("../fixtures/ojp-ser.xml", import.meta.url), "utf8");
 
@@ -73,4 +73,16 @@ test("Liniennummer und Verkehrsmittel: Bus nur mit Nummer, Tram, Schiff, S-Bahn"
 test("Betreiber: bestätigte Nummern als Kurzname, unbekannte leer", async () => {
   const { operatorName } = await import("../../supabase/functions/timetable/ojp.js");
   assert.equal(operatorName("ojp:11"), "SBB"); assert.equal(operatorName("ojp:838"), "VZO"); assert.equal(operatorName("ojp:99999"), ""); assert.equal(operatorName(""), "");
+});
+test("Zug ins Ausland: SBB-Verlauf endet an der Grenze → Stück bis zum letzten Halt auf der Linie", () => {
+  // Linie Buchs SG → Feldkirch (endet dort), Halte bis Wien
+  const buchs = [47.16973, 9.47851], fk = [47.24098, 9.6041], ldk = [47.15518, 9.81415], wien = [48.18464, 16.3784];
+  const line = [buchs, [47.19, 9.52], [47.22, 9.57], fk];
+  assert.equal(sliceTrackVia(line, [buchs, fk, ldk, wien]), null);
+  const cut = sliceTrackPart(line, [buchs, fk, ldk, wien]);
+  assert.deepEqual(cut, [buchs, [47.19, 9.52], [47.22, 9.57], fk]);
+  // nur ein Halt auf der Linie: nichts
+  assert.equal(sliceTrackPart(line, [buchs, ldk, wien]), null);
+  // aus dem Ausland in die Schweiz: hinterer Teil
+  assert.deepEqual(sliceTrackPart([...line].reverse(), [wien, ldk, fk, buchs]).at(-1), buchs);
 });
