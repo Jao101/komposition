@@ -6,9 +6,10 @@ import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emp
 import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
-import { tagsOf, buildDetails } from "../lib/tags.js";
+import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
-import { operatorChoices } from "../lib/types.js";
+import { operatorChoices, typeFor } from "../lib/types.js";
+import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 import { isActive } from "../live.js";
@@ -99,39 +100,52 @@ export function tripView(id) {
   };
 }
 
-// Beim Bearbeiten nicht sichtbare Angaben behalten: OJP-Fahrt, Linie, Wagenreihung (fz, wpos), echte Ankunft (rt)
-const keepDetails = (d = {}) => Object.fromEntries(["ojp", "line", "fz", "wpos", "rt"].filter((k) => d[k] != null).map((k) => [k, d[k]]));
+// Bearbeiten geht für jede eigene Fahrt, egal wie alt: fehlende Felder alter Fahrten gelten als leer,
+// und alle Angaben, die das Formular nicht zeigt, bleiben erhalten (editDetails).
 function edit(t) {
-  const d = t.details || {};
+  const d = t.details && typeof t.details === "object" ? t.details : {};
+  const nrs0 = Array.isArray(t.vehicle_numbers) ? t.vehicle_numbers : [], typ0 = t.vehicle_type ?? "";
+  const viaNames = (Array.isArray(d.via) ? d.via : []).map((x) => (typeof x === "string" ? x : x?.n)).filter(Boolean);
+  let ser = fleetDefault(t.operator);
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
-    <label class="f">Fahrzeuge (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${t.vehicle_numbers.join(", ")}">
-    <label class="f">Fahrzeugtyp</label><input name="typ" value="${t.vehicle_type}">
+    <h4 style="margin:6px 0 0">Fahrzeuge</h4><div id="efl">${fleetPick(t.operator, ser, nrs0)}</div>
+    <label class="f">Oder Nummer eintippen (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${nrs0.join(", ")}">
+    <label class="f">Fahrzeugtyp</label><input name="typ" value="${typ0}">
     <label class="f">Betreiber</label><input name="op" list="oplist" maxlength="40" autocomplete="off" placeholder="z. B. SBB" value="${t.operator || ""}">
     <datalist id="oplist">${operatorChoices(mine().map((x) => x.operator)).map((o) => html`<option value="${o}">`)}</datalist>
-    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min}">
-    <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note}">
+    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min ?? 0}">
+    <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
     <label class="f">Ticket</label><input name="ticket" maxlength="60" value="${d.ticket || ""}">
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
-    <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${(d.via || []).map((x) => x.n).join(", ")}">
+    <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${viaNames.join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
     <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" inputmode="decimal" value="${t.price ?? ""}">
     <label class="chk"><input type="checkbox" name="priv" ${t.is_private ? "checked" : ""}>Nur für mich sichtbar</label>
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
-  s.el.querySelector("form").onsubmit = async (e) => {
+  const form = s.el.querySelector("form"), opOf = () => form.elements.op.value.trim() || t.operator || "";
+  const drawPick = (list) => { form.querySelector("#efl").innerHTML = String(fleetPick(opOf(), ser, list)); };
+  form.addEventListener("change", (e) => { if (e.target.id === "fl-ser") { ser = e.target.value; drawPick(nrsOf(form.elements.nr.value, opOf())); } });
+  form.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fl]"); if (!b) return;
+    const list = toggleNr(nrsOf(form.elements.nr.value, opOf()), b.dataset.fl);
+    form.elements.nr.value = list.join(", "); drawPick(list);
+    if (form.elements.typ.value === typ0 || !form.elements.typ.value) form.elements.typ.value = typeFor(list, opOf()) || typ0; // Typ folgt der Wahl, solange nicht von Hand geändert
+  });
+  form.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target), v = (k) => String(f.get(k) || "").trim();
     // Via-Orte: neue Namen in Orte mit Koordinate auflösen; bei Änderung wird die Linie neu berechnet
-    const names = v("via").split(",").map((x) => x.trim()).filter(Boolean), old = (d.via || []).map((x) => x.n);
-    let via = d.via || [], viaChanged = names.join("|") !== old.join("|");
+    const names = v("via").split(",").map((x) => x.trim()).filter(Boolean);
+    let via = Array.isArray(d.via) ? d.via : [], viaChanged = names.join("|") !== viaNames.join("|");
     if (viaChanged) {
       try {
         via = [];
         for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); const c = [x.coordinate.x, x.coordinate.y]; if (!plausibleVia(t.stops || [], { c })) return toast(`«${x.name}» liegt nicht auf der Strecke dieser Fahrt.`); via.push({ n: x.name, c }); }
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
-    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...keepDetails(t.details), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
+    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: nrsOf(v("nr"), v("op")), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
+      details: editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged ? { via, viaChanged } : {}) }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);

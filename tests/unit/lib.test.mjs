@@ -1,5 +1,5 @@
 import test from "node:test";
-import { parseTags, tagsOf, buildDetails } from "../../js/lib/tags.js";
+import { parseTags, tagsOf, buildDetails, editDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor, countryOf, normNr } from "../../js/lib/types.js";
@@ -367,4 +367,14 @@ test("Neue Baureihen: SOB 526, SZU, RBS, AB und Seilbahn; Flottenalbum", async (
   for (const f of FLEET) for (const n of fleetNumbers(f)) assert.ok(typeOf(n), `${f[0]}: ${n} ohne Typ`);
   assert.ok(fleetNumbers(FLEET.find((f) => f[0].startsWith("Traverso"))).includes("526 101"));
   assert.ok(new Set(FLEET.map((f) => f[3])).size >= 6);
+});
+
+test("editDetails: Bearbeiten behält alle Angaben, auch unbekannte; nur Formularfelder ersetzt", () => {
+  const old = { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, wagon: "7", ticket: "GA", tags: ["x"], checked: true, via: [{ n: "Thalwil", c: [1, 2] }] };
+  assert.deepEqual(editDetails(old, { wagon: "", seat: "12", class: "", ticket: "GA", tags: "", checked: false }),
+    { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, ticket: "GA", seat: "12", via: [{ n: "Thalwil", c: [1, 2] }] });
+  const v = editDetails(old, {}, { via: [], viaChanged: true });
+  assert.deepEqual([v.via, v.rv, v.rs, v.tr], [undefined, undefined, undefined, { id: 1 }]);
+  assert.deepEqual(editDetails(null, { ticket: "Halbtax" }), { ticket: "Halbtax" });
+  assert.deepEqual(editDetails([1], {}), {});
 });

@@ -6,7 +6,8 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices, FLEET, fleetNumbers, fleetGroupOf } from "../lib/types.js";
+import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices } from "../lib/types.js";
+import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
@@ -310,20 +311,14 @@ export function checkinView(preStation, opts = {}) {
     fillVehicles();
   }
 
-  // Fahrzeug aus einer Liste wählen (Flottenalbum): Baureihe, dann Nummern antippen. Bahn des Betreibers zuerst.
+  // Fahrzeug aus einer Liste wählen (fleetpick.js); Bahn des Betreibers zuerst
   const opNow = () => (ck.manual ? el("#mop")?.value : ck.j?.operator) || "";
-  const typedNrs = () => (el("#nr")?.value ?? [...ck.picked].join(",")).split(",").map((x) => normNr(x, opNow())).filter(Boolean);
-  function fleetPick() {
-    const mineG = fleetGroupOf(opNow()), groups = [...new Set(FLEET.map((f) => f[3]))].sort((a, b) => (b === mineG) - (a === mineG));
-    if (ck.ser === null) { const own = FLEET.map((f, i) => [f, i]).filter(([f]) => f[3] === mineG); ck.ser = own.length === 1 ? String(own[0][1]) : ""; }
-    const f = FLEET[+ck.ser], sel = new Set(ck.picked);
-    return html`<label class="f" for="fl-ser">Aus Liste wählen</label><select id="fl-ser"><option value="">Baureihe wählen …</option>${groups.map((g) => html`<optgroup label="${g}">${FLEET.map((x, i) => [x, i]).filter(([x]) => x[3] === g).map(([x, i]) => html`<option value="${i}" ${String(i) === ck.ser ? "selected" : ""}>${x[0]}</option>`)}</optgroup>`)}</select>
-      ${ck.ser !== "" && f ? html`<div class="tiles fl-tiles">${fleetNumbers(f).map((n) => html`<button type="button" class="${sel.has(n) ? "on" : ""}" data-fl="${n}" aria-pressed="${sel.has(n)}">${n.split(" ").pop()}</button>`)}</div>` : ""}`;
-  }
+  const typedNrs = () => nrsOf(el("#nr")?.value ?? [...ck.picked].join(","), opNow());
+  function fleetBox() { if (ck.ser === null) ck.ser = fleetDefault(opNow()); return fleetPick(opNow(), ck.ser, ck.picked); }
 
   function fillVehicles() {
     const v = el("#veh"); if (!v) return;
-    const nr = html`${fleetPick()}<label class="f" for="nr">Oder Nummer eintippen (mit Komma)</label><input id="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`;
+    const nr = html`${fleetBox()}<label class="f" for="nr">Oder Nummer eintippen (mit Komma)</label><input id="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`;
     if (ck.manual) { v.innerHTML = String(html`<h3>Fahrzeug</h3>${nr}`); return; }
     const busy = ck.lookup === "busy";
     const LW = ck.raw ? sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id })) : [], wsel = LW.find((c) => c.pos === ck.wpos) || null;
@@ -500,7 +495,7 @@ export function checkinView(preStation, opts = {}) {
         else if (d.shift) { ck.when = shiftInput(ck.when || localInput(Date.now(), ck.st?.tz), +d.shift); loadBoard(); }
         else if (d.car !== undefined && ck.step === "confirm") pickCar(+d.car);
         else if (d.wpos !== undefined) { ck.wpos = 0; fillVehicles(); }
-        else if (d.fl) { const cur = new Set(typedNrs()); cur.has(d.fl) ? cur.delete(d.fl) : cur.add(d.fl); ck.picked = cur; ck.nrOpen = true; fillVehicles(); }
+        else if (d.fl) { ck.picked = new Set(toggleNr(typedNrs(), d.fl)); ck.nrOpen = true; fillVehicles(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
         else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
         else if (d.send !== undefined) send(b);
