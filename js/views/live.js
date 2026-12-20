@@ -8,7 +8,7 @@ import { html } from "../lib/util.js";
 import { hm, arrTz, localInput } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
-import { trainStrip, stripLegend, clsText } from "./formation.js";
+import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
@@ -95,23 +95,27 @@ export function liveView(id) {
     const mine = coachOf(L, x.details?.wagon, x.details?.wpos), parts = trainParts(L), band = sectorBand(L), track = L.find((c) => c.track)?.track;
     const reach = si < last ? L.filter((c) => c.kind !== "lok" && c.reaches) : [], short = si < last && reach.length && L.some((c) => c.kind !== "lok" && c.reaches === false);
     const off = si < last ? L.filter((c) => c.kind !== "lok" && c.endsHere) : [], sel = L.find((c) => c.pos === fz.car) || null;
-    const first = L.filter((c) => c.cls === "1" || c.cls === "1/2"), wr = L.filter((c) => c.restaurant);
+    const first = L.filter((c) => c.cls === "1" || c.cls === "1/2");
     const chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n);
     const where = si === 0 ? "beim Einstieg" : si === last ? "am Ziel" : `in ${stop.n}`;
-    const sum = mine ? html`${mine.reaches === false && si < last ? "⚠ " : ""}Wagen ${mine.nr} · <b>Sektor ${mine.sector || "?"}</b> <span class="mu">${where}</span>`
+    const myName = (c) => (c.nr ? `Wagen ${c.nr}` : `${c.pos}. Fahrzeug`), mySec = (c) => sectorSpan([c]) || "?";
+    const sum = mine ? html`${mine.reaches === false && si < last ? "⚠ " : ""}${myName(mine)} · <b>Sektor ${mySec(mine)}</b> <span class="mu">${where}</span>`
       : first.length ? html`1. Klasse: Sektor ${sectorSpan(first)} <span class="mu">${where}</span>` : html`<span class="mu">${where}</span>`;
+    const info = stripSummary(L);
+    // Aufbau wie beim Einchecken: Halt wählen, gross dein Wagen, Warnungen nur wenn nötig, Kurzinfo pro Sektor, Zugteile, Leiste, Legende
     const body = html`
       ${avail.length > 1 ? html`<div class="pf-stops">${avail.map((a) => html`<button class="chip ${a.i === si ? "on" : ""}" data-fzs="${a.i}" aria-pressed="${a.i === si}">${chipName(a)}</button>`)}</div>` : html`<div class="mu">${chipName({ i: si, n: stop.n })}</div>`}
-      ${mine ? html`<div class="lv-fzbig">Wagen ${mine.nr}: <b>Sektor ${mine.sector || "?"}</b>${track ? html` <span class="mu">· Gleis ${track}</span>` : ""}</div>`
+      ${mine ? html`<div class="lv-fzbig">${myName(mine)} · <b>Sektor ${mySec(mine)}</b>${track ? html` <span class="mu">· Gleis ${track}</span>` : ""}</div>`
         : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}</div>` : track ? html`<div class="mu">Gleis ${track}</div>` : ""}
       ${mine && mine.reaches === false ? html`<div class="pf-warn">⚠ Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
         : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
+      ${off.length ? html`<div class="pf-warn">Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen</div>` : ""}
+      ${info.length ? html`<div class="fz-sum">${info.map((v) => html`<span>${v}</span>`)}</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
-      ${off.length ? html`<div class="mu">Endet hier: ${off.length === 1 ? "1 Wagen" : `${off.length} Wagen`} (Sektor ${sectorSpan(off)}), nicht einsteigen</div>` : ""}
       ${trainStrip(L, band, { mine, sel, isShort: (c) => si < last && (c.reaches === false || c.endsHere) })}
       ${stripLegend(L, mine)}
-      ${sel ? carDetail(sel, stop) : html`<div class="mu pf-hint">Wagen antippen für Details.</div>`}
-      <div class="mu" style="margin-top:6px">${[first.length && `1. Klasse: Sektor ${sectorSpan(first)}`, wr.length && `Speisewagen: Sektor ${sectorSpan(wr)}`].filter(Boolean).join(" · ")}${first.length || wr.length ? " · " : ""}laut Plan, kann abweichen</div>`;
+      ${sel ? carDetail(sel, stop) : ""}
+      <div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen · Wagen antippen für Details</div>`;
     return { sum, body };
   };
   const connList = () => { const x = t(); return x && conn.board ? connectionsAt(conn.board, { arr: progressOf(x, Date.now(), gpsOf(x)).eta.at(-1), train: x.train }) : []; };

@@ -419,7 +419,7 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   ok((await page.textContent(".lv-fz .lv-fh")).replace(/\s+/g, " ").includes("Wagen 7 · Sektor B am Ziel"), "eingeklappt mit Kurzinfo: " + await page.textContent(".lv-fz .lv-fh"));
   await page.click(".lv-fz [data-fold]"); await page.waitForSelector(".lv-fz .pf-car");
   let txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
-  ok(txt.includes("Wagen 7: Sektor B") && txt.includes("Gleis 7") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Ziel: " + txt);
+  ok(txt.includes("Wagen 7 · Sektor B") && txt.includes("Gleis 7") && txt.includes("1. Klasse: Sektor D") && txt.includes("Speisewagen: Sektor C"), "Ziel: " + txt);
   eq(await page.locator(".lv-fz .chip.on").textContent(), "Ziel Zürich HB");
   eq(await page.locator(".pf-car").count(), 5); eq(await page.locator(".pf-car.me").count(), 1);
   eq((await page.locator(".pf-band span").allTextContents()).join(""), "ABCD", "Sektor-Band");
@@ -438,7 +438,7 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   await page.click(".lv-fz [data-fzs='0']");
   await page.waitForFunction(() => document.querySelector(".lv-fz .chip.on")?.textContent.startsWith("Einstieg"));
   txt = (await page.textContent(".lv-fz")).replace(/\s+/g, " ");
-  ok(txt.includes("Wagen 7: Sektor C"), "Einstieg: " + txt);
+  ok(txt.includes("Wagen 7 · Sektor C"), "Einstieg: " + txt);
   ok(txt.includes("Sektor A–D → Zürich HB") && txt.includes("Sektor E → Meilen"), "Zugteile: " + txt);
   eq(await page.locator(".pf-car.short").count(), 1);
   eq(await page.locator(".pf-detail").count(), 0, "Auswahl beim Haltwechsel zurücksetzen");
@@ -581,7 +581,7 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(5), arr: iso(35), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
   await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz.open .pf-car", { timeout: 8000 });
   eq(await page.evaluate(() => document.querySelector("#lvmid > .card")?.classList.contains("lv-fz")), true, "Wagen direkt unter dem Display");
-  ok((await page.textContent(".lv-fz")).includes("Wagen 7: Sektor B"), "Sektor beim Einstieg");
+  ok((await page.textContent(".lv-fz")).includes("Wagen 7 · Sektor B"), "Sektor beim Einstieg");
   await page.waitForTimeout(300); await shot(page, "54-live-vor-abfahrt");
   // Selbst zugeklappt: bleibt zu
   await page.click(".lv-fz [data-fold]"); await page.waitForFunction(() => !document.querySelector(".lv-fz.open"));
