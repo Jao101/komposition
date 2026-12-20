@@ -42,7 +42,7 @@ export function settingsView() {
       <input type="file" id="file" class="set-file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen" tabindex="-1"><label for="file" class="btn s sm" id="filebtn" tabindex="0" role="button">CSV-Datei wählen</label><span class="mu" id="filename"></span><div id="mapping"></div></div></div>
 
     <h2 class="sec">Kollegen einladen</h2>
-    <div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn" data-invite>Einladungslink erstellen</button>
+    <div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn s" data-invite>Einladungslink erstellen</button>
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
 
     <h2 class="sec">Über</h2>

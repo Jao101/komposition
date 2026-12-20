@@ -94,6 +94,10 @@ details.dev>summary{color:var(--mu)}
 /* Ruhiger Text-Knopf (Zurück, Löschen): grau, ohne Fläche */
 .btn.q{background:none;color:var(--mu);font-weight:600;min-height:var(--tap);padding:10px}
 .btn.q:active{background:var(--soft)}
+.btn.q.sm{min-height:var(--tap);flex:none}
+/* Kleiner Symbol-Knopf (× beim Kommentar oder Anlass): grau, Tippfläche 44 px */
+.x-btn{display:inline-grid;place-items:center;width:var(--tap);height:var(--tap);margin:-10px -8px -10px 0;border:0;border-radius:var(--r-sm);background:none;color:var(--mu);font-size:15px;cursor:pointer;flex:none}
+.x-btn:active{background:var(--soft)}
 .btn.sm{width:auto;min-height:40px;padding:8px 14px;font-size:14px;border-radius:var(--r-pill)}
 .btn:disabled{opacity:.5}
 .btn+.btn{margin-top:8px}
@@ -383,8 +387,7 @@ details.psec>.stack{margin-top:6px}
 .steps{display:flex;gap:6px;list-style:none;margin:0 0 12px;padding:0;font-size:13px;font-weight:600}
 .steps li{flex:1;padding:7px 8px;border-radius:10px;background:var(--soft);color:var(--mu);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .steps li.on{background:var(--ac);color:var(--ac-tx)}
-.steps li.done{background:var(--soft);color:var(--tx)}
-.steps li.done::before{content:"✓ ";color:var(--ok)}
+.steps li.done{background:var(--ok-bg);color:var(--ok)}
 .steps button{border:0;background:none;color:inherit;font:inherit;padding:0;width:100%}
 .kbd-hint{display:none;margin-top:10px}
 kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border:1px solid var(--ln);background:var(--soft);font:12px/1.4 ui-monospace,monospace;text-align:center}
@@ -492,9 +495,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 /* Mein Wagen: dunkle Füllung (hell im Dunkelmodus) mit «Du»-Marke; Auswahl: blaue Umrandung mit Abstand */
 .pf-car.me { position: relative; border-color: var(--tx); background: var(--tx); color: var(--card); }
 .pf-car.me .nr { color: inherit; opacity: .85; font-weight: 700; }
-.pf-car.me::before { content: "Du"; position: absolute; top: -9px; left: 50%; translate: -50% 0; padding: 0 5px; border-radius: var(--r-pill); background: var(--tx); color: var(--card); font-size: 10px; font-weight: 800; line-height: 14px; }
+.pf-car.me::before { content: "Du"; position: absolute; top: -12px; left: 50%; translate: -50% 0; padding: 0 6px; border-radius: var(--r-pill); background: var(--tx); color: var(--card); font-size: 10px; font-weight: 800; line-height: 14px; }
 .pf-car.sel { outline: 3px solid var(--info); outline-offset: 2px; }
-.pf-train { padding-top: 6px; }
+.pf-train { padding-top: 10px; }
 /* Legende unter dem Zug */
 .pf-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s2); font-size: var(--fs-xs); color: var(--mu); }
 .pf-legend span { display: inline-flex; align-items: center; gap: var(--s1); }

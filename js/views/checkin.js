@@ -215,7 +215,7 @@ export function checkinView(preStation, opts = {}) {
     const stops = ck.P.map((p, i) => ({ ...p, i })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
     const fav = stops.filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
     const row = (p) => html`<button class="li tap" data-x="${p.i}"><div class="grow"><b>${p.n}</b></div><span class="mu">${p.t ? hm(p.t, p.z) : ""}${p.d > 0 ? html` <span class="bad">+${p.d}'</span>` : ""}</span></button>`;
-    return html`${steps()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="chip" data-back>Zurück</button></div>
+    return html`${steps()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
@@ -281,7 +281,7 @@ export function checkinView(preStation, opts = {}) {
     <label class="f">Tags (mit Komma)</label><input id="d-tags" maxlength="120" placeholder="pendeln, nachtzug …">
     <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>
     <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" inputmode="numeric" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
-    <label class="f">Event</label><select id="d-event"><option value="">Kein Event</option>${S.events.map((e) => html`<option value="${e.id}" ${ev && e.id === ev.id ? "selected" : ""}>${e.name}</option>`)}</select>`;
+    <label class="f">Anlass</label><select id="d-event"><option value="">Kein Anlass</option>${S.events.map((e) => html`<option value="${e.id}" ${ev && e.id === ev.id ? "selected" : ""}>${e.name}</option>`)}</select>`;
 
   function fillVehicles() {
     const v = el("#veh"); if (!v) return;
@@ -429,7 +429,7 @@ export function checkinView(preStation, opts = {}) {
   }
 
   return {
-    title: opts.board ? "Abfahrten" : "Check-in", noQueue: false,
+    title: opts.board ? "Abfahrten" : "Einchecken", noQueue: false,
     busy: () => ck.step === "confirm", // beim Bestätigen nicht im Hintergrund neu laden
     refresh() { if (ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen
     html: () => html`<div class="stack" id="ck"></div>`,

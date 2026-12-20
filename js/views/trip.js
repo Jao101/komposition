@@ -23,15 +23,15 @@ export function tripView(id) {
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
     const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert ✓"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Event", ev.name]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert ✓"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Anlass", ev.name]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
-      <div class="card t-head"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt">+${x.points} P.</span>` : ""}</div>
+      <div class="card t-head"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt" title="Punkte">${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
-        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.delay_min ? "+" + x.delay_min : "0"}</b><span>Min. verspätet</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>
-        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom>💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}${navigator.share ? html`<button class="btn s sm" data-share>Teilen</button>` : ""}</div></div>
+        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b class="${x.delay_min ? "bad" : ""}">${x.delay_min ? `+${x.delay_min}'` : "0'"}</b><span>Verspätung</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>
+        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom aria-label="Kommentare, ${C.length}">💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}${navigator.share ? html`<button class="btn s sm" data-share>Teilen</button>` : ""}</div></div>
       ${mates.length ? html`<div class="card"><h3>🤝 Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
       <div class="t-rest stack">
@@ -41,9 +41,9 @@ export function tripView(id) {
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
       ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div></div>` : ""}
-      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="mu" style="border:0;background:none">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
-        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn sm">Senden</button></form></div>
-      ${own ? html`<button class="btn g" data-del style="color:var(--bad)">Fahrt löschen</button>` : ""}
+      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
+        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
+      ${own ? html`<button class="btn q" data-del>Fahrt löschen</button>` : ""}
     </div></div>`;
   };
 
@@ -79,7 +79,7 @@ export function tripView(id) {
         else if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
         else if (b.dataset.share !== undefined) navigator.share({ title: "Komposition", text: `${x.rider}: ${x.from_station} → ${x.to_station}${x.vehicle_numbers.length ? " mit " + x.vehicle_numbers.join(", ") : ""}` }).catch(() => {});
         else if (b.dataset.edit !== undefined) edit(x);
-        else if (b.dataset.cdel) { const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
+        else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
           if (!(await confirmSheet("Fahrt löschen?", `${x.from_station} → ${x.to_station} wird endgültig gelöscht.`, "Löschen"))) return;
           const { error } = await sb.from("trips").delete().eq("id", x.id); if (error) return toast(error.message);
@@ -126,7 +126,7 @@ function edit(t) {
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
     const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
+      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}), ...(t.details?.line ? { line: t.details.line } : {}), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);

@@ -273,7 +273,7 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Stäfa", 47.2396, 8.7232, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
-  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }),
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { line: "7" } }),
     mk({ id: 22, user_id: FRIEND, rider: "Mia", train: "S 7", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), delay_min: 3 }));
   await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 }); // GPS zwischen Stäfa und Meilen
   await page.goto(BASE); await page.waitForSelector(".card.live");
@@ -283,10 +283,13 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   const uw = (await page.textContent(".li.uw")).replace(/\s+/g, " ");
   ok(uw.includes("Mia") && uw.includes("Stäfa") && uw.includes("+3'"), "Gerade unterwegs (3 Min. später, also noch vor Stäfa): " + uw);
   ok(await page.$(".li.uw .prog.sm i"), "Fortschritt fehlt bei anderen");
+  eq((await page.textContent(".card.live .ln")).trim(), "S7", "Linie der eigenen Fahrt (Zugnummer 18566, Linie in details.line)");
+  eq((await page.textContent(".li.uw .ln")).trim(), "S7", "Linie nicht doppelt («SS 7»)");
   await page.waitForTimeout(300); await shot(page, "44-feed-live");
   await page.click(".card.live"); await page.waitForFunction(() => location.hash === "#/live/21");
   await page.waitForSelector(".lv-name");
   eq((await page.textContent(".lv-name")).trim(), "Meilen");
+  eq((await page.textContent("#lvtop .ln")).trim(), "S7", "Linie im Live-Kopf");
   eq(await page.locator(".lv-s").count(), 4); eq(await page.locator(".lv-s.done").count(), 2);
   ok(/^\d\d:\d\d$/.test((await page.textContent("#lvclock")).trim()), "Uhr nur HH:MM");
   const c1 = await page.textContent("[data-dyn=in]"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("[data-dyn=in]")), "Countdown läuft nicht");
@@ -688,7 +691,7 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
   await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
-  eq(row.vehicle_numbers, ["502 015"]); eq(row.from_station, "Rapperswil SG"); eq(row.category, "IR"); eq(row.train, "2031");
+  eq(row.vehicle_numbers, ["502 015"]); eq(row.from_station, "Rapperswil SG"); eq(row.category, "IR"); eq(row.train, "2031"); eq(row.details.line, "32", "Linie (IR32) gespeichert, nicht nur die Zugnummer");
   ok(row.stops.length >= 2 && row.stops.every((s) => s.n), "Halte unvollständig"); ok(row.km > 0, "km fehlt");
   eq(row.event_id, 5, "Event-Vorbelegung"); eq(row.details.tags, ["pendeln", "ferien"]); eq(row.details.checked, true);
   eq(log.errors, []); await ctx.close();
@@ -928,7 +931,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Rangliste und Events", async () => {
+await test("Rangliste und Anlässe", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-tab='rang']"); await page.waitForSelector(".meter"); await shot(page, "13-rank");
   await page.click("[data-tab='ev']"); await page.waitForFunction(() => location.hash === "#/events"); await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Lehrlingsausflug"), null, { timeout: 3000 }).catch(() => {});
@@ -1366,14 +1369,16 @@ await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async
 await test("Handy: Tippflächen gross genug, Symbol-Knöpfe beschriftet", async () => {
   const { ctx, page } = await setup(browser, { touch: true });
   const bad = [];
-  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2"]) {
+  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3"]) {
     await page.goto(BASE + h); await page.waitForTimeout(700);
     bad.push(...(await page.evaluate((h) => [...document.querySelectorAll("a[href],button,select,input:not([type=hidden]),summary,[role=tab]")].filter((e) => {
       // Kästchen in einer Beschriftung: die ganze Zeile ist die Tippfläche
       const r = (e.matches("input[type=checkbox]") && e.closest("label") || e).getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") return false;
       if (e.closest(".leaflet-container,.badges,.tiles,.cal") && !e.matches(".leaflet-control-zoom a")) return false;
       const inline = getComputedStyle(e).display === "inline" && e.closest("p,.mu,.note,.empty,div") && !e.matches("button");
-      const small = !inline && (r.height < 40 && r.width < 40 || r.height < 32);
+      // Auswahl-Chips, Link-Tags, Aktionen unter der Karte und ×-Knöpfe: mindestens 44 px hoch
+      const strict = e.matches(".chip, a.tag, .acts button, .acts a, .x-btn, .btn.q") && r.height < 43.5;
+      const small = strict || !inline && (r.height < 40 && r.width < 40 || r.height < 32);
       const unnamed = !(e.textContent.trim() || e.getAttribute("aria-label") || e.title || e.labels?.length || e.placeholder);
       return small || unnamed;
     }).map((e) => `${h} ${e.tagName.toLowerCase()}.${e.className} "${(e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`), h)));

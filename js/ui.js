@@ -40,7 +40,7 @@ export const emptyBox = (emoji, text) => html`<div class="empty"><b>${emoji}</b>
 let tt;
 export function toast(t) {
   const el = document.getElementById("toast");
-  el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => (el.hidden = true), 3800);
+  el.hidden = false; el.textContent = t; clearTimeout(tt); tt = setTimeout(() => (el.hidden = true), 3800);
 }
 // ---- Zurück-Taste (Android, Wischgeste, Browser) ----
 // Ein offenes Fenster oder ein Check-in-Schritt legt einen Eintrag in den Verlauf. «Zurück» schliesst dann zuerst
