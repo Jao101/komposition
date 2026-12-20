@@ -982,6 +982,30 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt bearbeiten: Bahnhöfe, Datum, Zeiten, Zugnummer", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.trips = log.trips.map((x) => (x.id === 2 ? { ...x, details: { ...x.details, rv: 5, fz: { evu: "SBBP", no: "563", date: "2026-11-30" }, ojp: { j: "j1", d: "2026-11-30" } } } : x));
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  // 1) früher ausgestiegen (Halt im Laufweg) und einen Tag früher, andere Zugnummer
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=to]");
+  await shot(page, "50-edit-trip"); eq(await page.inputValue(".sheet [name=dep]"), "11:00", "Abfahrt in Ortszeit"); eq(await page.inputValue(".sheet [name=date]"), "2026-11-30");
+  await page.fill(".sheet [name=to]", "Sargans"); await page.fill(".sheet [name=date]", "2026-11-29"); await page.fill(".sheet [name=train]", "565");
+  await page.click(".sheet button:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  let p = log.posts.filter((q) => q[0] === "trips-patch").at(-1)[1];
+  eq([p.from_station, p.to_station, p.stops.length, p.traveled_on, p.train], ["Zürich HB", "Sargans", 2, "2026-11-29", "565"]);
+  eq([p.dep, p.arr], ["2026-11-29T10:00:00.000Z", "2026-11-29T11:00:00.000Z"], "Zeiten vom Halt, dann Datum verschoben");
+  eq(p.route, null, "Linie neu"); ok(p.km > 0 && p.km < 118, "km neu: " + p.km);
+  eq([p.details.rv, p.details.fz, p.details.ojp?.j, p.details.wagon], [undefined, undefined, "j1", "7"], "Fahrplan-Fahrt bleibt, Reihung und Linienstand weg");
+  // 2) anderer Bahnhof (nicht im Laufweg) → Suche, Fahrplan-Fahrt passt nicht mehr
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=from]");
+  await page.fill(".sheet [name=from]", "Rapperswil"); await page.fill(".sheet [name=arr]", "13:15");
+  await page.click(".sheet button:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  p = log.posts.filter((q) => q[0] === "trips-patch").at(-1)[1];
+  ok(p.from_station.startsWith("Rapperswil"), p.from_station); eq(p.stops.length, 2); ok(Array.isArray(p.stops[0].c), "Koordinate");
+  eq(p.details.ojp, undefined, "ojp weg"); eq(p.arr, "2026-11-30T12:15:00.000Z", "Ankunft geändert");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Alte Fahrt bearbeiten: fehlende Felder, unbekannte Angaben bleiben, Fahrzeug aus Liste", async () => {
   const { ctx, page, log } = await setup(browser);
   // Fahrt aus einer früheren App-Version: Felder fehlen (null), Angaben, die das Formular nicht kennt
