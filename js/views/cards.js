@@ -7,10 +7,13 @@ import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 
-export function tripCard(t, { showUser = true } = {}) {
+/** Eine Fahrt als Karte. group: weitere Fahrten im selben Fahrzeug (stehen im Kopf mit, keine eigene Karte). */
+export function tripCard(t, { showUser = true, group = null } = {}) {
   const L = S.likes.filter((l) => l.trip_id === t.id), C = S.comments.filter((c) => c.trip_id === t.id);
   const liked = L.some((l) => l.user_id === S.me.id), ev = t.event_id && S.events.find((x) => x.id === t.event_id);
-  const min = minutes(t), who = t.rider || S.name, mates = [...new Set(ridesWith(t, S.trips).map((o) => o.rider).filter(Boolean))];
+  const min = minutes(t), who = t.rider || S.name, others = group ? group.filter((o) => o !== t) : [];
+  const mates = group ? [] : [...new Set(ridesWith(t, S.trips).map((o) => o.rider).filter(Boolean))];
+  const names = [who, ...others.map((o) => o.rider || "?")], late0 = (o) => (o.delay_min > 0 ? ` +${o.delay_min}'` : "");
   // Graue Zeile: Datum, Zeit, Betreiber, Fahrzeugtyp. Höchstens 3 Tags: km, Fahrzeug, Anlass bzw. Hashtag.
   // Die Verspätung steht nur einmal: «+5'» neben der Ankunft (ohne Zeiten als Status-Badge).
   const op = t.operator ? t.operator.replace(/-.*/, "") : "", grey = [showUser && dateShort(t.traveled_on), ago(t.created_at), t.is_private && "🔒", op, vtype(t)].filter(Boolean).join(" · ");
@@ -21,7 +24,7 @@ export function tripCard(t, { showUser = true } = {}) {
   if (!hasTimes && late) tags.push(late);
   return html`<article class="card trip">
     <a href="#/fahrt/${t.id}" style="display:block">
-      <div class="head">${showUser ? avatar(who, "", t.user_id) : ""}<div class="grow"><b>${showUser ? who : dateShort(t.traveled_on)}</b>
+      <div class="head">${showUser ? (others.length ? html`<span class="av-stack">${[t, ...others].slice(0, 3).map((o) => avatar(o.rider || who, "", o.user_id))}</span>` : avatar(who, "", t.user_id)) : ""}<div class="grow"><b class="ell">${showUser ? names.join(" · ") : dateShort(t.traveled_on)}</b>
         <div class="mu ell">${grey}</div></div>
         ${t.points ? html`<span class="tag pt" title="Punkte">${t.points} P.</span>` : ""}</div>
       <div class="row">${lineBadge(t)}<div class="route grow ell">${t.from_station} → ${t.to_station}</div></div>
@@ -30,6 +33,7 @@ export function tripCard(t, { showUser = true } = {}) {
     ${tags.length ? html`<div class="tags">${tags}</div>` : ""}
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}
     ${mates.length ? html`<div class="mu together">🤝 mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
+    ${others.length ? html`<div class="mu together">🤝 ${others.map((o, i) => html`${i ? ", " : ""}<a href="#/fahrt/${o.id}" class="u">${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${late0(o)}</a>`)} im selben ${vehicleWord(t)}</div>` : ""}
     <div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${liked}" aria-label="Gefällt mir, ${L.length}">${liked ? "♥" : "♡"} ${L.length}</button>
       <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">💬 ${C.length}</a></div>
   </article>`;

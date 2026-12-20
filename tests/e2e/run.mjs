@@ -255,8 +255,10 @@ await test("Zusammen unterwegs: Hinweis im Feed und auf der Fahrt, nur bei gleic
   await page.goto(BASE); await page.waitForSelector(".trip");
   const card = page.locator(".trip", { has: page.locator("a[href='#/fahrt/2']") }).first();
   const txt = (await card.textContent()).replace(/\s+/g, " ");
-  ok(txt.includes("mit Mia im selben Zug"), "Hinweis auf der Karte fehlt: " + txt.slice(0, 300));
+  ok(txt.includes("Dilan · Mia") && txt.includes("Mia (Zürich HB → Sargans) im selben Zug"), "eine Karte für beide: " + txt.slice(0, 300));
   ok(!txt.includes("Tom"), "Tom fuhr später, darf nicht erscheinen");
+  eq(await page.locator(".trip a[href='#/fahrt/5']").count(), 1, "Mias Fahrt nur als Link in der gemeinsamen Karte, keine eigene Karte");
+  eq(await page.locator(".trip", { hasText: "Tom" }).count(), 1, "Tom hat seine eigene Karte");
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");
   const main = (await page.textContent("main")).replace(/\s+/g, " ");
   ok(main.includes("Zusammen unterwegs") && main.includes("gemeinsam Zürich HB → Sargans"), "Teilstück fehlt: " + main.slice(0, 500));
@@ -289,14 +291,20 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Stäfa", 47.2396, 8.7232, iso(-2)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { line: "7" } }),
-    mk({ id: 22, user_id: FRIEND, rider: "Mia", train: "S 7", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), delay_min: 3 }));
+    mk({ id: 22, user_id: FRIEND, rider: "Mia", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), delay_min: 3 }),
+    mk({ id: 23, user_id: "33333333-3333-3333-3333-333333333333", rider: "Tom", train: "S 7", traveled_on: today, dep: iso(-7), arr: iso(23), stops, route: stops.map((s) => s.c), delay_min: 3 }),
+    mk({ id: 24, user_id: "44444444-4444-4444-4444-444444444444", rider: "Lea", train: "S 7", traveled_on: today, dep: iso(-7), arr: iso(23), stops, route: stops.map((s) => s.c), delay_min: 3 }));
   await ctx.setGeolocation({ latitude: 47.2548, longitude: 8.6840 }); // GPS zwischen Stäfa und Meilen
   await page.goto(BASE); await page.waitForSelector(".card.live");
   await page.waitForFunction(() => document.querySelector(".card.live")?.textContent.includes("GPS"), null, { timeout: 8000 }).catch(() => {});
   const card = (await page.textContent(".card.live")).replace(/\s+/g, " ");
   ok(card.includes("Nächster Halt Meilen") && card.includes("GPS"), "nächster Halt: " + card);
+  ok(card.includes("du und Mia im selben Zug"), "Mia steht in der eigenen Live-Karte: " + card);
+  eq(await page.locator(".m-only .li.uw").count(), 1, "Tom und Lea im selben Zug: eine Zeile");
   const uw = (await page.textContent(".li.uw")).replace(/\s+/g, " ");
-  ok(uw.includes("Mia") && uw.includes("Stäfa") && uw.includes("+3'"), "Gerade unterwegs (3 Min. später, also noch vor Stäfa): " + uw);
+  ok(uw.includes("Tom · Lea") && uw.includes("Stäfa") && uw.includes("+3'"), "Gerade unterwegs (3 Min. später, also noch vor Stäfa): " + uw);
+  ok(!uw.includes("Mia"), "Mia nicht doppelt");
+  eq(await page.locator(".trip").filter({ hasText: "Rapperswil" }).filter({ has: page.locator("a[href='#/fahrt/22']") }).count(), 1, "Mia steht mit in meiner Fahrtkarte");
   ok(await page.$(".li.uw .prog.sm i"), "Fortschritt fehlt bei anderen");
   eq((await page.textContent(".card.live .ln")).trim(), "S7", "Linie der eigenen Fahrt (Zugnummer 18566, Linie in details.line)");
   eq((await page.textContent(".li.uw .ln")).trim(), "S7", "Linie nicht doppelt («SS 7»)");

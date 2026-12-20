@@ -553,3 +553,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .sx-feed{display:block;color:var(--tx);border-left:4px solid var(--warn)}.sx-feed h3{margin:0 0 4px}.sx-f1{margin-top:6px}
 .sx-here{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);color:var(--tx);font-size:14px}
 .sx-lifts summary{padding:2px 0;margin:0}
+/* Mehrere Personen im selben Fahrzeug: Avatare überlappen */
+.av-stack{display:inline-flex;flex:none}.av-stack .av{box-shadow:0 0 0 2px var(--card)}.av-stack .av+.av{margin-left:-12px}
+.trip .together a.u{text-decoration:underline;text-underline-offset:2px}

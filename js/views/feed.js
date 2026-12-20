@@ -7,7 +7,7 @@ import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
-import { ridesWith, vehicleWord } from "../lib/together.js";
+import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 
@@ -31,9 +31,10 @@ function stateText(t, p, now, short = false) {
   return html`${short ? "" : "Nächster Halt "}<b>${ns.n}</b> ${Number.isFinite(eta) ? html`${hm(eta, z(p.next))} <span class="mu">(${inMin(eta, now)})</span>` : ""}${!short && p.platforms[p.next] ? html` · Gleis ${p.platforms[p.next]}` : ""}`;
 }
 // Wichtige Live-Hinweise: Ausfall, Gleisänderung am nächsten Halt, Störungsmeldungen
-function alertLine(p) {
+function alertLine(p, sx = []) {
   const i = p.status === "before" ? 0 : p.next, chg = p.platforms[i] && p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i];
-  const a = [p.info?.cancelled && "Zug fällt aus", p.gone[i] && "Nächster Halt fällt aus", chg && `Gleisänderung: neu Gleis ${p.platforms[i]}`, p.info?.situations?.length && (p.info.situations.length > 1 ? `${p.info.situations.length} Meldungen` : p.info.situations[0].summary || "Meldung")].filter(Boolean);
+  const M = [...new Set([...(p.info?.situations || []).map((m) => m.summary), ...sx.map((x) => x.title)].filter(Boolean))];
+  const a = [p.info?.cancelled && "Zug fällt aus", p.gone[i] && "Nächster Halt fällt aus", chg && `Gleisänderung: neu Gleis ${p.platforms[i]}`, M.length && (M.length > 1 ? `${M[0]} und ${M.length - 1} weitere` : M[0])].filter(Boolean);
   return a.length ? html`<div class="bad" style="font-weight:600;margin-top:4px">⚠ ${a.join(" · ")}</div>` : "";
 }
 const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">📍 GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">🕒 Fahrplan</span>`);
@@ -41,43 +42,43 @@ const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position 
 // Störungen: auf der eigenen laufenden Fahrt und an eigenen Bahnhöfen gross, sonst nur ein Link zur Störungsseite
 function sxBlock() {
   if (!sxReady()) return html`<div class="sxblock"></div>`;
-  const L = sxList(), now = Date.now(), my = frequentStops(mine(), 2).slice(0, 20);
-  const onTrip = mine().filter((t) => isActive(t, now)).flatMap((t) => sxForTrip(sxNow(), t, lineNo(t)));
-  const atMine = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
-  const top = [...new Set([...onTrip, ...atMine])];
+  const L = sxList(), my = frequentStops(mine(), 2).slice(0, 20);
+  const top = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
   const n = L.filter((x) => !x.resolved && !x.lift).length;
   if (!top.length) return html`<div class="sxblock"><a class="sx-link" href="#/stoerungen">${icon.warn}<span class="grow">Störungen im öV</span><span class="mu">${n} aktuell ›</span></a></div>`;
-  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>⚠ ${onTrip.length ? "Störung auf deiner Fahrt" : "Störungen auf deinen Strecken"}</h3>
-    ${top.slice(0, 3).map((x) => html`<div class="sx-f1"><b>${x.title}</b><div class="mu ell">${[x.operator, x.causeText, x.duration || x.consequence].filter(Boolean).join(" · ")}</div></div>`)}
-    <div class="mu" style="margin-top:6px">${top.length > 3 ? `${top.length - 3} weitere · ` : ""}Alle Störungen ›</div></a></div>`;
+  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>⚠ Störungen an deinen Bahnhöfen</h3>
+    ${top.slice(0, 2).map((x) => html`<div class="sx-f1"><b>${x.title}</b><div class="mu ell">${[x.operator, x.duration || x.consequence].filter(Boolean).join(" · ")}</div></div>`)}
+    <div class="mu" style="margin-top:6px">${top.length > 2 ? `${top.length - 2} weitere · ` : ""}Alle Störungen ›</div></a></div>`;
 }
+/** Störungen auf einer laufenden Fahrt (ohne Lifte), für die Live-Karte. */
+const sxOnTrip = (t) => (sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x) => !x.lift) : []);
 
+// Laufende Fahrten, nach Fahrzeug gruppiert: die eigene gross (mit allen, die mitfahren), die anderen als Zeilen
 function liveBlock() {
   const now = Date.now(), act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
   if (!act.length) return html`<div class="liveblock"></div>`;
-  const m = act.find((t) => t.user_id === S.me.id);
-  const others = act.filter((t) => t !== m);
-  return html`<div class="liveblock stack">${m ? liveCard(m, now) : ""}
-    ${others.length ? html`<div class="card"><h3>Gerade unterwegs · ${others.length}</h3><div class="list">${others.map((t) => otherRow(t, now))}</div></div>` : ""}</div>`;
+  const G = groupRides(act, S.me.id), myG = G.find((g) => g.some((t) => t.user_id === S.me.id)), others = G.filter((g) => g !== myG);
+  return html`<div class="liveblock stack">${myG ? liveCard(groupMain(myG, S.me.id), now, myG) : ""}
+    ${others.length ? html`<div class="card"><h3>Gerade unterwegs · ${others.reduce((n, g) => n + g.length, 0)}</h3><div class="list">${others.map((g) => otherRow(g, now))}</div></div>` : ""}</div>`;
 }
-function otherRow(t, now) {
-  const p = progressOf(t, now, gpsOf(t)), d = Math.round((p.eta.at(-1) - +new Date(t.arr)) / 6e4) || 0;
-  return html`<a class="li tap uw" href="#/fahrt/${t.id}">${avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
-    <div class="row" style="gap:6px"><b class="ell grow">${t.rider}</b>${p.src === "gps" ? html`<span title="GPS-Standort">📍</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
+function otherRow(g, now) {
+  const t = g[0], p = progressOf(t, now, gpsOf(t)), d = Math.round((p.eta.at(-1) - +new Date(t.arr)) / 6e4) || 0;
+  return html`<a class="li tap uw" href="#/fahrt/${t.id}">${g.length > 1 ? html`<span class="av-stack">${g.slice(0, 3).map((o) => avatar(o.rider, "", o.user_id))}</span>` : avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
+    <div class="row" style="gap:6px"><b class="ell grow">${g.map((o) => o.rider).join(" · ")}</b>${p.src === "gps" ? html`<span title="GPS-Standort">📍</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
     <div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div>
     <div class="prog sm"><i style="width:${Math.round(p.f * 100)}%"></i></div>
     <div class="mu ell" style="font-size:13px">${stateText(t, p, now, true)} · an ${hm(p.eta.at(-1), arrTz(t))}</div></div></a>`;
 }
-function liveCard(t, now) {
+function liveCard(t, now, g = [t]) {
   const p = progressOf(t, now, gpsOf(t)), arr = p.eta.at(-1), d = Math.round((arr - +new Date(t.arr)) / 6e4) || 0;
-  const mates = uniq(ridesWith(t, S.trips).map((o) => o.rider));
+  const mates = uniq(g.filter((o) => o !== t).map((o) => o.rider)), sx = sxOnTrip(t);
   return html`<a href="#/live/${t.id}" class="card live" style="display:block"><div class="row mu"><span class="grow"><span class="pulse"></span>Deine Fahrt läuft</span>${srcTag(p)}</div>
     <div class="row" style="margin-top:6px">${lineBadge(t)}<b class="grow ell">${t.from_station} → ${t.to_station}</b></div>
     <div class="prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
     <div>${stateText(t, p, now)}</div>
-    ${alertLine(p)}
+    ${alertLine(p, sx)}
     <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d)}</span><span>Live-Anzeige ›</span></div>
-    ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sitzen" : "sitzt"} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
+    ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 du und ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
 
 function feedList() {
@@ -89,8 +90,14 @@ function feedList() {
   return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">📅 ${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
     <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="chip ${scope === "folge" ? "on" : ""}" data-scope="folge">Folge ich</button>` : ""}</div>
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
-      T.length ? html`<div class="stack">${T.slice(0, shown).map((t) => tripCard(t))}</div>${T.length > shown ? html`<button class="btn s" data-more style="margin-top:12px">Mehr laden</button>` : ""}` :
+      T.length ? feedCards(T) :
         html`<div class="card">${emptyBox("🚆", html`Noch keine Fahrten.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`)}</div>`}`;
+}
+
+// Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
+function feedCards(T) {
+  const G = groupRides(T, S.me.id);
+  return html`<div class="stack">${G.slice(0, shown).map((g) => { const m = groupMain(g, S.me.id); return tripCard(m, g.length > 1 ? { group: [m, ...g.filter((o) => o !== m)] } : {}); })}</div>${G.length > shown ? html`<button class="btn s" data-more style="margin-top:12px">Mehr laden</button>` : ""}`;
 }
 
 function ranking(days) {
