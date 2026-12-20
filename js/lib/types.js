@@ -189,6 +189,9 @@ export const FLEET = [
 export const fleetNumbers = ([, s, ranges]) =>
   ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
+/** Bahn im Flottenalbum zum Betreiber («SBB», «AB» …), leer = unbekannt. */
+export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB" }[e] || ""; };
+
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
 // Nie die Liniennummer nehmen (IC 1 ≠ Zug 1): ohne Zugnummer nur eine mindestens dreistellige Zahl aus dem Namen
