@@ -11,6 +11,8 @@ import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
 import { boardRow, inMin, LOAD } from "../lib/board.js";
+import { coachLayout, sectorOrder, sectorBand, trainParts } from "../lib/coaches.js";
+import { trainStrip, stripLegend, stripSummary } from "./formation.js";
 import { isActive } from "../live.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
@@ -216,6 +218,7 @@ export function checkinView(preStation, opts = {}) {
     const fav = stops.filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
     const row = (p) => html`<button class="li tap" data-x="${p.i}"><div class="grow"><b>${p.n}</b></div><span class="mu">${p.t ? hm(p.t, p.z) : ""}${p.d > 0 ? html` <span class="bad">+${p.d}'</span>` : ""}</span></button>`;
     return html`${steps()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
+      <div id="fzbox">${fzBox()}</div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
@@ -232,6 +235,19 @@ export function checkinView(preStation, opts = {}) {
     ck.units = r.units; ck.coaches = r.coaches;
     ck.picked = new Set(r.units.length === 1 ? r.units : keep);
   }
+
+  // Wagenreihung am Einstieg (sobald die Fahrzeugsuche Daten hat): Kurzinfo pro Sektor, Leiste, Zugteile
+  function fzBox() {
+    if (!ck.raw) return ck.lookup === "busy" ? html`<div class="mu fz-load"><span class="spin"></span> Wagenreihung wird geladen …</div>` : "";
+    const L = sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }));
+    if (L.length < 2 || !L.some((c) => c.sector)) return "";
+    const sum = stripSummary(L), parts = trainParts(L), track = L.find((c) => c.track)?.track;
+    return html`<div class="card fz-card"><div class="row"><h3 class="grow" style="margin:0">Wagenreihung</h3>${track ? html`<span class="mu">Gleis ${track}</span>` : ""}</div>
+      ${sum.length ? html`<div class="fz-sum">${sum.map((t) => html`<span>${t}</span>`)}</div>` : ""}
+      ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
+      ${trainStrip(L, sectorBand(L))}${stripLegend(L, null)}<div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen</div></div>`;
+  }
+  const fillFz = () => { const b = el("#fzbox"); if (b && ck.step === "exit") b.innerHTML = String(fzBox()); };
 
   // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
   async function startLookup(j) {
@@ -255,6 +271,7 @@ export function checkinView(preStation, opts = {}) {
       rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
     } catch (e) { if (seq === ck.seq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
     if (ck.step === "confirm") fillVehicles();
+    fillFz();
   }
 
   // ---------- Schritt 4: Bestätigen ----------

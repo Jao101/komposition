@@ -1265,6 +1265,22 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahrtrichtung)", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const sp = (sectors) => [{ sectors, stopPoint: { name: "Rapperswil SG", uic: 8503110 }, track: "4", accessToPreviousVehicle: true }];
+  const car = (position, typeCodeName, sectors, props = {}) => ({ position, number: 0, vehicleIdentifier: { typeCodeName, evn: "94 85 0 511 0" + position + "0-0" }, formationVehicleAtScheduledStops: sp(sectors), vehicleProperties: { length: 25, ...props } });
+  log.fz = { formations: [{ formationVehicles: [car(1, "Bt", "D", { number2class: 60 }), car(2, "B", "D,C", { numberBikeHooks: 8 }), car(3, "AB", "C,B", { number1class: 30, number2class: 40 }), car(4, "B", "B,A", { accessibilityProperties: { disabledCompartment: true } })] }] };
+  await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j]");
+  await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
+  const txt = (await page.textContent("#fzbox")).replace(/\s+/g, " ");
+  ok(txt.includes("Wagenreihung") && txt.includes("Gleis 4") && txt.includes("1. Klasse: Sektor B–C") && txt.includes("Velo: Sektor C–D") && txt.includes("Rollstuhl: Sektor A–B"), "Kurzinfo: " + txt);
+  eq((await page.locator("#fzbox .pf-band span").allTextContents()).join(""), "ABCD");
+  ok((await page.textContent("#fzbox .fz-dir")).includes("››"), "Fahrtrichtung nach rechts (Fahrzeug 1 bei D)");
+  ok(await page.isVisible("#xq"), "Ausstieg-Suche bleibt"); await shot(page, "ck-wagenreihung");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in im fahrenden Zug: eben abgefahrene Züge eingeklappt, aufklappen, einchecken", async () => {
   const { ctx, page, log } = await setup(browser);
   const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
