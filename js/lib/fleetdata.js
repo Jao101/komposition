@@ -41,6 +41,6 @@ const CH = {
   // Triebzüge
   500: "ICN", 501: "Giruno", 502: "FV-Dosto", 503: "Astoro", 504: "RABe 504", 505: "RABe 505", 511: "KISS", 512: "KISS", 514: "DTZ", 515: "MUTZ",
   520: "GTW", 521: "FLIRT", 522: "FLIRT", 523: "FLIRT", 524: "FLIRT", 525: "NINA", 527: "FLIRT", 528: "MIKA",
-  535: "Lötschberger", 540: "RBe 540", 560: "Domino", 562: "Domino", 565: "NPZ", 566: "NPZ",
+  535: "Lötschberger", 540: "RBe 540", 552: "Be 552", 556: "Be 556", 560: "Domino", 562: "Domino", 565: "NPZ", 566: "NPZ",
 };
 export const SERIES = { CH, D, A, I };

@@ -340,3 +340,31 @@ test("Betreiber-Vorschläge: bekannte plus eigene, ohne Doppel und Nummern", () 
   assert.equal(o.filter((x) => x.toLowerCase() === "sbb").length, 1);
   assert.ok(!o.includes("11"));
 });
+
+test("Neue Baureihen: SOB 526, SZU, RBS, AB und Seilbahn; Flottenalbum", async () => {
+  const { FLEET, fleetNumbers } = await import("../../js/lib/types.js");
+  // SOB 526 ohne Betreiber: Nummer reicht
+  assert.equal(typeOf("526 001"), "FLIRT"); assert.equal(typeOf("526 063"), "FLIRT");
+  assert.equal(typeOf("526 130"), "Traverso"); assert.equal(typeOf("526 215"), "Traverso");
+  assert.equal(typeOf("526 680"), "GTW"); assert.equal(typeOf("503 015"), "Astoro"); assert.equal(typeOf("552 571"), "Be 552");
+  // Von Hand: Name oder nur Nummer mit Betreiber
+  assert.equal(normNr("Walzer 1003"), "ABe 4/12 Walzer 1003");
+  assert.equal(normNr("ABE 4/12 1003"), "ABe 4/12 Walzer 1003");
+  assert.equal(normNr("4005", "Appenzeller Bahnen"), "ABe 8/12 Tango 4005");
+  assert.equal(normNr("7", "RBS"), "Be 4/10 Worbla 7");
+  assert.equal(normNr("NEXT 25"), "RABe 4/12 NExT 25");
+  assert.equal(normNr("Seconda 70"), "Be 4/12 Seconda 70");
+  assert.equal(normNr("2", "SZU"), "Felseneggbahn Kabine 2");
+  assert.equal(normNr("7"), "7"); // ohne Betreiber nicht raten
+  assert.equal(normNr("511 069", "RBS"), "511 069");
+  assert.equal(typeOf("ABe 4/12 Walzer 1003"), "Walzer"); assert.equal(typeOf("Be 4/10 Worbla 7"), "Worbla");
+  assert.equal(typeOf("RABe 4/12 NExT 25"), "NExT"); assert.equal(typeOf("Be 4/12 Seconda 70"), "Seconda");
+  assert.equal(typeOf("Felseneggbahn Kabine 1"), "Luftseilbahn Adliswil–Felsenegg");
+  // Formation: RBS-Nummern nur mit bekanntem Betreiber, RhB wie bisher
+  assert.equal(localName("Be", "7", "RBS"), "Be 4/10 Worbla 7"); assert.equal(localName("Be", "7"), "Be 7");
+  assert.equal(localName("ABe", "31002", "RhB"), "ABe 4/16 3102");
+  // Album: jede Nummer erkennt ihr eigenes Album wieder
+  for (const f of FLEET) for (const n of fleetNumbers(f)) assert.ok(typeOf(n), `${f[0]}: ${n} ohne Typ`);
+  assert.ok(fleetNumbers(FLEET.find((f) => f[0].startsWith("Traverso"))).includes("526 101"));
+  assert.ok(new Set(FLEET.map((f) => f[3])).size >= 6);
+});
