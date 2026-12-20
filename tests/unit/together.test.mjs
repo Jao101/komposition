@@ -26,3 +26,12 @@ test("Zusammen: gemeinsames Teilstück und Wort", () => {
   assert.equal(sharedPart({ stops: s("A", "B") }, { stops: s("C", "D") }), null);
   assert.equal(vehicleWord({ category: "B" }), "Bus"); assert.equal(vehicleWord({ category: "IC" }), "Zug"); assert.equal(vehicleWord({ category: "BAT" }), "Schiff");
 });
+
+test("groupRides: gleiches Fahrzeug in eine Gruppe, eigene Fahrt vorne, private anderer bleiben allein", async () => {
+  const { groupRides, groupMain } = await import("../../js/lib/together.js");
+  const r = (id, user_id, o = {}) => ({ id, user_id, train: "775", category: "IC", traveled_on: "2026-12-20", dep: "2026-12-20T13:07:00Z", arr: "2026-12-20T14:00:00Z", from_station: "Basel SBB", to_station: "Zürich HB", ...o });
+  const T = [r(141, "b"), r(140, "me"), r(9, "c", { is_private: true }), r(8, "d", { train: "776" }), r(7, "e", { dep: "2026-12-20T18:07:00Z", arr: "2026-12-20T19:00:00Z" })];
+  const G = groupRides(T, "me");
+  assert.deepEqual(G.map((g) => g.map((t) => t.id)), [[141, 140], [9], [8], [7]]);
+  assert.equal(groupMain(G[0], "me").id, 140);
+});

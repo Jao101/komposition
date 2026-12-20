@@ -30,3 +30,23 @@ export function sharedPart(a, b) {
 export function vehicleWord(t) {
   return { rail: "Zug", tram: "Tram", metro: "Metro", bus: "Bus", ship: "Schiff", cable: "Wagen" }[modeOf(t.category)] || "Zug";
 }
+
+/**
+ * Fahrten in Gruppen «im selben Fahrzeug» (Reihenfolge wie in trips, die Gruppe steht dort, wo ihre erste Fahrt steht).
+ * Private Fahrten anderer kommen in keine Gruppe. me: eigene user_id (eigene private Fahrten dürfen in die Gruppe).
+ */
+export function groupRides(trips, me = null) {
+  const out = [], used = new Set(), T = trips || [];
+  const ok = (t) => !t.is_private || t.user_id === me;
+  for (const t of T) {
+    if (used.has(t)) continue;
+    used.add(t);
+    const g = [t];
+    if (ok(t)) for (const o of T) if (!used.has(o) && ok(o) && !g.some((x) => x.user_id === o.user_id) && g.some((x) => sameRide(x, o))) { g.push(o); used.add(o); }
+    out.push(g);
+  }
+  return out;
+}
+
+/** Hauptfahrt einer Gruppe: die eigene, sonst die erste. */
+export const groupMain = (g, me) => g.find((t) => t.user_id === me) || g[0];
