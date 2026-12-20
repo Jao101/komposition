@@ -118,6 +118,7 @@ export function liveView(id) {
         : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
       ${off.length ? html`<div class="mu">Endet hier: ${off.length === 1 ? "1 Wagen" : `${off.length} Wagen`} (Sektor ${sectorSpan(off)}), nicht einsteigen</div>` : ""}
+      ${L.dir ? html`<div class="pf-dir ${L.dir}">${L.dir === "left" ? "‹‹ " : ""}Fahrtrichtung${L.dir === "right" ? " ››" : ""}</div>` : ""}
       <div class="pf-wrap"><div class="pf" style="width:${Math.round(L.reduce((n, c) => n + c.len, 0) * PX + 8)}px">
         <div class="pf-band">${band.map((b) => html`<span style="width:${Math.round(b.len * PX)}px">${b.s}</span>`)}</div>
         <div class="pf-train">${L.map((c) => html`<button class="pf-car ${c.kind} cls${c.cls.replace("/", "")} ${c === mine ? "me" : ""} ${c === sel ? "sel" : ""} ${c.closed ? "closed" : ""} ${c.gapLeft ? "gap" : ""} ${si < last && (c.reaches === false || c.endsHere) ? "short" : ""}"
