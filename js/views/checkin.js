@@ -8,6 +8,8 @@ import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput,
 import { pathKm } from "../lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
+import { sxAtStop, sxForJourney } from "../lib/sx.js";
+import { sxList, sxLoad } from "../sx.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
@@ -163,6 +165,7 @@ export function checkinView(preStation, opts = {}) {
       ${ck.whenOpen && ck.st ? html`<div class="row ck-when" style="margin:10px 0 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 Min.</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 Min.</button><input id="wdate" type="date" value="${ck.when.slice(0, 10)}" aria-label="Datum"><input id="wtime" type="time" value="${ck.when.slice(11, 16)}" aria-label="Zeit"></div>` : ""}
       ${nearOn ? html`<div class="chips scroll ck-near">${ck.near.map((x, i) => html`<button class="chip ${ck.st?.id === x.id ? "on" : ""}" data-near="${i}">${x.name}${x.distance ? html` <span class="mu">${num(Math.round(x.distance))} m</span>` : ""}</button>`)}</div>` : ""}
       <div class="chips scroll ck-modes">${PICK.map((k) => html`<button class="chip ${ck.mode === k ? "on" : ""}" data-mode="${k}">${MODES[k].icon} ${MODES[k].label}</button>`)}</div>
+      ${sxHere()}
       ${source.fallback ? html`<div class="mu" style="margin-bottom:10px">Ersatz-Fahrplan von search.ch (der übliche Dienst ist gerade nicht erreichbar).</div>` : ""}
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten: <button class="btn g sm" data-manual style="padding:6px 0">Fahrt von Hand erfassen</button></div>` : ""}
       ${(kinds.length > 1 && ck.mode === "rail") || (ck.hint && B.some(hintMatch)) ? html`<div class="chips scroll" style="margin-bottom:10px">${[["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && B.some(hintMatch) : kinds.includes(k))).map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
@@ -172,10 +175,18 @@ export function checkinView(preStation, opts = {}) {
       ${!ck.when && ck.at && L.length ? html`<div class="mu" style="text-align:center;margin-top:8px">Stand ${new Date(ck.at).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })} · aktualisiert sich alle 30 s</div>` : ""}
       ${ck.st && isTr(ck.st.id) ? trNote() : ""}`;
   }
+  // Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl
+  function sxHere() {
+    if (!ck.st || ck.when) return "";
+    const st = { n: ck.st.name, ref: ck.st.id }, all = sxAtStop(sxList(), st, { lift: true }), L = all.filter((x) => !x.lift), lifts = all.length - L.length;
+    if (!all.length) return "";
+    return html`<a class="sx-here tap" href="#/stoerungen"><span aria-hidden="true">⚠</span><div class="grow">${L.slice(0, 2).map((x) => html`<div><b>${x.title}</b>${x.duration ? html` <span class="mu">· ${x.duration}</span>` : ""}</div>`)}${lifts ? html`<div class="mu">${lifts === 1 ? "1 Lift" : `${lifts} Lifte`} ausser Betrieb</div>` : ""}</div><span class="mu">›</span></a>`;
+  }
   // Zeile: Zeit und Verspätung, Linie, Ziel (fällt aus, über, Auslastung, hält in), grosses Gleis mit Gleisänderung, «in X Min.»
   function row(j, now, past = false) {
     const r = boardRow(j);
-    const sub = r.cancelled ? html`<span class="bad">fällt aus</span>` : [j.toCH && "über " + j.toCH, LOAD[r.load], hintMatch(j) && "hält in " + hintName()].filter(Boolean).join(" · ");
+    const sx = !r.cancelled && sxForJourney(sxList(), j.ojp?.j)[0];
+    const sub = r.cancelled ? html`<span class="bad">fällt aus</span>` : html`${sx ? html`<span class="bad">⚠ ${sx.title}</span>${j.toCH || r.load || hintMatch(j) ? " · " : ""}` : ""}${[j.toCH && "über " + j.toCH, LOAD[r.load], hintMatch(j) && "hält in " + hintName()].filter(Boolean).join(" · ")}`;
     return html`<button class="li tap bd-row ${r.cancelled ? "gone" : ""} ${past ? "past" : ""}" data-j="${ck.board.indexOf(j)}">
       <div class="bd-t"><b>${hm(j.stop.departure, ck.st.tz)}</b>${r.delay > 0 ? html`<span class="bad">+${r.delay}'</span>` : ""}</div>
       ${lineBadge(jLine(j))}
@@ -524,7 +535,11 @@ export function checkinView(preStation, opts = {}) {
       if (late) { sessionStorage.removeItem("komposition-open-late"); const d = el("#late"); if (d) { d.open = true; el("#qdate")?.focus(); } }
       // Tafel «ab jetzt» alle 30 s still aktualisieren
       const iv = setInterval(() => { if (!document.hidden && main.isConnected && ck.step === "board" && ck.st && !ck.when && ck.board) loadBoard(true); }, 30e3);
-      const off = () => { clearInterval(iv); document.removeEventListener("keydown", onKey); };
+      // Störungen für die Tafel (Hinweis oben, ⚠ beim betroffenen Zug): laden und neu zeichnen, wenn sich etwas ändert
+      let sxSeen = null;
+      const sxTick = () => sxLoad().then((L) => { if (L !== sxSeen && main.isConnected && ck.step === "board") { sxSeen = L; draw(); } else sxSeen = L; });
+      sxTick(); const ivSx = setInterval(() => !document.hidden && sxTick(), 60e3);
+      const off = () => { clearInterval(iv); clearInterval(ivSx); document.removeEventListener("keydown", onKey); };
       return off;
     },
   };

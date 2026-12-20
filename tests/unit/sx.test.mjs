@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseSx, sxForTrip, sxAtStop, sxForJourney, uicOf, frequentStops } from "../../js/lib/sx.js";
+
+const XML = readFileSync("tests/fixtures/sx-unplanned.xml", "utf8");
+const NOW = Date.parse("2026-12-20T14:20:00Z");
+
+test("parseSx: echte Störungsdatei (20.12.2026, gekürzt)", () => {
+  const L = parseSx(XML, NOW);
+  assert.equal(L.length, 6);
+  const la = L.find((x) => x.title === "Einschränkung Lausanne - Genève");
+  assert.ok(la, "Lausanne - Genève");
+  assert.equal(la.operator, "SBB"); assert.equal(la.causeText, "Technische Störung");
+  assert.ok(la.stops.some((s) => s.ref === "8501120" && s.n === "Lausanne"));
+  assert.ok(la.journeys.includes("ch:1:sjyid:100001:1708-001"));
+  assert.ok(la.consequence || la.text, "Details");
+  const bus = L.find((x) => x.title.startsWith("Einschränkung Linien 182"));
+  assert.deepEqual(bus.lines.sort(), ["182", "572"]); assert.equal(bus.reason.length > 0, true); assert.match(bus.duration, /16:00/);
+  const lift = L.find((x) => x.lift); assert.ok(lift && lift.stops.length === 1);
+  assert.ok(L.some((x) => x.resolved), "«Aufgehoben» erkannt");
+  assert.equal(L.at(-1).resolved, true, "Aufgehobene zuletzt");
+  assert.equal(parseSx(XML, Date.parse("2026-12-22T12:00:00Z")).filter((x) => x.title.includes("Lausanne")).length, 0, "abgelaufen");
+  assert.equal(uicOf("ch:1:sloid:7000:0:3"), "8507000");
+});
+
+test("Zuordnung: Zug, Strecke, Ein-/Ausstieg, Linie, Bahnhof", () => {
+  const L = parseSx(XML, NOW);
+  const t = (o) => ({ stops: [], details: {}, ...o });
+  assert.equal(sxForJourney(L, "ch:1:sjyid:100001:1715-001").length, 1);
+  // genau der Zug
+  assert.equal(sxForTrip(L, t({ details: { ojp: { j: "ch:1:sjyid:100001:1708-001" } }, stops: [{ n: "Bern" }, { n: "Fribourg" }] })).length, 1);
+  // Strecke Morges → Genève (zwei betroffene Halte)
+  assert.equal(sxForTrip(L, t({ stops: [{ n: "Morges" }, { n: "Nyon" }, { n: "Genève" }] }))[0].title, "Einschränkung Lausanne - Genève");
+  // nur durch Lausanne nach Bern: nicht betroffen
+  assert.equal(sxForTrip(L, t({ stops: [{ n: "Lausanne" }, { n: "Fribourg" }, { n: "Bern" }] })).filter((x) => x.title.includes("Genève")).length, 0);
+  // Lift: nur an Ein- oder Ausstieg
+  const lift = L.find((x) => x.lift), at = lift.stops[0];
+  assert.ok(sxForTrip(L, t({ stops: [{ n: at.n }, { n: "Irgendwo" }] })).includes(lift));
+  assert.ok(!sxForTrip(L, t({ stops: [{ n: "A" }, { n: at.n }, { n: "B" }] })).includes(lift));
+  // Bus-Linie beim Betreiber
+  assert.equal(sxForTrip(L, t({ operator: "PostAuto", stops: [{ n: "X" }, { n: "Y" }] }), "182").length, 1);
+  assert.equal(sxForTrip(L, t({ operator: "VBZ", stops: [{ n: "X" }, { n: "Y" }] }), "182").length, 0);
+  // Bahnhof: mit UIC oder Name, Lift nur auf Wunsch
+  assert.equal(sxAtStop(L, { n: "Nyon" }).length, 1); assert.equal(sxAtStop(L, { n: "x", ref: "8501030" }).length, 1);
+  assert.equal(sxAtStop(L, { n: at.n }).length, 0); assert.equal(sxAtStop(L, { n: at.n }, { lift: true }).length, 1);
+  assert.deepEqual(frequentStops([{ from_station: "A", to_station: "B" }, { from_station: "B", to_station: "A" }, { from_station: "C", to_station: "B" }]), ["B", "A"]);
+});
+
+test("pushPlan: laufende Fahrt, oft gefahrener Bahnhof (nur neue Störungen), je einmal", async () => {
+  const { pushPlan, pushText } = await import("../../supabase/functions/disruptions/plan.js");
+  const L = parseSx(XML, NOW), la = L.find((x) => x.title.includes("Genève"));
+  const run = { id: 7, user_id: "u1", from_station: "Morges", to_station: "Genève", stops: [{ n: "Morges" }, { n: "Nyon" }, { n: "Genève" }], dep: "2026-12-20T14:10:00Z", arr: "2026-12-20T14:45:00Z", details: {} };
+  const old = (i) => ({ id: 100 + i, user_id: "u2", from_station: "Nyon", to_station: "Bern", stops: [], dep: "2026-12-01T08:00:00Z", arr: "2026-12-01T09:00:00Z", details: {} });
+  const P = pushPlan(L, [run, old(1), old(2), old(3)], NOW, { fresh: 365 * 864e5 });
+  assert.deepEqual(P.filter((p) => p.sx === la).map((p) => [p.user_id, p.trip?.id ?? null]), [["u1", 7], ["u2", null]]);
+  assert.equal(pushPlan(L, [old(1), old(2), old(3)], NOW + 3 * 36e5).length, 0, "alte Störung am Bahnhof: keine Meldung");
+  assert.equal(pushPlan(L, [old(1), old(2)], NOW, { fresh: 365 * 864e5 }).length, 0, "erst ab 3 Fahrten");
+  const m = pushText(P[0]); assert.match(m.title, /Genève/); assert.match(m.body, /Morges → Genève/); assert.equal(m.url, "./#/live/7");
+});

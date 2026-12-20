@@ -542,3 +542,14 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .fz-load{margin:8px 0}
 .fz-picked{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px;font-weight:600}.fz-picked .btn{width:auto;margin-left:auto}
 .fz-hr{border:0;border-top:1px solid var(--ln);margin:14px 0}
+/* Störungen (SIRI-SX) */
+.sx-card .sx-ic{font-size:18px;line-height:1.2;color:var(--warn)}
+.sx-card.sx-done{opacity:.65}.sx-card.sx-done .sx-ic{color:var(--ok)}
+.sx-stops{font-size:13px;margin-top:6px}
+.sx-more{margin-top:6px}.sx-more summary{font-size:13px;color:var(--mu);font-weight:500;padding:4px 0;margin:0}.sx-more p{margin:6px 0 0;font-size:14px}
+.chip.sm{padding:3px 9px;font-size:12px;min-height:0}
+.sx-link{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:var(--card);color:var(--tx);font-size:14px;font-weight:600}
+.sx-link svg{width:18px;height:18px;color:var(--warn)}
+.sx-feed{display:block;color:var(--tx);border-left:4px solid var(--warn)}.sx-feed h3{margin:0 0 4px}.sx-f1{margin-top:6px}
+.sx-here{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);color:var(--tx);font-size:14px}
+.sx-lifts summary{padding:2px 0;margin:0}

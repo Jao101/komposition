@@ -8,6 +8,7 @@ test("Server-Kopien von js/lib sind gleich wie das Original", () => {
   assert.equal(readFileSync("supabase/functions/route/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "ojp.js");
   assert.equal(readFileSync("supabase/functions/live-push/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "live-push/ojp.js");
   assert.equal(readFileSync("supabase/functions/live-push/connections.js", "utf8"), readFileSync("js/lib/connections.js", "utf8"), "live-push/connections.js");
+  assert.equal(readFileSync("supabase/functions/disruptions/sx.js", "utf8"), readFileSync("js/lib/sx.js", "utf8"), "disruptions/sx.js");
 });
 
 const hb = { n: "Zürich HB", c: [47.37869, 8.53643] }, sa = { n: "Sargans", c: [47.0449, 9.44535] };

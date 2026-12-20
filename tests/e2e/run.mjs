@@ -123,6 +123,14 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     const body = p.endsWith("/geocode") ? (/wien/i.test(u.searchParams.get("text") || "") ? FX("tr-geocode.json") : []) : p.endsWith("/stoptimes") ? FX("tr-stoptimes.json") : p.endsWith("/trip") ? FX("tr-trip.json") : [];
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
+  // Störungen (SIRI-SX, opentransportdata.swiss): aufgezeichnete Datei, alle Zeiten auf «jetzt» verschoben. log.sxEdit(xml) kann sie ändern.
+  await page.route("https://tools.opentransportdata.swiss/**", (route) => {
+    const shift = Date.now() - Date.parse("2026-12-20T14:20:00Z");
+    let xml = fs.readFileSync(path.join(ROOT, "tests/fixtures/sx-unplanned.xml"), "utf8").replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, (t) => new Date(Date.parse(t) + shift).toISOString());
+    if (log.sxEdit) xml = log.sxEdit(xml);
+    (log.sxHits ||= []).push(1);
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/xml" }, body: xml });
+  });
   if (offline) await ctx.setOffline(true);
   return { ctx, page, log };
 }
@@ -1267,7 +1275,7 @@ await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahr
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
-  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 4, "Rangliste, Events, Abfahrten, Einstellungen in der Leiste");
+  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 5, "Rangliste, Events, Abfahrten, Störungen, Einstellungen in der Leiste");
   ok(await page.isVisible("aside.side"), "rechte Spalte"); ok(!(await page.isVisible(".m-seg")), "keine Tabs oben");
   await page.click("nav.tabs a[href='#/rangliste']"); await page.waitForSelector(".meter"); ok(await page.isVisible("nav.tabs a[href='#/rangliste'].on"), "Rangliste aktiv");
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");
@@ -1494,6 +1502,32 @@ await test("Handy: Tippflächen gross genug, Symbol-Knöpfe beschriftet", async 
   }
   eq(bad, [], "zu klein oder ohne Beschriftung");
   await ctx.close();
+});
+
+await test("Störungen: Seite mit Suche und Liften, Feed-Hinweis, Tafel-Banner, Live-Meldung", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); // Handy: Tafel per GPS
+  // Live: Fahrt Morges → Genève, Störung Lausanne – Genève
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Morges", 46.5107, 6.4947, iso(-10)), st("Nyon", 46.3828, 6.2392, iso(5)), st("Genève", 46.2101, 6.1424, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), from_station: "Morges", to_station: "Genève", stops, route: stops.map((s) => s.c) }));
+  log.sxEdit = (x) => x.replaceAll("Eschenbach LU", "Rapperswil SG"); // eine Störung an Rapperswil SG (Tafel per GPS)
+  await page.goto(BASE + "#/stoerungen"); await page.waitForSelector(".sx-card");
+  await page.click("[data-sxtab='alle']"); await page.waitForSelector(".sx-card");
+  const all = (await page.textContent("main")).replace(/\s+/g, " ");
+  ok(all.includes("Unterbruch Hochdorf - Rapperswil SG") && all.includes("Einschränkung Lausanne - Genève"), "Störungen fehlen: " + all.slice(0, 300));
+  ok(all.includes("Lifte ausser Betrieb") && all.includes("opentransportdata.swiss"), "Lifte oder Quelle fehlen");
+  await page.fill("#sxq", "Genève"); await page.waitForTimeout(200);
+  eq(await page.locator(".stack > .sx-card").count(), 1, "Suche");
+  await shot(page, "sx-seite");
+  await page.goto(BASE); await page.waitForSelector(".sx-link, .sx-feed");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]");
+  await page.waitForSelector("a.sx-here", { timeout: 8000 });
+  ok((await page.textContent("a.sx-here")).includes("Unterbruch Hochdorf - Rapperswil SG"), "Banner auf Tafel");
+  await shot(page, "sx-tafel");
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
+  await page.waitForFunction(() => document.querySelector(".lv-msg")?.textContent.includes("Lausanne - Genève"), null, { timeout: 8000 });
+  await shot(page, "sx-live");
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Anmeldeseite ohne Session", async () => {
