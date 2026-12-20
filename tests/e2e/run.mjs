@@ -1425,10 +1425,11 @@ await test("Check-in: Zeitwahl auf der Tafel eingeklappt, öffnet sich beim Anti
   ok(await page.isVisible("#wdate") && await page.isVisible("[data-now].on"), "Datum/Jetzt fehlen");
   await page.waitForTimeout(200); await shot(page, "62-zeitwahl-offen");
   const n = boards.length;
-  await page.tap("[data-shift='30']"); await page.waitForFunction(() => /^ab \d\d:\d\d/.test(document.querySelector("[data-whent]")?.textContent.trim()));
+  // kurz vor Mitternacht steht das Datum davor
+  await page.tap("[data-shift='30']"); await page.waitForFunction(() => /^ab (\d\d\.\d\d\.\d{4} )?\d\d:\d\d/.test(document.querySelector("[data-whent]")?.textContent.trim()));
   await page.waitForSelector("[data-j]"); ok(boards.length > n, "Tafel nicht neu geladen");
   await page.tap("[data-whent]"); await page.waitForFunction(() => !document.querySelector("[data-shift]"));
-  ok(/^ab \d\d:\d\d ▾$/.test((await page.textContent("[data-whent]")).trim()), "eingeklappte Zeile zeigt die Zeit nicht");
+  ok(/^ab (\d\d\.\d\d\.\d{4} )?\d\d:\d\d ▾$/.test((await page.textContent("[data-whent]")).trim()), "eingeklappte Zeile zeigt die Zeit nicht");
   await ctx.close();
 });
 
