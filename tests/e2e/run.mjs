@@ -133,6 +133,12 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
   });
   // Geplante Störungen (Datei der GitHub Action, Branch sx-data): aufgezeichnet, Zeiten auf «jetzt» verschoben. log.sxpEdit(json) kann sie ändern.
   await page.route("https://raw.githubusercontent.com/**", (route) => {
+    // Zugänge am Perron (Datei der GitHub Action, Branch access-data): kleine Testdatei, log.acc ersetzt sie
+    if (route.request().url().includes("/access-data/")) {
+      (log.accHits ||= []).push(1);
+      const acc = log.acc ?? { at: 1, src: "Test", st: { "8503000": { n: "Zurich HB", c: [47.3779, 8.5403], g: { 7: { B: "LT", D: "E" } } }, "8503110": { n: "Rapperswil SG", c: [47.2266, 8.8184], g: { 2: { A: "TR" } } } } };
+      return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(acc) });
+    }
     const j = FX("sx-planned.json"), d = Date.now() - j.at, sh = (t) => (t && t < Date.parse("2400-01-01") ? t + d : t);
     j.at += d; for (const x of j.list) { x.from = sh(x.from); x.to = sh(x.to); x.updated = sh(x.updated); x.periods = x.periods.map((p) => p.map(sh)); }
     (log.sxpHits ||= []).push(1);
@@ -610,6 +616,9 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz .pf-car", { timeout: 8000 });
   ok(await page.$(".lv-tabs .on[data-tab='fz']"), "vor der Abfahrt: Reiter Wagen");
   ok((await page.textContent(".lv-fz")).includes("Wagen 7 · Sektor B"), "Sektor beim Einstieg");
+  await page.waitForSelector(".lv-fz .lv-acc");
+  let acc = (await page.textContent(".lv-fz .lv-acc")).replace(/\s+/g, " ");
+  ok(acc.includes("Zugänge auf Gleis 2 in Rapperswil") && acc.includes("Treppe Sektor A · Wagen 1") && acc.includes("Rampe Sektor A") && !acc.includes("bei deinem Wagen") && acc.includes("OpenStreetMap"), "Zugänge Einstieg: " + acc);
   await page.waitForTimeout(300); await shot(page, "54-live-vor-abfahrt");
   // Selbst gewählt: bleibt
   await page.click("[data-tab='stops']"); await page.waitForFunction(() => !document.querySelector(".lv-fz"));
@@ -625,6 +634,14 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   await p2.goto(BASE + "#/live/21"); await p2.waitForSelector(".lv-conn [data-cn]", { timeout: 8000 });
   ok(await p2.$(".lv-tabs .on[data-tab='conn']") && await p2.$("[data-tab='fz']") && !(await p2.$(".lv-fz")), "kurz vor dem Ziel: Reiter Anschlüsse, Wagen daneben");
   await p2.waitForTimeout(300); await shot(p2, "55-live-kurz-vor-ziel-dunkel");
+  // Zugänge am Ziel: Hinweis oben, antippen → Reiter Wagen mit Lift und Treppe beim eigenen Wagen
+  await p2.waitForSelector(".lv-hint.acc");
+  eq((await p2.textContent(".lv-hint.acc")).replace(/\s+/g, " ").trim(), "🚶Am Ziel, Gleis 7: Lift B · Rolltreppe D · Treppe B›");
+  await p2.click(".lv-hint.acc"); await p2.waitForSelector(".lv-fz .lv-acc");
+  acc = (await p2.textContent(".lv-fz .lv-acc")).replace(/\s+/g, " ");
+  ok(acc.includes("Gleis 7 in Zürich HB") && acc.includes("Lift Sektor B · Wagen 7 ✓ bei deinem Wagen") && acc.includes("Rolltreppe Sektor D") && !acc.includes("Sektor D · Wagen"), "Zugänge Ziel: " + acc);
+  await p2.locator(".lv-acc").scrollIntoViewIfNeeded(); await shot(p2, "55b-live-zugaenge");
+  ok((s2.log.accHits || []).length === 1, "Zugänge einmal geladen");
   eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
 });
 
