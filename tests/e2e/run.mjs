@@ -910,7 +910,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const bern = { traveled_on: today, dep: iso(-5), arr: iso(25), route: [[46.949, 7.439], [46.75, 7.63]], stops: [st("Bern", 46.949, 7.439, iso(-5)), st("Thun", 46.755, 7.629, iso(25))] };
-  log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
+  log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", category: "IC", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin");
   const r = await page.evaluate(() => ({ map: document.querySelector("#map").getBoundingClientRect().bottom, nav: document.querySelector("nav.tabs").getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }));
   ok(r.map <= r.nav && r.nav - r.map < 24 && r.over <= 1, "Karte nicht bis zur Leiste: " + JSON.stringify(r));
@@ -918,7 +918,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
   await page.waitForTimeout(2500); // Neuzeichnen alle 2 s schliesst die Infokarte nicht
   ok(await page.isVisible(".mapinfo"), "Infokarte nach Neuzeichnen weg");
   const t = (await page.textContent(".mapinfo")).replace(/\s+/g, " ");
-  ok(t.includes("Mia") && t.includes("IC 61") && t.includes("Bern → Thun") && /an \d\d:\d\d/.test(t) && t.includes("Fahrt öffnen"), "Infokarte: " + t);
+  ok(t.includes("Mia") && t.includes("IC61") && t.includes("Bern → Thun") && /an \d\d:\d\d/.test(t) && t.includes("Fahrt öffnen"), "Infokarte: " + t);
   eq(await page.evaluate(() => location.hash), "#/karte", "erstes Tippen darf nicht wegspringen");
   await shot(page, "11b-karte-infokarte");
   await page.click("[data-all]"); await page.waitForTimeout(200);

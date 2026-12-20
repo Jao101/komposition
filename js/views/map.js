@@ -1,7 +1,7 @@
 import { S, mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { years } from "../lib/stats.js";
-import { num } from "../lib/format.js";
+import { num, lineLabel } from "../lib/format.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { isActive, delayOf, refreshDelay, progressOf } from "../live.js";
@@ -34,7 +34,7 @@ export function mapView(pre) {
     popKey = key;
   }
   const arrival = (t) => { const d = delayOf(t); return `an ${hm(+new Date(t.arr) + d * 6e4, arrTz(t))}${d ? ` <span class="late">+${d}′</span>` : ""}`; };
-  const card = (t, extra = "") => `<div class="mi-who"><b>${esc(t.rider)}</b>${t.train ? ` · ${esc(t.train)}` : ""}</div><div>${esc(t.from_station)} → ${esc(t.to_station)}</div><div class="mi-mu">${arrival(t)}${extra}</div><a class="btn sm" href="#/fahrt/${t.id}">Fahrt öffnen</a>`;
+  const card = (t, extra = "") => `<div class="mi-who"><b>${esc(t.rider)}</b>${lineLabel(t) ? ` · ${esc(lineLabel(t))}` : ""}</div><div>${esc(t.from_station)} → ${esc(t.to_station)}</div><div class="mi-mu">${arrival(t)}${extra}</div><a class="btn sm" href="#/fahrt/${t.id}">Fahrt öffnen</a>`;
   const infoHtml = (rows) => `<div class="livelist">${rows.map(([t, extra]) => `<div class="mi">${card(t, extra)}</div>`).join("")}</div>`;
   // Geteilte Standorte holen (höchstens alle 10 s), danach die Punkte neu zeichnen
   async function pullLocs(force) {

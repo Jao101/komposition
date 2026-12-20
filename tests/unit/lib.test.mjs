@@ -137,6 +137,10 @@ test("Linie: Gattung nicht doppelt («SS 7»), Liniennummer statt Zugnummer", ()
   assert.equal(lineLabel({ category: "", train: "S 7" }), "S7");
   assert.equal(lineLabel({ category: "IC", train: "563" }), "IC");
   assert.equal(lineLabel({}), "");
+  // Busse, Trams und internationale Züge behalten auch dreistellige Nummern
+  assert.equal(lineLabel({ category: "B", train: "880" }), "B880");
+  assert.equal(lineLabel({ category: "EC", train: "164" }), "EC164");
+  assert.equal(lineLabel({ category: "RJX", train: "367" }), "RJX367");
   assert.equal(lineKind("s"), "s"); assert.equal(lineKind("RJX"), "ic"); assert.equal(lineKind("IRE"), "ir"); assert.equal(lineKind("BUS"), "");
 });
 
@@ -323,6 +327,7 @@ test("Pünktlichkeit nach Linie und gemessene Fahrten", () => {
   const t = (category, train, delay_min, rt) => ({ category, train, delay_min, operator: "SBB", details: rt ? { rt: { d: delay_min } } : {} });
   assert.equal(lineKey({ category: "S", train: "7" }), "S 7"); assert.equal(lineKey({ category: "EC", train: "123" }), "EC 123"); assert.equal(lineKey({ category: "IC", train: "18566" }), "IC");
   assert.equal(lineKey({ category: "S", train: "18566", details: { line: "5" } }), "S 5");
+  assert.equal(lineKey({ category: "B", train: "880" }), "B 880"); assert.equal(lineKey({ category: "S", train: "S 7" }), "S 7");
   const p = pun2([t("S", "7", 0, 1), t("S", "7", 6, 1), t("IR", "36", 0), t("IR", "36", 1), t("IC", "5", 9)], 5);
   assert.deepEqual(p.lines.map((l) => [l.name, l.score]), [["S 7", 50], ["IR 36", 100]]);
   assert.equal(p.measured, 2);

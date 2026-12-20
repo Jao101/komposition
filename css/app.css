@@ -1,11 +1,12 @@
 :root{
   --bg:#f3f4f6;--card:#fff;--tx:#0f172a;--mu:#64748b;--ln:#e5e7eb;--soft:#f1f5f9;--board:#1b2a4a;
   /* Rot (--ac) nur für die Hauptaktion und die aktive Navigation (Haupt-Knopf, aktiver Tab und Chip, Live-Knopf) */
+  /* Störung (--bad) ist bewusst dunkler und rosa-stichig, damit sie sich vom Aktions-Rot unterscheidet */
   --ac:#c60018;--ac-tx:#fff;
   /* Status: Text auf Karten-Hintergrund (immer mit Text oder Symbol, nie nur Farbe) */
-  --ok:#15803d;--warn:#a14a06;--bad:#b42318;--info:#1d4ed8;
+  --ok:#15803d;--warn:#a14a06;--bad:#9f1239;--info:#1d4ed8;
   /* Status als Fläche mit weisser Schrift (Zähler, Pins) */
-  --ok-solid:#15803d;--bad-solid:#b42318;--info-solid:#2563eb;
+  --ok-solid:#15803d;--bad-solid:#9f1239;--info-solid:#2563eb;
   --ok-bg:color-mix(in srgb,var(--ok) 13%,transparent);--warn-bg:color-mix(in srgb,var(--warn) 14%,transparent);
   --bad-bg:color-mix(in srgb,var(--bad) 12%,transparent);--info-bg:color-mix(in srgb,var(--info) 12%,transparent);
   /* Links und Fortschritt: Zweitfarbe statt Rot */
@@ -20,7 +21,7 @@
   --tap:44px;--nav:64px;
 }
 @media(prefers-color-scheme:dark){:root{--bg:#0b0e14;--card:#161b24;--tx:#eef1f6;--mu:#9aa8bb;--ac:#ff4d5e;--ac-tx:#1a0004;--ln:#262d3a;--soft:#1e2531;--board:#27407a;
-  --ok:#4ade80;--warn:#fbbf24;--bad:#fca5a5;--info:#7cb4ff;--ok-solid:#15803d;--bad-solid:#b42318;--info-solid:#2563eb;
+  --ok:#4ade80;--warn:#fbbf24;--bad:#fda4af;--info:#7cb4ff;--ok-solid:#15803d;--bad-solid:#9f1239;--info-solid:#2563eb;
   --cls1:#facc15;--cls1-bg:color-mix(in srgb,#facc15 14%,var(--card));--wr:#fb923c;--wr-bg:color-mix(in srgb,#f97316 14%,var(--card));--shadow:0 1px 2px rgba(0,0,0,.4)}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
