@@ -4,7 +4,7 @@
 //     wheelchair, family, business, stroller, lowFloor, restaurant, gapBefore, to, endsHere, putAway, reaches }
 // stop = { n: Name, id: UIC (optional) }; dest = Ziel der Fahrt (dann sagt reaches, ob der Wagen bis dorthin fährt).
 // Klasse aus dem Typ (A = 1., B = 2., AB = beide, WR = Speisewagen), sonst aus den Sitzplätzen.
-import { findFormations, sameStop } from "./types.js";
+import { findFormations, sameStop, unitOfVehicle } from "./types.js";
 
 const clsOf = (t = "", s1 = 0, s2 = 0) => {
   t = String(t).replace(/-.*$/, "");
@@ -29,7 +29,7 @@ export function coachLayout(raw, stop, { dest } = {}) {
     const lok = /^(Re|Ae|Ee|Am|Ge)\b|^(Re|Ae)\s?\d/i.test(t);
     const toName = P.toStop?.name || "";
     out.push({
-      pos: +v.position || 0, nr: v.number ? String(v.number) : "", sector: sectors.join(","), sectors, cls, kind: lok ? "lok" : "wagen",
+      pos: +v.position || 0, nr: v.number ? String(v.number) : "", unit: unitOfVehicle(v).unit || "", sector: sectors.join(","), sectors, cls, kind: lok ? "lok" : "wagen",
       closed: !!P.closed, track: at.track || "", len: n0(P.length) || (lok ? 19 : 26),
       seats1, seats2, bikes: n0(P.numberBikeHooks),
       wheelchair: !!pic.wheelchairPicto || n0(acc.numberWheelchairSpaces) > 0 || !!acc.disabledCompartment,
@@ -45,7 +45,7 @@ export function coachLayout(raw, stop, { dest } = {}) {
   return out.sort((a, b) => a.pos - b.pos);
 }
 /** Eigener Wagen (Nummer wie im Check-in eingetragen) in der Reihung, oder null. */
-export const coachOf = (layout, wagon) => { const w = String(wagon || "").replace(/\D/g, ""); return (w && layout.find((c) => c.nr === w)) || null; };
+export const coachOf = (layout, wagon, wpos) => { const w = String(wagon || "").replace(/\D/g, ""); return (w && layout.find((c) => c.nr === w)) || (wpos && layout.find((c) => c.pos === +wpos)) || null; };
 
 /**
  * Reihung so drehen, dass Sektor A links ist (wie die Sektortafeln am Perron). Gibt eine neue Liste zurück;

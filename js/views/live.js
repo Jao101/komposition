@@ -92,7 +92,7 @@ export function liveView(id) {
     let si = fz.sel ?? auto; if (!avail.some((a) => a.i === si)) si = avail.some((a) => a.i === auto) ? auto : avail[0].i;
     const stop = S0[si], dest = S0[last];
     const L = sectorOrder(coachLayout(fz.raw, { n: stop.n }, { dest: si < last ? { n: dest.n } : null }));
-    const mine = coachOf(L, x.details?.wagon), parts = trainParts(L), band = sectorBand(L), track = L.find((c) => c.track)?.track;
+    const mine = coachOf(L, x.details?.wagon, x.details?.wpos), parts = trainParts(L), band = sectorBand(L), track = L.find((c) => c.track)?.track;
     const reach = si < last ? L.filter((c) => c.kind !== "lok" && c.reaches) : [], short = si < last && reach.length && L.some((c) => c.kind !== "lok" && c.reaches === false);
     const off = si < last ? L.filter((c) => c.kind !== "lok" && c.endsHere) : [], sel = L.find((c) => c.pos === fz.car) || null;
     const first = L.filter((c) => c.cls === "1" || c.cls === "1/2"), wr = L.filter((c) => c.restaurant);

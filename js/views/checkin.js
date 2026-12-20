@@ -11,8 +11,8 @@ import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
 import { boardRow, inMin, LOAD } from "../lib/board.js";
-import { coachLayout, sectorOrder, sectorBand, trainParts } from "../lib/coaches.js";
-import { trainStrip, stripLegend, stripSummary } from "./formation.js";
+import { coachLayout, sectorOrder, sectorBand, trainParts, sectorSpan } from "../lib/coaches.js";
+import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { isActive } from "../live.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
@@ -187,7 +187,7 @@ export function checkinView(preStation, opts = {}) {
   const hintMatch = (j) => !!ck.hint && (j.passList || []).slice(1).some((p) => sameName(p.station?.name, ck.hint));
 
   function chooseJourney(j) {
-    ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = "";
+    ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0;
     startLookup(j);
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
     else if (!j.tr && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
@@ -300,12 +300,25 @@ export function checkinView(preStation, opts = {}) {
     <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" inputmode="numeric" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
     <label class="f">Anlass</label><select id="d-event"><option value="">Kein Anlass</option>${S.events.map((e) => html`<option value="${e.id}" ${ev && e.id === ev.id ? "selected" : ""}>${e.name}</option>`)}</select>`;
 
+  // Wagen in der Reihung antippen: Wagen (Nummer), Klasse und Fahrzeug für die Sammlung ausfüllen
+  function pickCar(pos) {
+    const c = coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }).find((x) => x.pos === pos); if (!c) return;
+    ck.wpos = pos;
+    const w = el("#d-wagon"); if (w) w.value = c.nr || "";
+    const k = el("#d-class"); if (k && (c.cls === "1" || c.cls === "2")) k.value = `${c.cls}. Klasse`;
+    if (c.unit && ck.units.includes(c.unit)) ck.picked = new Set([c.unit]);
+    fillVehicles();
+  }
+
   function fillVehicles() {
     const v = el("#veh"); if (!v) return;
     const nr = html`<label class="f" for="nr">Fahrzeugnummern von Hand (mit Komma)</label><input id="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`;
     if (ck.manual) { v.innerHTML = String(html`<h3>Fahrzeug</h3>${nr}`); return; }
     const busy = ck.lookup === "busy";
-    v.innerHTML = String(html`<h3>Fahrzeug</h3>${busy ? html`<div class="mu"><span class="spin"></span> Suche Fahrzeuge …</div>` : ""}
+    const LW = ck.raw ? sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id })) : [], wsel = LW.find((c) => c.pos === ck.wpos) || null;
+    const pick = LW.length > 1 ? html`<h3>In welchem Wagen sitzt du?</h3><div class="mu">Antippen füllt Wagen, Klasse und Fahrzeug aus.</div>
+      ${trainStrip(LW, sectorBand(LW), { mine: wsel })}${wsel ? html`<div class="fz-picked">${wsel.nr ? `Wagen ${wsel.nr}` : `${wsel.pos}. Fahrzeug`} · ${clsText(wsel)} · Sektor ${sectorSpan([wsel]) || "?"}${wsel.unit ? ` · ${wsel.unit}` : ""} <button type="button" class="btn q sm" data-wpos="0">Wechseln</button></div>` : ""}<hr class="fz-hr">` : "";
+    v.innerHTML = String(html`${pick}<h3>Fahrzeug</h3>${busy ? html`<div class="mu"><span class="spin"></span> Suche Fahrzeuge …</div>` : ""}
       ${ck.units.length ? html`<div class="mu" style="margin-bottom:8px">${ck.units.length > 1 ? "In welchem sitzt du? Nur das zählt für deine Sammlung." : "Gefunden:"}</div>
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>
         ${typeFor([...ck.picked], ck.j?.operator) ? html`<div class="mu" style="margin-top:8px">${typeFor([...ck.picked], ck.j.operator)}</div>` : ""}` :
@@ -343,6 +356,7 @@ export function checkinView(preStation, opts = {}) {
         if (lineNo(j) && lineNo(j) !== row.train) row.details = { ...row.details, line: lineNo(j) }; // Linie («S7»), wenn die Zugnummer sie nicht enthält
         if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
         if (ck.lookup === "ok" && realNo(j)) row.details = { ...row.details, fz: { evu: ck.evu, no: realNo(j), date: zurichDate(j.stop.departure) } }; // Wagenreihung später (Live-Seite)
+        if (ck.wpos) row.details = { ...row.details, wpos: ck.wpos }; // gewählter Wagen (Position), auch ohne Wagennummer
         if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt
           row.details = { ...row.details, tr: { trip: j.tr.trip } };
           const c = cutLine(j.tr.line, stops);
@@ -473,6 +487,8 @@ export function checkinView(preStation, opts = {}) {
         else if (d.gone !== undefined) { ck.showGone = !ck.showGone; draw(); }
         else if (d.now !== undefined) { ck.when = ""; loadBoard(); }
         else if (d.shift) { ck.when = shiftInput(ck.when || localInput(Date.now(), ck.st?.tz), +d.shift); loadBoard(); }
+        else if (d.car !== undefined && ck.step === "confirm") pickCar(+d.car);
+        else if (d.wpos !== undefined) { ck.wpos = 0; fillVehicles(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
         else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
         else if (d.send !== undefined) send(b);
