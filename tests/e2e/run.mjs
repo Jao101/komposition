@@ -982,6 +982,24 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Alte Fahrt bearbeiten: fehlende Felder, unbekannte Angaben bleiben, Fahrzeug aus Liste", async () => {
+  const { ctx, page, log } = await setup(browser);
+  // Fahrt aus einer früheren App-Version: Felder fehlen (null), Angaben, die das Formular nicht kennt
+  log.trips.push(mk({ id: 77, traveled_on: "2024-03-02", operator: "SOB", vehicle_numbers: null, vehicle_type: null, note: null, delay_min: null,
+    details: { tr: { id: "x1" }, rs: "tr", rv: 3, fz: { evu: "SOB", no: "2421", date: "2024-03-02" }, zukunft: { a: 1 }, ticket: "GA", via: ["Pfäffikon SZ"] } }));
+  await page.goto(BASE + "#/fahrt/77"); await page.waitForSelector("[data-edit]");
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet #fl-ser");
+  eq(await page.inputValue(".sheet [name=via]"), "Pfäffikon SZ", "alte Via-Liste (nur Namen)");
+  await page.selectOption(".sheet #fl-ser", { label: "Traverso (RABe 526.1)" }); await page.click(".sheet [data-fl='526 105']");
+  eq(await page.inputValue(".sheet [name=nr]"), "526 105"); eq(await page.inputValue(".sheet [name=typ]"), "Traverso", "Typ folgt der Wahl");
+  await page.fill(".sheet [name=ticket]", ""); await page.fill(".sheet [name=note]", "nachgetragen");
+  await page.click(".sheet button:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
+  eq(patch.vehicle_numbers, ["526 105"]); eq(patch.vehicle_type, "Traverso"); eq(patch.note, "nachgetragen"); eq(patch.delay_min, 0);
+  eq(patch.details, { tr: { id: "x1" }, rs: "tr", rv: 3, fz: { evu: "SOB", no: "2421", date: "2024-03-02" }, zukunft: { a: 1 }, via: ["Pfäffikon SZ"] }, "nichts verloren, Ticket geleert");
+  ok(!("route" in patch), "Linie bleibt"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Android-Zurück: schliesst zuerst Fenster und Check-in-Schritte", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
   await page.goto(BASE + "#/"); await page.waitForSelector(".card");
