@@ -8,6 +8,8 @@ import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
+import { pathKm } from "../lib/geo.js";
+import { sliceStops, applyTimes, timeOf, dateOf } from "../lib/tripedit.js";
 import { operatorChoices, typeFor } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
@@ -107,7 +109,17 @@ function edit(t) {
   const nrs0 = Array.isArray(t.vehicle_numbers) ? t.vehicle_numbers : [], typ0 = t.vehicle_type ?? "";
   const viaNames = (Array.isArray(d.via) ? d.via : []).map((x) => (typeof x === "string" ? x : x?.n)).filter(Boolean);
   let ser = fleetDefault(t.operator);
+  const st0 = Array.isArray(t.stops) ? t.stops : [], date0 = dateOf(t), dep0 = timeOf(t.dep, depTz(t)), arr0 = timeOf(t.arr, arrTz(t));
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
+    <h4 style="margin:6px 0 0">Fahrt</h4>
+    <div class="row"><div class="grow"><label class="f">Von</label><input name="from" list="stoplist" required autocomplete="off" value="${t.from_station ?? ""}"></div><div class="grow"><label class="f">Nach</label><input name="to" list="stoplist" required autocomplete="off" value="${t.to_station ?? ""}"></div></div>
+    <datalist id="stoplist">${uniq(st0.map((x) => x?.n).filter(Boolean)).map((n) => html`<option value="${n}">`)}</datalist>
+    <label class="f">Datum</label><input name="date" type="date" required value="${date0}">
+    <div class="row"><div class="grow"><label class="f">Abfahrt</label><input name="dep" type="time" value="${dep0}"></div><div class="grow"><label class="f">Ankunft</label><input name="arr" type="time" value="${arr0}"></div></div>
+    <div class="row"><div style="flex:0 0 96px"><label class="f">Kategorie</label><input name="cat" list="catlist" maxlength="8" autocapitalize="characters" autocomplete="off" value="${t.category ?? ""}"></div><div class="grow"><label class="f">Zug- oder Liniennummer</label><input name="train" maxlength="20" autocapitalize="characters" value="${t.train ?? ""}"></div></div>
+    <datalist id="catlist">${["S", "SN", "R", "RE", "IR", "IC", "ICE", "EC", "RJX", "NJ", "T", "B", "M", "BAT", "GB"].map((c) => html`<option value="${c}">`)}</datalist>
+    <label class="f">Linie (nur wenn anders als die Nummer, z. B. S7)</label><input name="line" maxlength="12" autocapitalize="characters" value="${d.line ?? ""}">
+    <label class="f">Anlass</label><select name="event"><option value="">Kein Anlass</option>${S.events.map((e) => html`<option value="${e.id}" ${e.id === t.event_id ? "selected" : ""}>${e.name}</option>`)}</select>
     <h4 style="margin:6px 0 0">Fahrzeuge</h4><div id="efl">${fleetPick(t.operator, ser, nrs0)}</div>
     <label class="f">Oder Nummer eintippen (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${nrs0.join(", ")}">
     <label class="f">Fahrzeugtyp</label><input name="typ" value="${typ0}">
@@ -144,11 +156,44 @@ function edit(t) {
         for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); const c = [x.coordinate.x, x.coordinate.y]; if (!plausibleVia(t.stops || [], { c })) return toast(`«${x.name}» liegt nicht auf der Strecke dieser Fahrt.`); via.push({ n: x.name, c }); }
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
-    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: nrsOf(v("nr"), v("op")), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged ? { via, viaChanged } : {}) }).eq("id", t.id);
+    const upd = {}, drop = new Set();
+    let stops = st0, newRoute = viaChanged;
+    // Bahnhöfe: innerhalb des Laufwegs → Teilstück; sonst neu suchen (dann gilt die alte Fahrplan-Fahrt nicht mehr)
+    const from = v("from"), to = v("to");
+    if (from !== (t.from_station ?? "") || to !== (t.to_station ?? "")) {
+      const part = sliceStops(st0, from, to);
+      if (part) { stops = part; drop.add("rt"); if (part[0].t) upd.dep = part[0].t; if (part.at(-1).t) upd.arr = part.at(-1).t; } // Zeiten der neuen Halte
+      else {
+        try {
+          stops = await Promise.all([[from, t.from_station, st0[0]], [to, t.to_station, st0.at(-1)]].map(async ([n, was, old]) => {
+            if (n === was && old?.c) return { n: old.n || n, c: old.c, ...(old.z ? { z: old.z } : {}) };
+            const x = (await searchStations(n))[0]; if (!x?.coordinate) throw new Error(`«${n}» nicht gefunden.`);
+            return { n: x.name, c: [x.coordinate.x, x.coordinate.y] };
+          }));
+        } catch (er) { return toast(/nicht gefunden/.test(er.message) ? er.message : "Orte konnten nicht gesucht werden (kein Netz?)."); }
+        ["ojp", "tr", "rt", "fz", "wpos"].forEach((k) => drop.add(k));
+      }
+      Object.assign(upd, { from_station: stops[0].n, to_station: stops.at(-1).n, stops, km: pathKm(stops) }); newRoute = true;
+    }
+    // Datum und Zeiten (Ortszeit); Wagenreihung gilt nur für Datum und Zug von damals
+    if (v("date") !== date0 || v("dep") !== dep0 || v("arr") !== arr0) {
+      // Unveränderte Zeit im Formular = Zeit des (evtl. neuen) Halts
+      const dz = stops[0]?.z || depTz(t), az = stops.at(-1)?.z || arrTz(t);
+      const depT = v("dep") === dep0 && upd.dep ? timeOf(upd.dep, dz) : v("dep"), arrT = v("arr") === arr0 && upd.arr ? timeOf(upd.arr, az) : v("arr");
+      const r = applyTimes({ ...t, dep: upd.dep ?? t.dep, stops }, { date: v("date"), dep: depT, arr: arrT });
+      Object.assign(upd, { traveled_on: r.traveled_on, dep: r.dep, arr: r.arr, stops: r.stops });
+      if (v("arr") !== arr0 || v("date") !== date0) drop.add("rt");
+      if (v("date") !== date0) { drop.add("fz"); drop.add("wpos"); }
+    }
+    if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
+    const det = editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
+    if (v("line")) det.line = v("line"); else delete det.line;
+    drop.forEach((k) => delete det[k]);
+    const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"), event_id: +v("event") || null,
+      vehicle_numbers: nrsOf(v("nr"), v("op")), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"), details: det }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);
-    s.close(); toast("Gespeichert ✓"); if (viaChanged) retryRoute(t.id); await load();
+    s.close(); toast("Gespeichert ✓"); if (newRoute) retryRoute(t.id); await load();
   };
 }
