@@ -950,10 +950,12 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
   await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "neu"); await page.fill(".sheet [name=price]", "");
   await page.fill(".sheet [name=tags]", "Alltag"); await page.check(".sheet [name=checked]");
+  ok(await page.locator(".sheet #oplist option[value='BLS']").count() === 1, "Betreiber-Vorschläge fehlen");
+  await page.fill(".sheet [name=op]", "BLS");
   await page.click(".sheet .btn");
   await page.waitForFunction(() => !document.querySelector(".sheet"));
   const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
-  eq(patch.note, "neu"); eq(patch.details.tags, ["alltag"]); eq(patch.details.checked, true); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
+  eq(patch.note, "neu"); eq(patch.operator, "BLS"); eq(patch.details.tags, ["alltag"]); eq(patch.details.checked, true); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
   await page.click("[data-del]"); await page.click(".sheet [data-y]");
   await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
@@ -1132,10 +1134,10 @@ await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speic
   await page.waitForSelector("[data-j]"); eq(log.board, ["train", "bus"], "Abfrage nach Bus");
   await page.click("[data-change]"); await page.waitForSelector("#late summary");
   await page.click("#late summary"); await page.click("[data-manual]");
-  await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.click("[data-send]");
+  await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.fill("#mop", "ZSG"); await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
-  eq(row.category, "BAT"); eq(log.errors, []); await ctx.close();
+  eq(row.category, "BAT"); eq(row.operator, "ZSG"); eq(log.errors, []); await ctx.close();
 });
 
 for (const [cat, mode, kmWanted] of [["B", "road", 7], ["T", "rail", 7], ["M", "rail", 7], ["BAT", "ship", 7], ["IC", "rail", 7], ["GB", null, 5]]) {

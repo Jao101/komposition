@@ -8,6 +8,7 @@ import { infoOf } from "../lib/modes.js";
 import { bindCards, toggleLike } from "./cards.js";
 import { tagsOf, buildDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
+import { operatorChoices } from "../lib/types.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 import { isActive } from "../live.js";
@@ -103,6 +104,8 @@ function edit(t) {
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
     <label class="f">Fahrzeuge (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${t.vehicle_numbers.join(", ")}">
     <label class="f">Fahrzeugtyp</label><input name="typ" value="${t.vehicle_type}">
+    <label class="f">Betreiber</label><input name="op" list="oplist" maxlength="40" autocomplete="off" placeholder="z. B. SBB" value="${t.operator || ""}">
+    <datalist id="oplist">${operatorChoices(mine().map((x) => x.operator)).map((o) => html`<option value="${o}">`)}</datalist>
     <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min}">
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
@@ -125,7 +128,7 @@ function edit(t) {
         for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); const c = [x.coordinate.x, x.coordinate.y]; if (!plausibleVia(t.stops || [], { c })) return toast(`«${x.name}» liegt nicht auf der Strecke dieser Fahrt.`); via.push({ n: x.name, c }); }
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
-    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
+    const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
       details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}), ...(t.details?.line ? { line: t.details.line } : {}), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });

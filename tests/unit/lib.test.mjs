@@ -332,3 +332,11 @@ test("Pünktlichkeit nach Linie und gemessene Fahrten", () => {
   assert.deepEqual(p.lines.map((l) => [l.name, l.score]), [["S 7", 50], ["IR 36", 100]]);
   assert.equal(p.measured, 2);
 });
+
+import { operatorChoices } from "../../js/lib/types.js";
+test("Betreiber-Vorschläge: bekannte plus eigene, ohne Doppel und Nummern", () => {
+  const o = operatorChoices(["sbb", "SBB-Infra", "Appenzeller Bahnen", "11", ""]);
+  assert.ok(o.includes("SBB") && o.includes("Appenzeller Bahnen"));
+  assert.equal(o.filter((x) => x.toLowerCase() === "sbb").length, 1);
+  assert.ok(!o.includes("11"));
+});

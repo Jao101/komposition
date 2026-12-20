@@ -6,7 +6,7 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor, unitsOnRide, evuOf, realNo, normNr } from "../lib/types.js";
+import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices } from "../lib/types.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
@@ -301,7 +301,8 @@ export function checkinView(preStation, opts = {}) {
     return html`<div class="ck-fill"><div class="card"><h3>Fahrt von Hand</h3><label class="f">Von</label><input id="mfrom" required><label class="f">Nach</label><input id="mto" required>
       <label class="f">Datum</label><input id="mdate" type="date" value="${zurichDate()}" required>
       <label class="f">Verkehrsmittel</label><select id="mmode">${PICK.concat("metro").map((k) => html`<option value="${k}">${MODES[k].icon} ${MODES[k].label}</option>`)}</select>
-      <label class="f">Zug- oder Liniennummer</label><input id="mzug" autocapitalize="characters" autocorrect="off" spellcheck="false"><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
+      <label class="f">Zug- oder Liniennummer</label><input id="mzug" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <label class="f">Betreiber</label><input id="mop" list="oplist" maxlength="40" autocomplete="off" placeholder="z. B. SBB"><datalist id="oplist">${operatorChoices(mine().map((x) => x.operator)).map((o) => html`<option value="${o}">`)}</datalist><p class="mu">Von Hand erfasste Fahrten geben keine Punkte.</p></div>
       <div class="card"><div id="veh"></div></div><div class="card">${extra(null)}</div><button class="btn g" data-back>Abbrechen</button>${sendBar("Speichern")}</div>`;
   }
 
@@ -317,7 +318,7 @@ export function checkinView(preStation, opts = {}) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
         let s = [{ n: f, c: null }, { n: t, c: null }];
         try { s = await Promise.all([f, t].map(async (n) => { const x = (await searchStations(n))[0]; return x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; })); } catch { /* ohne Koordinaten */ }
-        row = { ...common, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), traveled_on: d, train: g("mzug"), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, ""), operator: "", category: CODE[g("mmode")] ?? "" };
+        row = { ...common, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), traveled_on: d, train: g("mzug"), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, g("mop")), operator: g("mop"), category: CODE[g("mmode")] ?? "" };
       } else {
         const j = ck.j, stops = ck.P.slice(0, ck.exitI + 1).filter((p) => p.n || p.c).map((p) => ({ n: p.n, c: p.c, t: p.t || null, ...(p.z ? { z: p.z } : {}) }));
         row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: j.operator || "", category: j.category || "",

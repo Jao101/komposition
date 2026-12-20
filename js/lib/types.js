@@ -140,3 +140,12 @@ export const fleetNumbers = ([, s, ranges]) =>
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
 // Nie die Liniennummer nehmen (IC 1 ≠ Zug 1): ohne Zugnummer nur eine mindestens dreistellige Zahl aus dem Namen
 export const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/) || String(j.name || "").match(/\d{3,}/); return m ? String(+m[0]) : ""; };
+
+/** Betreiber zur Auswahl (Vorschläge beim Bearbeiten). Freier Text bleibt möglich. */
+export const OPERATOR_NAMES = ["SBB", "BLS", "SOB", "Thurbo", "RhB", "zb", "MGB", "SZU", "MBC", "TPF", "TRN", "TPC", "AB", "BOB", "RBS", "FART", "ASM", "VZO", "PostAuto", "VBZ", "Bernmobil", "tl", "TPG", "VBL", "VBSG", "BVB", "SGV", "ZSG", "ÖBB", "DB", "SNCF", "Trenitalia", "Flixtrain", "Westbahn"];
+/** Vorschlagsliste: bekannte Betreiber plus eigene frühere Einträge, ohne Doppel (Gross/klein egal). */
+export function operatorChoices(used = []) {
+  const seen = new Set(), out = [];
+  for (const o of [...OPERATOR_NAMES, ...used]) { const n = String(o || "").replace(/-.*/, "").trim(), k = n.toLowerCase(); if (n && !/^\d+$/.test(n) && !seen.has(k)) { seen.add(k); out.push(n); } }
+  return out;
+}
