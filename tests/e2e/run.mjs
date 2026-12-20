@@ -1394,6 +1394,33 @@ await test("Anmeldeseite ohne Session", async () => {
   await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();
 });
 
+await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, viewport: { width: +(process.env.W || 360), height: 740 } });
+  const bad = [];
+  const scan = (where) => page.evaluate((where) => {
+    const W = innerWidth, out = [];
+    if (document.documentElement.scrollWidth > W + 1) out.push(`${where}: Seite ${document.documentElement.scrollWidth}px breit`);
+    for (const e of document.querySelectorAll("body *")) {
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest(".leaflet-container")) continue;
+      if (r.right <= W + 1 && r.left >= -1) continue;
+      // in einem eigenen Scroll- oder abgeschnittenen Bereich ist das gewollt (z. B. Wagenreihe, Chips)
+      let clip = false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o !== "visible") { const ar = a.getBoundingClientRect(); if (ar.right <= W + 1 && ar.left >= -1) { clip = true; break; } } }
+      if (clip || getComputedStyle(e).position === "fixed" && getComputedStyle(e).visibility === "hidden") continue;
+      out.push(`${where}: <${e.tagName.toLowerCase()} class="${e.className}"> ${Math.round(r.left)}–${Math.round(r.right)} «${(e.textContent || "").trim().slice(0, 30)}»`);
+    }
+    return out;
+  }, where);
+  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/karte/live", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3", "#/abfahrten"]) {
+    await page.goto(BASE + h); await page.waitForTimeout(900); bad.push(...await scan(h)); await shot(page, "schmal-" + (h.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "feed"));
+  }
+  for (const tab of await page.goto(BASE + "#/ich").then(() => page.waitForSelector("[data-ptab]")).then(() => page.locator("[data-ptab]").evaluateAll((l) => l.map((e) => e.dataset.ptab)))) {
+    await page.click(`[data-ptab='${tab}']`); await page.waitForTimeout(400); bad.push(...await scan("#/ich " + tab)); await shot(page, "schmal-ich-" + tab);
+  }
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]"); await page.click("[data-edit]"); await page.waitForSelector(".sheet"); await page.waitForTimeout(600); bad.push(...await scan("Bearbeiten")); await shot(page, "schmal-bearbeiten");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]"); bad.push(...await scan("Tafel")); await shot(page, "schmal-tafel"); // Handy: Tafel per GPS await page.click("[data-j]"); await page.waitForTimeout(1200); bad.push(...await scan("Ausstieg")); await shot(page, "schmal-ausstieg");
+  const fv = [...new Set(bad)]; ok(!fv.length, "ragt über den Rand:\n" + fv.slice(0, 40).join("\n")); await ctx.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
