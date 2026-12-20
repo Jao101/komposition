@@ -1,0 +1,50 @@
+name: Zugänge am Perron
+
+# Wöchentlich: Treppen, Lifte, Rolltreppen und Rampen aus OpenStreetMap (Auszug Schweiz von Geofabrik, ODbL)
+# mit den Sektortafeln der SBB (data.sbb.ch) verbinden und als access.json auf den Branch «access-data» legen.
+# Der Branch hat immer nur einen Commit (wird jedes Mal überschrieben). Die App liest
+# https://raw.githubusercontent.com/Jao101/komposition/access-data/access.json
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: access-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: osmium installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - name: OSM-Auszug Schweiz holen und filtern
+        run: |
+          curl -fsSL -A "komposition (github.com/Jao101/komposition)" -o ch.osm.pbf https://download.geofabrik.de/europe/switzerland-latest.osm.pbf
+          osmium tags-filter -O -o f.osm.pbf ch.osm.pbf nwr/highway=elevator,steps w/incline w/ramp=yes nwr/railway=platform nwr/public_transport=platform
+          osmium export -O -f geojsonseq --geometry-types=point,linestring,polygon -o f.geojsonseq f.osm.pbf
+          rm ch.osm.pbf
+      - name: Zugänge berechnen
+        run: mkdir -p out && node --max-old-space-size=4096 scripts/access.mjs out/access.json f.geojsonseq
+      - name: Auf Branch access-data legen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          printf '# Zugänge am Perron\n\nAutomatisch erzeugt von .github/workflows/access.yml (main).\n\nSektortafeln: SBB (data.sbb.ch, Datensatz «sektortafel»). Treppen, Lifte, Rolltreppen, Rampen und Perrons: © OpenStreetMap-Mitwirkende, Lizenz ODbL (https://www.openstreetmap.org/copyright). Diese Datei ist eine abgeleitete Datenbank und steht ebenfalls unter der ODbL.\n' > README.md
+          git init -q -b access-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add access.json README.md
+          git commit -qm "Zugänge am Perron $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:access-data

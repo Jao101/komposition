@@ -563,3 +563,11 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-m1+.lv-m1{margin-top:10px}
 .lv-mates{margin-top:6px}
 .lv-msrc{padding:8px 14px}
+/* Zugänge am Perron (Treppe, Lift …) */
+.lv-acc{margin:10px 0 6px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--tx) 5%,var(--card))}
+.lv-acc1{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin-top:4px;font-size:15px}
+.lv-acc1>b{min-width:84px}
+.lv-acc1 .ok{color:var(--ok);font-size:13px}
+.lv-accsrc{font-size:11px;margin-top:6px}
+.lv-accsrc a{color:inherit}
+.lv-hint.acc{border-color:color-mix(in srgb,var(--tx) 18%,transparent);background:var(--card)}

@@ -20,6 +20,22 @@ import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
 import { sxForTrip } from "../lib/sx.js";
 import { sxNow, sxLoad } from "../sx.js";
+import { accessAt, accRows, secList, accShort } from "../lib/access.js";
+import { accData, accLoad } from "../access.js";
+
+// Zugänge am Perron (Treppe, Lift, Rolltreppe, Rampe) für einen Halt und ein Gleis.
+// Mit Wagenreihung: bei wenigen Sektoren auch die Wagen, und ob der eigene Wagen dort hält.
+export function accBlock(stop, track, L = [], mine = null) {
+  const a = accessAt(accData(), stop, track); if (!a) return "";
+  const rows = accRows(a), W = L.filter((c) => c.kind !== "lok" && c.nr);
+  const near = (r) => mine && mine.sectors.some((s) => r.sec.includes(s));
+  return html`<div class="lv-acc"><div class="lv-sm">Zugänge auf Gleis ${track}${stop.n ? ` in ${stop.n}` : ""}</div>
+    ${rows.map((r) => {
+      const w = r.sec.length <= 2 ? [...new Set(W.filter((c) => c.sectors.some((s) => r.sec.includes(s))).map((c) => c.nr))].slice(0, 4) : [];
+      return html`<div class="lv-acc1"><b>${r.name}</b> <span>Sektor ${secList(r.sec)}${w.length ? html` <span class="mu">· Wagen ${w.join(", ")}</span>` : ""}</span>${near(r) ? html` <span class="ok">✓ bei deinem Wagen</span>` : ""}</div>`;
+    })}
+    <div class="mu lv-accsrc">Zugänge: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Sektoren: SBB · kann unvollständig sein</div></div>`;
+}
 
 // Uhr in der Zeitzone der Strecke (wie alle anderen Zeiten; im Ausland die dortige Ortszeit)
 let clockTz = "Europe/Zurich";
@@ -86,6 +102,8 @@ export function liveView(id) {
     return html`<div class="pf-detail"><b>${c.nr ? `Wagen ${c.nr}` : clsText(c)}</b> · ${c.nr ? clsText(c) + " · " : ""}Sektor ${c.sector || "?"}${c.closed ? html` · <span class="bad">geschlossen</span>` : ""}
       ${L.length ? html`<ul>${L.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>`;
   };
+  // Gleis laut Wagenreihung an einem Halt (oder leer)
+  const fzTrack = (x, i) => { const s = x.stops?.[i]; if (fz.state !== "ok" || !s) return ""; return coachLayout(fz.raw, { n: s.n }).find((c) => c.track)?.track || ""; };
   // Wagen und Sektor: { sum: Kurzinfo für die Kopfzeile, body: Inhalt } oder null
   const fzInfo = (x, p) => {
     if (fz.state !== "ok") return null;
@@ -112,6 +130,7 @@ export function liveView(id) {
       ${mine && mine.reaches === false ? html`<div class="pf-warn">⚠ Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
         : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
       ${off.length ? html`<div class="pf-warn">Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen</div>` : ""}
+      ${accBlock(stop, track || p.platforms?.[si], L, mine)}
       ${info.length ? html`<div class="fz-sum">${info.map((v) => html`<span>${v}</span>`)}</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
       ${trainStrip(L, band, { mine, sel, isShort: (c) => si < last && (c.reaches === false || c.endsHere) })}
@@ -197,8 +216,11 @@ export function liveView(id) {
     const F = p.status !== "arrived" ? fzInfo(x, p) : null;
     const c = own && p.status !== "arrived" ? myConn(x, arr) : null, near = arr - now < 90 * 6e4;
     const I = own && p.status !== "arrived" && near && (!c || c.s !== "ok") ? connInfo(x, arr, now) : null;
+    // Kurz vor dem Ziel: wo sind Treppe und Lift am Ankunftsgleis?
+    const dTrack = F ? fzTrack(x, last) || p.platforms[last] : p.platforms[last], dAcc = phase === "soon" && S0[last] ? accessAt(accData(), S0[last], dTrack) : null;
     const hints = [
       c && c.s !== "ok" ? html`<button class="lv-hint ${c.s}" data-tab="conn"><span>⚠</span><span class="grow">Anschluss nach ${c.n.to_station}: <b>${c.cancelled ? "fällt aus" : CONN_TEXT[c.s]}</b>${c.buf >= 0 && !c.cancelled ? ` (${c.buf} Min.)` : ""}</span><span class="mu">›</span></button>` : "",
+      dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span>🚶</span><span class="grow">Am Ziel, Gleis ${dTrack}: <b>${accShort(dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
       bigM.length ? html`<button class="lv-hint" data-tab="msg"><span>⚠</span><span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
     ].filter(Boolean);
     const mid = html`${banners}${hints}`;
@@ -313,6 +335,7 @@ export function liveView(id) {
         refreshDelay(x, paint0, 3e4); saveRealDelay(x);
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
         loadFz(x).then((ch) => ch && !stop && paint0());
+        accLoad().then((ch) => ch && !stop && paint0());
         const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0, 3e4); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
         if (Date.now() - locsAt > 3e4) { locsAt = Date.now(); locs = await livePositions().catch(() => locs); } // Echtzeit unten; das hier nur zur Sicherheit
