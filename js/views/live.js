@@ -8,6 +8,7 @@ import { html } from "../lib/util.js";
 import { hm, arrTz, localInput } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
+import { trainStrip, stripLegend, clsText } from "./formation.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
 import { lineBadge, emptyBox } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
@@ -76,23 +77,12 @@ export function liveView(id) {
     return true;
   }
   // Perron-Ansicht: Sektor-Band über dem Zug, Wagen nach Länge, Symbole, Halt wählbar, Wagen antippen für Details
-  const PX = 2.4; // Pixel pro Meter Zug
-  const clsText = (c) => (c.kind === "lok" ? "Lok" : c.cls === "WR" ? "Speisewagen" : c.cls === "1/2" ? "1. und 2. Klasse" : c.cls ? `${c.cls}. Klasse` : "Wagen");
-  const icons = (c) => [c.restaurant && c.cls !== "WR" && ["🍴", "Speisewagen"], c.wheelchair && ["♿", "Rollstuhl"], c.bikes && ["🚲", "Velo"], c.family && ["👪", "Familienzone"], c.business && ["💼", "Businesszone"], c.stroller && !c.wheelchair && ["🍼", "Kinderwagen"]].filter(Boolean);
   const carDetail = (c, stop) => {
     const L = [c.seats1 && `${c.seats1} Plätze 1. Klasse`, c.seats2 && `${c.seats2} Plätze 2. Klasse`, c.bikes > 0 ? `${c.bikes} Velohaken` : c.bikes && "Velo-Plätze", c.wheelchair && "Rollstuhlplätze",
       c.family && "Familienzone", c.business && "Businesszone", c.lowFloor && "Niederflur-Einstieg (Kinderwagen)", c.restaurant && "Speisewagen", c.gapBefore && "kein Durchgang zum Nachbarwagen",
       c.to && (sameStop({ name: c.to }, { n: stop.n }) ? "endet hier" : `fährt bis ${c.to}`)].filter(Boolean);
     return html`<div class="pf-detail"><b>${c.nr ? `Wagen ${c.nr}` : clsText(c)}</b> · ${c.nr ? clsText(c) + " · " : ""}Sektor ${c.sector || "?"}${c.closed ? html` · <span class="bad">geschlossen</span>` : ""}
       ${L.length ? html`<ul>${L.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>`;
-  };
-  // Legende unter dem Zug: nur, was im Zug vorkommt
-  const legend = (L, mine, sel) => {
-    const seen = new Map(); L.forEach((c) => icons(c).forEach(([e, t]) => seen.set(e, t)));
-    const items = [mine && html`<span><b class="pf-sw me"></b>Mein Wagen</span>`, sel && html`<span><b class="pf-sw sel"></b>Ausgewählt</span>`,
-      L.some((c) => c.cls === "1" || c.cls === "1/2") && html`<span><b class="pf-sw cls1"></b>1. Klasse</span>`, L.some((c) => c.cls === "WR") && html`<span><b class="pf-sw clsWR"></b>Speisewagen</span>`,
-      ...[...seen].map(([e, t]) => html`<span><i aria-hidden="true">${e}</i>${t}</span>`)].filter(Boolean);
-    return items.length ? html`<div class="pf-legend">${items}</div>` : "";
   };
   // Wagen und Sektor: { sum: Kurzinfo für die Kopfzeile, body: Inhalt } oder null
   const fzInfo = (x, p) => {
@@ -118,14 +108,8 @@ export function liveView(id) {
         : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
       ${off.length ? html`<div class="mu">Endet hier: ${off.length === 1 ? "1 Wagen" : `${off.length} Wagen`} (Sektor ${sectorSpan(off)}), nicht einsteigen</div>` : ""}
-      ${L.dir ? html`<div class="pf-dir ${L.dir}">${L.dir === "left" ? "‹‹ " : ""}Fahrtrichtung${L.dir === "right" ? " ››" : ""}</div>` : ""}
-      <div class="pf-wrap"><div class="pf" style="width:${Math.round(L.reduce((n, c) => n + c.len, 0) * PX + 8)}px">
-        <div class="pf-band">${band.map((b) => html`<span style="width:${Math.round(b.len * PX)}px">${b.s}</span>`)}</div>
-        <div class="pf-train">${L.map((c) => html`<button class="pf-car ${c.kind} cls${c.cls.replace("/", "")} ${c === mine ? "me" : ""} ${c === sel ? "sel" : ""} ${c.closed ? "closed" : ""} ${c.gapLeft ? "gap" : ""} ${si < last && (c.reaches === false || c.endsHere) ? "short" : ""}"
-          style="width:${Math.round(c.len * PX) - 3}px" data-car="${c.pos}" aria-label="${c.nr ? `Wagen ${c.nr}, ` : ""}${clsText(c)}, Sektor ${c.sector || "?"}${c.closed ? ", geschlossen" : ""}">
-          <span class="nr">${c.kind === "lok" ? "" : c.nr}</span><b>${c.kind === "lok" ? "🚂" : c.cls === "WR" ? "🍴" : c.closed ? "zu" : c.cls || "·"}</b>
-          <span class="ic">${icons(c).map(([e, t]) => html`<i title="${t}">${e}</i>`)}</span></button>`)}</div></div></div>
-      ${legend(L, mine, sel)}
+      ${trainStrip(L, band, { mine, sel, isShort: (c) => si < last && (c.reaches === false || c.endsHere) })}
+      ${stripLegend(L, mine)}
       ${sel ? carDetail(sel, stop) : html`<div class="mu pf-hint">Wagen antippen für Details.</div>`}
       <div class="mu" style="margin-top:6px">${[first.length && `1. Klasse: Sektor ${sectorSpan(first)}`, wr.length && `Speisewagen: Sektor ${sectorSpan(wr)}`].filter(Boolean).join(" · ")}${first.length || wr.length ? " · " : ""}laut Plan, kann abweichen</div>`;
     return { sum, body };

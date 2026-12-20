@@ -388,6 +388,23 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live: echte Reihung R1 Delémont wie Perron-Anzeige (A links, Rollstuhl 2. von links, Fahrtrichtung rechts)", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Delémont", 47.3617, 7.3500, iso(5)), st("Porrentruy", 47.4153, 7.0764, iso(34))];
+  log.trips.unshift(mk({ id: 21, category: "R", train: "1", from_station: "Delémont", to_station: "Porrentruy", traveled_on: today, dep: iso(5), arr: iso(34), stops, route: stops.map((s) => s.c), details: { fz: { evu: "SBBP", no: "5966", date: today } } }));
+  log.fz = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../fixtures/fz-r1-delemont.json"), "utf8"));
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-fz [data-fold]", { timeout: 8000 });
+  if (!(await page.isVisible(".lv-fz .pf-car"))) await page.click(".lv-fz [data-fold]");
+  await page.waitForSelector(".lv-fz .pf-car"); await page.click(".lv-fz [data-fzs='0']"); await page.waitForTimeout(300);
+  eq((await page.locator(".pf-band span").allTextContents()).join(""), "ABC", "Sektoren");
+  eq(await page.locator(".pf-car").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label").includes("Rollstuhl"))), [false, true, false, false]);
+  ok((await page.textContent(".fz-dir")).includes("Fahrtrichtung ››"), "Richtung rechts");
+  ok(await page.locator(".pf-car").nth(3).evaluate((e) => e.classList.contains("front")), "Steuerwagen vorne rechts");
+  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await shot(page, "48c-live-wagen-delemont");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen antippen, geteilter Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
@@ -408,7 +425,9 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   eq((await page.locator(".pf-band span").allTextContents()).join(""), "ABCD", "Sektor-Band");
   ok(await page.locator(".pf-car.gap").count() === 1, "kein Durchgang fehlt");
   eq(await page.locator(".pf-car").nth(1).evaluate((e) => e.classList.contains("gap")), true, "Lücke zwischen Wagen 9 und 7");
-  ok((await page.locator(".pf-car.me .ic").textContent()).includes("🚲"), "Velo-Symbol fehlt");
+  ok((await page.locator(".pf-car.me").getAttribute("aria-label")).includes("Velo") && await page.locator(".pf-car.me .ic svg").count() >= 1, "Velo-Symbol fehlt");
+  eq(await page.locator(".pf-car.front").count(), 1, "Front mit Spitze"); ok(await page.isVisible(".fz-dir"), "Fahrtrichtung fehlt");
+  eq(await page.locator(".lv-fz .pf-car").evaluateAll((l) => l.filter((e) => /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(e.textContent)).length), 0, "keine Emojis mehr");
   ok((log.fzHits || [])[0]?.includes("train=18566"), "Formation nicht gefragt");
   // Wagen antippen: Details
   await page.click(".pf-car.me"); await page.waitForSelector(".pf-detail");
