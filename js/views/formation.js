@@ -1,6 +1,7 @@
 // Zug-Grafik «schlichte Leiste»: Sektoren oben, darunter die Fahrzeuge als flache Kästchen, Fahrtrichtung als Pfeil.
 // Eingabe: Liste aus sectorOrder(coachLayout(...)) (Perron-Reihenfolge, A links, mit .dir). Eigene, schlichte Symbole (keine Emojis).
 import { html, raw } from "../lib/util.js";
+import { sectorSpan } from "../lib/coaches.js";
 
 const S = (d, label) => raw(`<svg class="fzi" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${label}</title>${d}</svg>`);
 /** Symbole: Rollstuhl, Velo, Familie, Business, Kinderwagen, Speisewagen. */
@@ -46,4 +47,11 @@ export function stripLegend(L, mine) {
     L.some((c) => c.cls === "1" || c.cls === "1/2") && html`<span><b class="pf-sw cls1"></b>1. Klasse</span>`,
     ...keys.map((k) => html`<span>${fzIcon(k)}${FZ_ICON[k][0]}</span>`)].filter(Boolean);
   return items.length ? html`<div class="pf-legend">${items}</div>` : "";
+}
+
+/** Kurz für den Perron: «1. Klasse: Sektor A · Velo: Sektor D · Speisewagen: Sektor B · Rollstuhl: Sektor C» (nur was es gibt). */
+export function stripSummary(L) {
+  const W = L.filter((c) => c.kind !== "lok"), at = (f) => sectorSpan(W.filter(f));
+  return [["1. Klasse", (c) => c.cls === "1" || c.cls === "1/2"], ["Speisewagen", (c) => c.restaurant], ["Velo", (c) => c.bikes], ["Rollstuhl", (c) => c.wheelchair], ["Familienzone", (c) => c.family]]
+    .map(([t, f]) => [t, at(f)]).filter(([, s]) => s).map(([t, s]) => `${t}: Sektor ${s}`);
 }
