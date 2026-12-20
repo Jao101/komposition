@@ -538,3 +538,5 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 }
 .fz-card .fz-sum{display:flex;flex-wrap:wrap;gap:2px 12px;margin:6px 0 2px;font-size:14px;font-weight:600}
 .fz-load{margin:8px 0}
+.fz-picked{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px;font-weight:600}.fz-picked .btn{width:auto;margin-left:auto}
+.fz-hr{border:0;border-top:1px solid var(--ln);margin:14px 0}

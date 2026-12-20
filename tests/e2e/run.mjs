@@ -1278,6 +1278,15 @@ await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahr
   eq((await page.locator("#fzbox .pf-band span").allTextContents()).join(""), "ABCD");
   ok((await page.textContent("#fzbox .fz-dir")).includes("››"), "Fahrtrichtung nach rechts (Fahrzeug 1 bei D)");
   ok(await page.isVisible("#xq"), "Ausstieg-Suche bleibt"); await shot(page, "ck-wagenreihung");
+  // Bestätigen: Wagen antippen füllt Klasse, Fahrzeug und Position
+  await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car");
+  await page.click("#veh .pf-car[data-car='2']"); await page.waitForSelector("#veh .pf-car.me");
+  ok((await page.textContent("#veh .fz-picked")).includes("2. Fahrzeug · 2. Klasse · Sektor C–D"), "Auswahl: " + await page.textContent("#veh .fz-picked"));
+  eq(await page.inputValue("#d-class"), "2. Klasse");
+  const unit = await page.locator("#veh .chip.on").allTextContents(); await shot(page, "ck-wagen-gewaehlt");
+  await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/") || location.hash.startsWith("#/live/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.details.wpos, 2); eq(row.details.class, "2. Klasse"); ok(unit.length <= 1, "höchstens ein Fahrzeug gewählt: " + unit);
   eq(log.errors, []); await ctx.close();
 });
 

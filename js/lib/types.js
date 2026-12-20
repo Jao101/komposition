@@ -76,6 +76,23 @@ export function findFormations(o, depth = 0) {
   return null;
 }
 
+/**
+ * Fahrzeug (Triebzug/Lok) eines Eintrags der Formation: { unit } (Nummer für die Sammlung) oder { coach } (EVN eines Wagens ohne Antrieb).
+ * Schmalspur (z. B. RhB): Ersatz-EVN. Erkennbar an einer Hausnummer unter 7 Stellen (echte EVN: 7 Stellen)
+ * oder an einer Baureihe, die mit 0 beginnt. Dann zählen Typ (Ge, ABe …) und Hausnummer.
+ * Der Endwagen (Parent) ist oft ein Steuerwagen (ABt, At); gezählt wird darum der Wagen mit Antrieb (ABe, Be, Ge).
+ * Mehrere Triebwagen desselben Zugs ergeben dieselbe Nummer und werden über den Namen zusammengefasst.
+ */
+export function unitOfVehicle(v) {
+  const id = v?.vehicleIdentifier || {};
+  const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
+  if (own && ((!own.country && own.series[0] === "0") || (id.vehicleNumber && String(id.vehicleNumber).length < 7))) {
+    return MOTOR.test(id.typeCodeName || "") && id.vehicleNumber ? { unit: localName(id.typeCodeName, id.vehicleNumber) } : { coach: own.evn };
+  }
+  const unit = parent?.kind === "unit" ? parent : own?.kind === "unit" ? own : null;
+  return unit ? { unit: unit.number } : own && !/^0000/.test(own.evn) ? { coach: own.evn } : {};
+}
+
 export function unitsOnRide(json, from, to) {
   const forms = findFormations(typeof json === "string" ? (() => { try { return JSON.parse(json); } catch { return null; } })() : json);
   if (!Array.isArray(forms) || !forms.some((f) => Array.isArray(f?.formationVehicles))) return null;
@@ -88,20 +105,8 @@ export function unitsOnRide(json, from, to) {
     const sps = stopsOfV(v);
     if (useFrom && !sps.some((sp) => sameStop(sp, from))) continue;
     if (useTo && !sps.some((sp) => sameStop(sp, to))) continue;
-    const id = v.vehicleIdentifier || {};
-    const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
-    // Schmalspur (z. B. RhB): Ersatz-EVN. Erkennbar an einer Hausnummer unter 7 Stellen (echte EVN: 7 Stellen)
-    // oder an einer Baureihe, die mit 0 beginnt. Dann zählen Typ (Ge, ABe …) und Hausnummer.
-    // Der Endwagen (Parent) ist oft ein Steuerwagen (ABt, At); gezählt wird darum der Wagen mit Antrieb (ABe, Be, Ge).
-    // Mehrere Triebwagen desselben Zugs ergeben dieselbe Nummer und werden über den Namen zusammengefasst.
-    if (own && ((!own.country && own.series[0] === "0") || (id.vehicleNumber && String(id.vehicleNumber).length < 7))) {
-      if (MOTOR.test(id.typeCodeName || "") && id.vehicleNumber) units.add(localName(id.typeCodeName, id.vehicleNumber));
-      else coaches.add(own.evn);
-      continue;
-    }
-    const unit = parent?.kind === "unit" ? parent : own?.kind === "unit" ? own : null;
-    if (unit) units.add(unit.number);
-    else if (own && !/^0000/.test(own.evn)) coaches.add(own.evn);
+    const u = unitOfVehicle(v);
+    if (u.unit) units.add(u.unit); else if (u.coach) coaches.add(u.coach);
   }
   return { units: [...units], coaches: coaches.size, filtered: !!(useFrom || useTo) };
 }

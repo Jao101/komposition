@@ -99,6 +99,8 @@ export function tripView(id) {
   };
 }
 
+// Beim Bearbeiten nicht sichtbare Angaben behalten: OJP-Fahrt, Linie, Wagenreihung (fz, wpos), echte Ankunft (rt)
+const keepDetails = (d = {}) => Object.fromEntries(["ojp", "line", "fz", "wpos", "rt"].filter((k) => d[k] != null).map((k) => [k, d[k]]));
 function edit(t) {
   const d = t.details || {};
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
@@ -129,7 +131,7 @@ function edit(t) {
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
     const { error } = await sb.from("trips").update({ ...(viaChanged ? { route: null } : {}), vehicle_numbers: v("nr").split(",").map((x) => x.trim()).filter(Boolean), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"),
-      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...(t.details?.ojp ? { ojp: t.details.ojp } : {}), ...(t.details?.line ? { line: t.details.line } : {}), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
+      details: { ...buildDetails({ wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }), ...keepDetails(t.details), ...(via.length ? { via } : {}), ...(t.details?.rv && !viaChanged ? { rv: t.details.rv } : {}) } }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);
