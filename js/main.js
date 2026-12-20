@@ -49,7 +49,7 @@ const NAV = [
   { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf"] },
   { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "ev"] },
   { k: "rang", href: "#/rangliste", label: "Rangliste", ic: icon.trophy, d: true },
-  { k: "ev", href: "#/events", label: "Events", ic: icon.cal, d: true },
+  { k: "ev", href: "#/events", label: "Anlässe", ic: icon.cal, d: true },
   { k: "abf", href: "#/abfahrten", label: "Abfahrten", ic: icon.clock, d: true },
   { k: "karte", href: "#/karte", label: "Karte", ic: icon.map },
   { k: "fahrzeuge", href: "#/fahrzeuge", label: "Fahrzeuge", ic: icon.train },

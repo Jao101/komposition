@@ -8,7 +8,7 @@ import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/c
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
 import { toGPX } from "../../js/lib/gpx.js";
 import { html, esc } from "../../js/lib/util.js";
-import { duration, ago, actualArr } from "../../js/lib/format.js";
+import { duration, ago, actualArr, lineLabel, lineKind } from "../../js/lib/format.js";
 
 test("Distanz Zürich–Bern ~ 95 km Luftlinie", () => {
   const d = dist([47.378, 8.54], [46.949, 7.439]);
@@ -106,7 +106,7 @@ test("Statistik", () => {
   assert.equal(s.perMonth[2].value, 40);
   assert.equal(s.streak, 2);
   assert.equal(longestStreak(["2026-01-01", "2026-01-03"]), 1);
-  assert.ok(badges(trips).find((b) => b.name === "60 min Verspätung").ok);
+  assert.ok(badges(trips).find((b) => b.name === "60 Min. Verspätung").ok);
 });
 
 test("Abzeichen: Fortschritt fürs nächste Ziel", () => {
@@ -117,8 +117,27 @@ test("Abzeichen: Fortschritt fürs nächste Ziel", () => {
 });
 
 test("Formate", () => {
-  assert.equal(duration(75), "1 h 15 min");
+  assert.equal(duration(75), "1 h 15 Min.");
+  assert.equal(duration(20), "20 Min.");
+  assert.equal(duration(0), "");
   assert.equal(ago(new Date(Date.now() - 5 * 60000)), "vor 5 Min.");
+});
+
+test("Linie: Gattung nicht doppelt («SS 7»), Liniennummer statt Zugnummer", () => {
+  // Fehler aus dem Feed: Gattung «S» und Zug «S 7» ergab «SS 7»
+  assert.equal(lineLabel({ category: "S", train: "S 7" }), "S7");
+  assert.equal(lineLabel({ category: "S", train: "s7" }), "S7");
+  assert.equal(lineLabel({ category: "S", train: "7" }), "S7");
+  assert.equal(lineLabel({ category: "IR", train: "IR 36" }), "IR36");
+  assert.equal(lineLabel({ category: "S", train: "SN5" }), "SN5");
+  // Live-Kopf zeigte nur «S»: gespeichert ist die Zugnummer (transport.opendata.ch: «018566»), die Linie steht in details.line
+  assert.equal(lineLabel({ category: "S", train: "18566" }), "S");
+  assert.equal(lineLabel({ category: "S", train: "18566", details: { line: "5" } }), "S5");
+  assert.equal(lineLabel({ category: "S", line: "7", train: "18566", details: { line: "5" } }), "S7");
+  assert.equal(lineLabel({ category: "", train: "S 7" }), "S7");
+  assert.equal(lineLabel({ category: "IC", train: "563" }), "IC");
+  assert.equal(lineLabel({}), "");
+  assert.equal(lineKind("s"), "s"); assert.equal(lineKind("RJX"), "ic"); assert.equal(lineKind("IRE"), "ir"); assert.equal(lineKind("BUS"), "");
 });
 
 test("Tags und Zusatzangaben", () => {
@@ -303,6 +322,7 @@ import { punctuality as pun2, lineKey } from "../../js/lib/stats.js";
 test("Pünktlichkeit nach Linie und gemessene Fahrten", () => {
   const t = (category, train, delay_min, rt) => ({ category, train, delay_min, operator: "SBB", details: rt ? { rt: { d: delay_min } } : {} });
   assert.equal(lineKey({ category: "S", train: "7" }), "S 7"); assert.equal(lineKey({ category: "EC", train: "123" }), "EC 123"); assert.equal(lineKey({ category: "IC", train: "18566" }), "IC");
+  assert.equal(lineKey({ category: "S", train: "18566", details: { line: "5" } }), "S 5");
   const p = pun2([t("S", "7", 0, 1), t("S", "7", 6, 1), t("IR", "36", 0), t("IR", "36", 1), t("IC", "5", 9)], 5);
   assert.deepEqual(p.lines.map((l) => [l.name, l.score]), [["S 7", 50], ["IR 36", 100]]);
   assert.equal(p.measured, 2);

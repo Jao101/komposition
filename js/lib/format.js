@@ -30,7 +30,7 @@ export const actualArr = (t) => (t.arr && t.delay_min > 0 ? new Date(+new Date(t
 export function duration(min) {
   if (!min) return "";
   const h = Math.floor(min / 60), m = min % 60;
-  return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`;
+  return h ? `${h} h ${String(m).padStart(2, "0")} Min.` : `${m} Min.`;
 }
 export function ago(d, now = Date.now()) {
   const s = Math.round((now - new Date(d)) / 1000);
@@ -43,3 +43,23 @@ export function ago(d, now = Date.now()) {
 export const num = (n, d = 0) => Number(n || 0).toLocaleString("de-CH", { maximumFractionDigits: d });
 export const initials = (n) => (String(n || "?").trim()[0] || "?").toUpperCase();
 export function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+
+// ---- Linien-Anzeige («S7», «IC5», «RE33») ----
+const FERN = ["IC", "ICE", "EC", "TGV", "RJ", "RJX"];
+/** Farbklasse der Linie nach Gattung (ic, s, re, ir oder leer). */
+export const lineKind = (cat) => {
+  const c = String(cat || "").toUpperCase();
+  return FERN.includes(c) ? "ic" : c.startsWith("S") ? "s" : ["RE", "PE"].includes(c) ? "re" : ["IR", "IRE"].includes(c) ? "ir" : "";
+};
+/**
+ * Text der Linie einer Fahrt oder Abfahrt: Gattung + Liniennummer.
+ * Liniennummer: t.line, sonst details.line (beim Einchecken gespeichert), sonst t.train, wenn es keine reine Zugnummer
+ * (drei und mehr Ziffern, z. B. «18566») ist. Steht die Gattung schon in der Nummer («S 7»), kommt sie nicht doppelt.
+ */
+export function lineLabel(t) {
+  const c = String(t?.category || "").trim();
+  let l = String(t?.line || t?.details?.line || "").trim();
+  if (!l && t?.train && !/^\d{3,}$/.test(String(t.train).trim())) l = String(t.train).trim();
+  if (c && l.toUpperCase().startsWith(c.toUpperCase())) l = l.slice(c.length);
+  return c + l.replace(/\s+/g, "");
+}

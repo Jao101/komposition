@@ -90,15 +90,15 @@ function rankList() {
   const R = ranking(period), top = R[0]?.p || 1;
   return html`<div class="seg" style="margin-bottom:12px">${[[7, "7 Tage"], [30, "30 Tage"], [0, "Ewig"]].map(([v, l]) => html`<button class="${period === v ? "on" : ""}" data-period="${v}">${l}</button>`)}</div>
     <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
-    <p class="mu">Punkte wie bei Träwelling: voll von 20 min vor Abfahrt bis 10 min nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
+    <p class="mu">Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 
 function eventList() {
   return html`<div class="card list">${S.events.length ? S.events.map((x) => {
     const T = S.trips.filter((t) => t.event_id === x.id);
-    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} Fahrten${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="chip" aria-label="Löschen">✕</span>` : ""}</button>`;
-  }) : emptyBox("📅", "Noch keine Events.")}</div>
-  <button class="btn" data-newev style="margin-top:12px">Neues Event</button>`;
+    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} Fahrten${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">✕</span>` : ""}</button>`;
+  }) : emptyBox("📅", "Noch keine Anlässe.")}</div>
+  <button class="btn" data-newev style="margin-top:12px">Neuer Anlass</button>`;
 }
 
 // Rechte Spalte (nur auf dem PC sichtbar): laufende Fahrt, meine letzten 7 Tage, Rangliste kurz
@@ -116,10 +116,10 @@ export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
   const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${feedList()}` : tab === "rang" ? rankList() : eventList();
-  const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Events"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
+  const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   return {
-    title: { feed: "Feed", rang: "Rangliste", ev: "Events" }[initial], html: () => page(),
+    title: { feed: "Feed", rang: "Rangliste", ev: "Anlässe" }[initial], html: () => page(),
     refresh(main) { main.innerHTML = String(page()); kick(); }, // neue Daten: Live-Teil gleich nachladen
     mount(main) {
       bindCards(main);
@@ -134,7 +134,7 @@ export function feedView(initial = "feed") {
         else if (t.dataset.clearEv !== undefined) { e.preventDefault(); eventFilter = null; redraw(); }
         else if (e.target.closest("[data-evdel]")) {
           e.stopPropagation(); const id = +e.target.closest("[data-evdel]").dataset.evdel;
-          if (await confirmSheet("Event löschen?", "Die Fahrten bleiben erhalten, verlieren aber die Zuordnung.", "Löschen")) {
+          if (await confirmSheet("Anlass löschen?", "Die Fahrten bleiben erhalten, verlieren aber die Zuordnung.", "Löschen")) {
             const { error } = await sb.from("events").delete().eq("id", id); if (error) toast(error.message); await load();
           }
         } else if (t.dataset.ev) { eventFilter = +t.dataset.ev; scope = "alle"; if (location.hash === "#/" || location.hash === "") { tab = "feed"; redraw(); } else location.hash = "#/"; }
@@ -172,7 +172,7 @@ export function feedView(initial = "feed") {
 
 function newEvent() {
   const today = new Date().toLocaleDateString("sv");
-  const s = sheet(html`<h3>Neues Event</h3><form><label class="f">Name</label><input name="n" maxlength="100" placeholder="z. B. Lehrlingsausflug" required>
+  const s = sheet(html`<h3>Neuer Anlass</h3><form><label class="f">Name</label><input name="n" maxlength="100" placeholder="z. B. Lehrlingsausflug" required>
     <label class="f">Von</label><input name="a" type="date" value="${today}" required><label class="f">Bis</label><input name="b" type="date" value="${today}" required>
     <button class="btn" style="margin-top:14px">Erstellen</button></form>`);
   s.el.querySelector("form").onsubmit = async (e) => {

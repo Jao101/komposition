@@ -86,6 +86,14 @@ export function liveView(id) {
     return html`<div class="pf-detail"><b>${c.nr ? `Wagen ${c.nr}` : clsText(c)}</b> · ${c.nr ? clsText(c) + " · " : ""}Sektor ${c.sector || "?"}${c.closed ? html` · <span class="bad">geschlossen</span>` : ""}
       ${L.length ? html`<ul>${L.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>`;
   };
+  // Legende unter dem Zug: nur, was im Zug vorkommt
+  const legend = (L, mine, sel) => {
+    const seen = new Map(); L.forEach((c) => icons(c).forEach(([e, t]) => seen.set(e, t)));
+    const items = [mine && html`<span><b class="pf-sw me"></b>Mein Wagen</span>`, sel && html`<span><b class="pf-sw sel"></b>Ausgewählt</span>`,
+      L.some((c) => c.cls === "1" || c.cls === "1/2") && html`<span><b class="pf-sw cls1"></b>1. Klasse</span>`, L.some((c) => c.cls === "WR") && html`<span><b class="pf-sw clsWR"></b>Speisewagen</span>`,
+      ...[...seen].map(([e, t]) => html`<span><i aria-hidden="true">${e}</i>${t}</span>`)].filter(Boolean);
+    return items.length ? html`<div class="pf-legend">${items}</div>` : "";
+  };
   // Wagen und Sektor: { sum: Kurzinfo für die Kopfzeile, body: Inhalt } oder null
   const fzInfo = (x, p) => {
     if (fz.state !== "ok") return null;
@@ -116,6 +124,7 @@ export function liveView(id) {
           style="width:${Math.round(c.len * PX) - 3}px" data-car="${c.pos}" aria-label="${c.nr ? `Wagen ${c.nr}, ` : ""}${clsText(c)}, Sektor ${c.sector || "?"}${c.closed ? ", geschlossen" : ""}">
           <span class="nr">${c.kind === "lok" ? "" : c.nr}</span><b>${c.kind === "lok" ? "🚂" : c.cls === "WR" ? "🍴" : c.closed ? "zu" : c.cls || "·"}</b>
           <span class="ic">${icons(c).map(([e, t]) => html`<i title="${t}">${e}</i>`)}</span></button>`)}</div></div></div>
+      ${legend(L, mine, sel)}
       ${sel ? carDetail(sel, stop) : html`<div class="mu pf-hint">Wagen antippen für Details.</div>`}
       <div class="mu" style="margin-top:6px">${[first.length && `1. Klasse: Sektor ${sectorSpan(first)}`, wr.length && `Speisewagen: Sektor ${sectorSpan(wr)}`].filter(Boolean).join(" · ")}${first.length || wr.length ? " · " : ""}laut Plan, kann abweichen</div>`;
     return { sum, body };
