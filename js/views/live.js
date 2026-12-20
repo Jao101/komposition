@@ -5,7 +5,7 @@
 // Standorte der anderen in Echtzeit, Live-Daten (Verspätung, Gleis) alle 30 s. Bildschirm bleibt an.
 import { S, tripById } from "../store.js";
 import { html } from "../lib/util.js";
-import { hm, arrTz, localInput } from "../lib/format.js";
+import { hm, arrTz, localInput, lineNo } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
@@ -18,6 +18,8 @@ import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
+import { sxForTrip } from "../lib/sx.js";
+import { sxList, sxLoad } from "../sx.js";
 
 // Uhr in der Zeitzone der Strecke (wie alle anderen Zeiten; im Ausland die dortige Ortszeit)
 let clockTz = "Europe/Zurich";
@@ -192,7 +194,11 @@ export function liveView(id) {
     // Karten darunter, je nach Phase geordnet
     const banners = html`${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && !before ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}`;
-    const msgs = p.info?.situations?.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${p.info.situations.map((m) => html`<div style="margin-top:6px"><b>${m.summary}</b>${m.detail ? html`<div class="mu">${m.detail}</div>` : ""}</div>`)}</div>` : "";
+    // Meldungen zum Zug (Fahrplandienst) und Störungen auf der Strecke (SIRI-SX), ohne Doppelte
+    const sxs = p.status !== "arrived" ? sxForTrip(sxList(), x, lineNo(x)) : [];
+    const M = [...(p.info?.situations || []).map((m) => ({ t: m.summary, d: m.detail })), ...sxs.map((m) => ({ t: m.title, d: [m.consequence, m.duration].filter(Boolean).join(" ") || m.text, sx: true }))]
+      .filter((m, i, a) => m.t && a.findIndex((o) => o.t === m.t) === i);
+    const msgs = M.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${M.map((m) => html`<div style="margin-top:6px"><b>${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>` : "";
     const F = p.status !== "arrived" ? fzInfo(x, p) : null;
     const wagons = F ? fold("fz", phase === "before", "Wagen", F.sum, F.body, "lv-fz") : "";
     let conns = "";
@@ -346,8 +352,10 @@ export function liveView(id) {
       const offOwn = onOwnPos(() => { if (!stop && !document.hidden) fast(main); }); // eigener GPS-Punkt: sofort
       tick();
       const iv = setInterval(tick, 5000);
+      const sxTick = () => { if (!document.hidden) sxLoad().then(() => !stop && paint0()); };
+      sxTick(); const ivSx = setInterval(sxTick, 60e3);
       const ivf = setInterval(() => { if (!stop && !document.hidden) fast(main); }, 1000);
-      return () => { stop = true; clearInterval(iv); clearInterval(ivf); offRt(); offOwn(); keepAwake(false); map?.remove(); map = null; trainM = gpsM = null; };
+      return () => { stop = true; clearInterval(iv); clearInterval(ivf); clearInterval(ivSx); offRt(); offOwn(); keepAwake(false); map?.remove(); map = null; trainM = gpsM = null; };
     },
   };
 }

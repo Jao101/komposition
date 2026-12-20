@@ -1,13 +1,15 @@
 import { sb } from "../api.js";
 import { S, load, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
-import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge } from "../ui.js";
-import { dateDe, hm, num, arrTz } from "../lib/format.js";
+import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge, icon } from "../ui.js";
+import { dateDe, hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
+import { sxList, sxLoad, sxReady } from "../sx.js";
+import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 
@@ -35,6 +37,20 @@ function alertLine(p) {
   return a.length ? html`<div class="bad" style="font-weight:600;margin-top:4px">⚠ ${a.join(" · ")}</div>` : "";
 }
 const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">📍 GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">🕒 Fahrplan</span>`);
+
+// Störungen: auf der eigenen laufenden Fahrt und an eigenen Bahnhöfen gross, sonst nur ein Link zur Störungsseite
+function sxBlock() {
+  if (!sxReady()) return html`<div class="sxblock"></div>`;
+  const L = sxList(), now = Date.now(), my = frequentStops(mine(), 2).slice(0, 20);
+  const onTrip = mine().filter((t) => isActive(t, now)).flatMap((t) => sxForTrip(L, t, lineNo(t)));
+  const atMine = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
+  const top = [...new Set([...onTrip, ...atMine])];
+  const n = L.filter((x) => !x.resolved && !x.lift).length;
+  if (!top.length) return html`<div class="sxblock"><a class="sx-link" href="#/stoerungen">${icon.warn}<span class="grow">Störungen im öV</span><span class="mu">${n} aktuell ›</span></a></div>`;
+  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>⚠ ${onTrip.length ? "Störung auf deiner Fahrt" : "Störungen auf deinen Strecken"}</h3>
+    ${top.slice(0, 3).map((x) => html`<div class="sx-f1"><b>${x.title}</b><div class="mu ell">${[x.operator, x.causeText, x.duration || x.consequence].filter(Boolean).join(" · ")}</div></div>`)}
+    <div class="mu" style="margin-top:6px">${top.length > 3 ? `${top.length - 3} weitere · ` : ""}Alle Störungen ›</div></a></div>`;
+}
 
 function liveBlock() {
   const now = Date.now(), act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
@@ -115,7 +131,7 @@ const TAB_HASH = { feed: "#/", rang: "#/rangliste", ev: "#/events" };
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${feedList()}` : tab === "rang" ? rankList() : eventList();
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${sxBlock()}${feedList()}` : tab === "rang" ? rankList() : eventList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   return {
@@ -162,9 +178,12 @@ export function feedView(initial = "feed") {
         });
       };
       kick = liveTick; liveTick();
+      const paintSx = () => { if (!main.isConnected) return; const h = String(sxBlock()); main.querySelectorAll(".sxblock").forEach((el) => { if (el._h === h) return; const tpl = document.createElement("template"); tpl.innerHTML = h; const nu = tpl.content.firstElementChild; nu._h = h; el.replaceWith(nu); }); };
+      const sxTick = () => { if (!document.hidden) sxLoad().then(paintSx); };
+      paintSx(); sxTick(); const iv3 = setInterval(sxTick, 60e3);
       const iv = setInterval(liveTick, 10000), iv2 = setInterval(() => { if (!document.hidden && Date.now() - paintAt > 1500) paintLive(); }, 2000);
       const off = onOwnPos(() => { if (Date.now() - paintAt > 2e3) paintLive(); }); // eigener GPS-Punkt: bald neu zeichnen
-      return () => { clearInterval(iv); clearInterval(iv2); off(); kick = () => {}; };
+      return () => { clearInterval(iv); clearInterval(iv2); clearInterval(iv3); off(); kick = () => {}; };
     },
   };
 }
