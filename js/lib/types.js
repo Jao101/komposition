@@ -11,15 +11,21 @@ export const SER = SERIES.CH;
  */
 export function typeOf(n, op) {
   n = String(n);
+  const own = LOCAL.find(([, , , name]) => n.startsWith(name + " ") && /^\d+$/.test(n.slice(name.length + 1)));
+  if (own) return own[4] || own[3];
   const loc = n.match(/^(Ge 4\/4 I{1,3}|Ge 6\/6 II|ABe 4\/4 III|ABe 4\/16|ABe 8\/12)( Capricorn| Allegra)? \d+$/);
   if (loc) return (loc[2] || "").trim() || loc[1];
-  const m = n.match(/^(?:([A-Z]{1,3}) )?(\d{3,4}) \d{3}$/);
+  const m = n.match(/^(?:([A-Z]{1,3}) )?(\d{3,4}) (\d{3})$/);
   if (!m) return "";
   const land = m[1] || (m[2].length === 4 ? "A" : "CH");
   if (land === "CH" && m[2] === "526") {
+    // Nummern gelten für die ganze Baureihe: SOB FLIRT 001–013 und 041–063, Traverso 101–130 (zweites Ende 201–230), Thurbo GTW ab 650
+    const k = +m[3];
+    if ((k >= 1 && k <= 13) || (k >= 41 && k <= 63)) return "FLIRT";
+    if ((k >= 101 && k <= 130) || (k >= 201 && k <= 230)) return "Traverso";
+    if (k >= 650) return "GTW";
     op = String(op || "").toUpperCase();
-    if (/SOB/.test(op)) return /^(CH )?526 1[0-2]\d$/.test(n) ? "Traverso" : "FLIRT";
-    return /THU/.test(op) ? "GTW" : "RABe 526";
+    return /SOB/.test(op) ? "FLIRT" : /THU/.test(op) ? "GTW" : "RABe 526";
   }
   return SERIES[land]?.[+m[2]] || "";
 }
@@ -44,21 +50,43 @@ export function parseEvn(raw) {
   return { kind, uic: d.slice(0, 2), country: land, series, number: `${land} ${series} ${d.slice(8, 11)}`, evn: d };
 }
 
-/** Von Hand eingegebene Nummer vereinheitlichen: volle EVN eines Triebfahrzeugs → Kurzform, sonst unverändert. */
-export const normNr = (s) => { s = String(s).trim(); const e = /^[\d\s-]+$/.test(s) && parseEvn(s); return e && e.kind === "unit" ? e.number : s; };
+/**
+ * Von Hand eingegebene Nummer vereinheitlichen: volle EVN eines Triebfahrzeugs → Kurzform.
+ * Schmalspur und Seilbahn («Walzer 1003», «ABe 4/12 1003» oder nur «1003» mit Betreiber AB) → Name wie im Flottenalbum.
+ */
+export const normNr = (s, op) => {
+  s = String(s).trim();
+  const e = /^[\d\s-]+$/.test(s) && parseEvn(s);
+  if (e && e.kind === "unit") return e.number;
+  const m = s.match(/^(.*?)\s*(\d{1,4})$/);
+  if (!m || (m[1] && !/[a-z]/i.test(m[1]))) return s;
+  const p = nameKey(m[1]), n = +m[2], bahn = localOp(op);
+  const hit = LOCAL.filter(([, a, b, name, nick, b2]) => n >= a && n <= b && (p ? (nameKey(name).includes(p) || nameKey(nick) === p) && (!bahn || !b2 || b2 === bahn) : b2 && b2 === bahn));
+  return hit.length === 1 ? `${hit[0][3]} ${n}` : s;
+};
 
 const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 export const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));
 
 // Triebfahrzeug nach Schweizer Bezeichnung: Grossbuchstaben + e/m/h (Ge, ABe, BDe, Gem); Wagen sind A, B, WR, Bt …
 const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
-// RhB-Baureihen nach Nummernbereich (allgemein bekannte Bereiche, unbekannte Nummern zeigen nur den Typ)
-// Triebzüge: Wagennummern sind 5-stellig (31065 = Wagen 0 von Zug 3165); Typ des Endwagens egal (Be oder ABe).
-const LOCAL = [["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3166, "ABe 4/16 Capricorn"], [null, 3501, 3515, "ABe 8/12 Allegra"], ["Ge", 701, 707, "Ge 6/6 II"], ["ABe", 51, 56, "ABe 4/4 III"]];
-export function localName(type, nr) {
+// Schmalspur und Seilbahn nach Hausnummer: [Typ der Formation oder null, von, bis, Name, Kurzname, Bahn].
+// RhB: allgemein bekannte Bereiche, Triebzüge haben 5-stellige Wagennummern (31065 = Wagen 0 von Zug 3165); Typ des Endwagens egal.
+// Mit «Bahn» gilt ein Bereich nur, wenn der Betreiber bekannt ist (gleiche Nummern gibt es bei mehreren Bahnen).
+// Quellen der Bereiche: Wikipedia (Dez. 2026), keine amtliche Liste.
+const LOCAL = [
+  ["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3166, "ABe 4/16 Capricorn", "Capricorn"],
+  [null, 3501, 3515, "ABe 8/12 Allegra", "Allegra"], ["Ge", 701, 707, "Ge 6/6 II"], ["ABe", 51, 56, "ABe 4/4 III"],
+  [null, 1001, 1005, "ABe 4/12 Walzer", "Walzer", "AB"], [null, 4001, 4011, "ABe 8/12 Tango", "Tango", "AB"],
+  [null, 1, 16, "Be 4/10 Worbla", "Worbla", "RBS"], [null, 21, 34, "RABe 4/12 NExT", "NExT", "RBS"], [null, 62, 72, "Be 4/12 Seconda", "Seconda", "RBS"],
+  [null, 1, 2, "Felseneggbahn Kabine", "Luftseilbahn Adliswil–Felsenegg", "SZU"],
+];
+/** Bahn für die Hausnummern (RBS und AB sind nicht im Formationsdienst, darum eigene Erkennung). */
+export const localOp = (op = "") => { const o = String(op).toUpperCase(); return /RBS|BERN–SOLOTHURN|BERN-SOLOTHURN/.test(o) ? "RBS" : /^AB\b|APPENZELL/.test(o) ? "AB" : /SZU|SIHLTAL|FELSENEGG/.test(o) ? "SZU" : /RHB|RHÄTISCH/.test(o) ? "RhB" : ""; };
+export function localName(type, nr, op) {
   nr = String(nr);
-  const n = nr.length === 5 ? +(nr.slice(0, 2) + nr.slice(3)) : +nr;
-  const hit = LOCAL.find(([t, a, b]) => (t === null || t === type) && n >= a && n <= b);
+  const n = nr.length === 5 ? +(nr.slice(0, 2) + nr.slice(3)) : +nr, bahn = localOp(op);
+  const hit = LOCAL.find(([t, a, b, , , b2]) => (t === null || t === type) && n >= a && n <= b && (!b2 || b2 === bahn));
   return `${hit ? hit[3] : type} ${n}`;
 }
 
@@ -83,17 +111,17 @@ export function findFormations(o, depth = 0) {
  * Der Endwagen (Parent) ist oft ein Steuerwagen (ABt, At); gezählt wird darum der Wagen mit Antrieb (ABe, Be, Ge).
  * Mehrere Triebwagen desselben Zugs ergeben dieselbe Nummer und werden über den Namen zusammengefasst.
  */
-export function unitOfVehicle(v) {
+export function unitOfVehicle(v, op) {
   const id = v?.vehicleIdentifier || {};
   const own = parseEvn(id.evn), parent = parseEvn(id.parentEvn);
   if (own && ((!own.country && own.series[0] === "0") || (id.vehicleNumber && String(id.vehicleNumber).length < 7))) {
-    return MOTOR.test(id.typeCodeName || "") && id.vehicleNumber ? { unit: localName(id.typeCodeName, id.vehicleNumber) } : { coach: own.evn };
+    return MOTOR.test(id.typeCodeName || "") && id.vehicleNumber ? { unit: localName(id.typeCodeName, id.vehicleNumber, op) } : { coach: own.evn };
   }
   const unit = parent?.kind === "unit" ? parent : own?.kind === "unit" ? own : null;
   return unit ? { unit: unit.number } : own && !/^0000/.test(own.evn) ? { coach: own.evn } : {};
 }
 
-export function unitsOnRide(json, from, to) {
+export function unitsOnRide(json, from, to, op) {
   const forms = findFormations(typeof json === "string" ? (() => { try { return JSON.parse(json); } catch { return null; } })() : json);
   if (!Array.isArray(forms) || !forms.some((f) => Array.isArray(f?.formationVehicles))) return null;
   const vehicles = forms.flatMap((f) => f?.formationVehicles || []);
@@ -105,7 +133,7 @@ export function unitsOnRide(json, from, to) {
     const sps = stopsOfV(v);
     if (useFrom && !sps.some((sp) => sameStop(sp, from))) continue;
     if (useTo && !sps.some((sp) => sameStop(sp, to))) continue;
-    const u = unitOfVehicle(v);
+    const u = unitOfVehicle(v, op);
     if (u.unit) units.add(u.unit); else if (u.coach) coaches.add(u.coach);
   }
   return { units: [...units], coaches: coaches.size, filtered: !!(useFrom || useTo) };
@@ -129,17 +157,37 @@ export function extractUnits(json) {
   return { units, coaches };
 }
 
-/** Familie für das Flottenalbum (KISS = 511+512). */
+/**
+ * Flottenalbum: [Name, Baureihe (Zahl = Normalspur «SSS NNN», Text = Name + Hausnummer), Nummernbereiche, Bahn].
+ * Bereiche aus Wikipedia (Dez. 2026), keine amtliche Liste: einzelne Nummern können fehlen oder ausgemustert sein.
+ */
 export const FLEET = [
-  ["KISS (RABe 511)", 511, [[1, 69], [101, 124]]],
-  ["KISS IR (RABe 512)", 512, [[1, 60]]],
-  ["FV-Dosto (RABe 502)", 502, [[1, 23], [201, 230], [401, 409]]],
-  ["Giruno (RABe 501)", 501, [[1, 41]]],
-  ["ICN (RABe 500)", 500, [[0, 43]]],
-  ["DTZ (RABe 514)", 514, [[1, 61]]],
+  ["KISS (RABe 511)", 511, [[1, 69], [101, 124]], "SBB"],
+  ["KISS IR (RABe 512)", 512, [[1, 60]], "SBB"],
+  ["FV-Dosto (RABe 502)", 502, [[1, 23], [201, 230], [401, 409]], "SBB"],
+  ["Giruno (RABe 501)", 501, [[1, 41]], "SBB"],
+  ["Astoro (RABe 503)", 503, [[11, 22]], "SBB"],
+  ["ICN (RABe 500)", 500, [[0, 43]], "SBB"],
+  ["DTZ (RABe 514)", 514, [[1, 61]], "SBB"],
+  ["MIKA (RABe 528)", 528, [[101, 137], [201, 228]], "BLS"],
+  ["FLIRT (RABe 526.0)", 526, [[1, 13], [41, 63]], "SOB"],
+  ["Traverso (RABe 526.1)", 526, [[101, 130]], "SOB"],
+  ["Be 552 (Uetlibergbahn)", 552, [[511, 516], [571, 575]], "SZU"],
+  ["Re 456 (S4)", 456, [[91, 92], [101, 106]], "SZU"],
+  ["Luftseilbahn Adliswil–Felsenegg", "Felseneggbahn Kabine", [[1, 2]], "SZU"],
+  ["Allegra (ABe 8/12)", "ABe 8/12 Allegra", [[3501, 3515]], "RhB"],
+  ["Allegra (ABe 4/16)", "ABe 4/16", [[3101, 3105]], "RhB"],
+  ["Capricorn (ABe 4/16)", "ABe 4/16 Capricorn", [[3111, 3166]], "RhB"],
+  ["Ge 4/4 II", "Ge 4/4 II", [[611, 633]], "RhB"],
+  ["Ge 4/4 III", "Ge 4/4 III", [[641, 652]], "RhB"],
+  ["Walzer (ABe 4/12)", "ABe 4/12 Walzer", [[1001, 1005]], "AB"],
+  ["Tango (ABe 8/12)", "ABe 8/12 Tango", [[4001, 4011]], "AB"],
+  ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 16]], "RBS"],
+  ["NExT (RABe 4/12)", "RABe 4/12 NExT", [[21, 34]], "RBS"],
+  ["Seconda (Be 4/12)", "Be 4/12 Seconda", [[62, 72]], "RBS"],
 ];
 export const fleetNumbers = ([, s, ranges]) =>
-  ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => `${s} ${String(a + i).padStart(3, "0")}`));
+  ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };

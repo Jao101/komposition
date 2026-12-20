@@ -862,7 +862,9 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
   ok((await page.textContent("main")).includes("Mia"), "Mia fehlt in Fahrerliste");
   await shot(page, "08-vehicle");
   await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector(".list a.li"); await shot(page, "09-fleet");
-  await page.click("[data-tab='album']"); ok((await page.textContent("main")).includes("Giruno"), "Album"); await ctx.close();
+  await page.click("[data-tab='album']"); const al = await page.textContent("main");
+  for (const w of ["Giruno", "Traverso", "Astoro", "Walzer", "Tango", "Worbla", "NExT", "Seconda", "Felsenegg", "SZU"]) ok(al.includes(w), "Album ohne " + w);
+  await page.click("details.fleet:has-text('Walzer') summary"); ok((await page.textContent("details.fleet[open] .tiles")).includes("1003"), "Kachel 1003"); await shot(page, "09b-album"); await ctx.close();
 });
 
 await test("Profil, Statistik, Karte, Einstellungen", async () => {

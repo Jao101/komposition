@@ -170,6 +170,7 @@ a.tag{min-height:var(--tap);padding:4px 12px;text-decoration:none;color:var(--li
 .v-when>div{display:flex;flex-direction:column;min-width:0;padding:8px 10px;border-radius:12px;background:var(--soft)}.v-when b{font-size:15px}
 .card.list>h3.v-h{margin:0;padding:14px 14px 6px}
 details.fleet{border-top:1px solid var(--ln);padding:12px 0}details.fleet:first-of-type{border-top:0}details summary{cursor:pointer;font-weight:600;padding:9px 0;margin:-9px 0}
+.fleet-op{font-size:13px;letter-spacing:.04em;color:var(--mu);margin:16px 4px 6px}
 
 /* Karte */
 .map{height:60dvh;border-radius:var(--r);overflow:hidden;border:1px solid var(--ln);z-index:0}

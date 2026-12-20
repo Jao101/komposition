@@ -230,7 +230,7 @@ export function checkinView(preStation, opts = {}) {
   // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
   function rideUnits() {
     if (!ck.found) return;
-    const r = unitsOnRide(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }, ck.exit && { n: ck.exit.n }) || ck.found;
+    const r = unitsOnRide(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }, ck.exit && { n: ck.exit.n }, ck.evu) || ck.found;
     const keep = [...ck.picked].filter((n) => r.units.includes(n));
     ck.units = r.units; ck.coaches = r.coaches;
     ck.picked = new Set(r.units.length === 1 ? r.units : keep);
@@ -343,7 +343,7 @@ export function checkinView(preStation, opts = {}) {
       let row;
       const common = { rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
         details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), tags: g("d-tags"), checked: !!el("#d-checked")?.checked }) };
-      const nrs = g("nr").split(",").map(normNr).filter(Boolean);
+      const nrs = g("nr").split(",").map((x) => normNr(x, g("mop") || ck.j?.operator)).filter(Boolean);
       if (ck.manual) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
         let s = [{ n: f, c: null }, { n: t, c: null }];
