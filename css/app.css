@@ -476,38 +476,37 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pf-parts { display: grid; gap: 2px; margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
 .pf-wrap { overflow-x: auto; margin: 4px -4px 0; padding: 0 4px 6px; -webkit-overflow-scrolling: touch; }
 .pf { position: relative; }
-.pf-band { display: flex; height: 22px; border-bottom: 3px solid var(--mu); margin-bottom: 6px; }
-.pf-band span { flex: 0 0 auto; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--mu); border-left: 1.5px dashed color-mix(in srgb, var(--mu) 55%, transparent); }
+.pf-band { display: flex; height: 20px; margin-bottom: 4px; }
+.pf-band span { flex: 0 0 auto; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--mu); border-left: 1px solid var(--ln); }
 .pf-band span:first-child { border-left: 0; }
-.pf-train { display: flex; gap: 3px; align-items: stretch; }
-.pf-car { flex: 0 0 auto; min-height: 72px; padding: 3px 2px; border: 1.5px solid var(--ln); border-radius: 7px; background: var(--card); color: var(--tx); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer; }
-.pf-car .nr { font-size: 11px; color: var(--mu); min-height: 13px; }
-.pf-car b { font-size: 18px; line-height: 1; }
-.pf-car .ic { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; min-height: 18px; font-size: 16px; line-height: 1.1; }
-.pf-car .ic i { font-style: normal; }
-.pf-car:first-child { border-top-left-radius: 18px; border-bottom-left-radius: 18px; }
-.pf-car:last-child { border-top-right-radius: 18px; border-bottom-right-radius: 18px; }
-.pf-car.gap { margin-left: 7px; }
-.pf-car.cls1, .pf-car.cls12 { border-color: var(--cls1); background: var(--cls1-bg); }
-.pf-car.clsWR { border-color: var(--wr); background: var(--wr-bg); }
-.pf-car.lok { background: var(--soft); }
-.pf-car.closed { opacity: .5; background: repeating-linear-gradient(45deg, var(--soft) 0 6px, var(--card) 6px 12px); }
+.pf-train { display: flex; gap: 2px; align-items: stretch; padding-top: 12px; }
+/* Fahrzeug: flaches Kästchen, gross die Wagennummer (oder Klasse), klein die Klasse, Symbole darunter */
+.pf-car { position: relative; flex: 0 0 auto; height: 58px; padding: 4px 2px; border: 1px solid var(--ln); border-radius: 4px; background: var(--card); color: var(--tx); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; }
+.pf-car b { font-size: 16px; font-weight: 700; line-height: 1.1; }
+.pf-car small { font-size: 10px; color: var(--mu); line-height: 1; }
+.pf-car .ic { display: flex; gap: 2px; color: var(--mu); }
+.fzi { width: 14px; height: 14px; flex: none; }
+.pf-car b .fzi { width: 18px; height: 18px; }
+.pf-car.front-right { border-top-right-radius: 20px 29px; border-bottom-right-radius: 20px 29px; }
+.pf-car.front-left { border-top-left-radius: 20px 29px; border-bottom-left-radius: 20px 29px; }
+.pf-car.gap { margin-left: 6px; }
+.pf-car.cls1, .pf-car.cls12 { box-shadow: inset 0 3px 0 var(--cls1); }
+.pf-car.clsWR { box-shadow: inset 0 3px 0 var(--wr); }
+.pf-car.lok { background: var(--soft); color: var(--mu); }
+.pf-car.lok b { font-size: 11px; font-weight: 600; }
+.pf-car.closed { color: var(--mu); background: repeating-linear-gradient(45deg, var(--soft) 0 5px, var(--card) 5px 10px); }
 .pf-car.short { opacity: .45; border-style: dashed; }
-/* Mein Wagen: dunkle Füllung (hell im Dunkelmodus) mit «Du»-Marke; Auswahl: blaue Umrandung mit Abstand */
-.pf-car.me { position: relative; border-color: var(--tx); background: var(--tx); color: var(--card); }
-.pf-car.me .nr { color: inherit; opacity: .85; font-weight: 700; }
-.pf-car.me::before { content: "Du"; position: absolute; top: -12px; left: 50%; translate: -50% 0; padding: 0 6px; border-radius: var(--r-pill); background: var(--tx); color: var(--card); font-size: 10px; font-weight: 800; line-height: 14px; }
-.pf-car.sel { outline: 3px solid var(--info); outline-offset: 2px; }
-.pf-train { padding-top: 10px; }
-/* Legende unter dem Zug */
+.pf-car.me { border-color: var(--tx); background: var(--tx); color: var(--card); }
+.pf-car.me small, .pf-car.me .ic { color: inherit; opacity: .8; }
+.me-tag { position: absolute; top: -11px; left: 50%; translate: -50% 0; padding: 0 6px; border-radius: var(--r-pill); background: var(--tx); color: var(--card); font-size: 10px; font-weight: 700; line-height: 16px; }
+.pf-car.sel { outline: 2px solid var(--info); outline-offset: 2px; }
+.fz-dir { font-size: 12px; font-weight: 700; color: var(--info); margin: 8px 0 0; }
+.fz-dir.fz-right { text-align: right; }
 .pf-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s2); font-size: var(--fs-xs); color: var(--mu); }
 .pf-legend span { display: inline-flex; align-items: center; gap: var(--s1); }
-.pf-legend i { font-style: normal; font-size: 14px; }
 .pf-sw { display: inline-block; width: 14px; height: 12px; border-radius: 3px; border: 1.5px solid var(--ln); background: var(--card); }
 .pf-sw.me { background: var(--tx); border-color: var(--tx); }
-.pf-sw.cls1 { background: var(--cls1-bg); border-color: var(--cls1); }
-.pf-sw.clsWR { background: var(--wr-bg); border-color: var(--wr); }
-.pf-sw.sel { outline: 2px solid var(--info); outline-offset: 1px; }
+.pf-sw.cls1 { box-shadow: inset 0 3px 0 var(--cls1); }
 .pf-detail { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
 .pf-detail ul { margin: 4px 0 0; padding-left: 18px; }
 .pf-hint { margin-top: 6px; }
@@ -537,4 +536,3 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
   .bd-row>.grow.ell{white-space:normal}.bd-row>.grow.ell>b{display:block;line-height:1.25;overflow-wrap:anywhere}
   .bd-pl>.mu{display:none}
 }
-.pf-dir{font-size:13px;font-weight:700;color:var(--info);margin:8px 0 -2px}.pf-dir.right{text-align:right}
