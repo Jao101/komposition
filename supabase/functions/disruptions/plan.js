@@ -2,7 +2,7 @@
 // 1) Laufende oder bald startende Fahrt (60 Min. vorher bis Ankunft): Störung betrifft genau diese Fahrt (sxForTrip).
 // 2) Oft gefahrene Bahnhöfe (mind. 3× Ein-/Ausstieg in den Fahrten, die man mitgibt): neue Störung dort (höchstens fresh alt, ohne Lifte).
 // Gibt [{ user_id, sx, trip? }] zurück, pro Person und Störung einmal, Fahrt vor Bahnhof.
-import { sxForTrip, sxAtStop, frequentStops } from "./sx.js";
+import { sxForTrip, sxAtStop, sxBetween, frequentStops } from "./sx.js";
 
 const MIN = 6e4;
 const lineOf = (t) => String(t?.details?.line || t?.train || "").trim().replace(/^[A-Za-z]+\s*/, "");
@@ -35,4 +35,32 @@ export function pushText({ sx, trip }) {
     url: trip ? `./#/live/${trip.id}` : "./#/stoerungen",
     tag: `sx-${sx.id}`,
   };
+}
+
+const TZ = "Europe/Zurich";
+/** Stunde in Zürich (0–23). */
+export const zurichHour = (t = Date.now()) => +new Date(t).toLocaleString("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" });
+const hmZ = (t) => new Date(t).toLocaleTimeString("de-CH", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+
+/**
+ * Vorabend (19–20 Uhr): geplante Störungen für morgen (now+5 h bis now+29 h) an oft gefahrenen Bahnhöfen (mind. 3×), ohne Lifte.
+ * Nur, was morgen neu beginnt (nicht schon heute gilt). Gibt [{ user_id, sx, at }] zurück (at: Beginn morgen), höchstens 2 pro Person.
+ */
+export function eveningPlan(planned, trips, now = Date.now()) {
+  const a = now + 5 * 36e5, b = now + 29 * 36e5, out = [];
+  const tomorrow = sxBetween(planned, a, b).filter((x) => !x.lift && !x.resolved && !sxBetween([x], now - 12 * 36e5, a).length);
+  const byUser = new Map();
+  for (const t of trips || []) { if (!byUser.has(t.user_id)) byUser.set(t.user_id, []); byUser.get(t.user_id).push(t); }
+  for (const [user, T] of byUser) {
+    const my = frequentStops(T, 3).slice(0, 10);
+    const hit = tomorrow.filter((x) => my.some((n) => sxAtStop([x], { n }).length)).slice(0, 2);
+    for (const sx of hit) out.push({ user_id: user, sx, at: (sx.periods || [[sx.from]]).find(([f, e]) => (!f || f < b) && (!e || e > a))?.[0] || a });
+  }
+  return out;
+}
+
+/** Text der Vorabend-Mitteilung. */
+export function eveningText({ sx, at }) {
+  const more = sx.consequence || sx.reason || sx.text || "";
+  return { title: `🚧 Morgen: ${sx.title}`, body: `Ab ${hmZ(at)}${sx.operator ? " · " + sx.operator : ""}.${more ? " " + more : ""}`, url: "./#/stoerungen", tag: `sxp-${sx.id}` };
 }

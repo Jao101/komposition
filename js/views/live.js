@@ -19,7 +19,7 @@ import { infoOf } from "../lib/modes.js";
 import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
 import { sxForTrip } from "../lib/sx.js";
-import { sxList, sxLoad } from "../sx.js";
+import { sxNow, sxLoad } from "../sx.js";
 
 // Uhr in der Zeitzone der Strecke (wie alle anderen Zeiten; im Ausland die dortige Ortszeit)
 let clockTz = "Europe/Zurich";
@@ -195,7 +195,7 @@ export function liveView(id) {
     const banners = html`${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && !before ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}`;
     // Meldungen zum Zug (Fahrplandienst) und Störungen auf der Strecke (SIRI-SX), ohne Doppelte
-    const sxs = p.status !== "arrived" ? sxForTrip(sxList(), x, lineNo(x)) : [];
+    const sxs = p.status !== "arrived" ? sxForTrip(sxNow(Math.max(Date.now(), Date.parse(x.dep) || 0)), x, lineNo(x)) : [];
     const M = [...(p.info?.situations || []).map((m) => ({ t: m.summary, d: m.detail })), ...sxs.map((m) => ({ t: m.title, d: [m.consequence, m.duration].filter(Boolean).join(" ") || m.text, sx: true }))]
       .filter((m, i, a) => m.t && a.findIndex((o) => o.t === m.t) === i);
     const msgs = M.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${M.map((m) => html`<div style="margin-top:6px"><b>${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>` : "";

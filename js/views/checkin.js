@@ -9,7 +9,7 @@ import { pathKm } from "../lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { sxAtStop, sxForJourney } from "../lib/sx.js";
-import { sxList, sxLoad } from "../sx.js";
+import { sxNow, sxLoad } from "../sx.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
 import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
@@ -178,14 +178,14 @@ export function checkinView(preStation, opts = {}) {
   // Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl
   function sxHere() {
     if (!ck.st || ck.when) return "";
-    const st = { n: ck.st.name, ref: ck.st.id }, all = sxAtStop(sxList(), st, { lift: true }), L = all.filter((x) => !x.lift), lifts = all.length - L.length;
+    const st = { n: ck.st.name, ref: ck.st.id }, all = sxAtStop(sxNow(), st, { lift: true }), L = all.filter((x) => !x.lift), lifts = all.length - L.length;
     if (!all.length) return "";
     return html`<a class="sx-here tap" href="#/stoerungen"><span aria-hidden="true">⚠</span><div class="grow">${L.slice(0, 2).map((x) => html`<div><b>${x.title}</b>${x.duration ? html` <span class="mu">· ${x.duration}</span>` : ""}</div>`)}${lifts ? html`<div class="mu">${lifts === 1 ? "1 Lift" : `${lifts} Lifte`} ausser Betrieb</div>` : ""}</div><span class="mu">›</span></a>`;
   }
   // Zeile: Zeit und Verspätung, Linie, Ziel (fällt aus, über, Auslastung, hält in), grosses Gleis mit Gleisänderung, «in X Min.»
   function row(j, now, past = false) {
     const r = boardRow(j);
-    const sx = !r.cancelled && sxForJourney(sxList(), j.ojp?.j)[0];
+    const sx = !r.cancelled && sxForJourney(sxNow(Date.parse(j.stop?.departure) || Date.now()), j.ojp?.j)[0];
     const sub = r.cancelled ? html`<span class="bad">fällt aus</span>` : html`${sx ? html`<span class="bad">⚠ ${sx.title}</span>${j.toCH || r.load || hintMatch(j) ? " · " : ""}` : ""}${[j.toCH && "über " + j.toCH, LOAD[r.load], hintMatch(j) && "hält in " + hintName()].filter(Boolean).join(" · ")}`;
     return html`<button class="li tap bd-row ${r.cancelled ? "gone" : ""} ${past ? "past" : ""}" data-j="${ck.board.indexOf(j)}">
       <div class="bd-t"><b>${hm(j.stop.departure, ck.st.tz)}</b>${r.delay > 0 ? html`<span class="bad">+${r.delay}'</span>` : ""}</div>
