@@ -163,8 +163,9 @@ a.tag{min-height:var(--tap);padding:4px 12px;text-decoration:none;color:var(--li
 
 /* Fahrzeuge */
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px;margin-top:10px}
-.tiles a,.tiles span{border-radius:8px;padding:6px 0;text-align:center;font-size:12px;background:var(--soft);color:var(--mu);opacity:.6}
+.tiles a,.tiles span,.tiles button{border:0;font:inherit;border-radius:8px;padding:6px 0;text-align:center;font-size:12px;background:var(--soft);color:var(--mu);opacity:.6}
 .tiles .on{background:var(--info-solid);color:#fff;opacity:1;font-weight:600}
+.fl-tiles{margin:8px 0 4px}.fl-tiles button{opacity:1;color:var(--tx);font-size:14px;padding:10px 0;cursor:pointer}.fl-tiles button.on{color:#fff}
 .pbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:6px 0}.pbar i{display:block;height:100%;background:var(--prog)}
 .v-when{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .v-when>div{display:flex;flex-direction:column;min-width:0;padding:8px 10px;border-radius:12px;background:var(--soft)}.v-when b{font-size:15px}

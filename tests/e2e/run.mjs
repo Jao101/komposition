@@ -1161,6 +1161,25 @@ await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speic
   eq(row.category, "BAT"); eq(row.operator, "ZSG"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Check-in von Hand: Fahrzeug aus Liste wählen statt tippen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']"); await page.waitForSelector("[data-j]");
+  await page.click("[data-change]"); await page.waitForSelector("#late summary"); await page.click("#late summary"); await page.click("[data-manual]");
+  await page.fill("#mfrom", "Gossau SG"); await page.fill("#mto", "Appenzell"); await page.fill("#mop", "AB"); await page.press("#mop", "Tab");
+  ok(await page.isVisible("#fl-ser"), "Liste fehlt");
+  eq(await page.locator("#fl-ser optgroup").first().getAttribute("label"), "AB", "Bahn des Betreibers zuerst");
+  await page.selectOption("#fl-ser", { label: "Walzer (ABe 4/12)" }); await page.waitForSelector(".fl-tiles button");
+  eq(await page.locator(".fl-tiles button").count(), 5);
+  await page.click("[data-fl='ABe 4/12 Walzer 1003']"); await page.click("[data-fl='ABe 4/12 Walzer 1005']"); await page.click("[data-fl='ABe 4/12 Walzer 1005']");
+  eq(await page.inputValue("#nr"), "ABe 4/12 Walzer 1003", "Nummer übernommen");
+  ok(await page.getAttribute("[data-fl='ABe 4/12 Walzer 1003']", "class").then((c) => c.includes("on")), "Kachel markiert");
+  await shot(page, "49-fleet-pick");
+  await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.vehicle_numbers, ["ABe 4/12 Walzer 1003"]); eq(row.vehicle_type, "Walzer"); eq(log.errors, []); await ctx.close();
+});
+
 for (const [cat, mode, kmWanted] of [["B", "road", 7], ["T", "rail", 7], ["M", "rail", 7], ["BAT", "ship", 7], ["IC", "rail", 7], ["GB", null, 5]]) {
   await test(`Linie je Verkehrsmittel: ${cat} → ${mode ?? "Luftlinie, gestrichelt"}`, async () => {
     const { ctx, page, log } = await setup(browser);
