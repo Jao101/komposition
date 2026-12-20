@@ -113,12 +113,16 @@ export function progressOf(t, now = Date.now(), gps = null) {
  * Echte Ankunft speichern: Kurz nach der Ankunft wird die gemessene Verspätung am Ziel in die eigene Fahrt geschrieben
  * (delay_min, details.rt). Nur einmal, nur mit Live-Daten. Die Funktion live-push macht das auch auf dem Server.
  */
+const saving = new Set();
 export async function saveRealDelay(t, now = Date.now()) {
+  if (saving.has(t.id)) return false;
   if (!S.me || t.user_id !== S.me.id || t.details?.rt || !t.arr || liveStops[t.id] == null || liveDelay[t.id] == null) return false;
   const d = Math.max(0, Math.round(liveDelay[t.id])), real = +new Date(t.arr) + d * 6e4;
   if (now < real || now > real + 30 * 6e4) return false;
   const details = { ...(t.details || {}), rt: { d, arr: new Date(real).toISOString(), src: liveInfo[t.id]?.src || "app" } };
-  const { error } = await sb.from("trips").update({ delay_min: d, details }).eq("id", t.id);
+  saving.add(t.id);
+  let error;
+  try { ({ error } = await sb.from("trips").update({ delay_min: d, details }).eq("id", t.id)); } finally { saving.delete(t.id); }
   if (error) return false;
   t.delay_min = d; t.details = details;
   return true;
