@@ -13,7 +13,7 @@ const LIM = "komposition-delay-limit";
 const limit = () => { const v = +localStorage.getItem(LIM); return DELAY_LIMITS.includes(v) ? v : 5; };
 const CALM = "komposition-cal-metric";
 const calMetric = () => { const v = localStorage.getItem(CALM); return CAL_METRICS.some((m) => m[0] === v) ? v : "n"; };
-const UNIT = { n: (v) => `${v} Fahrt${v === 1 ? "" : "en"}`, km: (v) => `${v} km`, min: (v) => `${v} min` };
+const UNIT = { n: (v) => `${v} Fahrt${v === 1 ? "" : "en"}`, km: (v) => `${v} km`, min: (v) => `${v} Min.` };
 function calendarCard(T, year) {
   const m = calMetric(), c = calendar(T, { year, metric: m, today: zurichDate() }), N = c.weeks.length;
   return html`<div class="card"><div class="row"><h3 class="grow">Aktivität${year ? " " + year : ""}</h3><select data-calm aria-label="Anzeige" style="width:auto">${CAL_METRICS.map(([k, l]) => html`<option value="${k}" ${k === m ? "selected" : ""}>${l}</option>`)}</select></div>
@@ -50,7 +50,7 @@ function moreNumbers(s, isMe) {
   const k = (v, unit, label) => html`<div class="kpi"><b>${v}${unit ? html`<small> ${unit}</small>` : ""}</b><span>${label}</span></div>`;
   return html`<div class="kpis">
     ${k(num(s.min / 60, 1), "h", "Unterwegs")}${k(num(s.vehicles.length), "", s.vehicles.length === 1 ? "Fahrzeug" : "Fahrzeuge")}${k(num(s.stations.length), "", s.stations.length === 1 ? "Bahnhof" : "Bahnhöfe")}
-    ${k(num(s.delay), "min", "Verspätung total")}${k(num(s.streak), s.streak === 1 ? "Tag" : "Tage", "Längste Serie")}${isMe ? k(num(s.price), "CHF", "Ausgegeben") : k(num(s.operators.length), "", "Betreiber")}</div>`;
+    ${k(num(s.delay), "Min.", "Verspätung total")}${k(num(s.streak), s.streak === 1 ? "Tag" : "Tage", "Längste Serie")}${isMe ? k(num(s.price), "CHF", "Ausgegeben") : k(num(s.operators.length), "", "Betreiber")}</div>`;
 }
 
 // Eingeklappte Teile (Abschnitte, «Alle Abzeichen») und aufgeklappte Toplisten bleiben beim Neuzeichnen so, wie man sie gelassen hat
@@ -69,7 +69,7 @@ function overview(s, b) {
   const got = b.filter((x) => x.ok), open = b.filter((x) => !x.ok), next = nextGoal(b), L = s.longest, W = s.worstDelay;
   return html`${L ? html`<div class="card list">
       <a class="li tap p-hl" href="#/fahrt/${L.id}"><span class="p-ic" aria-hidden="true">🏆</span><div class="grow"><div class="mu">Längste Fahrt</div><b>${L.from_station} → ${L.to_station}</b><div class="mu">${num(L.km)} km · ${dateDe(L.traveled_on)}</div></div><span class="chev">›</span></a>
-      ${W?.delay_min ? html`<a class="li tap p-hl" href="#/fahrt/${W.id}"><span class="p-ic" aria-hidden="true">🐌</span><div class="grow"><div class="mu">Grösste Verspätung</div><b>+${W.delay_min} min</b><div class="mu">${W.from_station} → ${W.to_station} · ${dateDe(W.traveled_on)}</div></div><span class="chev">›</span></a>` : ""}</div>` : ""}
+      ${W?.delay_min ? html`<a class="li tap p-hl" href="#/fahrt/${W.id}"><span class="p-ic" aria-hidden="true">🐌</span><div class="grow"><div class="mu">Grösste Verspätung</div><b>+${W.delay_min}'</b><div class="mu">${W.from_station} → ${W.to_station} · ${dateDe(W.traveled_on)}</div></div><span class="chev">›</span></a>` : ""}</div>` : ""}
     <div class="card"><h3>Abzeichen · ${got.length} von ${b.length}</h3>
       ${got.length ? html`<div class="badges">${got.map(badge)}</div>` : html`<p class="mu" style="margin:0">Noch keine Abzeichen.</p>`}
       ${next ? html`<div class="p-next"><div class="mu">Nächstes Ziel</div><div class="row"><span class="p-ic" aria-hidden="true">${next.icon}</span><b class="grow">${next.name}</b><span class="mu">${num(next.have)}/${num(next.need)}</span></div><div class="pbar" role="img" aria-label="${next.have} von ${next.need}"><i style="width:${Math.round(next.have / next.need * 100)}%"></i></div></div>` : ""}

@@ -897,7 +897,7 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   ok((await page.textContent("[data-rank='bhf'] [data-allk]")).includes("Weniger"), "Weniger zeigen");
   ok(await page.isVisible("[data-rank='lin']"), "Linien fehlen");
   // Neu zeichnen (andere Anzeige im Kalender) lässt Ranglisten offen
-  await page.selectOption("[data-calm]", "min"); await page.waitForSelector(".cal i[title*=' min']");
+  await page.selectOption("[data-calm]", "min"); await page.waitForSelector(".cal i[title*=' Min.']");
   ok(await page.isVisible("[data-rank='bhf']"), "Ranglisten nach Neuzeichnen zu");
   await page.locator("[data-rank='bhf']").scrollIntoViewIfNeeded(); await shot(page, "10d-profile-rang");
   eq(log.errors, []); await ctx.close();
