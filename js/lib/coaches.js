@@ -32,7 +32,7 @@ export function coachLayout(raw, stop, { dest } = {}) {
       pos: +v.position || 0, nr: v.number ? String(v.number) : "", sector: sectors.join(","), sectors, cls, kind: lok ? "lok" : "wagen",
       closed: !!P.closed, track: at.track || "", len: n0(P.length) || (lok ? 19 : 26),
       seats1, seats2, bikes: n0(P.numberBikeHooks),
-      wheelchair: !!pic.wheelchairPicto || n0(acc.numberWheelchairSpaces) > 0,
+      wheelchair: !!pic.wheelchairPicto || n0(acc.numberWheelchairSpaces) > 0 || !!acc.disabledCompartment,
       family: !!pic.familyZonePicto, business: !!pic.businessZonePicto, stroller: !!pic.strollerPicto || !!P.lowFloorTrolley,
       lowFloor: !!P.lowFloorTrolley, restaurant: cls === "WR" || n0(P.numberRestaurantSpace) > 0,
       gapBefore: at.accessToPreviousVehicle === false,
@@ -50,11 +50,17 @@ export const coachOf = (layout, wagon) => { const w = String(wagon || "").replac
 /**
  * Reihung so drehen, dass Sektor A links ist (wie die Sektortafeln am Perron). Gibt eine neue Liste zurück;
  * gapLeft = kein Durchgang zum Wagen links davon (gapBefore gilt in Formations-Reihenfolge).
+ * Sektoren pro Wagen kommen in den Daten von vorne nach hinten («C,B»); hier werden sie von links nach rechts sortiert.
+ * Fahrtrichtung: Fahrzeug 1 (kleinste Position) ist vorne (geprüft mit echter Reihung und Perron-Anzeige, R1 Delémont).
+ * Die Liste trägt dir = "right" | "left": wohin der Zug auf dem Bild fährt.
  */
 export function sectorOrder(L) {
   const f = L.find((c) => c.sectors[0]), l = [...L].reverse().find((c) => c.sectors[0]);
-  const rev = !!(f && l && f.sectors[0] > l.sectors.at(-1)), D = rev ? [...L].reverse() : [...L];
-  return D.map((c, i) => ({ ...c, gapLeft: i > 0 && (rev ? !!D[i - 1].gapBefore : !!c.gapBefore) }));
+  const mid = (c) => c.sectors.reduce((n, x) => n + x.charCodeAt(0), 0) / c.sectors.length; // Mitte der Sektoren eines Wagens
+  const rev = !!(f && l && f !== l && mid(f) > mid(l)), D = rev ? [...L].reverse() : [...L];
+  const out = D.map((c, i) => { const sectors = [...c.sectors].sort(); return { ...c, sectors, sector: sectors.join(","), gapLeft: i > 0 && (rev ? !!D[i - 1].gapBefore : !!c.gapBefore) }; });
+  out.dir = L.length > 1 ? (rev ? "right" : "left") : null;
+  return out;
 }
 
 /**

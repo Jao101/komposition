@@ -64,3 +64,19 @@ test("trainParts: geteilter Zug nach Ziel gruppiert, sonst leer; fzStops nur Hal
   assert.ok(coachLayout(split, { n: "Chur" }).every((c) => c.endsHere), "in Chur enden alle");
   assert.deepEqual(fzStops(split, [{ n: "Bern" }, { n: "Olten" }, { n: "Zürich HB" }, { n: "Chur" }]).map((s) => s.i), [0, 2, 3]);
 });
+
+// Echte Reihung (R1 Delle ab Delémont, Gleis 2) mit Foto der Perron-Anzeige: A links, Rollstuhl im 2. Fahrzeug von links,
+// Steuerwagen (Fahrzeug 1) rechts vorne, Fahrtrichtung nach rechts.
+import fs from "node:fs";
+test("echte Reihung R1 Delémont stimmt mit der Perron-Anzeige überein", () => {
+  const raw = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-r1-delemont.json", import.meta.url)));
+  const L = sectorOrder(coachLayout(raw, { n: "Delémont" }));
+  assert.deepEqual(L.map((c) => c.pos), [4, 3, 2, 1]);
+  assert.deepEqual(L.map((c) => c.wheelchair), [false, true, false, false]);
+  assert.deepEqual(sectorBand(L).map((b) => b.s), ["A", "B", "C"]);
+  assert.equal(L.dir, "right");
+  assert.equal(L[3].sector, "B,C");
+  // Porrentruy: andere Sektoren, gleiche Richtung
+  const P = sectorOrder(coachLayout(raw, { n: "Porrentruy" }));
+  assert.deepEqual(sectorBand(P).map((b) => b.s), ["B", "C", "D"]); assert.equal(P.dir, "right");
+});

@@ -1,0 +1,212 @@
+{
+ "formations": [
+  {
+   "formationVehicles": [
+    {
+     "position": 1,
+     "number": 0,
+     "vehicleIdentifier": {
+      "typeCodeName": "Bt522(F)"
+     },
+     "vehicleProperties": {
+      "length": 21,
+      "number1class": 0,
+      "number2class": 40,
+      "numberBikeHooks": 0,
+      "lowFloorTrolley": false,
+      "closed": false,
+      "accessibilityProperties": {
+       "disabledCompartment": false,
+       "numberWheelchairSpaces": 0
+      },
+      "pictoProperties": {
+       "bikePicto": false,
+       "businessZonePicto": false,
+       "familyZonePicto": false,
+       "strollerPicto": false,
+       "wheelchairPicto": false
+      },
+      "toStop": {
+       "name": null,
+       "uic": 8718444
+      },
+      "vehicleWillBePutAway": true
+     },
+     "formationVehicleAtScheduledStops": [
+      {
+       "accessToPreviousVehicle": false,
+       "sectors": "C,B",
+       "stopPoint": {
+        "name": "Delémont",
+        "uic": 8500109
+       },
+       "track": "2"
+      },
+      {
+       "accessToPreviousVehicle": false,
+       "sectors": "D,C",
+       "stopPoint": {
+        "name": "Porrentruy",
+        "uic": 8500126
+       },
+       "track": "1"
+      }
+     ]
+    },
+    {
+     "position": 2,
+     "number": 0,
+     "vehicleIdentifier": {
+      "typeCodeName": "B522(F)"
+     },
+     "vehicleProperties": {
+      "length": 16.5,
+      "number1class": 0,
+      "number2class": 48,
+      "numberBikeHooks": 0,
+      "lowFloorTrolley": false,
+      "closed": false,
+      "accessibilityProperties": {
+       "disabledCompartment": false,
+       "numberWheelchairSpaces": 0
+      },
+      "pictoProperties": {
+       "bikePicto": false,
+       "businessZonePicto": false,
+       "familyZonePicto": false,
+       "strollerPicto": false,
+       "wheelchairPicto": false
+      },
+      "toStop": {
+       "name": null,
+       "uic": 8718444
+      },
+      "vehicleWillBePutAway": true
+     },
+     "formationVehicleAtScheduledStops": [
+      {
+       "accessToPreviousVehicle": true,
+       "sectors": "B",
+       "stopPoint": {
+        "name": "Delémont",
+        "uic": 8500109
+       },
+       "track": "2"
+      },
+      {
+       "accessToPreviousVehicle": true,
+       "sectors": "C",
+       "stopPoint": {
+        "name": "Porrentruy",
+        "uic": 8500126
+       },
+       "track": "1"
+      }
+     ]
+    },
+    {
+     "position": 3,
+     "number": 0,
+     "vehicleIdentifier": {
+      "typeCodeName": "B522(F)"
+     },
+     "vehicleProperties": {
+      "length": 16.5,
+      "number1class": 0,
+      "number2class": 31,
+      "numberBikeHooks": 0,
+      "lowFloorTrolley": false,
+      "closed": false,
+      "accessibilityProperties": {
+       "disabledCompartment": true,
+       "numberWheelchairSpaces": 0
+      },
+      "pictoProperties": {
+       "bikePicto": false,
+       "businessZonePicto": false,
+       "familyZonePicto": false,
+       "strollerPicto": false,
+       "wheelchairPicto": false
+      },
+      "toStop": {
+       "name": null,
+       "uic": 8718444
+      },
+      "vehicleWillBePutAway": true
+     },
+     "formationVehicleAtScheduledStops": [
+      {
+       "accessToPreviousVehicle": true,
+       "sectors": "B",
+       "stopPoint": {
+        "name": "Delémont",
+        "uic": 8500109
+       },
+       "track": "2"
+      },
+      {
+       "accessToPreviousVehicle": true,
+       "sectors": "C,B",
+       "stopPoint": {
+        "name": "Porrentruy",
+        "uic": 8500126
+       },
+       "track": "1"
+      }
+     ]
+    },
+    {
+     "position": 4,
+     "number": 0,
+     "vehicleIdentifier": {
+      "typeCodeName": "?522(F)"
+     },
+     "vehicleProperties": {
+      "length": 16.5,
+      "number1class": 0,
+      "number2class": 0,
+      "numberBikeHooks": 0,
+      "lowFloorTrolley": false,
+      "closed": false,
+      "accessibilityProperties": {
+       "disabledCompartment": false,
+       "numberWheelchairSpaces": 0
+      },
+      "pictoProperties": {
+       "bikePicto": false,
+       "businessZonePicto": false,
+       "familyZonePicto": false,
+       "strollerPicto": false,
+       "wheelchairPicto": false
+      },
+      "toStop": {
+       "name": null,
+       "uic": 8718444
+      },
+      "vehicleWillBePutAway": true
+     },
+     "formationVehicleAtScheduledStops": [
+      {
+       "accessToPreviousVehicle": false,
+       "sectors": "B,A",
+       "stopPoint": {
+        "name": "Delémont",
+        "uic": 8500109
+       },
+       "track": "2"
+      },
+      {
+       "accessToPreviousVehicle": false,
+       "sectors": "B",
+       "stopPoint": {
+        "name": "Porrentruy",
+        "uic": 8500126
+       },
+       "track": "1"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
