@@ -1,6 +1,6 @@
-// Live-Seite einer laufenden Fahrt, wie ein Display im Zug: Uhr, nächster Halt, Ankunft, alle Halte, kleine Karte.
-// Die Seite passt sich der Fahrt an: vor der Abfahrt zuerst Wagen und Sektor, unterwegs Meldungen und Halte,
-// kurz vor dem Ziel die Anschlüsse. Wagen, Anschlüsse, Halte und Karte lassen sich einklappen.
+// Live-Seite einer laufenden Fahrt, wie ein Display im Zug: oben Uhr, nächster Halt, Ankunft.
+// Darunter nur, was gerade wichtig ist (Ausfall, Anschluss knapp, Störung), dann Reiter: Halte, Karte, Wagen, Anschluss, Meldungen.
+// Ohne eigene Wahl zeigt der Reiter, was zur Phase passt: vor der Abfahrt Wagen, kurz vor dem Ziel Anschluss, sonst Halte.
 // Läuft flüssig: Uhr, Balken, Kilometer, Countdown und Karte jede Sekunde (Zug gleitet), eigenes GPS bei jedem Punkt,
 // Standorte der anderen in Echtzeit, Live-Daten (Verspätung, Gleis) alle 30 s. Bildschirm bleibt an.
 import { S, tripById } from "../store.js";
@@ -126,16 +126,10 @@ export function liveView(id) {
     const r = (x.user_id === S.me.id && ownPos()?.trip_id === x.id && ownPos()) || locs.find((l) => l.trip_id === x.id);
     return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), v: r.v ?? spd.get(r.user_id)?.v, r } : null;
   };
-  // Einklappbare Karten: Standard je nach Phase der Fahrt; was man selbst auf-/zuklappt, bleibt bis zum Verlassen der Seite.
-  // Karte und Halte merken sich den Zustand dauerhaft (localStorage).
-  const user = {}, openNow = {};
-  let pastOpen = false;
-  const LS = "komp-lv-fold", saved = (() => { try { return JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch { return {}; } })();
-  const isOpen = (k, def) => (openNow[k] = user[k] ?? saved[k] ?? def);
-  const fold = (k, def, title, sum, body, cls = "") => {
-    const o = isOpen(k, def);
-    return html`<div class="card lv-fold ${cls} ${o ? "open" : ""}"><button class="lv-fh" data-fold="${k}" aria-expanded="${o}"><span class="lv-ft">${title}</span><span class="lv-fs ell">${sum}</span><span class="lv-chev" aria-hidden="true">›</span></button>${o ? html`<div class="lv-fb">${body}</div>` : ""}</div>`;
-  };
+  // Reiter: eigene Wahl gilt, solange man auf der Seite ist; sonst je nach Phase
+  let tab = null, shownTab = "stops", pastOpen = false;
+  const TAB_KEY = "komp-lv-tab";
+  try { tab = sessionStorage.getItem(TAB_KEY + id) || null; } catch { /* privat */ }
   // Phase: vor der Abfahrt, unterwegs, kurz vor dem Ziel (15 Min.), angekommen
   const phaseOf = (p, arr, now) => (p.status === "before" ? "before" : p.status === "arrived" ? "arrived" : arr - now <= 15 * 6e4 ? "soon" : "run");
   const staleOf = (x, p, now) => {
@@ -189,43 +183,52 @@ export function liveView(id) {
       <div class="lv-prog"><i id="lvbar" style="width:${D.bar}"></i></div>
       <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div>
       <div class="lv-dest">${p.status === "arrived" ? html`Angekommen ${hm(arr, arrTz(x))} ${late}` : html`Ziel <b>${x.to_station}</b> ${hm(arr, arrTz(x))} ${late} · noch <b data-dyn="left">${D.left}</b>`}</div>
+      ${mates.length ? html`<div class="lv-sm lv-mates">🤝 mit ${mates.join(", ")}</div>` : ""}
       <div class="lv-sm lv-fresh"><span data-dyn="fresh">${D.fresh}</span><span class="lv-stale" data-dyn="stale">${D.stale}</span></div></div>`;
 
-    // Karten darunter, je nach Phase geordnet
+    // Darunter nur, was jetzt wichtig ist; alles andere in Reitern
     const banners = html`${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && !before ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}`;
-    // Meldungen zum Zug (Fahrplandienst) und Störungen auf der Strecke (SIRI-SX), ohne Doppelte
+    // Meldungen zum Zug (Fahrplandienst) und Störungen auf der Strecke (SIRI-SX), ohne Doppelte, ohne Lifte unterwegs
     const sxs = p.status !== "arrived" ? sxForTrip(sxNow(Math.max(Date.now(), Date.parse(x.dep) || 0)), x, lineNo(x)) : [];
-    const M = [...(p.info?.situations || []).map((m) => ({ t: m.summary, d: m.detail })), ...sxs.map((m) => ({ t: m.title, d: [m.consequence, m.duration].filter(Boolean).join(" ") || m.text, sx: true }))]
+    const M = [...(p.info?.situations || []).map((m) => ({ t: m.summary, d: m.detail })), ...sxs.map((m) => ({ t: m.title, d: [m.consequence, m.duration].filter(Boolean).join(" ") || m.text, lift: m.lift }))]
       .filter((m, i, a) => m.t && a.findIndex((o) => o.t === m.t) === i);
-    const msgs = M.length ? html`<div class="card lv-msg"><h3>⚠ Meldungen</h3>${M.map((m) => html`<div style="margin-top:6px"><b>${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>` : "";
+    const bigM = M.filter((m) => !m.lift);
     const F = p.status !== "arrived" ? fzInfo(x, p) : null;
-    const wagons = F ? fold("fz", phase === "before", "Wagen", F.sum, F.body, "lv-fz") : "";
-    let conns = "";
-    if (own && p.status !== "arrived") {
-      const c = myConn(x, arr), near = arr - now < 90 * 6e4;
-      if (c) { const I = c.s !== "ok" && near ? connInfo(x, arr, now) : null; conns = html`${myConnCard(x, c)}${I ? fold("alt", phase === "soon", "Alternativen", I.sum, I.body, "lv-conn") : ""}`; }
-      else if (near) { const I = connInfo(x, arr, now); conns = I ? fold("conn", phase === "soon", "Anschlüsse", I.sum, I.body, "lv-conn") : ""; }
-    }
-    const together = mates.length ? html`<div class="card mu">🤝 ${mates.join(", ")} ${mates.length > 1 ? "sind" : "ist"} auch in diesem Zug</div>` : "";
-    const mid = phase === "before" ? html`${banners}${wagons}${msgs}${conns}${together}`
-      : phase === "soon" ? html`${banners}${conns}${wagons}${msgs}${together}`
-        : html`${banners}${msgs}${conns}${wagons}${together}`;
+    const c = own && p.status !== "arrived" ? myConn(x, arr) : null, near = arr - now < 90 * 6e4;
+    const I = own && p.status !== "arrived" && near && (!c || c.s !== "ok") ? connInfo(x, arr, now) : null;
+    const hints = [
+      c && c.s !== "ok" ? html`<button class="lv-hint ${c.s}" data-tab="conn"><span>⚠</span><span class="grow">Anschluss nach ${c.n.to_station}: <b>${c.cancelled ? "fällt aus" : CONN_TEXT[c.s]}</b>${c.buf >= 0 && !c.cancelled ? ` (${c.buf} Min.)` : ""}</span><span class="mu">›</span></button>` : "",
+      bigM.length ? html`<button class="lv-hint" data-tab="msg"><span>⚠</span><span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
+    ].filter(Boolean);
+    const mid = html`${banners}${hints}`;
+
+    // Reiter (nur die, die etwas zeigen)
+    const T = [["stops", "Halte"], ["map", "Karte"], F && ["fz", "Wagen"], (c || I) && ["conn", c ? "Anschluss" : "Anschlüsse"], M.length && ["msg", `Meldungen ${M.length}`]].filter(Boolean);
+    const auto = phase === "before" && F ? "fz" : phase === "soon" && (c || I) ? "conn" : "stops";
+    const cur = T.some(([k]) => k === tab) ? tab : auto;
+    shownTab = cur;
+    const tabs = html`<div class="seg lv-tabs" role="tablist">${T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${k === cur}" data-tab="${k}">${l}</button>`)}</div>`;
 
     // Halte: vorbeigefahrene bis auf den letzten einklappen
     const nPast = p.status === "running" && p.next >= 3 ? p.next - 1 : 0, hidePast = nPast > 0 && !pastOpen; // erst ab zwei früheren Halten
-    const stopsSum = p.status === "arrived" ? `${S0.length} Halte` : before ? `${S0.length} Halte` : html`${p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt"}`;
-    const rows = html`${nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${!hidePast}">${hidePast ? (nPast === 1 ? "1 früheren Halt anzeigen" : `${nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${S0.map((s, i) => {
-      const passed = p.status === "arrived" || (!before && i < p.next), cur = !before && p.status !== "arrived" && i === p.next;
+    const stopsSum = p.status === "arrived" || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt";
+    const rows = () => html`<div class="mu lv-psum">${stopsSum}</div>${nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${!hidePast}">${hidePast ? (nPast === 1 ? "1 früheren Halt anzeigen" : `${nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${S0.map((s, i) => {
+      const passed = p.status === "arrived" || (!before && i < p.next), here = !before && p.status !== "arrived" && i === p.next;
       const plan = i === 0 && x.dep ? +new Date(x.dep) : i === last && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0;
-      return html`${cur ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${cur ? "cur" : ""}"${hidePast && i < nPast ? " hidden" : ""}>
+      return html`${here ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${here ? "cur" : ""}"${hidePast && i < nPast ? " hidden" : ""}>
         <span class="lv-t">${Number.isFinite(plan) ? hm(plan, z(i)) : ""}${d > 0 ? html`<b class="bad">${hm(p.eta[i], z(i))}</b>` : ""}</span>
         <span class="lv-dot"></span><b class="grow ${p.gone[i] ? "gone" : ""}">${s.n}${p.gone[i] ? html` <span class="lv-gone">fällt aus</span>` : ""}</b>${p.platforms[i] && !p.gone[i] ? (p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i] ? html`<span class="bad" title="Gleisänderung">Gl. ${p.platforms[i]} <s class="mu">${p.platformPlan[i]}</s></span>` : html`<span class="mu">Gl. ${p.platforms[i]}</span>`) : ""}</div>`;
     })}</div>`;
-    const rest = fold("stops", true, "Halte", stopsSum, rows, "lv-halte");
+    const pane = cur === "stops" ? html`<div class="card lv-pane lv-halte">${rows()}</div>`
+      : cur === "fz" ? html`<div class="card lv-pane lv-fz"><div class="lv-psum">${F.sum}</div>${F.body}</div>`
+        : cur === "conn" ? html`<div class="stack lv-conn">${c ? myConnCard(x, c) : ""}${I ? html`<div class="card lv-pane lv-alt"><h3>${c ? "Alternativen" : "Anschlüsse"}</h3>${I.body}</div>` : ""}</div>`
+          : cur === "msg" ? html`<div class="card lv-pane lv-msg">${M.map((m) => html`<div class="lv-m1"><b>${m.lift ? "♿ " : ""}${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>`
+            : "";
+    const rest = html`${tabs}${pane}`;
 
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
-    const foot = html`<div class="lv-acts">${own ? html`<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : ""}<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a></div>`;
+    const foot = html`<div class="lv-acts">${own ? html`<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 
@@ -252,13 +255,12 @@ export function liveView(id) {
     else if (p.point && !map.getBounds().pad(-0.15).contains(p.point)) map.panTo(p.point);
   }
 
-  const mapOpen = () => isOpen("map", true);
   return {
     back: "#/", title: "Live", keepScroll: true, busy: () => true,
     html: () => {
-      const P = body(), mo = mapOpen();
+      const P = body();
       return html`<div class="stack lv"><div id="lvtop" class="stack">${P.top}</div><div id="lvmid" class="stack">${P.mid}</div><div id="lvrest" class="stack">${P.rest}</div>
-        <div class="card lv-fold lv-mapc ${mo ? "open" : ""}" style="padding:0;overflow:hidden"><button class="lv-fh" data-fold="map" aria-expanded="${mo}"><span class="lv-ft">Karte</span><span class="lv-fs ell mu" data-dyn="src"></span><span class="lv-chev" aria-hidden="true">›</span></button><div id="lvmap" class="map" style="height:220px;border-radius:0"></div></div>
+        <div class="card lv-mapc" ${shownTab === "map" ? "" : "hidden"} style="padding:0;overflow:hidden"><div id="lvmap" class="map" style="height:320px;border-radius:0"></div><div class="lv-sm mu lv-msrc" data-dyn="src"></div></div>
         <div id="lvfoot">${P.foot}</div></div>`;
     },
     refresh(main) { paint(main); },
@@ -281,13 +283,15 @@ export function liveView(id) {
           if (k === "top") { // Balken gleitet weiter statt zu springen
             const w = box.querySelector("#lvbar")?.style.width; box.innerHTML = h; const bar = box.querySelector("#lvbar");
             if (bar && w) { const nw = bar.style.width; bar.style.width = w; requestAnimationFrame(() => { bar.style.width = nw; }); }
-          } else if (k === "mid") { // Perron-Ansicht: Scroll-Position behalten, sonst eigener Wagen in die Mitte
+          } else if (k === "rest") { // Perron-Ansicht: Scroll-Position behalten, sonst eigener Wagen in die Mitte
             const w0 = box.querySelector(".pf-wrap")?.scrollLeft; box.innerHTML = h;
             const w = box.querySelector(".pf-wrap"), me = w?.querySelector(".pf-car.me");
             if (w && w0 != null) w.scrollLeft = w0;
             else if (w && me) w.scrollLeft = me.offsetLeft - w.clientWidth / 2 + me.offsetWidth / 2;
           } else box.innerHTML = h;
         }
+        const mc = m.querySelector(".lv-mapc");
+        if (mc && mc.hidden !== (shownTab !== "map")) { mc.hidden = shownTab !== "map"; if (!mc.hidden && window.L) { map?.invalidateSize(); drawMap(m); } }
         fast(m);
       };
       // jede Sekunde: nur die Zahlen, den Balken und die Karte
@@ -315,16 +319,12 @@ export function liveView(id) {
         if (!stop) paint0();
       };
       main.addEventListener("click", (e) => {
-        const fs = e.target.closest("[data-fzs]"), car = e.target.closest("[data-car]"), fo = e.target.closest("[data-fold]");
-        if (fo) {
-          const k = fo.dataset.fold, o = !openNow[k]; user[k] = o; openNow[k] = o;
-          if (k === "map" || k === "stops") { saved[k] = o; try { localStorage.setItem(LS, JSON.stringify(saved)); } catch { /* privat */ } }
-          if (k === "map") { // Karte wird nie neu aufgebaut: nur ein- und ausblenden
-            const card = fo.closest(".lv-mapc"); card.classList.toggle("open", o); fo.setAttribute("aria-expanded", String(o));
-            if (o) { if (map) map.invalidateSize(); drawMap(main); }
-            return;
-          }
-          return paint0();
+        const fs = e.target.closest("[data-fzs]"), car = e.target.closest("[data-car]"), tb = e.target.closest("[data-tab]");
+        if (tb) {
+          tab = tb.dataset.tab; try { sessionStorage.setItem(TAB_KEY + id, tab); } catch { /* privat */ }
+          paint0();
+          if (tb.classList.contains("lv-hint")) main.querySelector(".lv-tabs")?.scrollIntoView({ block: "start", behavior: "smooth" });
+          return;
         }
         if (e.target.closest("[data-past]")) { pastOpen = !pastOpen; return paint0(); }
         if (fs) { fz.sel = +fs.dataset.fzs; fz.car = null; return paint0(); }
