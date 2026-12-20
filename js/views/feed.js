@@ -144,7 +144,7 @@ export function feedView(initial = "feed") {
       const liveTick = async () => {
         if (document.hidden || !main.isConnected) return;
         const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
-        act.forEach((t) => { refreshDelay(t, paintLive); saveRealDelay(t); }); // nach der Ankunft: echte Verspätung speichern
+        act.forEach((t) => { refreshDelay(t, () => { paintLive(); saveRealDelay(t); }); saveRealDelay(t); }); // nach der Ankunft: echte Verspätung speichern
         if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         paintLive();
       };
