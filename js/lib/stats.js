@@ -1,4 +1,4 @@
-import { minutes } from "./format.js";
+import { minutes, lineNo } from "./format.js";
 import { typeOf } from "./types.js";
 import { count, uniq } from "./util.js";
 
@@ -74,7 +74,7 @@ const BUCKETS = [["Pünktlich", 0, 0], ["1–4 Min.", 1, 4], ["5–9 Min.", 5, 9
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 
 /** Linie für die Statistik: «S 7», «IR 36»; lange Zugnummern (EC 123, Zug 18566) zählen nur mit der Gattung. */
-export const lineKey = (t) => { const c = String(t.category || "").trim(), n = String(t.details?.line || t.train || "").trim(); return c ? (/^\d{1,3}$/.test(n) ? `${c} ${n}` : c) : ""; };
+export const lineKey = (t) => { const c = String(t.category || "").trim(), n = lineNo(t); return c ? (n ? `${c} ${n}` : c) : ""; };
 /** Pünktlichkeits-Wert: Anteil der Fahrten, die weniger als `limit` Minuten Verspätung hatten. */
 export function punctuality(trips, limit = 5) {
   const D = trips.map((t) => Math.max(0, +t.delay_min || 0));

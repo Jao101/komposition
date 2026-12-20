@@ -61,3 +61,13 @@ test("Live-Mitteilung: vor Abfahrt, unterwegs, angekommen", () => {
   assert.match(tickerOf(tr, live(4), T + 36 * 6e4).body, /^Angekommen in Zürich HB \d\d:\d\d \(\+4'\)$/);
   assert.equal(tickerOf(tr, live(4), T + 60 * 6e4), null);
 });
+
+import { lineText } from "../../supabase/functions/live-push/watch.js";
+test("live-push: Linie wie in der App (details.line, keine Zugnummer)", () => {
+  assert.equal(lineText({ category: "S", train: "18566", details: { line: "7" } }), "S 7");
+  assert.equal(lineText({ category: "S", train: "S 7" }), "S 7");
+  assert.equal(lineText({ category: "S", train: "18566" }), "S");
+  assert.equal(lineText({ category: "B", train: "880" }), "B 880");
+  assert.equal(lineText({ category: "EC", train: "164" }), "EC 164");
+  assert.equal(lineText({}), "");
+});

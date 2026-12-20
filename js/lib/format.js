@@ -51,15 +51,19 @@ export const lineKind = (cat) => {
   const c = String(cat || "").toUpperCase();
   return FERN.includes(c) ? "ic" : c.startsWith("S") ? "s" : ["RE", "PE"].includes(c) ? "re" : ["IR", "IRE"].includes(c) ? "ir" : "";
 };
+// Schweizer Bahn-Gattungen mit kurzen Liniennummern: hier ist eine Nummer ab drei Ziffern («18566») die Zugnummer, nicht die Linie.
+const RUN = ["S", "SN", "R", "RE", "PE", "IR", "IRE", "IC"];
 /**
- * Text der Linie einer Fahrt oder Abfahrt: Gattung + Liniennummer.
- * Liniennummer: t.line, sonst details.line (beim Einchecken gespeichert), sonst t.train, wenn es keine reine Zugnummer
- * (drei und mehr Ziffern, z. B. «18566») ist. Steht die Gattung schon in der Nummer («S 7»), kommt sie nicht doppelt.
+ * Liniennummer einer Fahrt oder Abfahrt ohne Gattung: t.line, sonst details.line (beim Einchecken gespeichert), sonst t.train –
+ * ausser bei Schweizer Zügen eine reine Zugnummer. Busse, Trams und internationale Züge behalten ihre Nummer (B 880, EC 164).
+ * Steht die Gattung schon in der Nummer («S 7»), wird sie abgeschnitten.
  */
-export function lineLabel(t) {
+export function lineNo(t) {
   const c = String(t?.category || "").trim();
   let l = String(t?.line || t?.details?.line || "").trim();
-  if (!l && t?.train && !/^\d{3,}$/.test(String(t.train).trim())) l = String(t.train).trim();
+  if (!l && t?.train) { const n = String(t.train).trim(); if (!(/^\d{3,}$/.test(n) && RUN.includes(c.toUpperCase()))) l = n; }
   if (c && l.toUpperCase().startsWith(c.toUpperCase())) l = l.slice(c.length);
-  return c + l.replace(/\s+/g, "");
+  return l.replace(/\s+/g, "");
 }
+/** Text der Linie: Gattung + Liniennummer («S7», «IC5», «B880»). */
+export function lineLabel(t) { return String(t?.category || "").trim() + lineNo(t); }

@@ -6,6 +6,15 @@ import { connStatus } from "./connections.js";
 const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
 const late = (plan, est) => (plan && est ? Math.max(0, Math.round((Date.parse(est) - Date.parse(plan)) / 6e4)) : null);
 const MIN = 6e4;
+// Linie wie in der App (js/lib/format.js lineNo): details.line, sonst train – bei Schweizer Zügen ohne reine Zugnummer.
+const RUN = ["S", "SN", "R", "RE", "PE", "IR", "IRE", "IC"];
+export function lineText(t) {
+  const c = String(t?.category || "").trim();
+  let l = String(t?.details?.line || "").trim();
+  if (!l && t?.train) { const n = String(t.train).trim(); if (!(/^\d{3,}$/.test(n) && RUN.includes(c.toUpperCase()))) l = n; }
+  if (c && l.toUpperCase().startsWith(c.toUpperCase())) l = l.slice(c.length).trim();
+  return [c, l.replace(/\s+/g, "")].filter(Boolean).join(" ");
+}
 const hm = (ms) => new Date(ms).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
 
 export function liveEvents(trip, live, prev, now = Date.now()) {
@@ -50,7 +59,7 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
 export function connWatch({ t, n, ae, de, plA, plB, prev, alts = [], now = Date.now() }) {
   const plan = Math.floor((Date.parse(n.dep) - Date.parse(t.arr)) / MIN), buf = Math.floor((de - ae) / MIN);
   const s = connStatus(buf, Number.isFinite(plan) ? plan : 5), msgs = [];
-  const label = `${[n.category, n.train].filter(Boolean).join(" ")} nach ${n.to_station}`.trim(), at = n.from_station;
+  const label = `${lineText(n)} nach ${n.to_station}`.trim(), at = n.from_station;
   const gl = plB && plA ? ` (Gleis ${plB} → ${plA})` : plA ? ` (ab Gleis ${plA})` : "";
   if (now < ae && s !== (prev?.s ?? "ok")) {
     if (s === "knapp") msgs.push({ kind: "conn", title: `Anschluss knapp: ${label}`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}.` });
@@ -72,7 +81,7 @@ export function tickerOf(trip, live, now = Date.now()) {
   const A = calls[iA], B = calls[iB], est = (c, k) => Date.parse(c[k + "Est"] || c[k]);
   const depEst = est(A, "dep"), arrEst = est(B, "arr") || est(B, "dep"), dB = late(B.arr, B.arrEst) ?? 0;
   if (!Number.isFinite(depEst) || !Number.isFinite(arrEst) || now < depEst - 10 * MIN || now > arrEst + 15 * MIN) return null;
-  const title = `${[trip.category, trip.train].filter(Boolean).join(" ") || "Fahrt"} → ${b}`;
+  const title = `${lineText(trip) || "Fahrt"} → ${b}`;
   const lateTxt = (c, k) => { const d = late(c[k], c[k + "Est"]); return d > 0 ? ` (+${d}')` : ""; };
   let body;
   if (now >= arrEst) body = `Angekommen in ${b} ${hm(arrEst)}${dB > 0 ? ` (+${dB}')` : ""}`;
