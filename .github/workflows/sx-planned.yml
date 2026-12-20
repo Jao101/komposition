@@ -1,0 +1,42 @@
+name: Geplante Störungen
+
+# Stündlich die geplanten Störungen (SIRI-SX, opentransportdata.swiss, öffentlich, ohne Schlüssel) holen,
+# klein machen (scripts/sx-planned.mjs) und als sx-planned.json auf den Branch «sx-data» legen.
+# Der Branch hat immer nur einen Commit (wird jedes Mal überschrieben). App und Edge Function «disruptions» lesen
+# https://raw.githubusercontent.com/Jao101/komposition/sx-data/sx-planned.json
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sx-planned
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Herunterladen und klein machen
+        run: mkdir -p out && node --max-old-space-size=4096 scripts/sx-planned.mjs out/sx-planned.json
+      - name: Auf Branch sx-data legen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          printf '# Geplante Störungen\n\nAutomatisch erzeugt von .github/workflows/sx-planned.yml (main). Quelle der Rohdaten: opentransportdata.swiss (Ereignisdaten öV, SIRI-SX).\n' > README.md
+          git init -q -b sx-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sx-planned.json README.md
+          git commit -qm "Geplante Störungen $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:sx-data

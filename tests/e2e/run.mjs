@@ -131,6 +131,13 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     (log.sxHits ||= []).push(1);
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/xml" }, body: xml });
   });
+  // Geplante Störungen (Datei der GitHub Action, Branch sx-data): aufgezeichnet, Zeiten auf «jetzt» verschoben. log.sxpEdit(json) kann sie ändern.
+  await page.route("https://raw.githubusercontent.com/**", (route) => {
+    const j = FX("sx-planned.json"), d = Date.now() - j.at, sh = (t) => (t && t < Date.parse("2400-01-01") ? t + d : t);
+    j.at += d; for (const x of j.list) { x.from = sh(x.from); x.to = sh(x.to); x.updated = sh(x.updated); x.periods = x.periods.map((p) => p.map(sh)); }
+    (log.sxpHits ||= []).push(1);
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.sxpEdit ? log.sxpEdit(j) : j) });
+  });
   if (offline) await ctx.setOffline(true);
   return { ctx, page, log };
 }
@@ -1527,6 +1534,25 @@ await test("Störungen: Seite mit Suche und Liften, Feed-Hinweis, Tafel-Banner, 
   await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
   await page.waitForFunction(() => document.querySelector(".lv-msg")?.textContent.includes("Lausanne - Genève"), null, { timeout: 8000 });
   await shot(page, "sx-live");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Geplante Störungen: Tab «Geplant» mit Zeiten, Live-Meldung zur Baustelle", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Sonceboz-Sombeval", 47.196, 7.172, iso(-10)), st("Tavannes", 47.220, 7.198, iso(5)), st("Moutier", 47.279, 7.372, iso(20))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), from_station: "Sonceboz-Sombeval", to_station: "Moutier", stops, route: stops.map((s) => s.c) }));
+  await page.goto(BASE + "#/stoerungen"); await page.waitForSelector("[data-sxtab='geplant']");
+  await page.click("[data-sxtab='geplant']"); await page.waitForSelector(".sx-card");
+  const txt = (await page.textContent("main")).replace(/\s+/g, " ");
+  ok(/Geplant \(6\)/.test(txt), "Anzahl: " + txt.slice(0, 200));
+  ok(txt.includes("Beschränkter Platz für Reisegepäck") && txt.includes("weitere Male"), "mehrere Zeiten: " + txt.slice(0, 600));
+  ok(txt.includes("bis auf Weiteres") || txt.includes("bis "), "Dauer fehlt");
+  ok(txt.includes("🚧"), "Baustellen-Zeichen");
+  await shot(page, "sxp-geplant");
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
+  await page.waitForFunction(() => document.querySelector(".lv-msg")?.textContent.includes("Unterbruch Sonceboz-Sombeval - Moutier"), null, { timeout: 8000 });
+  await shot(page, "sxp-live");
   eq(log.errors, []); await ctx.close();
 });
 

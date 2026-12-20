@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseSx, sxForTrip, sxAtStop, sxForJourney, uicOf, frequentStops } from "../../js/lib/sx.js";
+const eq = assert.deepEqual;
 
 const XML = readFileSync("tests/fixtures/sx-unplanned.xml", "utf8");
 const NOW = Date.parse("2026-12-20T14:20:00Z");
@@ -57,4 +58,27 @@ test("pushPlan: laufende Fahrt, oft gefahrener Bahnhof (nur neue Störungen), je
   assert.equal(pushPlan(L, [old(1), old(2), old(3)], NOW + 3 * 36e5).length, 0, "alte Störung am Bahnhof: keine Meldung");
   assert.equal(pushPlan(L, [old(1), old(2)], NOW, { fresh: 365 * 864e5 }).length, 0, "erst ab 3 Fahrten");
   const m = pushText(P[0]); assert.match(m.title, /Genève/); assert.match(m.body, /Morges → Genève/); assert.equal(m.url, "./#/live/7");
+});
+
+test("geplante: Zeiträume, sxAt, sxBetween", async () => {
+  const { sxAt, sxBetween } = await import("../../js/lib/sx.js");
+  const U = parseSx(XML, NOW);
+  assert.ok(U.every((x) => x.planned === false && x.periods.length >= 1), "ungeplant mit periods");
+  const P = JSON.parse(readFileSync(new URL("../fixtures/sx-planned.json", import.meta.url), "utf8")).list;
+  const zer = P.find((x) => x.title.includes("Reisegepäck"));
+  eq(sxAt([zer], Date.parse("2026-12-21T12:00:00Z")).length, 0, "zwischen den Zeiten");
+  const on = sxAt([zer], Date.parse("2026-12-22T14:35:00Z"))[0];
+  eq(new Date(on.from).toISOString(), "2026-12-22T14:30:00.000Z", "from = Zeitraum, der gilt");
+  eq(sxBetween(P, Date.parse("2026-12-23T09:00:00Z"), Date.parse("2026-12-23T10:00:00Z")).map((x) => x.title.slice(0, 12)).sort(), ["Spreitenbach", "Unterbruch I", "Unterbruch S"]);
+});
+
+test("Vorabend-Push: nur was morgen neu beginnt, an oft gefahrenen Bahnhöfen", async () => {
+  const { eveningPlan, eveningText, zurichHour } = await import("../../supabase/functions/disruptions/plan.js");
+  const P = JSON.parse(readFileSync(new URL("../fixtures/sx-planned.json", import.meta.url), "utf8")).list;
+  const at = Date.parse("2026-12-20T18:30:00Z"); eq(zurichHour(at), 19);
+  const t = (u, from, to) => ({ user_id: u, from_station: from, to_station: to });
+  const T = [t("a", "Visp", "Zermatt"), t("a", "Zermatt", "Visp"), t("a", "Täsch", "Zermatt"), t("b", "Moutier", "Biel/Bienne"), t("b", "Moutier", "Biel/Bienne"), t("b", "Biel/Bienne", "Moutier")];
+  const E = eveningPlan(P, T, at);
+  eq(E.map((e) => [e.user_id, e.sx.title]), [["a", "Beschränkter Platz für Reisegepäck"]], "Moutier läuft schon länger: keine Meldung");
+  const m = eveningText(E[0]); assert.match(m.title, /^🚧 Morgen: Beschränkter Platz/); assert.match(m.body, /^Ab 15:30/);
 });

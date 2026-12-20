@@ -31,15 +31,19 @@ const CAUSE = {
  * SIRI-SX-Antwort → Liste von Störungen:
  * { id, title, reason, consequence, advice, duration, text, cause, causeText, operator, lift, resolved, from, to, updated,
  *   lines: ["9"], stops: [{ ref: "8501120", n: "Lausanne" }], journeys: ["ch:1:sjyid:100001:1708-001"], link }
- * Nur aktuelle (Gültigkeit jetzt) und nicht abgeschlossene. now: ms.
+ * Nur aktuelle (Gültigkeit jetzt bis now+ahead, Standard 6 Stunden) und nicht abgeschlossene. now: ms.
+ * Dazu planned (Baustelle, Fahrplanänderung) und periods: [[von, bis], …] (ms, bis kann null sein = offen).
  */
-export function parseSx(xml, now = Date.now()) {
+export function parseSx(xml, now = Date.now(), { ahead = 6 * 36e5 } = {}) {
   const out = [];
   for (const e of blocks(strip(xml), "PtSituationElement")) {
     const progress = val(e, "Progress");
     if (progress === "closed") continue;
-    const vp = first(e, "ValidityPeriod") || "", from = Date.parse(val(vp, "StartTime")) || null, to = Date.parse(val(vp, "EndTime")) || null;
-    if ((from && from > now + 6 * 36e5) || (to && to < now)) continue;
+    // Gültigkeit: oft mehrere Zeiträume (z. B. jede Nacht). Nur die, die jetzt bis now+ahead berühren (höchstens 20).
+    const periods = blocks(e, "ValidityPeriod").map((vp) => [Date.parse(val(vp, "StartTime")) || null, Date.parse(val(vp, "EndTime")) || null])
+      .filter(([f, t]) => !(f && f > now + ahead) && !(t && t < now)).sort((a, b) => (a[0] || 0) - (b[0] || 0)).slice(0, 20);
+    if (!periods.length) continue;
+    const [from, to] = periods[0];
     // Text: Grösse S für den Titel, L für die Details (Deutsch); sonst Summary/Description oben
     const tcs = blocks(e, "TextualContent"), size = (s) => tcs.find((t) => val(t, "TextualContentSize") === s);
     const S = size("S") || tcs[0] || "", L = size("L") || size("M") || S;
@@ -60,6 +64,7 @@ export function parseSx(xml, now = Date.now()) {
       text: de(e, "Description"),
       cause, causeText: CAUSE[cause] ?? "", operator: val(first(e, "Source"), "Name"), lift: cause === "liftFailure",
       resolved: progress === "closing" || /^aufgehoben/i.test(title),
+      planned: /<Planned>true</.test(e), periods,
       from, to, updated: Date.parse(val(e, "VersionedAtTime")) || from,
       lines: [...new Set(vals(aff, "PublishedLineName"))], stops: [...stops.values()], journeys: [...new Set(vals(aff, "DatedVehicleJourneyRef"))],
       link: (val(first(L, "InfoLink"), "Uri") || "").replace(/^http:/, "https:"),
@@ -67,6 +72,22 @@ export function parseSx(xml, now = Date.now()) {
   }
   return out.sort((a, b) => (a.resolved - b.resolved) || (a.lift - b.lift) || (b.updated || 0) - (a.updated || 0));
 }
+
+/**
+ * Störungen, die zum Zeitpunkt t gelten (Standard jetzt). from/to zeigen dann den Zeitraum, der gilt.
+ * Für geplante Störungen aus der kompakten Datei (gelten oft nur nachts oder an einzelnen Tagen).
+ */
+export function sxAt(list, t = Date.now()) {
+  const out = [];
+  for (const x of list || []) {
+    const P = x.periods?.length ? x.periods : [[x.from, x.to]], p = P.find(([f, e]) => (!f || f <= t) && (!e || e >= t));
+    if (p) out.push(p[0] === x.from && p[1] === x.to ? x : { ...x, from: p[0], to: p[1] });
+  }
+  return out;
+}
+
+/** Geplante Störungen, die zwischen a und b beginnen oder gelten (z. B. morgen). */
+export const sxBetween = (list, a, b) => (list || []).filter((x) => (x.periods?.length ? x.periods : [[x.from, x.to]]).some(([f, e]) => (!f || f < b) && (!e || e > a)));
 
 const sameStop = (s, q) => (s.ref && q.ref && String(q.ref).slice(-5) === s.ref.slice(-5)) || (!!s.n && !!q.n && key(s.n) === key(q.n));
 const hits = (sx, stops) => stops.filter((q) => sx.stops.some((s) => sameStop(s, q)));

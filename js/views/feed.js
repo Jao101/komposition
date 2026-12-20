@@ -8,7 +8,7 @@ import { followingIds } from "../follows.js";
 import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
-import { sxList, sxLoad, sxReady } from "../sx.js";
+import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
@@ -42,7 +42,7 @@ const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position 
 function sxBlock() {
   if (!sxReady()) return html`<div class="sxblock"></div>`;
   const L = sxList(), now = Date.now(), my = frequentStops(mine(), 2).slice(0, 20);
-  const onTrip = mine().filter((t) => isActive(t, now)).flatMap((t) => sxForTrip(L, t, lineNo(t)));
+  const onTrip = mine().filter((t) => isActive(t, now)).flatMap((t) => sxForTrip(sxNow(), t, lineNo(t)));
   const atMine = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
   const top = [...new Set([...onTrip, ...atMine])];
   const n = L.filter((x) => !x.resolved && !x.lift).length;
