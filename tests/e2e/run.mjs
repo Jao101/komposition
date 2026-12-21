@@ -393,6 +393,35 @@ await test("Feed: Reihenfolge nach Fahrzeit, nachgetragene Fahrt am richtigen Ta
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Jahresrückblick: Hinweis im Feed, Karten durchblättern, als Bild speichern, Hinweis ausblenden", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));
+  log.trips.unshift(mk({ id: 81, from_station: "Zürich HB", to_station: "Genève", km: 277, traveled_on: "2026-07-04", dep: "2026-07-04T06:02:00Z", arr: "2026-07-04T08:50:00Z", vehicle_numbers: ["502 015"] }),
+    mk({ id: 82, from_station: "Zürich HB", to_station: "Genève", km: 277, traveled_on: "2026-07-05", dep: "2026-07-05T16:02:00Z", arr: "2026-07-05T18:50:00Z", vehicle_numbers: ["502 015"] }));
+  await page.goto(BASE); await page.waitForSelector(".rv-banner");
+  ok((await page.textContent(".rv-banner")).includes("Dein Jahr 2026"), "Hinweis im Feed");
+  await page.click(".rv-banner a"); await page.waitForSelector(".rv-s");
+  eq(await page.evaluate(() => location.hash), "#/rueckblick/2026");
+  const all = (await page.textContent(".rv-track")).replace(/\s+/g, " ");
+  ok(all.includes("Zürich HB → Genève") && all.includes("Lieblingsstrecke") && all.includes("502 015"), "Lieblingsstrecke und Fahrzeug: " + all.slice(0, 300));
+  ok(all.includes("Früheste Abfahrt"), "früheste Abfahrt: " + all.slice(all.indexOf("Rhythmus"), all.indexOf("Rhythmus") + 200));
+  await shot(page, "rueckblick-1");
+  const n = await page.locator(".rv-s").count(); ok(n >= 6, "mindestens 6 Karten: " + n);
+  await page.click("[data-rvgo='1']"); await page.waitForFunction(() => document.querySelectorAll(".rv-dots i")[1]?.classList.contains("on"));
+  await page.evaluate(() => { const t = document.querySelector(".rv-track"); t.scrollLeft = t.scrollWidth; });
+  await page.evaluate(() => { navigator.canShare = undefined; });
+  await page.waitForTimeout(400); await shot(page, "rueckblick-ende");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-rvshare]")]);
+  eq(dl.suggestedFilename(), "komposition-2026.png");
+  if (SHOTS) await dl.saveAs(path.join(SHOTS, "rueckblick-bild.png"));
+  await page.click("[data-rvback]"); await page.waitForSelector(".rv-cta");
+  ok((await page.textContent(".rv-cta")).includes("Dein Jahr 2026"), "Karte im Profil");
+  await page.evaluate(() => { location.hash = "#/"; }); await page.waitForSelector(".rv-banner");
+  await page.click("[data-rvno]"); await page.waitForSelector(".trip");
+  eq(await page.locator(".rv-banner").count(), 0, "Hinweis weg");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

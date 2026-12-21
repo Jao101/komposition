@@ -12,6 +12,7 @@ import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 import { planCard } from "./plan.js";
 import { exitCard } from "./exitcard.js";
+import { reviewYear } from "../lib/review.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 
@@ -97,6 +98,14 @@ function feedList() {
         html`<div class="card">${emptyBox("🚆", html`Noch keine Fahrten.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`)}</div>`}`;
 }
 
+// Im Dezember und Januar: Hinweis auf den eigenen Jahresrückblick (wegklickbar)
+const RVNO = "komposition-rv-no-";
+function reviewBanner() {
+  const y = reviewYear();
+  if (!y || !S.loaded || localStorage.getItem(RVNO + y) || !mine().some((t) => t.traveled_on.startsWith(y))) return "";
+  return html`<div class="card rv-banner"><a class="row tap" href="#/rueckblick/${y}"><span class="p-ic" aria-hidden="true">🎉</span><div class="grow"><b>Dein Jahr ${y} auf Schienen</b><div class="mu">Jahresrückblick ansehen</div></div></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">✕</button></div>`;
+}
+
 // Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
 function feedCards(T) {
   const G = groupRides(T, S.me.id);
@@ -141,7 +150,7 @@ const TAB_HASH = { feed: "#/", rang: "#/rangliste", ev: "#/events" };
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${sxBlock()}${feedList()}` : tab === "rang" ? rankList() : eventList();
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${reviewBanner()}${sxBlock()}${feedList()}` : tab === "rang" ? rankList() : eventList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   return {
@@ -154,6 +163,7 @@ export function feedView(initial = "feed") {
         const t = e.target.closest("button,[data-clear-ev]");
         if (!t) return;
         if (t.dataset.tab) { location.hash = TAB_HASH[t.dataset.tab]; }
+        else if (t.dataset.rvno) { localStorage.setItem(RVNO + t.dataset.rvno, "1"); redraw(); }
         else if (t.dataset.scope) { scope = t.dataset.scope; redraw(); }
         else if (t.dataset.more !== undefined) { shown += 20; redraw(); }
         else if (t.dataset.period) { period = +t.dataset.period; redraw(); }
