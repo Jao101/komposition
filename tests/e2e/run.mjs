@@ -1144,6 +1144,22 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt als Bild teilen: Teilen-Menü mit Bild, Text und Link", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.addInitScript(() => {
+    window.__shared = null;
+    navigator.canShare = (d) => !!d?.files?.length;
+    navigator.share = async (d) => { const f = d.files?.[0]; window.__shared = { text: d.text, name: f?.name, type: f?.type, size: f?.size, img: f ? await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); }) : null }; };
+  });
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-share]");
+  await page.click("[data-share]"); await page.waitForFunction(() => window.__shared);
+  const sh = await page.evaluate(() => window.__shared);
+  eq(sh.type, "image/png"); ok(sh.size > 20000, "Bild zu klein: " + sh.size); eq(sh.name, "komposition-fahrt-2.png");
+  ok(sh.text.includes("Zürich HB → Chur") && sh.text.includes("IC 563") && /#\/fahrt\/2$/.test(sh.text), "Text: " + sh.text);
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, "22-fahrt-bild.png"), Buffer.from(sh.img.split(",")[1], "base64"));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Fahrt nachtragen: Datum und Ziel vorab, Züge mit Halt im Ziel zuerst", async () => {
   const { ctx, page, log } = await setup(browser);
   const boards = []; page.on("request", (r) => r.url().includes("/stationboard") && boards.push(decodeURIComponent(r.url())));
