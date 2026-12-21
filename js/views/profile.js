@@ -101,7 +101,7 @@ function statistics(s, isMe) {
     ${section("rang", "Ranglisten", html`${rank("fz", "Fahrzeuge", s.vehicles, (k) => "#/fahrzeug/" + encodeURIComponent(k))}${rank("typ", "Fahrzeugtypen", s.types)}${rank("str", "Strecken", s.routes)}${rank("bhf", "Bahnhöfe", s.stations)}${rank("evu", "Betreiber", count(s.trips.map((t) => String(t.operator || "").replace(/-.*/, "")).filter(Boolean)))}${rank("lin", "Linien", count(s.trips.map(lineKey).filter(Boolean)))}`, false)}`;
 }
 
-const emptyMe = () => html`<div class="card">${emptyBox("🚆", html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling? Fahrten übernehmen</a>`)}</div>`;
+const emptyMe = () => html`<div class="card">${emptyBox("🚆", html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling oder Viaduct? Fahrten übernehmen</a>`)}</div>`;
 
 export function profileView(uid, isMe) {
   if (uid !== lastUid) { ptab = "ueb"; lastUid = uid; }

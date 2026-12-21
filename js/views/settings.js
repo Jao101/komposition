@@ -5,6 +5,7 @@ import { html } from "../lib/util.js";
 import { toGPX } from "../lib/gpx.js";
 import { toICS } from "../lib/ics.js";
 import { years } from "../lib/stats.js";
+import { isViaduct } from "../lib/viaduct.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, toCSV, unCell } from "../lib/csv.js";
 import { searchStations, stationboard, formationTest } from "../api.js";
 import { evuOf, realNo } from "../lib/types.js";
@@ -18,7 +19,7 @@ import { pushSupported, pushPermission, pushState, enablePush, disablePush, setP
 
 function trwlCard() {
   const a = trwlAccount();
-  const move = html`<a class="li tap mv-cta" href="#/umzug"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Träwelling übernehmen</b><div class="mu">${a ? "Alle, auch private" : "Alle öffentlichen, ohne Verbindung"}</div></div><span class="chev">›</span></a>`;
+  const move = html`<a class="li tap mv-cta" href="#/umzug/traewelling"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Träwelling übernehmen</b><div class="mu">${a ? "Alle, auch private" : "Alle öffentlichen, ohne Verbindung"}</div></div><span class="chev">›</span></a>`;
   if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling, und du kannst alle Fahrten übernehmen. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie.</p>
     <button class="btn" data-trwlcon>Mit Träwelling verbinden</button><div class="list" style="margin-top:10px">${move}</div>`;
   return html`<p style="margin:0 0 8px">✓ Verbunden${a.user ? html` als <b>@${a.user}</b>` : ""}</p>
@@ -53,9 +54,10 @@ export function settingsView() {
     <div class="card" id="trwlcard">${trwlCard()}</div>
 
     <h2 class="sec">Meine Daten</h2>
+    <a class="card tap mv-cta" href="#/umzug/viaduct" data-viaduct><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Viaduct übernehmen</b><div class="mu">Mit der CSV-Datei aus Viaduct, ohne Spalten zuordnen</div></div><span class="chev">›</span></a>
     <div class="card"><h3>Exportieren</h3><div class="set-btns"><button class="btn s sm" data-export>Als CSV</button><button class="btn s sm" data-gpx>Als GPX (Karten-Apps)</button></div>
       <p class="mu set-lead" style="margin-top:12px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><div class="row"><select id="ics-year" class="grow" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select><button class="btn s sm" data-ics>Als Kalender (.ics)</button></div>
-      <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
+      <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Excel, dem eigenen Export oder anderen Apps. Für Viaduct gibt es oben einen eigenen Weg. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
       <input type="file" id="file" class="set-file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen" tabindex="-1"><label for="file" class="btn s sm" id="filebtn" tabindex="0" role="button">CSV-Datei wählen</label><span class="mu" id="filename"></span><div id="mapping"></div></div></div>
 
     <h2 class="sec">Kollegen einladen</h2>
@@ -156,6 +158,7 @@ export function settingsView() {
         const f = e.target.files[0], map = main.querySelector("#mapping"); if (!f) return;
         main.querySelector("#filename").textContent = f.name;
         rows = parseCSV(await f.text());
+        if (rows.length && isViaduct(rows[0])) { map.innerHTML = String(html`<p>Das ist eine Viaduct-Datei. Über <a href="#/umzug/viaduct" style="text-decoration:underline">Fahrten von Viaduct übernehmen</a> kommt alles mit, auch Verkehrsmittel und Zeiten.</p>`); return; }
         if (rows.length < 2) { map.innerHTML = '<p class="mu">In der Datei stehen keine Fahrten.</p>'; return; }
         const g = guessColumns(rows[0]);
         map.innerHTML = String(html`${FIELDS.map(([k, n]) => html`<label class="f">${n}</label><select data-k="${k}"><option value="-1">– nicht importieren –</option>${rows[0].map((c, i) => html`<option value="${i}" ${i === g[k] ? "selected" : ""}>${c}</option>`)}</select>`)}
