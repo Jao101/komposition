@@ -68,16 +68,21 @@ export function toTrip(st, line = null) {
   };
 }
 
-/** Fahrten, die schon da sind (gleiche Träwelling- oder Viaduct-ID, oder gleiche Abfahrt am gleichen Ort). */
+/**
+ * Fahrten, die schon da sind: gleiche Träwelling- oder Viaduct-ID, oder eine eigene Fahrt mit Abfahrt ±2 Min.
+ * Nur nach Zeit, nicht nach Bahnhof: dieselbe Haltestelle heisst je nach Quelle anders («Bubikon» / «Bubikon, Bahnhof»),
+ * und niemand sitzt zur gleichen Minute in zwei Fahrzeugen.
+ */
 export function dupKey(t) { return `${String(t.dep || "").slice(0, 16)}|${String(t.from_station || "").toLowerCase()}`; }
 export function onlyNew(rows, have) {
   const src = (t) => (t.details?.trwl ? "t" + t.details.trwl : t.details?.viaduct ? "v" + t.details.viaduct : "");
-  const ids = new Set(have.map(src).filter(Boolean)), keys = new Set(have.filter((t) => t.dep).map((t) => dupKey({ ...t, dep: new Date(t.dep).toISOString() })));
+  const ids = new Set(have.map(src).filter(Boolean)), D = have.map((t) => Date.parse(t.dep)).filter(Boolean);
+  const near = (ms) => D.some((x) => Math.abs(x - ms) <= 12e4);
   const out = [];
   for (const r of rows) {
-    const k = dupKey({ ...r, dep: new Date(r.dep).toISOString() });
-    if ((src(r) && ids.has(src(r))) || keys.has(k)) continue;
-    if (src(r)) ids.add(src(r)); keys.add(k); out.push(r);
+    const ms = Date.parse(r.dep);
+    if ((src(r) && ids.has(src(r))) || (ms && near(ms))) continue;
+    if (src(r)) ids.add(src(r)); if (ms) D.push(ms); out.push(r);
   }
   return out;
 }

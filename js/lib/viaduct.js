@@ -60,8 +60,11 @@ export function toTrip(r, coords = new Map()) {
   const arr = zonedIso(r.arrival_date || r.departure_date, r.arrival_time, r.to_station_tz || r.from_station_tz);
   const mode = modeOf(r.mode);
   const [pre, rest] = splitLine(r.line_number);
-  const category = pre || (mode === "rail" ? String(r.train_type || "").toUpperCase() : CODE[mode]) || CODE[mode] || "";
-  const train = String(r.train_code || "").trim() || String(r.line_number || "").trim();
+  let category = pre || (mode === "rail" ? String(r.train_type || "").toUpperCase() : CODE[mode]) || CODE[mode] || "";
+  let train = String(r.train_code || "").trim() || String(r.line_number || "").trim();
+  // «IR 2028», «TER96121»: Gattung steckt in der Zugnummer
+  const tm = train.match(/^([A-Za-z]{1,5})\s*(\d+)$/);
+  if (tm && (!category || tm[1].toUpperCase() === category)) { category = category || tm[1].toUpperCase(); train = tm[2]; }
   const line = rest || (!r.line_number && mode !== "rail" ? r.train_code : "");
   const details = { viaduct: r.trip_id };
   if (line) details.line = String(line);
