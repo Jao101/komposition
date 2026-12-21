@@ -437,7 +437,7 @@ await test("Umzug von Viaduct: CSV wählen, Bahnhöfe suchen, Vorschau, überneh
   ok(pv.includes("4 Fahrten gefunden") && pv.includes("1 Tram") && pv.includes("1 Schiff") && pv.includes("2 Zug") && pv.includes("1 abgesagte"), "Vorschau: " + pv.slice(0, 400));
   await page.check("#mv-pub");
   await page.click("[data-mvgo]"); await page.waitForSelector("text=Willkommen in Komposition");
-  ok((await page.textContent(".set")).includes("von Viaduct übernommen"));
+  ok((await page.textContent(".set")).includes("von Viaduct übernommen")); ok((await page.textContent(".set")).includes("Strecken rechnet die App"), "Hinweis zu den Strecken fehlt");
   const sent = log.posts.filter((p) => p[0] === "trips-many").flatMap((p) => p[1]);
   eq(sent.length, 4); ok(sent.every((t) => t.is_private === false && t.details.viaduct), "öffentlich, mit Viaduct-ID");
   eq(sent.find((t) => t.details.viaduct === "900002").category, "T");

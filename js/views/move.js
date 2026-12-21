@@ -55,7 +55,7 @@ const page = () => html`<div class="stack set">
     st.phase === "load" ? loading() :
     st.phase === "preview" ? preview() :
     st.phase === "save" ? html`<div class="card"><p><span class="spin"></span> Speichere … ${st.done} / ${st.fresh.length}</p></div>` :
-    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p>${st.src === "viaduct" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>`}
+    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p>${st.src === "via" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>`}
   ${st.src === "trwl" ? html`<p class="mu" style="font-size:var(--fs-xs)">Daten von <a href="https://traewelling.de" target="_blank" rel="noopener" style="text-decoration:underline">Träwelling</a>, abgefragt über deren öffentliche Schnittstelle.</p>` : ""}</div>`;
 
 /** Bahnhöfe der Viaduct-Datei suchen (Koordinaten), nur Treffer im richtigen Land. */
