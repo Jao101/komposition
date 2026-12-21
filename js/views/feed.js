@@ -169,7 +169,10 @@ export function feedView(initial = "feed") {
       const liveTick = async () => {
         if (document.hidden || !main.isConnected) return;
         const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
-        act.forEach((t) => { refreshDelay(t, () => { paintLive(); saveRealDelay(t); }); saveRealDelay(t); }); // nach der Ankunft: echte Verspätung speichern
+        act.forEach((t) => refreshDelay(t, paintLive));
+        // eben angekommen (bis 30 Min.): echte Verspätung holen und speichern, auch wenn die Fahrt nicht mehr live angezeigt wird
+        const now = Date.now(), done = S.trips.filter((t) => t.user_id === S.me.id && !t.details?.rt && t.arr && !isActive(t, now) && now > +new Date(t.dep) && now - new Date(t.arr) < 60 * 6e4);
+        done.forEach((t) => { refreshDelay(t, () => saveRealDelay(t)); saveRealDelay(t); });
         if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         paintLive();
       };

@@ -413,7 +413,9 @@ export function checkinView(preStation, opts = {}) {
       else { toast(r.points ? `Eingecheckt ✓ · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert ✓"); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
       const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
-      reset(); const { load } = await import("../store.js"); await load(); location.hash = (live ? "#/live/" : "#/fahrt/") + r.id;
+      reset(); const { load } = await import("../store.js"); await load();
+      const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
+      location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
     } catch (e) { toast(e.message || "Fehler beim Speichern"); }
     finally { btn.disabled = false; }
   }
