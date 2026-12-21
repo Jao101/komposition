@@ -139,7 +139,7 @@ const nearestIdx = (line, c, from = 0) => { let best = Infinity, k = from; for (
  * Laufweg zwischen Ein- und Ausstieg ausschneiden. null, wenn er nur aus Geraden zwischen den Halten besteht
  * (manche Quellen liefern keinen echten Gleisverlauf) oder nicht zu den Halten passt; dann rechnet die App die Linie selbst.
  */
-export function cutLine(line, stops) {
+export function cutLine(line, stops, factor = 2.5) {
   const S = (stops || []).filter((s) => s.c);
   if (!line || line.length < 2 || S.length < 2) return null;
   const [a, da] = nearestIdx(line, S[0].c), [b, db] = nearestIdx(line, S[S.length - 1].c, a);
@@ -147,8 +147,39 @@ export function cutLine(line, stops) {
   const part = line.slice(a, b + 1).map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]);
   if (part.length < Math.max(S.length * 2, 8)) return null; // kaum mehr Punkte als Halte: keine echte Strecke
   const km = lineKm(part), direct = S.reduce((n, s, i) => (i ? n + dist(S[i - 1].c, s.c) : 0), 0);
-  if (km < direct * 0.9 || km > direct * 2.5 + 5) return null;
+  if (km < direct * 0.9 || km > direct * factor + 5) return null;
   return { line: part, km: roundKm(km) };
+}
+
+/** Linie vereinfachen (Douglas-Peucker): Punkte weg, die weniger als tol km neben der Linie liegen. */
+export function simplify(line, tol = 0.006) {
+  if (line.length < 3) return line;
+  const k = Math.cos(line[0][0] * Math.PI / 180) * 111.32, X = line.map((p) => [p[1] * k, p[0] * 111.2]), keep = new Uint8Array(line.length);
+  keep[0] = keep[line.length - 1] = 1;
+  const todo = [[0, line.length - 1]];
+  while (todo.length) {
+    const [i, j] = todo.pop(), dx = X[j][0] - X[i][0], dy = X[j][1] - X[i][1], l = dx * dx + dy * dy;
+    let far = tol, m = -1;
+    for (let q = i + 1; q < j; q++) {
+      const s = l ? Math.max(0, Math.min(1, ((X[q][0] - X[i][0]) * dx + (X[q][1] - X[i][1]) * dy) / l)) : 0;
+      const d = Math.hypot(X[q][0] - X[i][0] - s * dx, X[q][1] - X[i][1] - s * dy);
+      if (d > far) { far = d; m = q; }
+    }
+    if (m > 0) { keep[m] = 1; todo.push([i, m], [m, j]); }
+  }
+  return line.filter((_, i) => keep[i]);
+}
+
+/** Verläufe direkter Züge aus einer Transitous-Verbindungssuche, auf a → b zugeschnitten. → [{ line, km }], gleiche Längen nur einmal. */
+export function linesFromPlan(data, a, b) {
+  const out = [];
+  for (const it of data?.itineraries || []) {
+    const L = (it.legs || []).filter((l) => l.mode !== "WALK");
+    if (L.length !== 1 || !L[0].legGeometry?.points) continue;
+    const r = cutLine(decodePolyline(L[0].legGeometry.points, L[0].legGeometry.precision ?? 6), [{ c: a }, { c: b }], 3.2);
+    if (r && !out.some((o) => Math.abs(o.km - r.km) < 0.3)) out.push({ line: simplify(r.line), km: r.km });
+  }
+  return out;
 }
 
 const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");

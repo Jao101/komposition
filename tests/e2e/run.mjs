@@ -171,8 +171,10 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
 // ---------- Mini-Testrahmen ----------
 let failed = 0, passed = 0;
 const shot = (page, n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + ".png") });
+let shardNo = 0;
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
+  if (process.env.SHARD) { const [k, n] = process.env.SHARD.split("/").map(Number); if (shardNo++ % n !== k - 1) return; } // SHARD=1/3: jeder dritte Test, für gleichzeitige Läufe
   try { await fn(); passed++; console.log("ok   " + name); }
   catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     ")); }
 }
@@ -1141,6 +1143,21 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   await page.locator(".cal").scrollIntoViewIfNeeded(); await shot(page, "18-kalender");
   await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector(".was"); await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "17-fahrt-soll-ist");
   ok((await page.textContent(".times")).includes("08:40"), "Plan-Ankunft fehlt");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Importierte Fahrt ohne Strecke: rechnet im Hintergrund, echter Zugverlauf statt Luftlinie", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const i1 = log.trips.findIndex((t) => t.id === 1), S0 = log.trips[i1].stops;
+  log.trips[i1] = { ...log.trips[i1], category: "S", route: null, km: 33, details: { viaduct: "77" } };
+  log.routeResp = { km: 26, line: [S0[0].c, S0[1].c], straight: 1, failed: 0 };
+  const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
+  const [a, b] = [S0[0].c, S0[1].c], L = Array.from({ length: 21 }, (_, i) => [a[0] + (b[0] - a[0]) * i / 20 + Math.sin(i / 20 * Math.PI) * 0.06, a[1] + (b[1] - a[1]) * i / 20]), plans = [];
+  await page.route("https://api.transitous.org/api/v5/plan**", (r) => { plans.push(r.request().url()); return r.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ itineraries: [{ legs: [{ mode: "SUBURBAN", legGeometry: { points: enc(L), precision: 6 } }] }] }) }); });
+  await page.goto(BASE + "#/"); // Feed, nicht Karte
+  for (let i = 0; i < 60 && !log.posts.some((q) => q[0] === "trips-patch"); i++) await page.waitForTimeout(250);
+  const pt = log.posts.find((q) => q[0] === "trips-patch"); ok(pt, "nichts gespeichert");
+  ok(pt[1].route.length > 8, "noch Luftlinie: " + pt[1].route.length); eq(pt[1].details.rv, 5); eq(pt[1].details.viaduct, "77"); eq(plans.length, 1);
   eq(log.errors, []); await ctx.close();
 });
 

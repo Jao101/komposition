@@ -1,9 +1,9 @@
 // Linie einer Fahrt berechnen. Wird von der App (js/maps.js) und vom Server (Funktion «route», Kopie in supabase/functions/route/lib/) benutzt.
 // Routing und SBB-Verlauf werden hineingereicht: route(points[], kind) → { km, line, failed }, track(journey, day, coords[]) → { line } | null.
-import { pathKm, lineKm, despike, roundKm } from "./geo.js";
+import { pathKm, lineKm, despike, roundKm, dist } from "./geo.js";
 import { insertVia, viaFor, withSchlaufe } from "./via.js";
 import { planHybrid, joinLines } from "./hybrid.js";
-import { infoOf } from "./modes.js";
+import { infoOf, modeOf } from "./modes.js";
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten die neue Linie.
 export const ROUTE_VERSION = 5;
@@ -12,17 +12,56 @@ export const ROUTE_VERSION = 5;
 //   neu: Schweizer Teil mit dem SBB-Verlauf, der Rest aus diesem Laufweg. Danach rs = "mix" (gespeicherte Linie dient weiter als Vorlage).
 export const needsRoute = (t) => !t.route || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr");
 
+const r5 = (c) => c.map((v) => +v.toFixed(5));
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+/**
+ * Stücke zwischen zwei Halten, die das Routing nur als Luftlinie geliefert hat, durch den Verlauf echter Züge ersetzen.
+ * trains(a, b) → [{ line, km }] (heutige Direktverbindungen). want = bekannte Länge der ganzen Fahrt (z. B. aus Viaduct):
+ * Bei mehreren Varianten zählt die Kombination, die am besten dazu passt; sonst die erste Variante.
+ */
+export async function fixStraight(g, pts, trains, want = 0) {
+  if (!trains || !g?.line) return g;
+  const holes = [];
+  let from = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = r5(pts[i - 1].c), b = r5(pts[i].c);
+    if (!pts[i - 1].stop || !pts[i].stop || dist(a, b) < 0.5) continue;
+    const at = g.line.findIndex((c, k) => k >= from && same(r5(c), a) && same(g.line[k + 1] && r5(g.line[k + 1]), b));
+    if (at < 0) continue;
+    from = at + 1; holes.push({ at, km: dist(a, b), a: pts[i - 1].c, b: pts[i].c });
+  }
+  if (!holes.length) return g;
+  for (const h of holes) h.cand = ((await trains(h.a, h.b).catch(() => null)) || []).slice(0, 3);
+  const open = holes.filter((h) => h.cand.length);
+  if (!open.length) return g;
+  const rest = lineKm(g.line) - open.reduce((n, h) => n + h.km, 0);
+  let pick = open.map(() => 0);
+  if (want > 0 && open.length <= 5) {
+    let bd = Infinity;
+    const walk = (i, km, sel) => {
+      if (i === open.length) { const d = Math.abs(km - want); if (d < bd) { bd = d; pick = sel; } return; }
+      open[i].cand.forEach((c, k) => walk(i + 1, km + c.km, [...sel, k]));
+    };
+    walk(0, rest, []);
+  }
+  let line = g.line.slice();
+  for (let i = open.length - 1; i >= 0; i--) line.splice(open[i].at + 1, 0, ...open[i].cand[pick[i]].line);
+  line = joinLines([line]);
+  return { ...g, line, km: roundKm(lineKm(line)), failed: open.length === holes.length ? 0 : g.failed };
+}
+
 /**
  * { line, km, final } oder null.
  * 1. SBB-Linie (OJP) der Fahrt; Abschnitte, die an Via-Punkten vorbeigehen (z. B. über die Seestrecke statt durch den Tunnel), werden neu geroutet.
  * 2. ohne SBB-Linie: Routing über alle Punkte.
  * final = false, wenn das Routing Teilstücke nicht geliefert hat (dann ohne Version speichern und später neu versuchen).
  */
-export async function computeLine(t, trips, { route, track }) {
+export async function computeLine(t, trips, { route, track, trains }) {
   const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).map((s) => ({ ...s, stop: true }));
   const P = withSchlaufe(insertVia(S0, viaFor(t, trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
-  const rt = (pts) => route(pts.map((s) => s.c), kind);
+  const want = t.details?.viaduct && t.km > 0 ? +t.km : 0; // Viaduct kennt die gefahrene Länge
+  const rt = async (pts) => fixStraight(await route(pts.map((s) => s.c), kind), pts, kind === "rail" && trains ? (a, b) => trains(a, b, modeOf(t.category)) : null, pts === P ? want : 0);
   // Laufweg aus Transitous (bei Zügen ins Ausland gespeichert): Vorlage für Abschnitte, die der SBB-Verlauf nicht abdeckt
   const rs = t.details?.rs, base = (rs === "trx" || rs === "mix") && t.route?.length > 1 ? planHybrid(t.route, P) : null;
   try {
@@ -42,7 +81,7 @@ export async function computeLine(t, trips, { route, track }) {
       return { line, km: roundKm(lineKm(line)), final: !failed, ...(base ? { rs: "mix" } : {}) };
     }
     const g = await rt(P);
-    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15)) return null; // unplausibel, Luftlinie behalten
+    if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15, want * 1.1)) return null; // unplausibel, Luftlinie behalten
     const line = despike(g.line);
     return { line, km: g.km < 10 ? roundKm(Math.max(g.km, lineKm(line))) : g.km, final: !g.failed };
   } catch { return null; }
