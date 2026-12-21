@@ -1500,6 +1500,54 @@ await test("Check-in ab Standort: eine Tafel für alle Halte in der Nähe, Bus a
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt erkennen: GPS bewegt sich entlang der S6, Einstieg wählen, einchecken", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const { decodePolyline } = await import("../../js/lib/transitous.js");
+  const SEG = FX("tr-maptrips-rapperswil.json"), TRIP = FX("tr-trip-s6.json");
+  const s6 = SEG.find((s) => s.trips[0].routeShortName === "S6" && s.from.name === "Schmerikon");
+  // Aufzeichnung so verschieben, dass die S6 gerade zwischen Schmerikon und Blumenau ist
+  const mid = (Date.parse(s6.departure) + Date.parse(s6.arrival)) / 2, shift = Math.round((Date.now() - mid) / 6e4) * 6e4;
+  const mv = (o) => JSON.parse(JSON.stringify(o).replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)"/g, (x, t) => JSON.stringify(new Date(Date.parse(t) + shift).toISOString())));
+  const segs = mv(SEG), trip = mv(TRIP), L = decodePolyline(s6.polyline, 5), P = (f) => L[Math.round(f * (L.length - 1))];
+  await page.route("https://api.transitous.org/**", (r) => {
+    const u = new URL(r.request().url()); (log.tr ||= []).push(u.pathname);
+    const body = u.pathname.endsWith("/map/trips") ? segs : u.pathname.endsWith("/trip") ? trip : [];
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  });
+  const dep = trip.legs[0].intermediateStops.find((x) => x.name === "Schmerikon").scheduledDeparture, iso = (t) => new Date(t).toISOString().slice(0, 19) + "+00:00";
+  log.ojp = (stop) => ({ stationboard: stop === "8503115" ? [{ name: "S6", category: "S", number: "6", operator: "11", to: "Rapperswil SG", stop: { departure: iso(dep), platform: "2", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Schmerikon", coordinate: { x: 47.2252, y: 8.9434 } }, departure: iso(dep) }, { station: { name: "Blumenau", coordinate: { x: 47.2238, y: 8.8413 } }, arrival: iso(Date.parse(dep) + 6 * 6e4) }, { station: { name: "Rapperswil SG", coordinate: { x: 47.2251, y: 8.8166 } }, arrival: iso(Date.parse(dep) + 10 * 6e4) }] }] : [] });
+  await ctx.setGeolocation({ latitude: P(0.4)[0], longitude: P(0.4)[1] });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".ck-head h2");
+  await page.waitForTimeout(800);
+  await ctx.setGeolocation({ latitude: P(0.5)[0], longitude: P(0.5)[1] }); // etwa 400 m weiter: man fährt
+  await page.waitForSelector(".ck-ride [data-ride]", { timeout: 8000 });
+  const card = (await page.textContent(".ck-ride")).replace(/\s+/g, " ");
+  ok(card.includes("Du fährst wohl mit") && card.includes("S6") && card.includes("Schmerikon → Blumenau") && card.includes("Transitous"), "Karte: " + card);
+  await page.waitForTimeout(200); await shot(page, "64-fahrt-erkannt");
+  await page.tap(".ck-ride [data-ride='0']"); await page.waitForSelector("[data-rideat]");
+  const stops = await page.locator("[data-rideat]").evaluateAll((l) => l.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+  ok(stops[0].startsWith("Schmerikon") && stops.at(-1).startsWith("Schwanden GL") && !stops.some((x) => x.startsWith("Blumenau")), "Einstiege: " + stops.join(" | "));
+  await page.tap("[data-rideat='0']"); await page.waitForSelector("[data-x]");
+  ok((await page.textContent("main")).includes("ab Schmerikon"), "Ausstieg ab Schmerikon");
+  await page.tap("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.tap("[data-send]");
+  await page.waitForFunction(() => /#\/(live|fahrt)\//.test(location.hash));
+  const [, t] = log.posts.find((q) => q[0] === "trips");
+  eq([t.from_station, t.to_station, t.category], ["Schmerikon", "Rapperswil SG", "S"]);
+  ok(log.tr.some((x) => x.endsWith("/map/trips")), "map/trips abgefragt");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Fahrt erkennen von Hand: nichts gefunden zeigt einen Hinweis", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-ridefind]", { timeout: 8000 });
+  await page.tap("[data-ridefind]"); await page.waitForSelector(".ck-ride");
+  await page.waitForFunction(() => /Keine Fahrt erkannt/.test(document.querySelector(".ck-ride")?.textContent || ""), null, { timeout: 15000 });
+  await page.tap("[data-rideno]"); await page.waitForSelector(".ck-ride", { state: "detached" });
+  ok(await page.locator("[data-ridefind]").count() === 1, "Knopf wieder da");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahrtrichtung)", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const sp = (sectors) => [{ sectors, stopPoint: { name: "Rapperswil SG", uic: 8503110 }, track: "4", accessToPreviousVehicle: true }];

@@ -105,6 +105,11 @@ export async function realTargets(board, st) {
 export async function trDelay(tripId, target) {
   return delayAt(await trGet("v5/trip", new URLSearchParams({ tripId })), target);
 }
+/** Fahrten um einen Punkt (Transitous map/trips) für «Fahrt erkennen»: Abschnitte zwischen zwei Halten aus der letzten halben Stunde. */
+export function ridesNear(lat, lon, now = Date.now()) {
+  const f = (a, b) => `${a.toFixed(4)},${b.toFixed(4)}`; // etwa 450 m × 450 m um den Punkt
+  return trGet("v1/map/trips", new URLSearchParams({ min: f(lat - 0.004, lon - 0.006), max: f(lat + 0.004, lon + 0.006), startTime: new Date(now - 30 * 6e4).toISOString(), endTime: new Date(now + 6e4).toISOString(), zoom: "16" }));
+}
 /** Ganze Transitous-Fahrt (für Live-Angaben pro Halt). */
 export const trTrip = (tripId) => trGet("v5/trip", new URLSearchParams({ tripId }));
 
