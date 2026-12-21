@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildNet, newSeen, cover, coverTrips, counts, progress, pct } from "../../js/lib/netz.js";
+import { buildNet, newSeen, cover, coverTrips, counts, progress, pct, discovered } from "../../js/lib/netz.js";
+import { badges } from "../../js/lib/stats.js";
 import { encodePolyline } from "../../js/lib/sync.js";
 
 // Kleines Netz: Kanton A mit zwei Stücken hintereinander, Kanton B mit einem Stück quer dazu
@@ -51,4 +52,20 @@ test("data/netz.json: 26 Kantone, rund 5'100 km, Linien in der Schweiz und so la
   // Jedes Stück gilt als gefahren, wenn man genau darauf fährt
   const seen = newSeen(n); for (const s of n.segs) cover(n, s.line, seen);
   const p = progress(n, seen); assert.equal(p.done.size, n.segs.length); assert.equal(p.next, null); assert.equal(pct(p.part), "100 %");
+});
+
+test("neu entdeckt: nur was frühere Fahrten nicht schon hatten, mit frisch kompletten Kantonen", () => {
+  const T = (id, a, b, o = {}) => ({ id, category: "IC", route: [[47, a], [47, (a + b) / 2], [47, b]], ...o });
+  const L = [T(4, 8, 8.2), T(3, 8.1, 8.2), T(2, 8, 8.1, { category: "B" }), T(1, 8, 8.1)]; // neuste zuerst
+  assert.deepEqual(discovered(net, L, 1), { km: 7.6, cantons: [] });
+  assert.equal(discovered(net, L, 2), null); // Bus
+  const d = discovered(net, L, 3); assert.ok(Math.abs(d.km - 7.6) < 1e-9); assert.deepEqual(d.cantons, ["Aa"]);
+  assert.deepEqual(discovered(net, L, 4), { km: 0, cantons: [] });
+  assert.equal(discovered(net, L, 99), null);
+});
+test("Abzeichen: Prozent der Schweiz und Kanton komplett", () => {
+  const ok = (n) => badges([], n).filter((b) => b.ok).map((b) => b.name);
+  assert.deepEqual(ok(null), []); assert.deepEqual(ok({ part: 0.0999, full: 0 }), []);
+  assert.deepEqual(ok({ part: 0.334, full: 1 }), ["10 % der Schweiz", "25 % der Schweiz", "Kanton komplett"]);
+  assert.equal(badges([], { part: 0.334, full: 0 }).find((b) => b.name === "50 % der Schweiz").have, 33);
 });

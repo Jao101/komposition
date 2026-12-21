@@ -87,5 +87,15 @@ export function progress(net, seen) {
   return { done, km, total: net.km, part: net.km ? km / net.km : 0, cantons, next };
 }
 
+/** Was war auf dieser Fahrt neu? trips: alle Fahrten der Person, neuste zuerst (byTime). Verglichen wird mit allen früheren Fahrten.
+ *  @returns { km, cantons: [frisch komplette Kantone] } oder null, wenn die Fahrt nicht zählt */
+export function discovered(net, trips, id) {
+  const i = trips.findIndex((t) => t.id == id);
+  if (i < 0 || !counts(trips[i])) return null;
+  const seen = coverTrips(net, trips.slice(i + 1)), a = progress(net, seen), b = progress(net, cover(net, trips[i].route, seen));
+  const had = new Set(a.cantons.filter((c) => c.full).map((c) => c.k));
+  return { km: b.km - a.km, cantons: b.cantons.filter((c) => c.full && !had.has(c.k)).map((c) => c.name) };
+}
+
 /** Anteil als Text. Abgerundet, damit 100 % erst steht, wenn alles gefahren ist. */
 export const pct = (part, d = 0) => (part >= 1 ? 100 : Math.floor(part * 100 * 10 ** d + 1e-9) / 10 ** d).toLocaleString("de-CH", { minimumFractionDigits: part >= 1 ? 0 : d, maximumFractionDigits: d }) + " %";

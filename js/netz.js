@@ -1,6 +1,6 @@
 // «Schweiz freifahren»: Netz laden (erst wenn gebraucht) und Fahrten auswerten
 import { S, visibleTo } from "./store.js";
-import { buildNet, coverTrips, counts, progress } from "./lib/netz.js";
+import { buildNet, coverTrips, counts, progress, discovered } from "./lib/netz.js";
 import { modeOf } from "./lib/modes.js";
 
 let netP = null;
@@ -8,12 +8,33 @@ let netP = null;
 export const loadNet = () => (netP ||= fetch("data/netz.json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(buildNet).catch((e) => { netP = null; throw e; }));
 
 const KEY = (uid) => "komp-netz:" + uid;
-/** Eigener Anteil vom letzten Mal (für die Karte im Profil), sonst null. */
-export function lastPart(uid) { try { const v = localStorage.getItem(KEY(uid)); return v === null || !Number.isFinite(+v) ? null : +v; } catch { return null; } }
+const memo = new Map(); // Person -> { sig, st }: nur neu rechnen, wenn sich Fahrten oder Strecken geändert haben
+const ridesOf = (uid, pub) => visibleTo(uid).filter((t) => !pub || !t.is_private);
+const sigOf = (T) => T.reduce((n, t) => n + (counts(t) ? t.route.length : 0), 0) + ":" + T.map((t) => t.id).join();
 
-/** Stand einer Person. Eigene: alle Fahrten (auch private), andere: nur öffentliche. open: Zugfahrten, deren Strecke noch fehlt. */
-export async function standOf(uid) {
-  const net = await loadNet(), T = visibleTo(uid), p = progress(net, coverTrips(net, T));
-  if (uid === S.me?.id) try { localStorage.setItem(KEY(uid), String(p.part)); } catch { /* privat */ }
-  return { net, ...p, open: T.filter((t) => modeOf(t.category) === "rail" && !counts(t)).length };
+/** Stand einer Person. Eigene: alle Fahrten (auch private), andere oder pub: nur öffentliche. open: Zugfahrten, deren Strecke noch fehlt. */
+export async function standOf(uid, pub = false) {
+  const net = await loadNet(), T = ridesOf(uid, pub), sig = sigOf(T), k = uid + (pub ? ":pub" : ""), m = memo.get(k);
+  if (m?.sig === sig) return m.st;
+  const p = progress(net, coverTrips(net, T)), st = { net, ...p, full: p.cantons.filter((c) => c.full).length, open: T.filter((t) => modeOf(t.category) === "rail" && !counts(t)).length };
+  memo.set(k, { sig, st });
+  if (uid === S.me?.id && !pub) try { localStorage.setItem(KEY(uid), JSON.stringify({ part: st.part, full: st.full })); } catch { /* privat */ }
+  return st;
 }
+/** Zuletzt gerechneter Stand { part, full }, ohne etwas zu laden (eigener auch vom letzten Besuch), sonst null. */
+export function lastStand(uid) {
+  const m = memo.get(uid)?.st; if (m) return { part: m.part, full: m.full };
+  if (uid !== S.me?.id) return null;
+  try { const v = JSON.parse(localStorage.getItem(KEY(uid))); return typeof v === "number" ? { part: v, full: 0 } : Number.isFinite(v?.part) ? v : null; } catch { return null; }
+}
+
+/** Rangliste: Anteil aller Personen, nur öffentliche Fahrten. */
+export async function netRanking() {
+  await loadNet();
+  const who = new Map(); for (const t of S.trips) if (!t.is_private && !who.has(t.user_id)) who.set(t.user_id, t.rider || "?");
+  const R = []; for (const [id, r] of who) { const s = await standOf(id, true); if (s.km > 0) R.push({ id, r, km: s.km, part: s.part, full: s.full, total: s.total }); }
+  return R.sort((a, b) => b.part - a.part);
+}
+
+/** Neue km und Kantone einer Fahrt (siehe discovered). Lädt das Netz nur, wenn die Fahrt zählt. */
+export async function newOn(t) { return t && counts(t) ? discovered(await loadNet(), visibleTo(t.user_id), t.id) : null; }

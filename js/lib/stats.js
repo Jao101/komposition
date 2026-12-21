@@ -55,11 +55,13 @@ export function longestStreak(dates) {
   return best;
 }
 
-export function badges(trips) {
+/** netz: Stand von «Schweiz freifahren» { part, full }, falls schon gerechnet. */
+export function badges(trips, netz = null) {
   const s = summarize(trips);
   const hour = (t) => (t.dep ? +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24 : -1);
   // [Symbol, Name, erreicht, bisher, Ziel]: bisher/Ziel nur bei Abzeichen, die man Schritt für Schritt sammelt (für «Nächstes Ziel»)
   const top = s.vehicles[0]?.[1] || 0;
+  const part = netz?.part || 0, p100 = Math.floor(part * 100 + 1e-9), full = netz?.full || 0;
   return [
     ["🎫", "Erste Fahrt", s.n >= 1, s.n, 1], ["🔟", "10 Fahrten", s.n >= 10, s.n, 10], ["💯", "100 Fahrten", s.n >= 100, s.n, 100],
     ["🛤️", "1000 km", s.km >= 1000, Math.round(s.km), 1000], ["🌍", "10 000 km", s.km >= 10000, Math.round(s.km), 10000],
@@ -69,6 +71,8 @@ export function badges(trips) {
     ["🌙", "Nachteule (nach 23 Uhr)", trips.some((t) => hour(t) >= 23)],
     ["🌅", "Frühzug (vor 6 Uhr)", trips.some((t) => { const h = hour(t); return h >= 0 && h < 6; })],
     ["🔥", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
+    ["🥉", "10 % der Schweiz", part >= 0.1, p100, 10], ["🥈", "25 % der Schweiz", part >= 0.25, p100, 25], ["🥇", "50 % der Schweiz", part >= 0.5, p100, 50],
+    ["🏔️", "Kanton komplett", full >= 1, full, 1],
   ].map(([icon, name, ok, have, need]) => ({ icon, name, ok, ...(need ? { have: Math.min(have, need), need } : {}) }));
 }
 

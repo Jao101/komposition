@@ -2128,7 +2128,7 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
   let id = 5000; const trips = (k, o) => ride(k).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", details: { rv: 5 }, ...o }));
   log.trips = [...trips("AI", {}), ...trips("NW", { is_private: true }), ...trips("UR", { category: "B" }).slice(0, 5), ...trips("ZG", { user_id: FRIEND, rider: "Mia" })];
-  await page.goto(BASE + "#/ich"); await page.waitForSelector(".nz-cta"); ok(/Wie viel vom Bahnnetz/.test(await page.textContent(".nz-cta")), "Karte im Profil");
+  await page.goto(BASE + "#/ich"); await page.waitForFunction(() => /0\.7 % vom Bahnnetz/.test(document.querySelector(".nz-cta")?.textContent)); // rechnet im Hintergrund, auch vor dem ersten Öffnen
   await page.click(".nz-cta"); await page.waitForSelector(".nz-k");
   const rows = await page.locator(".nz-k").allTextContents(); eq(rows.length, 26, "alle Kantone");
   const row = (n) => rows.find((r) => r.includes(n));
@@ -2143,6 +2143,30 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".nz-cta"); await page.click(".nz-cta"); await page.waitForSelector(".nz-k"); ok(/Komplett/.test(await page.locator(".nz-k").filter({ hasText: "Zug" }).first().textContent()), "Mia: Zug komplett");
   ok(/nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis bei anderen");
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Schweiz freifahren: neu entdeckt nach der Fahrt, Rangliste nur öffentlich, Abzeichen, Bild teilen", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const net = JSON.parse(fs.readFileSync(path.join(ROOT, "data/netz.json"), "utf8")), { decodePolyline } = await import(path.join(ROOT, "js/lib/transitous.js"));
+  const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
+  let id = 5000; const trips = (k, o) => net.s.filter((s) => s[0] === k).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", dep: new Date(Date.parse("2026-11-03T06:00:00Z") + id * 6e4).toISOString(), details: { rv: 5 }, ...o }));
+  const ai = trips("AI", {}), zg = trips("ZG", { user_id: FRIEND, rider: "Mia" }), nw = trips("NW", { is_private: true }), again = { ...ai[0], id: 9000, dep: "2026-11-09T06:00:00Z", traveled_on: "2026-11-09" };
+  log.trips = [...ai, ...zg, ...nw, again];
+  // Letzte Fahrt in Innerrhoden: neue km und Kanton komplett; nochmals gleich gefahren: kein Hinweis
+  await page.goto(BASE + "#/fahrt/" + ai.at(-1).id); await page.waitForSelector(".nz-new"); const nt = await page.textContent(".nz-new"); ok(/\+[\d.]+ km neu entdeckt/.test(nt) && /Appenzell Innerrhoden komplett/.test(nt), nt); await shot(page, "netz-neu");
+  await page.goto(BASE + "#/fahrt/9000"); await page.waitForSelector("[data-new]", { state: "attached" }); await page.waitForTimeout(700); eq(await page.locator(".nz-new").count(), 0, "nichts Neues");
+  // Abzeichen
+  await page.goto(BASE + "#/ich"); await page.waitForFunction(() => [...document.querySelectorAll(".badge:not(.off)")].some((b) => b.textContent.includes("Kanton komplett"))); eq(await page.locator(".badge:not(.off)", { hasText: "10 % der Schweiz" }).count(), 0);
+  // Rangliste: Mia (Zug, 37 km) vor mir; meine private Fahrt in Nidwalden zählt hier nicht
+  await page.goto(BASE + "#/rangliste"); await page.click("[data-period=netz]"); await page.waitForSelector("#fb a.li"); const R = await page.locator("#fb a.li").allTextContents();
+  eq(R.length, 2); ok(/Mia.*37 km · 1 Kanton komplett.*0\.7 %/s.test(R[0]) && /Dilan.*19 km · 1 Kanton komplett.*0\.3 %/s.test(R[1]), R.join(" || ")); await shot(page, "netz-rang");
+  await page.click("[data-period='30']"); ok(await page.locator("#fb").innerText().then((t) => /Punkte wie bei/.test(t)), "zurück zu 30 Tage");
+  // Bild: nur öffentliche Fahrten
+  await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async (d) => { window.shared = { text: d.text, size: d.files[0].size, type: d.files[0].type, url: URL.createObjectURL(d.files[0]) }; }; });
+  await page.evaluate(() => { location.hash = "#/netz"; }); await page.waitForSelector("[data-share]"); ok(/nur öffentliche/.test(await page.textContent(".nz-share")), "Hinweis zum Bild");
+  await page.click("[data-share]"); await page.waitForFunction(() => window.shared); const sh = await page.evaluate(() => window.shared); ok(/0\.3 % vom Schweizer Bahnnetz/.test(sh.text) && sh.size > 2e4 && sh.type === "image/png", JSON.stringify(sh));
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, "netz-bild.png"), Buffer.from(await page.evaluate(async () => { const b = new Uint8Array(await (await fetch(window.shared.url)).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); }), "base64"));
   eq(log.errors, []); await ctx.close();
 });
 

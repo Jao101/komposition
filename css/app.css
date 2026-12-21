@@ -670,3 +670,5 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
   .nz{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start}
   .nz-map{position:sticky;top:16px}.nz-map .map{height:calc(100dvh - 150px)}
 }
+.nz-share{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:12px}.nz-share .mu{font-size:13px}
+.nz-new{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;color:inherit;text-decoration:none;background:color-mix(in srgb,#0f9d8a 15%,var(--card))}.nz-new .grow>*{display:block}.nz-new .mu{font-size:13px}

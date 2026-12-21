@@ -9,7 +9,7 @@ import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall } from "../install.js";
 import { reviewYear } from "../lib/review.js";
 import { pct } from "../lib/netz.js";
-import { lastPart } from "../netz.js";
+import { lastStand, standOf } from "../netz.js";
 
 let year = "";
 const LIM = "komposition-delay-limit";
@@ -77,7 +77,7 @@ function reviewCard(uid, isMe, T) {
 
 // «Schweiz freifahren»: Prozentzahl vom letzten Öffnen der Seite (das Netz wird hier nicht extra geladen)
 function netzCard(uid, isMe) {
-  const p = isMe ? lastPart(uid) : null;
+  const p = lastStand(uid)?.part;
   return html`<a class="card tap rv-cta nz-cta" href="#/netz${isMe ? "" : "/" + uid}"><span class="p-ic" aria-hidden="true">🇨🇭</span><div class="grow"><b>Schweiz freifahren</b><div class="mu">${p != null ? `${pct(p, 1)} vom Bahnnetz gefahren` : isMe ? "Wie viel vom Bahnnetz bist du schon gefahren?" : "Gefahrene Strecken im Bahnnetz"}</div></div><span class="chev">›</span></a>`;
 }
 
@@ -117,7 +117,7 @@ export function profileView(uid, isMe) {
     const T = visibleTo(uid);
     const name = isMe ? S.name : T[0]?.rider || S.trips.find((t) => t.user_id === uid)?.rider || "Unbekannt";
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
-    const s = summarize(T, year), Y = years(T), b = badges(T);
+    const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
     const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b, html`${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}`);
@@ -128,11 +128,19 @@ export function profileView(uid, isMe) {
     </div>`;
   };
   const redraw = (main) => { main.innerHTML = String(page()); };
+  // «Schweiz freifahren» im Hintergrund rechnen: Prozentzahl und Abzeichen, neu zeichnen nur bei einer Änderung
+  async function netz(main) {
+    if (!visibleTo(uid).length) return;
+    const old = JSON.stringify(lastStand(uid)); await standOf(uid).catch(() => {});
+    if (main.isConnected && !gone && JSON.stringify(lastStand(uid)) !== old) redraw(main);
+  }
+  let gone = false;
   return {
     back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
     action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen">${icon.gear}</a>` : "",
-    refresh: redraw,
+    refresh(main) { redraw(main); netz(main); },
     mount(main) {
+      netz(main);
       bindCards(main);
       // «toggle» steigt nicht auf: in der Erfassungsphase mithören
       main.addEventListener("toggle", (e) => { const d = e.target; if (d.matches?.("details[data-sec]")) secOpen.set(d.dataset.sec, d.open); }, true);
@@ -150,6 +158,7 @@ export function profileView(uid, isMe) {
         const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; redraw(main); return; }
         const r = e.target.closest("[data-allk]"); if (r) { const k = r.dataset.allk; allRows.has(k) ? allRows.delete(k) : allRows.add(k); redraw(main); main.querySelector(`[data-allk="${k}"]`)?.focus({ preventScroll: true }); }
       });
+      return () => { gone = true; };
     },
   };
 }
