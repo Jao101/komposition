@@ -21,6 +21,7 @@ import { isActive } from "../live.js";
 import { planCard } from "./plan.js";
 import { matchLeg } from "../lib/plans.js";
 import { legDone } from "../plans.js";
+import { trwlLinked, mirrorOn, mirrorTrip } from "../traewelling.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
 const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz)}T${t || localInput(Date.now(), tz).slice(11, 16)}`); // tz: Ortszeit des Bahnhofs
@@ -321,6 +322,7 @@ export function checkinView(preStation, opts = {}) {
   }
   // Unten im Daumenbereich angeheftet: Sichtbarkeit und Senden
   const sendBar = (label) => html`<div class="ck-gap"></div><div class="ck-send"><label class="ck-priv" for="d-priv"><span class="grow"><b>Nur für mich sichtbar</b><span class="mu">Nicht im Feed der anderen</span></span><input type="checkbox" id="d-priv" class="sw" role="switch"></label>
+      ${!ck.manual && trwlLinked() ? html`<label class="ck-priv" for="d-trwl"><span class="grow"><b>Auch bei Träwelling</b><span class="mu">Gleicher Zug, gleiche Sichtbarkeit</span></span><input type="checkbox" id="d-trwl" class="sw" role="switch" ${mirrorOn() ? "checked" : ""}></label>` : ""}
       <button class="btn" data-send>${label}</button></div>`;
   const extra = (ev) => html`<label class="f">Notiz</label><input id="d-note" maxlength="300" placeholder="Erlebnis, Sitzplatz …">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
@@ -374,6 +376,7 @@ export function checkinView(preStation, opts = {}) {
 
   async function send(btn) {
     const g = (i) => el("#" + i)?.value?.trim() ?? "";
+    const toTrwl = !ck.manual && !!el("#d-trwl")?.checked;
     btn.disabled = true;
     try {
       let row;
@@ -406,6 +409,7 @@ export function checkinView(preStation, opts = {}) {
         }
       }
       const r = await insertTrip(row, g("d-price")), plan = ck.plan;
+      if (toTrwl && r.id) toTraewelling(row, r.id); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
@@ -659,4 +663,13 @@ export function checkinView(preStation, opts = {}) {
       return off;
     },
   };
+}
+
+// Fahrt auch bei Träwelling einchecken; die Träwelling-ID wird gespeichert (der Umzug überspringt sie dann)
+async function toTraewelling(row, id) {
+  const m = await mirrorTrip(row);
+  if (m.ok) {
+    toast("Auch bei Träwelling eingecheckt ✓");
+    if (m.id) { const { sb } = await import("../api.js"); await sb.from("trips").update({ details: { ...(row.details || {}), trwl: m.id } }).eq("id", id); }
+  } else toast(m.why === "collision" ? "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt." : m.why === "nomatch" ? "Träwelling: Zug dort nicht gefunden. Bitte dort von Hand einchecken." : "Träwelling: Einchecken hat nicht geklappt.");
 }

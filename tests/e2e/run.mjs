@@ -988,6 +988,53 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchecken", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" }, body: JSON.stringify(b) });
+  const tw = { auth: null, token: null, checkin: null, bearer: [] };
+  await page.route("https://traewelling.de/**", async (r) => {
+    const req = r.request(), u = new URL(req.url());
+    if (req.method() === "OPTIONS") return J(r, {}, 204);
+    if (u.pathname === "/oauth/authorize") { tw.auth = Object.fromEntries(u.searchParams); return r.fulfill({ status: 302, headers: { location: `${BASE}?code=abc123&state=${u.searchParams.get("state")}` } }); }
+    if (u.pathname === "/oauth/token") { tw.token = Object.fromEntries(new URLSearchParams(req.postData())); return J(r, { access_token: "tok-1", refresh_token: "ref-1", expires_in: 3600 }); }
+    tw.bearer.push(req.headers().authorization);
+    if (u.pathname === "/api/v1/auth/user") return J(r, { data: { username: "testperson" } });
+    if (u.pathname === "/api/v1/trains/station/nearby") return J(r, { data: { id: +u.searchParams.get("latitude") > 47.3 ? 22 : 11, name: "X" } });
+    if (u.pathname === "/api/v1/station/11/departures") {
+      const row = log.posts.filter((p) => p[0] === "trips").at(-1)[1];
+      return J(r, { data: [{ tripId: "trip-ir32", line: { name: "IR 32", fahrtNr: row.train }, plannedWhen: row.dep, when: row.dep, cancelled: false }, { tripId: "other", line: { name: "S 5", fahrtNr: "1" }, plannedWhen: row.dep, when: row.dep }] });
+    }
+    if (u.pathname === "/api/v1/trains/checkin") { tw.checkin = JSON.parse(req.postData()); return J(r, { data: { status: { id: 777 } } }, 201); }
+    return J(r, { message: "?" }, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-trwlcon]");
+  await page.click("[data-trwlcon]");
+  await page.waitForSelector("#trwlmirror");
+  eq([tw.auth.client_id, tw.auth.code_challenge_method, tw.auth.scope, tw.auth.response_type], ["498", "S256", "read-statuses write-statuses", "code"]);
+  eq([tw.token.grant_type, tw.token.code, tw.token.client_id], ["authorization_code", "abc123", "498"]);
+  ok(tw.token.code_verifier?.length >= 43 && !("client_secret" in tw.token), "PKCE ohne Geheimnis");
+  eq(tw.token.redirect_uri, tw.auth.redirect_uri);
+  eq(await page.evaluate(() => location.search + location.hash), "#/einstellungen", "Adresse aufgeräumt");
+  ok((await page.textContent("#trwlcard")).includes("@testperson"), "verbunden als");
+  // Check-in mit «Auch bei Träwelling»
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j='4']");
+  await page.waitForSelector("[data-x]"); await page.fill("#xq", "Wattw"); await page.waitForSelector("[data-x]"); await page.click("[data-x]");
+  await page.waitForSelector("[data-send]");
+  ok(await page.isChecked("#d-trwl"), "Schalter an");
+  await page.click("[data-send]");
+  await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  await page.waitForFunction(() => document.body.textContent.includes("Auch bei Träwelling eingecheckt"));
+  eq([tw.checkin.tripId, tw.checkin.lineName, tw.checkin.start, tw.checkin.visibility], ["trip-ir32", "IR 32", 11, 0]);
+  ok(tw.bearer.every((b) => b === "Bearer tok-1"), "Token mitgeschickt");
+  await page.waitForFunction(() => true); await page.waitForTimeout(300);
+  const patch = log.posts.find((p) => p[0] === "trips-patch"); ok(patch && patch[1].details.trwl === 777, "Träwelling-ID gespeichert");
+  // Trennen
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-trwloff]"); await page.waitForSelector("[data-trwlcon]");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("[data-plim]");
@@ -1159,7 +1206,7 @@ await test("Profil, Statistik, Karte, Einstellungen", async () => {
 await test("Einstellungen: Gruppen in fester Reihenfolge, Entwickler-Bereich eingeklappt, Datei-Knopf auf Deutsch", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#dev");
-  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Privatsphäre", "Konto", "Meine Daten", "Kollegen einladen", "Über"]);
+  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Privatsphäre", "Konto", "Träwelling", "Meine Daten", "Kollegen einladen", "Über"]);
   ok(!(await page.evaluate(() => document.querySelector("#dev").open)), "Entwickler-Bereich sollte zu sein");
   ok(!(await page.isVisible("[data-vapid]")) && !(await page.isVisible("#ft-st")), "Entwickler-Knöpfe sichtbar");
   ok(await page.evaluate(() => document.querySelector("main .stack").lastElementChild.id === "dev"), "Entwickler-Bereich nicht ganz unten");

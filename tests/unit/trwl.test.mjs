@@ -68,3 +68,23 @@ test("Alle Seiten holen, mit Linien; unbekannter Name", async () => {
   assert.ok(calls.some((u) => u.endsWith("/polyline/9001,9002")));
   await assert.rejects(fetchStatuses("nobody", { fetch: f, pause: 0 }), /notfound/);
 });
+
+import { matchDeparture, trwlCheckinBody } from "../../js/lib/trwl.js";
+const dep = (tripId, name, fahrtNr, when, cancelled = false) => ({ tripId, line: { name, fahrtNr }, plannedWhen: when, when, cancelled });
+
+test("Zug bei Träwelling finden: gleiche Abfahrt, bei mehreren die gleiche Linie", () => {
+  const row = { dep: "2026-12-21T07:10:00Z", category: "S", details: { line: "7" }, train: "18766" };
+  const D = [dep("a", "S 7", "18766", "2026-12-21T08:10:00+01:00"), dep("b", "S 15", "19555", "2026-12-21T08:10:30+01:00"), dep("c", "S 7", "18768", "2026-12-21T08:40:00+01:00")];
+  assert.equal(matchDeparture(D, row).tripId, "a");
+  assert.equal(matchDeparture([D[1]], { ...row, details: {}, category: "", train: "" }).tripId, "b", "einziger Zug zur Zeit");
+  assert.equal(matchDeparture([D[1], dep("d", "IR 36", "", "2026-12-21T08:10:00+01:00")], { ...row, details: {}, category: "", train: "" }), null, "zwei ohne Linie: unsicher");
+  assert.equal(matchDeparture([dep("a", "S 7", "18766", "2026-12-21T08:10:00+01:00", true)], row), null, "ausgefallen");
+  assert.equal(matchDeparture([dep("e", "IC 5", "1021", "2026-12-21T08:10:00+01:00"), D[1]], { dep: row.dep, category: "IC", train: "1021", details: {} }).tripId, "e", "per Zugnummer");
+});
+
+test("Check-in-Anfrage: privat bleibt privat", () => {
+  const d = dep("a", "S 7", "18766", "2026-12-21T08:10:00+01:00");
+  const b = trwlCheckinBody({ arr: "2026-12-21T07:41:00Z", note: "Hallo", is_private: true }, d, { id: 11 }, { id: 22 });
+  assert.deepEqual([b.tripId, b.lineName, b.start, b.destination, b.visibility, b.body, b.toot], ["a", "S 7", 11, 22, 3, "Hallo", false]);
+  assert.equal(trwlCheckinBody({ is_private: false }, d, { id: 1 }, { id: 2 }).visibility, 0);
+});

@@ -108,3 +108,30 @@ export async function fetchStatuses(username, { fetch: f = fetch, onStep = () =>
   }
   return out;
 }
+
+// ---- Gleichzeitig bei Träwelling einchecken ----
+const normLine = (s) => String(s || "").toUpperCase().replace(/\s+/g, "");
+/**
+ * Den Zug der Fahrt in der Träwelling-Abfahrtstafel finden: gleiche geplante Abfahrt (±1 Min.),
+ * bei mehreren die mit gleicher Linie oder Zugnummer. Sicher oder gar nicht (null).
+ */
+export function matchDeparture(D, row) {
+  const dep = Date.parse(row.dep);
+  const C = (D || []).filter((d) => !d.cancelled && Math.abs(Date.parse(d.plannedWhen || d.when) - dep) <= 60e3);
+  const want = [normLine(`${row.category || ""}${row.details?.line || ""}`), normLine(row.details?.line), normLine(row.train)].filter(Boolean);
+  const hit = (d) => want.includes(normLine(d.line?.name)) || (row.train && String(d.line?.fahrtNr || "") === String(row.train));
+  const L = C.filter(hit);
+  if (L.length === 1) return L[0];
+  if (!L.length && C.length === 1) return C[0];
+  return null;
+}
+
+/** Anfrage für POST /trains/checkin. Private Fahrten bleiben bei Träwelling privat (3), sonst öffentlich (0). */
+export function trwlCheckinBody(row, d, from, to) {
+  return {
+    tripId: d.tripId, lineName: d.line?.name || "", start: from.id, destination: to.id,
+    departure: d.plannedWhen || d.when, arrival: row.arr || undefined,
+    body: String(row.note || "").slice(0, 280), visibility: row.is_private ? 3 : 0, business: 0,
+    ibnr: false, toot: false, chainPost: false,
+  };
+}

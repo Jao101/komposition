@@ -5,14 +5,18 @@ import { html } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { usernameOf, fetchStatuses, toTrip, onlyNew } from "../lib/trwl.js";
 import { toast } from "../ui.js";
+import { trwlAccount, authedFetch, connect } from "../traewelling.js";
 
 let st = { phase: "start", user: "", rows: [], fresh: [], skipped: 0, n: 0, err: "", keepVis: true, done: 0 };
 
-const intro = () => html`<div class="card"><h3>Deine Fahrten mitnehmen</h3>
-  <p class="mu set-lead">Gib deinen Benutzernamen bei Träwelling ein. Die App holt alle öffentlichen Fahrten mit Strecke, Linie, Verspätung und Notiz. Nichts wird bei Träwelling geändert.</p>
-  <form id="mv-form" class="row" style="gap:8px"><input id="mv-user" class="grow" placeholder="@benutzername" autocomplete="off" autocapitalize="off" spellcheck="false" value="${st.user}" aria-label="Benutzername bei Träwelling" required><button class="btn" style="width:auto">Fahrten holen</button></form>
+const intro = () => {
+  const me = trwlAccount()?.user || "";
+  return html`<div class="card"><h3>Deine Fahrten mitnehmen</h3>
+  <p class="mu set-lead">${me ? html`Verbunden als <b>@${me}</b>: Die App holt alle deine Fahrten, auch private, mit Strecke, Linie, Verspätung und Notiz.` : "Gib deinen Benutzernamen bei Träwelling ein. Die App holt alle öffentlichen Fahrten mit Strecke, Linie, Verspätung und Notiz."} Nichts wird bei Träwelling geändert.</p>
+  <form id="mv-form" class="row" style="gap:8px"><input id="mv-user" class="grow" placeholder="@benutzername" autocomplete="off" autocapitalize="off" spellcheck="false" value="${st.user || me}" aria-label="Benutzername bei Träwelling" required><button class="btn" style="width:auto">Fahrten holen</button></form>
   ${st.err ? html`<p class="bad" role="alert" style="margin:10px 0 0">${st.err}</p>` : ""}
-  <details class="more"><summary>Private Fahrten?</summary><p class="mu">Fahrten, die bei Träwelling nur für Follower oder privat sind, kann die App so nicht sehen. Stell sie kurz auf «öffentlich» oder exportiere sie bei Träwelling als CSV und lade die Datei in den Einstellungen unter «Importieren».</p></details></div>`;
+  ${me ? "" : html`<details class="more"><summary>Private Fahrten?</summary><p class="mu">Fahrten, die bei Träwelling nur für Follower oder privat sind, sieht die App erst, wenn du dein Konto verbindest.</p><button class="btn s sm" data-mvcon>Mit Träwelling verbinden</button></details>`}</div>`;
+};
 
 function preview() {
   const R = st.fresh, D = R.map((t) => t.traveled_on).sort(), km = R.reduce((n, t) => n + (+t.km || 0), 0), pub = R.filter((t) => !t.is_private).length;
@@ -47,7 +51,8 @@ export function moveView() {
         if (!u) { st.err = "Das ist kein gültiger Benutzername."; return draw(); }
         st = { ...st, phase: "load", user: u, n: 0, err: "" }; draw();
         try {
-          const L = await fetchStatuses(u, { onStep: (n) => { st.n = n; const el = main.querySelector("#mv-n"); if (el) el.textContent = n; } });
+          const own = trwlAccount()?.user && trwlAccount().user.toLowerCase() === u.toLowerCase();
+          const L = await fetchStatuses(u, { fetch: own ? authedFetch : fetch, onStep: (n) => { st.n = n; const el = main.querySelector("#mv-n"); if (el) el.textContent = n; } });
           const rows = L.map(([s, line]) => toTrip(s, line)).filter(Boolean);
           st = { ...st, phase: "preview", n: rows.length, skipped: L.length - rows.length, fresh: onlyNew(rows, mine()) };
         } catch (x) {
@@ -57,6 +62,7 @@ export function moveView() {
       });
       main.addEventListener("change", (e) => { if (e.target.id === "mv-vis") st.keepVis = e.target.checked; });
       main.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-mvcon]")) return connect("#/umzug");
         if (e.target.closest("[data-mvagain]")) { st = { ...st, phase: "start", err: "" }; return draw(); }
         if (!e.target.closest("[data-mvgo]")) return;
         const R = st.fresh.map((t) => ({ ...t, rider: S.name, is_private: st.keepVis ? t.is_private : true }));
