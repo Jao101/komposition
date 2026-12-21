@@ -22,7 +22,8 @@ export function mapView(pre) {
   let map, layer;
   const trips = () => (scope === "live" ? liveTrips() : (scope === "meine" ? mine() : S.trips).filter((t) => !year || t.traveled_on.startsWith(year)));
   const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button></div></div>
-    ${scope !== "live" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}`;
+    ${scope !== "live" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
+    ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><span aria-hidden="true">🇨🇭</span><b class="grow">Schweiz freifahren</b><span class="chev">›</span></a>` : ""}`;
 
   let fit = true, liveLayer, locs = [], locsAt = 0, meDot = null;
   // Infokarte: erstes Tippen zeigt Name, Zug, Strecke und Ankunft, erst der Knopf öffnet die Fahrt.
