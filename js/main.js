@@ -213,7 +213,7 @@ function authView(kind) {
 async function show(session) {
   const u = session?.user || null;
   if (u && u.id === uid && S.name) return;
-  S.me = u; uid = u?.id || null; S.name = ""; S.trips = []; S.loaded = false;
+  S.me = u; uid = u?.id || null; S.name = ""; S.trips = []; S.syncAt = null; S.loaded = false;
   if (!u) { authView("login"); return; }
   const { data, error } = await sb.from("members").select("display_name").maybeSingle();
   S.name = data?.display_name || "";

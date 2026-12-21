@@ -1,6 +1,7 @@
 import { sb } from "./api.js";
 import { OLD_STATIONS, pathKm } from "./lib/geo.js";
 import { byTime } from "./lib/stats.js";
+import { lastStamp, since, mergeTrips, packTrips, unpackTrips } from "./lib/sync.js";
 import { notify } from "./push.js";
 
 const listeners = new Set();
@@ -31,10 +32,11 @@ function prepare(rows, prices) {
   });
 }
 
-async function fetchAllTrips() {
+// Alle Seiten einer Abfrage (je 1000 Zeilen). cols: Spalten, more: zusätzlicher Filter
+async function fetchAllTrips(cols = "*", more = (q) => q) {
   const out = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from("trips").select("*").order("id", { ascending: false }).range(from, from + 999);
+    const { data, error } = await more(sb.from("trips").select(cols)).order("id", { ascending: false }).range(from, from + 999);
     if (error) throw error;
     out.push(...data);
     if (data.length < 1000) return out;
@@ -45,22 +47,27 @@ async function fetchAllTrips() {
 export async function load() {
   if (!S.me) return;
   try {
+    // Schon geladen (oder aus dem Offline-Speicher): nur Fahrten, die seit dem letzten Mal geändert wurden, und die Liste der IDs
+    const inc = S.syncAt && S.trips.length;
     const [trips, b, c, d, pr] = await Promise.all([
-      fetchAllTrips(),
+      inc ? Promise.all([fetchAllTrips("*", (q) => q.gt("updated_at", since(S.syncAt))), fetchAllTrips("id")]).then(([ch, ids]) => mergeTrips(S.trips, ch, ids.map((r) => r.id))) : fetchAllTrips(),
       sb.from("likes").select("*"), sb.from("comments").select("*").order("id"),
       sb.from("events").select("*").order("starts_on", { ascending: false }), sb.from("trip_prices").select("*"),
     ]);
     const e = b.error || c.error || d.error || pr.error;
     if (e) throw e;
+    S.syncAt = lastStamp(trips);
     S.trips = byTime(prepare(trips, pr.data)); S.likes = b.data; S.comments = c.data; S.events = d.data;
     S.loaded = true; S.offline = false;
     try { const { loadProfiles } = await import("./profiles.js"); await loadProfiles(); } catch { S.profilesOk = false; }
     try { const { loadFollows } = await import("./follows.js"); await loadFollows(); } catch { S.followsOk = false; }
     try { const { loadPlans } = await import("./plans.js"); await loadPlans(); } catch { /* Reisen sind optional */ }
-    jset(CACHE, { uid: S.me.id, trips: S.trips, likes: S.likes, comments: S.comments, events: S.events });
+    // Offline-Speicher (Linien kompakt). Zu gross: ohne Linien und ohne Stand, dann lädt der nächste Start wieder alles
+    const base = { uid: S.me.id, likes: S.likes, comments: S.comments, events: S.events };
+    if (!jset(CACHE, { ...base, trips: packTrips(S.trips), syncAt: S.syncAt })) jset(CACHE, { ...base, trips: S.trips.map(({ route, ...t }) => t), syncAt: null });
   } catch (err) {
     const c = jget(CACHE, null);
-    if (c && c.uid === S.me.id && !S.loaded) { Object.assign(S, { trips: byTime(c.trips || []), likes: c.likes, comments: c.comments, events: c.events, loaded: true }); }
+    if (c && c.uid === S.me.id && !S.loaded) { Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, events: c.events, loaded: true }); }
     S.offline = !navigator.onLine || /fetch|network/i.test(String(err?.message));
     if (!S.offline) throw err;
   }
@@ -69,7 +76,7 @@ export async function load() {
 
 export function cached() {
   const c = jget(CACHE, null);
-  if (c && S.me && c.uid === S.me.id) { Object.assign(S, { trips: byTime(c.trips || []), likes: c.likes, comments: c.comments, events: c.events, loaded: true }); emit(); }
+  if (c && S.me && c.uid === S.me.id) { Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, events: c.events, loaded: true }); emit(); }
 }
 
 // ---- Check-ins ohne Netz werden vorgemerkt ----

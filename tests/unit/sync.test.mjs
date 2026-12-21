@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { lastStamp, since, mergeTrips, encodePolyline, packTrips, unpackTrips } from "../../js/lib/sync.js";
+import { decodePolyline } from "../../js/lib/transitous.js";
+
+test("lastStamp: späteste Änderung, ohne Zeitstempel null", () => {
+  assert.equal(lastStamp([{ updated_at: "2026-12-21T10:00:00.5+00:00" }, { updated_at: "2026-12-21T11:00:00+00:00" }]), "2026-12-21T11:00:00+00:00");
+  assert.equal(lastStamp([{ updated_at: "2026-12-21T10:00:00Z" }, { id: 3 }]), null);
+  assert.equal(lastStamp([]), null);
+  assert.equal(since("2026-12-21T11:00:00Z"), "2026-12-21T10:59:00.000Z");
+});
+
+test("mergeTrips: geänderte ersetzen, neue dazu, gelöschte weg", () => {
+  const old = [{ id: 1, v: "a" }, { id: 2, v: "a" }, { id: 3, v: "a" }];
+  const r = mergeTrips(old, [{ id: 2, v: "b" }, { id: 4, v: "b" }], [1, 2, 4]);
+  assert.deepEqual(r.map((t) => [t.id, t.v]), [[1, "a"], [2, "b"], [4, "b"]]);
+  assert.equal(r[0], old[0], "unveränderte Fahrt bleibt dasselbe Objekt (mit nachgeladener Linie)");
+});
+
+test("packTrips/unpackTrips: Linie kompakt und zurück, auf etwa 1 m genau", () => {
+  const route = Array.from({ length: 200 }, (_, i) => [47.2266 + i * 0.000731, 8.8184 - i * 0.000517]);
+  const T = [{ id: 1, route, stops: [] }, { id: 2, route: null }];
+  const P = packTrips(T), J = JSON.stringify(P);
+  assert.ok(J.length < JSON.stringify(T).length / 3, `kleiner: ${J.length} vs ${JSON.stringify(T).length}`);
+  const U = unpackTrips(JSON.parse(J));
+  assert.equal(U[0].route.length, 200);
+  U[0].route.forEach((c, i) => { assert.ok(Math.abs(c[0] - route[i][0]) < 1e-5 && Math.abs(c[1] - route[i][1]) < 1e-5); });
+  assert.equal(U[1].route, null);
+  assert.ok(!("routeP" in U[0]));
+  assert.deepEqual(decodePolyline(encodePolyline([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]), 5), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+});
