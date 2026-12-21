@@ -1094,6 +1094,38 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Träwelling reparieren: Check-in mit falschem Bahnhof löschen und richtig neu senden", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
+  const i1 = log.trips.findIndex((t) => t.id === 1); log.trips[i1] = { ...log.trips[i1], details: { trwl: 50 } };
+  const tw = { del: [], checkins: [], ac: [] };
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: "ref-1", exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", async (r) => {
+    const req = r.request(), u = new URL(req.url());
+    if (req.method() === "OPTIONS") return J(r, {}, 204);
+    if (u.pathname === "/api/v1/user/testperson/statuses") return J(r, { data: [{ id: 50, checkin: { origin: { station: { name: "Glashütten, Kirche", latitude: 47.259, longitude: 7.845 }, departurePlanned: "2026-10-12T06:00:00Z" }, destination: { station: { name: "Zürich HB", latitude: 47.378, longitude: 8.540 } } } }], links: { next: null } });
+    if (u.pathname.startsWith("/api/v1/polyline/")) return J(r, { data: { features: [] } });
+    if (u.pathname === "/api/v1/status/50" && req.method() === "DELETE") { tw.del.push(50); return J(r, { data: [] }); }
+    if (u.pathname === "/api/v1/trains/station/nearby") { const la = +u.searchParams.get("latitude"); return J(r, { data: la < 47.3 ? { id: 1, name: "Rapperswil SG" } : la > 47.37 && la < 47.39 ? { id: 2, name: "Zürich HB" } : { id: 9, name: "Irgendwo" } }); }
+    if (u.pathname.startsWith("/api/v1/trains/station/autocomplete/")) { tw.ac.push(decodeURIComponent(u.pathname.split("/").pop())); return J(r, { data: [] }); }
+    if (/^\/api\/v1\/station\/\d+\/departures$/.test(u.pathname)) return J(r, { data: [] });
+    if (u.pathname === "/api/v1/trips" && req.method() === "POST") return J(r, { data: { tripId: "man-1", lineName: "S 7" } }, 201);
+    if (u.pathname === "/api/v1/trains/checkin") { const b = JSON.parse(req.postData()); tw.checkins.push(b); return J(r, { data: { status: { id: 700 + tw.checkins.length } } }, 201); }
+    return J(r, { message: "?" }, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-topush]");
+  await page.click("[data-pscheck]"); await page.waitForSelector("#ps-wrong");
+  const w = (await page.textContent("#ps-wrong")).replace(/\s+/g, " ");
+  ok(w.includes("1 Fahrt mit falschem Bahnhof") && w.includes("Glashütten, Kirche") && w.includes("Rapperswil"), "Liste: " + w);
+  await shot(page, "21-trwl-reparieren");
+  await page.click("[data-psfix]"); await page.waitForSelector("text=Repariert ✓", { timeout: 20000 });
+  eq(tw.del, [50], "alter Check-in gelöscht");
+  eq(tw.checkins.length, 1, "neu eingecheckt"); eq(tw.checkins[0].start, 1, "richtiger Start"); eq(tw.checkins[0].destination, 2, "richtiges Ziel");
+  eq(tw.ac, [], "Namen passen: keine Suche nach Namen nötig");
+  const pt = log.posts.filter((p) => p[0] === "trips-patch").at(-1); ok(pt && pt[1].details.trwl === 701, "neue Träwelling-ID gespeichert");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("[data-plim]");

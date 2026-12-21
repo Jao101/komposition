@@ -194,3 +194,33 @@ export function manualTripBody(t, from, to) {
     destinationId: to.id, destinationArrivalPlanned: new Date(Math.max(Date.parse(t.arr), Date.parse(t.dep) + 6e4)).toISOString(),
   };
 }
+
+// ---- Falsche Bahnhöfe erkennen ----
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").trim();
+const GENERIC = new Set(["bahnhof", "bhf", "hbf", "bf", "station", "gare", "stazione", "sbb", "hauptbahnhof", "st", "de", "la", "le", "les", "am", "an", "der", "im", "bei"]);
+const key = (s) => norm(s).split(" ").find((w) => w.length >= 3 && !GENERIC.has(w)) || norm(s);
+/** Passt ein gefundener Bahnhof zum gesuchten Namen? Das erste richtige Wort (meist der Ort) muss vorkommen. «Frankfurt … Flughafen» ≠ «Zürich Flughafen». */
+export function sameStation(a, b) {
+  const has = (txt, k) => { const p = k.slice(0, Math.max(5, k.length - 1)); return !!p && norm(txt).split(" ").some((w) => w.startsWith(p)); };
+  return has(b, key(a)) || has(a, key(b));
+}
+/** Luftlinie in km zwischen [lat, lon]. */
+export function kmBetween(a, b) {
+  const R = (x) => x * Math.PI / 180, d = Math.sin(R(b[0] - a[0]) / 2) ** 2 + Math.cos(R(a[0])) * Math.cos(R(b[0])) * Math.sin(R(b[1] - a[1]) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(d));
+}
+/**
+ * Fahrten, die bei Träwelling an einem anderen Bahnhof beginnen oder enden als in der App (mehr als `maxKm` daneben).
+ * @returns [{ t, s, from, to }] mit den Namen bei Träwelling
+ */
+export function wrongStations(trips, statuses, maxKm = 5) {
+  const byId = new Map(statuses.map((s) => [Number(s.id), s]));
+  const off = (c, st) => Array.isArray(c) && c[0] != null && st?.latitude != null && kmBetween(c, [st.latitude, st.longitude]) > maxKm;
+  const out = [];
+  for (const t of trips) {
+    const s = byId.get(Number(t.details?.trwl)); if (!s?.checkin) continue;
+    const o = s.checkin.origin?.station || s.checkin.origin, d = s.checkin.destination?.station || s.checkin.destination;
+    if (off(t.stops?.[0]?.c, o) || off(t.stops?.at(-1)?.c, d)) out.push({ t, s, from: o?.name || "", to: d?.name || "" });
+  }
+  return out;
+}

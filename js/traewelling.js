@@ -1,6 +1,6 @@
 // Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
-import { TRWL, matchDeparture, trwlCheckinBody, manualTripBody, fetchStatuses } from "./lib/trwl.js";
+import { TRWL, matchDeparture, trwlCheckinBody, manualTripBody, fetchStatuses, sameStation } from "./lib/trwl.js";
 
 const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
 const SITE = "https://traewelling.de";
@@ -104,15 +104,22 @@ export async function mirrorTrip(row) {
 
 // ---- Alle Fahrten zu Träwelling senden ----
 /** Alle eigenen Status bei Träwelling (auch private), für den Abgleich. */
+/** Einen eigenen Check-in bei Träwelling löschen. */
+export const deleteStatus = (id) => api(`/status/${id}`, { method: "DELETE" });
+
 export const ownStatuses = (onStep) => fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep });
 
 /** Träwelling-Halt zu einem Halt der App: über Koordinaten, sonst über den Namen. Mit Zwischenspeicher. */
 export async function stationFor(stop, cache = new Map()) {
   const k = stop?.n || JSON.stringify(stop?.c);
   if (cache.has(k)) return cache.get(k);
-  let s = null;
-  try { s = await nearest(stop?.c); } catch { /* weiter mit Name */ }
-  if (!s && stop?.n) { try { s = (await api(`/trains/station/autocomplete/${encodeURIComponent(stop.n)}`))?.data?.[0] || null; } catch { /* nichts */ } }
+  let near = null, s = null;
+  try { near = await nearest(stop?.c); } catch { /* weiter mit Name */ }
+  // Der nächste Halt zählt nur, wenn er zum Namen passt (sonst waren die Koordinaten falsch, z. B. Frankfurt Flughafen → Zürich Flughafen)
+  if (near && (!stop?.n || sameStation(stop.n, near.name))) s = near;
+  else if (stop?.n) {
+    try { const A = (await api(`/trains/station/autocomplete/${encodeURIComponent(stop.n)}`))?.data || []; s = A.find((x) => sameStation(stop.n, x.name)) || near || A[0] || null; } catch { s = near; }
+  }
   cache.set(k, s);
   return s;
 }
