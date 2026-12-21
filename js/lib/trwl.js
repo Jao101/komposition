@@ -146,22 +146,31 @@ export function trwlCheckinBody(row, d, from, to) {
 /** Startzeit eines Träwelling-Status (geplante Abfahrt) in ms. */
 export const statusDep = (s) => Date.parse(s?.checkin?.manualDeparture || s?.checkin?.origin?.departurePlanned || s?.checkin?.origin?.departureReal || "") || null;
 
+/** Ende eines Träwelling-Status (geplante Ankunft) in ms. */
+export const statusArr = (s) => Date.parse(s?.checkin?.manualArrival || s?.checkin?.destination?.arrivalPlanned || s?.checkin?.destination?.arrivalReal || "") || null;
+
 /**
- * Welche Fahrten fehlen bei Träwelling? Übersprungen: schon von dort (details.trwl), oder dort eine Fahrt mit Abfahrt ±2 Min.
- * Fahrten ohne Zeit oder in der Zukunft werden nicht gesendet.
+ * Welche Fahrten fehlen bei Träwelling? Übersprungen: schon von dort (details.trwl), dort eine Fahrt mit Abfahrt ±2 Min.,
+ * oder dort eine Fahrt zur gleichen Zeit ab/bis zum gleichen Ort (direkt bei Träwelling eingecheckt, Zeit etwas anders) – diese werden in `links` verknüpft.
+ * Nicht gesendet: ohne Zeit, in der Zukunft, Ankunft vor Abfahrt (`badTime`).
  */
 export function planPush(trips, statuses, now = Date.now()) {
   const D = statuses.map(statusDep).filter(Boolean).sort((a, b) => a - b);
   const near = (ms) => { let lo = 0, hi = D.length; while (lo < hi) { const m = (lo + hi) >> 1; if (D[m] < ms - 12e4) lo = m + 1; else hi = m; } return lo < D.length && D[lo] <= ms + 12e4; };
-  const send = [], out = { there: 0, noTime: 0, future: 0 };
+  const I = statuses.map((s) => ({ s, a: statusDep(s), b: statusArr(s) })).filter((x) => x.a && x.b);
+  const overlap = (t, a, b) => I.find((x) => x.a < b && x.b > a && (sameStation(t.from_station, x.s.checkin?.origin?.station?.name) || sameStation(t.to_station, x.s.checkin?.destination?.station?.name)));
+  const send = [], links = [], badTime = [], out = { there: 0, noTime: 0, future: 0 };
   for (const t of trips) {
-    const ms = Date.parse(t.dep);
-    if (!ms || !t.arr) { out.noTime++; continue; }
+    const ms = Date.parse(t.dep), end = Date.parse(t.arr);
+    if (!ms || !end) { out.noTime++; continue; }
     if (ms > now) { out.future++; continue; }
     if (t.details?.trwl || near(ms)) { out.there++; continue; }
+    const o = overlap(t, ms, Math.max(end, ms + 6e4));
+    if (o) { out.there++; links.push({ t, id: o.s.id }); continue; }
+    if (end < ms) { badTime.push(t); continue; }
     send.push(t);
   }
-  return { send: send.sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep)), ...out };
+  return { send: send.sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep)), links, badTime, ...out };
 }
 
 // Kategorie der App → Verkehrsart bei Träwelling (für eigene Fahrten)
