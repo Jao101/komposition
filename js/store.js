@@ -1,5 +1,6 @@
 import { sb } from "./api.js";
 import { OLD_STATIONS, pathKm } from "./lib/geo.js";
+import { byTime } from "./lib/stats.js";
 import { notify } from "./push.js";
 
 const listeners = new Set();
@@ -40,6 +41,7 @@ async function fetchAllTrips() {
   }
 }
 
+// Fahrten nach Fahrzeit (wann gefahren, nicht wann erfasst), siehe byTime
 export async function load() {
   if (!S.me) return;
   try {
@@ -50,7 +52,7 @@ export async function load() {
     ]);
     const e = b.error || c.error || d.error || pr.error;
     if (e) throw e;
-    S.trips = prepare(trips, pr.data); S.likes = b.data; S.comments = c.data; S.events = d.data;
+    S.trips = byTime(prepare(trips, pr.data)); S.likes = b.data; S.comments = c.data; S.events = d.data;
     S.loaded = true; S.offline = false;
     try { const { loadProfiles } = await import("./profiles.js"); await loadProfiles(); } catch { S.profilesOk = false; }
     try { const { loadFollows } = await import("./follows.js"); await loadFollows(); } catch { S.followsOk = false; }
@@ -58,7 +60,7 @@ export async function load() {
     jset(CACHE, { uid: S.me.id, trips: S.trips, likes: S.likes, comments: S.comments, events: S.events });
   } catch (err) {
     const c = jget(CACHE, null);
-    if (c && c.uid === S.me.id && !S.loaded) { Object.assign(S, { trips: c.trips, likes: c.likes, comments: c.comments, events: c.events, loaded: true }); }
+    if (c && c.uid === S.me.id && !S.loaded) { Object.assign(S, { trips: byTime(c.trips || []), likes: c.likes, comments: c.comments, events: c.events, loaded: true }); }
     S.offline = !navigator.onLine || /fetch|network/i.test(String(err?.message));
     if (!S.offline) throw err;
   }
@@ -67,7 +69,7 @@ export async function load() {
 
 export function cached() {
   const c = jget(CACHE, null);
-  if (c && S.me && c.uid === S.me.id) { Object.assign(S, { trips: c.trips, likes: c.likes, comments: c.comments, events: c.events, loaded: true }); emit(); }
+  if (c && S.me && c.uid === S.me.id) { Object.assign(S, { trips: byTime(c.trips || []), likes: c.likes, comments: c.comments, events: c.events, loaded: true }); emit(); }
 }
 
 // ---- Check-ins ohne Netz werden vorgemerkt ----
