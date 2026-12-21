@@ -7,7 +7,7 @@ import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
-import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices } from "../lib/types.js";
+import { typeFor, unitsOnRide, evuOf, realNo, normNr, operatorChoices, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { sxAtStop, sxForJourney } from "../lib/sx.js";
 import { sxNow, sxLoad } from "../sx.js";
@@ -555,6 +555,7 @@ export function checkinView(preStation, opts = {}) {
       if (ck.step === "start") { const q = el("#q"); if (q?.value) { q.value = ""; el("#hits").innerHTML = ""; q.focus(); } return; }
       e.preventDefault(); back(); return;
     }
+    if (e.key === "Enter" && a?.id === "fl-nr") { e.preventDefault(); el("[data-flnr]")?.click(); return; }
     if (e.key === "Enter" && a?.id === "xq") { e.preventDefault(); el("[data-x]")?.click(); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const inField = a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA");
@@ -604,6 +605,7 @@ export function checkinView(preStation, opts = {}) {
         else if (d.shift) { ck.when = shiftInput(ck.when || localInput(Date.now(), ck.st?.tz), +d.shift); loadBoard(); }
         else if (d.car !== undefined && ck.step === "confirm") pickCar(+d.car);
         else if (d.wpos !== undefined) { ck.wpos = 0; fillVehicles(); }
+        else if (d.flnr !== undefined) { const n = busNr(FLEET[+ck.ser], el("#fl-nr")?.value); if (n) { ck.picked = new Set([...typedNrs().filter((x) => x !== n), n]); ck.nrOpen = true; fillVehicles(); } else el("#fl-nr")?.focus(); }
         else if (d.fl) { ck.picked = new Set(toggleNr(typedNrs(), d.fl)); ck.nrOpen = true; fillVehicles(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
         else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }

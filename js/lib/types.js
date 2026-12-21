@@ -11,6 +11,8 @@ export const SER = SERIES.CH;
  */
 export function typeOf(n, op) {
   n = String(n);
+  const bus = busOf(n);
+  if (bus) return bus[2];
   const own = LOCAL.find(([, , , name]) => n.startsWith(name + " ") && /^\d+$/.test(n.slice(name.length + 1)));
   if (own) return own[4] || own[3];
   const loc = n.match(/^(Ge 4\/4 I{1,3}|Ge 6\/6 II|ABe 4\/4 III|ABe 4\/16|ABe 8\/12)( Capricorn| Allegra)? \d+$/);
@@ -60,6 +62,8 @@ export const normNr = (s, op) => {
   if (e && e.kind === "unit") return e.number;
   const m = s.match(/^(.*?)\s*(\d{1,4})$/);
   if (!m || (m[1] && !/[a-z]/i.test(m[1]))) return s;
+  const bus = BUSES.find(([b, k]) => nameKey(m[1]) === nameKey(k) || nameKey(m[1]) === nameKey(b + k)); // «Citaro G 114» beim Betreiber VZO -> «VZO Citaro G 114»
+  if (bus && (nameKey(m[1]).startsWith(nameKey(bus[0])) || fleetGroupOf(op) === bus[0])) return `${bus[0]} ${bus[1]} ${+m[2]}`;
   const p = nameKey(m[1]), n = +m[2], bahn = localOp(op);
   const hit = LOCAL.filter(([, a, b, name, nick, b2]) => n >= a && n <= b && (p ? (nameKey(name).includes(p) || nameKey(nick) === p) && (!bahn || !b2 || b2 === bahn) : b2 && b2 === bahn));
   return hit.length === 1 ? `${hit[0][3]} ${n}` : s;
@@ -81,6 +85,8 @@ const LOCAL = [
   [null, 1, 16, "Be 4/10 Worbla", "Worbla", "RBS"], [null, 21, 34, "RABe 4/12 NExT", "NExT", "RBS"], [null, 62, 72, "Be 4/12 Seconda", "Seconda", "RBS"],
   [null, 1, 2, "Felseneggbahn Kabine", "Luftseilbahn Adliswil–Felsenegg", "SZU"],
 ];
+/** Fahrzeug mit Namen und Hausnummer aus dem Flottenalbum («ABe 4/12 Walzer 1003», «VZO Citaro G 114»), zählt wie eine Nummer «511 069». */
+export const namedUnit = (n) => !!busOf(n) || LOCAL.some(([, , , name]) => String(n).startsWith(name + " ") && /^\d+$/.test(String(n).slice(name.length + 1)));
 /** Bahn für die Hausnummern (RBS und AB sind nicht im Formationsdienst, darum eigene Erkennung). */
 export const localOp = (op = "") => { const o = String(op).toUpperCase(); return /RBS|BERN–SOLOTHURN|BERN-SOLOTHURN/.test(o) ? "RBS" : /^AB\b|APPENZELL/.test(o) ? "AB" : /SZU|SIHLTAL|FELSENEGG/.test(o) ? "SZU" : /RHB|RHÄTISCH/.test(o) ? "RhB" : ""; };
 export function localName(type, nr, op) {
@@ -158,6 +164,22 @@ export function extractUnits(json) {
 }
 
 /**
+ * Busse: [Betrieb, Kurzname in der Nummer, Typ, Name im Album, Bestand].
+ * VZO: Modelle und Bestand laut vzo.ch «Unser Fahrzeugpark» (Dez. 2026: 46 Standardbusse, 55 Gelenkbusse, 3 Kleinbusse, alle Mercedes;
+ * die 3 Elektrobusse seit 2024 sind darin mitgezählt). Eine Liste der Wagennummern gibt es nicht öffentlich.
+ */
+export const BUSES = [
+  ["VZO", "Citaro", "Mercedes Citaro", "Citaro (Standardbus)", 46],
+  ["VZO", "Citaro G", "Mercedes Citaro G", "Citaro G (Gelenkbus)", 55],
+  ["VZO", "eCitaro", "Mercedes eCitaro", "eCitaro (Elektrobus)", 3],
+  ["VZO", "Sprinter", "Mercedes Sprinter", "Sprinter (Kleinbus)", 3],
+];
+/** «VZO Citaro G 114» -> Eintrag aus BUSES, sonst null. Längster Kurzname zuerst (Citaro G vor Citaro). */
+export const busOf = (n) => { const m = /^(\S+) (.+) (\d{1,4})$/.exec(String(n).trim()); return m ? BUSES.find(([b, k]) => b === m[1] && k === m[2]) || null : null; };
+/** Bus-Nummer aus Modell (Index in FLEET) und eingetippter Wagennummer. */
+export const busNr = (f, nr) => { const k = String(nr || "").replace(/\D/g, ""); return f && !f[2] && k ? `${f[1]} ${+k}` : ""; };
+
+/**
  * Flottenalbum: [Name, Baureihe (Zahl = Normalspur «SSS NNN», Text = Name + Hausnummer), Nummernbereiche, Bahn].
  * Bereiche aus Wikipedia (Dez. 2026), keine amtliche Liste: einzelne Nummern können fehlen oder ausgemustert sein.
  */
@@ -185,12 +207,14 @@ export const FLEET = [
   ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 16]], "RBS"],
   ["NExT (RABe 4/12)", "RABe 4/12 NExT", [[21, 34]], "RBS"],
   ["Seconda (Be 4/12)", "Be 4/12 Seconda", [[62, 72]], "RBS"],
+  // Busse ohne Nummernliste: Nummer von Hand, das Modell steht in der Nummer («VZO Citaro G 114»). 5. Feld: Bestand
+  ...BUSES.map(([bahn, short, , label, total]) => [label, `${bahn} ${short}`, null, bahn, total]),
 ];
-export const fleetNumbers = ([, s, ranges]) =>
+export const fleetNumbers = ([, s, ranges]) => !ranges ? [] :
   ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
 /** Bahn im Flottenalbum zum Betreiber («SBB», «AB» …), leer = unbekannt. */
-export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB" }[e] || ""; };
+export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB" }[e] || ""; };
 
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
