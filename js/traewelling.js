@@ -1,6 +1,6 @@
 // Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
-import { TRWL, matchDeparture, trwlCheckinBody } from "./lib/trwl.js";
+import { TRWL, matchDeparture, trwlCheckinBody, manualTripBody, fetchStatuses } from "./lib/trwl.js";
 
 const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
 const SITE = "https://traewelling.de";
@@ -99,5 +99,46 @@ export async function mirrorTrip(row) {
     return { ok: true, id: res?.data?.status?.id || null };
   } catch (e) {
     return { ok: false, why: e.status === 409 ? "collision" : "error" };
+  }
+}
+
+// ---- Alle Fahrten zu Träwelling senden ----
+/** Alle eigenen Status bei Träwelling (auch private), für den Abgleich. */
+export const ownStatuses = (onStep) => fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep });
+
+/** Träwelling-Halt zu einem Halt der App: über Koordinaten, sonst über den Namen. Mit Zwischenspeicher. */
+export async function stationFor(stop, cache = new Map()) {
+  const k = stop?.n || JSON.stringify(stop?.c);
+  if (cache.has(k)) return cache.get(k);
+  let s = null;
+  try { s = await nearest(stop?.c); } catch { /* weiter mit Name */ }
+  if (!s && stop?.n) { try { s = (await api(`/trains/station/autocomplete/${encodeURIComponent(stop.n)}`))?.data?.[0] || null; } catch { /* nichts */ } }
+  cache.set(k, s);
+  return s;
+}
+
+/**
+ * Eine gespeicherte Fahrt bei Träwelling nachtragen: erst den echten Zug suchen, sonst dort eine eigene Fahrt anlegen.
+ * @returns { ok: true, id, how: "zug" | "eigen" } oder { ok: false, why: "there" | "nostation" | "error", msg }
+ */
+export async function pushTrip(t, cache, tries = 3) {
+  try {
+    const from = await stationFor(t.stops?.[0], cache), to = await stationFor(t.stops?.at(-1), cache);
+    if (!from || !to) return { ok: false, why: "nostation" };
+    const checkin = async (d) => (await api("/trains/checkin", { method: "POST", body: { ...trwlCheckinBody(t, d, from, to), arrival: new Date(t.arr).toISOString() } }))?.data?.status?.id || null;
+    let d = null;
+    try {
+      const D = (await api(`/station/${from.id}/departures?when=${encodeURIComponent(new Date(Date.parse(t.dep) - 5 * 6e4).toISOString())}`))?.data || [];
+      d = matchDeparture(D, t);
+    } catch { /* Abfahrten nicht verfügbar: eigene Fahrt */ }
+    if (d) {
+      try { return { ok: true, id: await checkin(d), how: "zug" }; } catch (e) { if (e.status === 409 || e.status === 429) throw e; } // Ziel nicht auf dem Zug o. ä.: eigene Fahrt
+    }
+    const m = (await api("/trips", { method: "POST", body: manualTripBody(t, from, to) }))?.data;
+    if (!m?.tripId) return { ok: false, why: "error", msg: "Fahrt nicht angelegt" };
+    return { ok: true, id: await checkin({ tripId: m.tripId, line: { name: m.lineName }, plannedWhen: new Date(t.dep).toISOString() }), how: "eigen" };
+  } catch (e) {
+    if (e.status === 429 && tries > 0) { await new Promise((r) => setTimeout(r, 20e3)); return pushTrip(t, cache, tries - 1); }
+    return { ok: false, why: e.status === 409 ? "there" : "error", msg: e.message };
   }
 }

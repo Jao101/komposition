@@ -88,3 +88,38 @@ test("Check-in-Anfrage: privat bleibt privat", () => {
   assert.deepEqual([b.tripId, b.lineName, b.start, b.destination, b.visibility, b.body, b.toot], ["a", "S 7", 11, 22, 3, "Hallo", false]);
   assert.equal(trwlCheckinBody({ is_private: false }, d, { id: 1 }, { id: 2 }).visibility, 0);
 });
+
+import { planPush, trwlCategory, lineNameOf, manualTripBody } from "../../js/lib/trwl.js";
+
+test("Senden planen: schon dort (±2 Min. oder Träwelling-ID), Zukunft, ohne Zeit", () => {
+  const T = [
+    { id: 1, dep: "2026-10-01T06:00:00Z", arr: "2026-10-01T06:30:00Z", details: {} },
+    { id: 2, dep: "2026-10-02T06:00:00Z", arr: "2026-10-02T06:30:00Z", details: {} },
+    { id: 3, dep: "2026-10-03T06:00:00Z", arr: "2026-10-03T06:30:00Z", details: { trwl: 5 } },
+    { id: 4, dep: "2027-10-03T06:00:00Z", arr: "2027-10-03T06:30:00Z", details: {} },
+    { id: 5, dep: null, arr: null, details: {} },
+    { id: 6, dep: "2026-09-01T06:00:00Z", arr: "2026-09-01T06:30:00Z", details: {} },
+  ];
+  const S = [{ checkin: { origin: { departurePlanned: "2026-10-02T08:01:00+02:00" } } }];
+  const p = planPush(T, S, Date.parse("2026-12-21T12:00:00Z"));
+  assert.deepEqual(p.send.map((t) => t.id), [6, 1], "älteste zuerst");
+  assert.deepEqual([p.there, p.future, p.noTime], [2, 1, 1]);
+});
+
+test("Eigene Fahrt bei Träwelling: Verkehrsart, Linie, Zeiten", () => {
+  assert.equal(trwlCategory({ category: "S" }), "suburban");
+  assert.equal(trwlCategory({ category: "IC" }), "national");
+  assert.equal(trwlCategory({ category: "ICE" }), "nationalExpress");
+  assert.equal(trwlCategory({ category: "IR" }), "national");
+  assert.equal(trwlCategory({ category: "RE" }), "regionalExp");
+  assert.equal(trwlCategory({ category: "T" }), "tram");
+  assert.equal(trwlCategory({ category: "BAT" }), "ferry");
+  assert.equal(trwlCategory({ category: "" }), "regional");
+  assert.equal(lineNameOf({ category: "S", details: { line: "7" }, train: "18766" }), "S 7");
+  assert.equal(lineNameOf({ category: "IC", train: "563", details: {} }), "IC 563");
+  assert.equal(lineNameOf({ category: "PE", details: { line: "PE LIX" } }), "PE LIX");
+  assert.equal(lineNameOf({ category: "", train: "", details: {} }), "Fahrt");
+  const b = manualTripBody({ category: "S", train: "18766", details: { line: "7" }, dep: "2026-10-01T06:00:00Z", arr: "2026-10-01T06:00:00Z" }, { id: 1 }, { id: 2 });
+  assert.deepEqual([b.category, b.lineName, b.journeyNumber, b.originId, b.destinationId], ["suburban", "S 7", 18766, 1, 2]);
+  assert.equal(b.destinationArrivalPlanned, "2026-10-01T06:01:00.000Z", "Ankunft nach Abfahrt");
+});

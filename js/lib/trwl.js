@@ -136,3 +136,56 @@ export function trwlCheckinBody(row, d, from, to) {
     ibnr: false, toot: false, chainPost: false,
   };
 }
+
+// ---- Alle Fahrten zu Träwelling senden ----
+/** Startzeit eines Träwelling-Status (geplante Abfahrt) in ms. */
+export const statusDep = (s) => Date.parse(s?.checkin?.manualDeparture || s?.checkin?.origin?.departurePlanned || s?.checkin?.origin?.departureReal || "") || null;
+
+/**
+ * Welche Fahrten fehlen bei Träwelling? Übersprungen: schon von dort (details.trwl), oder dort eine Fahrt mit Abfahrt ±2 Min.
+ * Fahrten ohne Zeit oder in der Zukunft werden nicht gesendet.
+ */
+export function planPush(trips, statuses, now = Date.now()) {
+  const D = statuses.map(statusDep).filter(Boolean).sort((a, b) => a - b);
+  const near = (ms) => { let lo = 0, hi = D.length; while (lo < hi) { const m = (lo + hi) >> 1; if (D[m] < ms - 12e4) lo = m + 1; else hi = m; } return lo < D.length && D[lo] <= ms + 12e4; };
+  const send = [], out = { there: 0, noTime: 0, future: 0 };
+  for (const t of trips) {
+    const ms = Date.parse(t.dep);
+    if (!ms || !t.arr) { out.noTime++; continue; }
+    if (ms > now) { out.future++; continue; }
+    if (t.details?.trwl || near(ms)) { out.there++; continue; }
+    send.push(t);
+  }
+  return { send: send.sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep)), ...out };
+}
+
+// Kategorie der App → Verkehrsart bei Träwelling (für eigene Fahrten)
+const FERN = ["ICE", "IC", "IR", "EC", "ECE", "TGV", "RJ", "RJX", "NJ", "EN", "EST", "ICN", "THA", "FR", "FA", "AZUMA", "LNER", "GR"];
+const REGEXP = ["IRE", "RE", "PE", "TER"];
+export function trwlCategory(t) {
+  const c = String(t.category || "").toUpperCase();
+  if (["T", "TRAM", "NFT"].includes(c)) return "tram";
+  if (["M", "MET", "METRO"].includes(c)) return "subway";
+  if (["B", "BUS", "NB", "NFB", "RUF"].includes(c)) return "bus";
+  if (["BAT", "SHIP", "FAE", "FÄH"].includes(c)) return "ferry";
+  if (FERN.includes(c)) return /^(IC|IR)$/.test(c) ? "national" : "nationalExpress";
+  if (REGEXP.includes(c)) return "regionalExp";
+  if (["S", "SN"].includes(c)) return "suburban";
+  return "regional";
+}
+/** Linienname für eine eigene Fahrt: «S 7», «IC 5», sonst Zugnummer oder Kategorie. */
+export function lineNameOf(t) {
+  const c = String(t.category || "").trim(), l = String(t.details?.line || "").trim(), n = String(t.train || "").trim();
+  if (l) return l.toUpperCase().startsWith(c.toUpperCase()) || !c ? l : `${c} ${l}`;
+  if (n) return /^\d+$/.test(n) && c ? `${c} ${n}` : n;
+  return c || "Fahrt";
+}
+/** Anfrage für POST /trips (eigene Fahrt bei Träwelling). */
+export function manualTripBody(t, from, to) {
+  const n = String(t.train || "").trim();
+  return {
+    category: trwlCategory(t), lineName: lineNameOf(t), ...(/^\d{1,9}$/.test(n) ? { journeyNumber: +n } : {}),
+    originId: from.id, originDeparturePlanned: new Date(t.dep).toISOString(),
+    destinationId: to.id, destinationArrivalPlanned: new Date(Math.max(Date.parse(t.arr), Date.parse(t.dep) + 6e4)).toISOString(),
+  };
+}

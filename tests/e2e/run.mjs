@@ -1060,6 +1060,40 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug oder eigene Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
+  const tw = { created: [], checkins: [] };
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: "ref-1", exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", async (r) => {
+    const req = r.request(), u = new URL(req.url());
+    if (req.method() === "OPTIONS") return J(r, {}, 204);
+    if (u.pathname === "/api/v1/user/testperson/statuses") return J(r, { data: [{ id: 1, checkin: { origin: { departurePlanned: "2026-10-12T08:00:30+02:00" } } }], links: { next: null } }); // = Fahrt 1 (06:00Z)
+    if (u.pathname.startsWith("/api/v1/polyline/")) return J(r, { data: { features: [] } });
+    if (u.pathname === "/api/v1/trains/station/nearby") return J(r, { data: { id: Math.round(+u.searchParams.get("latitude") * 100), name: "X" } });
+    if (/^\/api\/v1\/station\/\d+\/departures$/.test(u.pathname)) {
+      const when = Date.parse(u.searchParams.get("when")) + 5 * 6e4;
+      return J(r, { data: when === Date.parse("2026-11-30T10:00:00Z") ? [{ tripId: "real-563", line: { name: "IC 3", fahrtNr: "563" }, plannedWhen: "2026-11-30T11:00:00+01:00" }] : [] });
+    }
+    if (u.pathname === "/api/v1/trips" && req.method() === "POST") { const b = JSON.parse(req.postData()); tw.created.push(b); return J(r, { data: { tripId: "man-" + tw.created.length, lineName: b.lineName } }, 201); }
+    if (u.pathname === "/api/v1/trains/checkin") { const b = JSON.parse(req.postData()); tw.checkins.push(b); return J(r, { data: { status: { id: 900 + tw.checkins.length } } }, 201); }
+    return J(r, { message: "?" }, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-topush]");
+  await page.click("[data-pscheck]"); await page.waitForSelector("[data-psgo]");
+  const own = log.trips.filter((t) => t.user_id === ME && t.dep && t.arr && Date.parse(t.dep) < Date.now());
+  const pv = (await page.textContent(".set")).replace(/\s+/g, " ");
+  ok(pv.includes(`${own.length - 1} Fahrten fehlen bei @testperson`) && pv.includes("1 schon dort"), "Vorschau: " + pv.slice(0, 200));
+  await page.click("[data-psgo]"); await page.waitForSelector("text=Fertig ✓", { timeout: 30000 });
+  eq(tw.checkins.length, own.length - 1, "alle fehlenden eingecheckt");
+  const real = tw.checkins.find((c) => c.tripId === "real-563"); ok(real, "echter Zug gefunden"); eq(real.lineName, "IC 3");
+  eq(tw.created.length, own.length - 2, "Rest als eigene Fahrt");
+  ok(tw.created.every((b) => b.originId && b.destinationId && b.category && b.lineName), "eigene Fahrt vollständig");
+  eq(log.posts.filter((p) => p[0] === "trips-patch").length, own.length - 1, "Träwelling-IDs gespeichert");
+  ok((await page.textContent(".set")).includes("Zug gefunden"));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("[data-plim]");
