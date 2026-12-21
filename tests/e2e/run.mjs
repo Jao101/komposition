@@ -309,6 +309,23 @@ await test("Live im Ausland: Verspätung am Ziel kommt aus Transitous", async ()
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live: verschwindet bei der Ankunft, Anschluss wird erst nach der Ankunft der vorherigen Fahrt live", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const A = [st("Rapperswil", 47.2266, 8.8184, iso(-20)), st("Zürich HB", 47.3779, 8.5403, iso(4))], B = [st("Zürich HB", 47.3779, 8.5403, iso(9)), st("Bern", 46.949, 7.4391, iso(65))];
+  const old = [st("Uster", 47.3471, 8.7180, iso(-30)), st("Rapperswil", 47.2266, 8.8184, iso(-2))];
+  log.trips.unshift(mk({ id: 31, traveled_on: today, dep: iso(-30), arr: iso(-2), stops: old, route: old.map((s) => s.c), details: { rt: { d: 0 } } }), // vor 2 Min. angekommen
+    mk({ id: 32, traveled_on: today, dep: iso(-20), arr: iso(4), stops: A, route: A.map((s) => s.c) }), // läuft noch
+    mk({ id: 33, traveled_on: today, dep: iso(9), arr: iso(65), stops: B, route: B.map((s) => s.c) })); // Anschluss, in 9 Min.
+  await page.goto(BASE); await page.waitForSelector(".card.live");
+  const all = (await page.locator(".card.live").allTextContents()).map((x) => x.replace(/\s+/g, " "));
+  ok(all.length && all.every((x) => x.includes("Rapperswil → Zürich HB")), "nur eine laufende Fahrt: " + all.join(" || "));
+  const txt = (await page.textContent(".card.live")).replace(/\s+/g, " ");
+  ok(txt.includes("Rapperswil → Zürich HB") && !txt.includes("Uster") && !txt.includes("Bern"), "nur die laufende Fahrt: " + txt);
+  ok(!(await page.textContent(".liveblock")).includes("Zürich HB → Bern"), "Anschluss noch nicht live");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

@@ -16,9 +16,19 @@ const liveOk = {};
 /** Zeitpunkt der letzten erfolgreichen Live-Abfrage einer Fahrt (0 = noch nie). */
 export const liveChecked = (id) => liveOk[id] || 0;
 
-/** Fahrt, die jetzt läuft (Abfahrt bis Ankunft + Verspätung + 5 min). */
-export const isActive = (t, now = Date.now()) =>
-  t.dep && t.arr && now >= new Date(t.dep) - 6e5 && now <= +new Date(t.arr) + ((liveDelay[t.id] ?? t.delay_min) + 5) * 6e4;
+/** Ankunft mit Verspätung (ms). */
+const arrAt = (t) => +new Date(t.arr) + (+(liveDelay[t.id] ?? t.delay_min) || 0) * 6e4;
+/**
+ * Fahrt, die jetzt läuft: ab 10 Min. vor der Abfahrt bis zur Ankunft (mit Verspätung).
+ * Hat dieselbe Person vorher eine Fahrt, die noch nicht angekommen ist (z. B. schon für den Anschluss eingecheckt),
+ * wird die spätere erst live, wenn die frühere angekommen ist.
+ */
+export const isActive = (t, now = Date.now()) => {
+  if (!t.dep || !t.arr) return false;
+  const dep = +new Date(t.dep);
+  if (now < dep - 6e5 || now > arrAt(t)) return false;
+  return now >= dep || !(S.trips || []).some((o) => o !== t && o.id !== t.id && o.user_id === t.user_id && o.dep && o.arr && +new Date(o.dep) < dep && now <= arrAt(o));
+};
 
 export const delayOf = (t) => liveDelay[t.id] ?? t.delay_min ?? 0;
 
