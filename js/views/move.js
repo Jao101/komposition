@@ -4,7 +4,7 @@ import { S, mine, load } from "../store.js";
 import { html, sleep } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { parseCSV } from "../lib/csv.js";
-import { usernameOf, fetchStatuses, toTrip, onlyNew } from "../lib/trwl.js";
+import { usernameOf, fetchStatuses, toTrip, onlyNew, sameStation } from "../lib/trwl.js";
 import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry } from "../lib/viaduct.js";
 import { toast } from "../ui.js";
 import { trwlAccount, authedFetch, connect } from "../traewelling.js";
@@ -63,7 +63,9 @@ async function locate(list, onStep) {
   for (const [i, [n, cc]] of list.entries()) {
     try {
       const R = await searchStations(n);
-      const x = R.map((r) => ({ r, c: [r.coordinate?.x, r.coordinate?.y] })).find((o) => o.c[0] != null && inCountry(o.c, cc));
+      // richtiges Land, passender Name, und im Ausland keine Schweizer Haltestelle (die Länder-Rechtecke überlappen sich)
+      const ok = (o) => o.c[0] != null && inCountry(o.c, cc) && sameStation(n, o.r.name) && !(cc && cc !== "CH" && /^85\d{5}$/.test(String(o.r.id)));
+      const x = R.map((r) => ({ r, c: [r.coordinate?.x, r.coordinate?.y] })).find(ok);
       if (x) m.set(n, x.c);
     } catch { /* ohne Koordinaten */ }
     onStep(i + 1);

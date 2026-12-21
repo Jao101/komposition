@@ -129,3 +129,30 @@ test("Doppelte nur nach Zeit (±2 Min.), auch wenn die Haltestelle anders heisst
   const rows = [{ dep: "2026-12-21T17:27:00Z", from_station: "Bubikon", details: { trwl: 1 } }, { dep: "2026-12-21T17:40:00Z", from_station: "Bubikon", details: { trwl: 2 } }, { dep: "2026-12-21T17:41:00Z", from_station: "X", details: { trwl: 3 } }];
   assert.deepEqual(onlyNew(rows, have).map((t) => t.details.trwl), [2]);
 });
+
+test("sameStation: gleicher Ort ja, anderer Ort mit gleichem Wort nein", async () => {
+  const { sameStation } = await import("../../js/lib/trwl.js");
+  assert.equal(sameStation("Frankfurt am Main Flughafen Fernbahnhof", "Zürich Flughafen, Bahnhof"), false);
+  assert.equal(sameStation("Frankfurt am Main Flughafen Fernbahnhof", "Frankfurt (Main) Flughafen Fernbahnhof"), true);
+  assert.equal(sameStation("Altglashütten-Falkau", "Glashütten, Kirche"), false);
+  assert.equal(sameStation("Altglashütten-Falkau", "Altglashütten-Falkau, Bahnhof"), true);
+  assert.equal(sameStation("Vallorcine", "Vallorbe"), false);
+  assert.equal(sameStation("Bruxelles-Midi - Brussel-Zuid", "Brux.-Midi/Brus.-Zuid"), true);
+  assert.equal(sameStation("Bahnhof Glattbrugg", "Glattbrugg, Bahnhof"), true);
+  assert.equal(sameStation("Zürich HB", "Zürich HB"), true);
+  assert.equal(sameStation("Freiburg(Breisgau) Hbf", "Freiburg (Breisgau) Hauptbahnhof"), true);
+});
+
+test("wrongStations: findet Check-ins mit Bahnhof weit daneben", async () => {
+  const { wrongStations } = await import("../../js/lib/trwl.js");
+  const st = (id, a, b) => ({ id, checkin: { origin: { station: { name: a[0], latitude: a[1], longitude: a[2] } }, destination: { station: { name: b[0], latitude: b[1], longitude: b[2] } } } });
+  const S = [st(1, ["Zürich Flughafen, Bahnhof", 47.45, 8.5637], ["Zürich HB", 47.378, 8.540]), st(2, ["Bern", 46.949, 7.439], ["Spiez", 46.686, 7.680])];
+  const T = [
+    { id: 10, details: { trwl: 1 }, stops: [{ n: "Frankfurt Flughafen", c: [50.053, 8.570] }, { n: "Zürich HB", c: [47.378, 8.540] }] },
+    { id: 11, details: { trwl: 2 }, stops: [{ n: "Bern", c: [46.9488, 7.4391] }, { n: "Spiez", c: [46.6864, 7.6801] }] },
+    { id: 12, details: {}, stops: [] },
+  ];
+  const W = wrongStations(T, S);
+  assert.deepEqual(W.map((w) => w.t.id), [10]);
+  assert.equal(W[0].from, "Zürich Flughafen, Bahnhof");
+});
