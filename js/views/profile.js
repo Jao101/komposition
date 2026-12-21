@@ -8,6 +8,7 @@ import { following, toggleFollow, followerCount, followingCount } from "../follo
 import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall } from "../install.js";
 import { reviewYear } from "../lib/review.js";
+import { albumOf } from "../lib/album.js";
 import { pct } from "../lib/netz.js";
 import { lastStand, standOf } from "../netz.js";
 
@@ -117,7 +118,7 @@ export function profileView(uid, isMe) {
     const T = visibleTo(uid);
     const name = isMe ? S.name : T[0]?.rider || S.trips.find((t) => t.user_id === uid)?.rider || "Unbekannt";
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
-    const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid));
+    const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
     const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b, html`${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}`);

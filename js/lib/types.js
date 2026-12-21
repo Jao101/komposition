@@ -25,7 +25,7 @@ export function typeOf(n, op) {
     const k = +m[3];
     if ((k >= 1 && k <= 13) || (k >= 41 && k <= 63)) return "FLIRT";
     if ((k >= 101 && k <= 130) || (k >= 201 && k <= 230)) return "Traverso";
-    if (k >= 650) return "GTW";
+    if (k >= 650 || (k >= 260 && k <= 286)) return "GTW"; // 260–286: früher RM/BLS
     op = String(op || "").toUpperCase();
     return /SOB/.test(op) ? "FLIRT" : /THU/.test(op) ? "GTW" : "RABe 526";
   }
@@ -188,10 +188,23 @@ export const FLEET = [
   ["KISS IR (RABe 512)", 512, [[1, 60]], "SBB"],
   ["FV-Dosto (RABe 502)", 502, [[1, 23], [201, 230], [401, 409]], "SBB"],
   ["Giruno (RABe 501)", 501, [[1, 41]], "SBB"],
-  ["Astoro (RABe 503)", 503, [[11, 22]], "SBB"],
+  ["Astoro (RABe 503)", 503, [[1, 7], [11, 22]], "SBB"],
   ["ICN (RABe 500)", 500, [[0, 43]], "SBB"],
   ["DTZ (RABe 514)", 514, [[1, 61]], "SBB"],
-  ["MIKA (RABe 528)", 528, [[101, 137], [201, 228]], "BLS"],
+  ["FLIRT (RABe 521)", 521, [[1, 30]], "SBB"],
+  ["FLIRT (RABe 522)", 522, [[201, 232]], "SBB"],
+  ["FLIRT (RABe 523)", 523, [[1, 73], [101, 114], [501, 511]], "SBB"],
+  ["FLIRT TILO (RABe 524)", 524, [[1, 19], [101, 117], [301, 305]], "SBB"],
+  ["Domino (RBDe 560)", 560, [[201, 273], [275, 275], [277, 293], [295, 303], [401, 416]], "SBB"],
+  ["GTW Seetal (RABe 520)", 520, [[0, 16]], "SBB"],
+  ["Lok 2000 (Re 460)", 460, [[0, 118]], "SBB"],
+  ["S-Bahn Zürich (Re 450)", 450, [[0, 24], [26, 66], [68, 69], [71, 114]], "SBB"],
+  ["MIKA (RABe 528)", 528, [[101, 139], [201, 228]], "BLS"],
+  ["MUTZ (RABe 515)", 515, [[1, 39]], "BLS"],
+  ["NINA (RABe 525)", 525, [[1, 30], [32, 38]], "BLS"],
+  ["Lötschberger (RABe 535)", 535, [[101, 125]], "BLS"],
+  ["Lok 2000 (Re 465)", 465, [[1, 18]], "BLS"],
+  ["GTW (RABe 526)", 526, [[260, 265], [280, 286], [701, 708], [719, 805]], "Thurbo"],
   ["FLIRT (RABe 526.0)", 526, [[1, 13], [41, 63]], "SOB"],
   ["Traverso (RABe 526.1)", 526, [[101, 130]], "SOB"],
   ["Be 552 (Uetlibergbahn)", 552, [[511, 516], [571, 575]], "SZU"],
@@ -207,6 +220,11 @@ export const FLEET = [
   ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 16]], "RBS"],
   ["NExT (RABe 4/12)", "RABe 4/12 NExT", [[21, 34]], "RBS"],
   ["Seconda (Be 4/12)", "Be 4/12 Seconda", [[62, 72]], "RBS"],
+  ["Adler (ABeh 150)", 150, [[1, 4]], "zb"],
+  ["Fink (ABeh 160)", 160, [[1, 6]], "zb"],
+  ["Fink (ABeh 161)", 161, [[11, 15]], "zb"],
+  ["Spatz (ABe 130)", 130, [[1, 10]], "zb"],
+  ["FLIRT (RABe 527)", 527, [[191, 198]], "TPF"],
   // Busse ohne Nummernliste: Nummer von Hand, das Modell steht in der Nummer («VZO Citaro G 114»). 5. Feld: Bestand
   ...BUSES.map(([bahn, short, , label, total]) => [label, `${bahn} ${short}`, null, bahn, total]),
 ];
@@ -214,7 +232,7 @@ export const fleetNumbers = ([, s, ranges]) => !ranges ? [] :
   ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
 /** Bahn im Flottenalbum zum Betreiber («SBB», «AB» …), leer = unbekannt. */
-export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB" }[e] || ""; };
+export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || (/SCHWEIZERISCHE BUNDESBAHNEN/i.test(op) ? "SBB" : /FRIBOURGEOIS|FREIBURGISCHE VERK/i.test(op) ? "TPF" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB", THURBO: "Thurbo", ZB: "zb", TPF: "TPF" }[e] || ""; };
 
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };

@@ -39,6 +39,7 @@ const CH = {
   474: "Re 474", 475: "Re 475", 481: "Re 481", 482: "Re 482", 484: "Re 484", 485: "Re 485", 486: "Re 486", 193: "Vectron", 187: "Traxx", 186: "Traxx",
   610: "Ae 610", 620: "Re 620", 841: "Am 841", 843: "Am 843", 922: "Ee 922", 923: "Eem 923", 934: "Ee 934", 940: "Aem 940",
   // Triebzüge
+  130: "Spatz", 150: "Adler", 160: "Fink", 161: "Fink",
   500: "ICN", 501: "Giruno", 502: "FV-Dosto", 503: "Astoro", 504: "RABe 504", 505: "RABe 505", 511: "KISS", 512: "KISS", 514: "DTZ", 515: "MUTZ",
   520: "GTW", 521: "FLIRT", 522: "FLIRT", 523: "FLIRT", 524: "FLIRT", 525: "NINA", 527: "FLIRT", 528: "MIKA",
   535: "Lötschberger", 540: "RBe 540", 552: "Be 552", 556: "Be 556", 560: "Domino", 562: "Domino", 565: "NPZ", 566: "NPZ",

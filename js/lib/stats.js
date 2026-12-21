@@ -55,8 +55,8 @@ export function longestStreak(dates) {
   return best;
 }
 
-/** netz: Stand von «Schweiz freifahren» { part, full }, falls schon gerechnet. */
-export function badges(trips, netz = null) {
+/** album: { owned, full } aus lib/album.js. netz: Stand von «Schweiz freifahren» { part, full }, falls schon gerechnet. */
+export function badges(trips, netz = null, album = null) {
   const s = summarize(trips);
   const hour = (t) => (t.dep ? +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24 : -1);
   // [Symbol, Name, erreicht, bisher, Ziel]: bisher/Ziel nur bei Abzeichen, die man Schritt für Schritt sammelt (für «Nächstes Ziel»)
@@ -73,6 +73,7 @@ export function badges(trips, netz = null) {
     ["🔥", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
     ["🥉", "10 % der Schweiz", part >= 0.1, p100, 10], ["🥈", "25 % der Schweiz", part >= 0.25, p100, 25], ["🥇", "50 % der Schweiz", part >= 0.5, p100, 50],
     ["🏔️", "Kanton komplett", full >= 1, full, 1],
+    ["🚄", "10 Baureihen", (album?.owned || 0) >= 10, album?.owned || 0, 10], ["📖", "Baureihe komplett", (album?.full || 0) >= 1, album?.full || 0, 1],
   ].map(([icon, name, ok, have, need]) => ({ icon, name, ok, ...(need ? { have: Math.min(have, need), need } : {}) }));
 }
 

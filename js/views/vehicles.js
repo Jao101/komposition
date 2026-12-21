@@ -1,15 +1,16 @@
 import { S, mine } from "../store.js";
-import { html, uniq, count } from "../lib/util.js";
+import { html, raw, uniq, count } from "../lib/util.js";
 import { dateDe, num } from "../lib/format.js";
-import { typeOf, countryOf, FLEET, fleetNumbers } from "../lib/types.js";
+import { typeOf, countryOf } from "../lib/types.js";
 
 // Ohne bekannte Baureihe wenigstens das Land zeigen (nur Ausland)
 const label = (n, op, fallback) => typeOf(n, op) || (countryOf(n) && countryOf(n) !== "Schweiz" ? `Fahrzeug aus ${countryOf(n)}` : fallback);
 import { unitsOf } from "../lib/stats.js";
+import { albumOf, artOf, colorOf } from "../lib/album.js";
 import { emptyBox } from "../ui.js";
 import { tripCard, bindCards } from "./cards.js";
 
-let tab = "meine", q = "";
+let tab = "meine", q = "", show = "alle";
 const trips = (n) => `${num(n)} ${n === 1 ? "Fahrt" : "Fahrten"}`;
 
 export function fleetView() {
@@ -18,26 +19,53 @@ export function fleetView() {
     mine().forEach((t) => unitsOf(t).forEach((n) => { const x = m[n] || (m[n] = { n: 0, km: 0, last: t.traveled_on, op: t.operator }); x.n++; x.km += t.km; if (t.traveled_on > x.last) x.last = t.traveled_on; }));
     return m;
   };
+  // Sammelalbum: eine Karte pro Baureihe, noch fehlende sind grau
+  const card = (x) => html`<a class="al-c ${x.owned ? "on" : ""} ${x.full ? "full" : ""}" href="#/album/${x.key}" style="--c:${colorOf(x.op)}"><span class="al-art">${raw(artOf(x))}</span><b class="ell">${x.name}</b><span class="mu ell">${x.sub || x.op}</span>
+      <span class="pbar" aria-hidden="true"><i style="width:${x.total ? Math.min(100, x.got.size / x.total * 100).toFixed(1) : 0}%"></i></span>
+      <span class="al-n">${x.full ? "✓ komplett" : x.got.size ? `${x.got.size} von ${x.total}` : x.owned ? "gefahren, ohne Nummer" : "fehlt noch"}</span></a>`;
+  const album = () => {
+    const A = albumOf(mine()), V = A.cards.filter((x) => show === "alle" || (show === "hab" ? x.owned : !x.owned));
+    return html`<div class="card al-top"><div class="nz-pct"><b>${A.owned}</b><span class="mu">von ${A.cards.length} Baureihen gesammelt</span></div>
+        <div class="pbar" role="img" aria-label="${A.owned} von ${A.cards.length} Baureihen"><i style="width:${(A.owned / A.cards.length * 100).toFixed(1)}%"></i></div>
+        <div class="mu">${num(A.nrs)} ${A.nrs === 1 ? "Fahrzeug" : "verschiedene Fahrzeuge"}${A.full ? ` · ${A.full} ${A.full === 1 ? "Baureihe" : "Baureihen"} komplett` : ""}</div></div>
+      <div class="chips" style="margin:12px 0">${[["alle", "Alle"], ["hab", `Gesammelt (${A.owned})`], ["fehlt", `Fehlt noch (${A.cards.length - A.owned})`]].map(([k, l]) => html`<button class="chip ${show === k ? "on" : ""}" data-show="${k}" aria-pressed="${show === k}">${l}</button>`)}</div>
+      ${V.length ? uniq(V.map((x) => x.op)).map((op) => { const all = A.cards.filter((x) => x.op === op); return html`<h3 class="fleet-op">${op} · ${all.filter((x) => x.owned).length} von ${all.length}</h3><div class="al-g">${V.filter((x) => x.op === op).map(card)}</div>`; }) : html`<div class="card">${show === "hab" ? emptyBox("📖", "Noch keine Baureihe gesammelt. Sobald beim Check-in ein Fahrzeug erkannt wird, landet es hier.") : emptyBox("🏆", "Alle Baureihen gesammelt!")}</div>`}
+      <p class="mu" style="font-size:13px;margin:4px 4px 16px">Trams und einige kleinere Bahnen fehlen noch. Nummern aus Wikipedia (Stand Dez. 2026), keine amtliche Liste. Einzelne Fahrzeuge können fehlen oder schon ausgemustert sein. RBS, AB und die Seilbahn von Hand erfassen (z. B. «Walzer 1003»). VZO-Busse: Modelle und Bestand laut <a href="https://www.vzo.ch/fahrzeugparkt" target="_blank" rel="noopener">vzo.ch</a>, die Wagennummern trägst du selbst ein.</p>`;
+  };
   const page = () => {
-    const m = own(), keys = Object.keys(m), seen = new Set(keys);
+    const m = own(), keys = Object.keys(m);
     const L = Object.entries(m).filter(([k]) => (k + " " + typeOf(k, m[k].op)).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b[1].n - a[1].n || b[1].last.localeCompare(a[1].last));
-    return html`<div class="seg" style="margin-bottom:12px">${[["meine", `Meine (${keys.length})`], ["album", "Flottenalbum"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div>
+    return html`<div class="seg" style="margin-bottom:12px">${[["meine", `Meine (${keys.length})`], ["album", "Sammelalbum"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div>
     ${tab === "meine" ? html`<div class="search" style="margin-bottom:12px"><input id="vq" type="search" enterkeyhint="search" autocorrect="off" spellcheck="false" placeholder="Fahrzeug oder Typ suchen" value="${q}"></div>
       ${L.length ? html`<div class="card list">${L.map(([k, x]) => html`<a class="li tap" href="#/fahrzeug/${encodeURIComponent(k)}"><span class="ln">${k}</span><div class="grow"><b>${label(k, x.op, "Typ unbekannt")}</b><div class="mu">zuletzt ${dateDe(x.last)} · ${num(x.km)} km</div></div><b class="right">${trips(x.n)}</b></a>`)}</div>` : html`<div class="card">${(keys.length ? emptyBox("🔍", "Nichts gefunden.") : emptyBox("🚆", html`Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`))}</div>`}` :
-      html`${uniq(FLEET.map((f) => f[3])).map((op) => html`<h3 class="fleet-op">${op}</h3><div class="card">${FLEET.filter((f) => f[3] === op).map((f) => { const N = fleetNumbers(f), g = N.filter((n) => seen.has(n)).length;
-        if (!f[2]) { const pre = f[1] + " ", G = keys.filter((n) => n.startsWith(pre) && /^\d+$/.test(n.slice(pre.length))).sort((a, b) => a.slice(pre.length) - b.slice(pre.length)); // Bus ohne Nummernliste
-          return html`<details class="fleet"><summary>${f[0]} <span class="mu">· ${G.length} gefahren${f[4] ? ` · Bestand ${f[4]}` : ""}</span></summary>${f[4] ? html`<div class="pbar"><i style="width:${Math.min(100, Math.round(G.length / f[4] * 100))}%"></i></div>` : ""}${G.length ? html`<div class="tiles">${G.map((n) => html`<a href="#/fahrzeug/${encodeURIComponent(n)}" class="on">${n.slice(pre.length)}</a>`)}</div>` : html`<p class="mu" style="margin:8px 0 0">Noch keiner. Beim Einchecken unter «Fahrzeug aus Liste wählen» das Modell wählen und die Wagennummer eintippen.</p>`}</details>`; }
-        return html`<details class="fleet"><summary>${f[0]} <span class="mu">· ${g} von ${N.length}</span></summary><div class="pbar"><i style="width:${Math.round(g / N.length * 100)}%"></i></div><div class="tiles">${N.map((n) => html`<a href="#/fahrzeug/${encodeURIComponent(n)}" class="${seen.has(n) ? "on" : ""}">${n.split(" ").pop()}</a>`)}</div></details>`; })}</div>`)}
-      <p class="mu" style="font-size:13px;margin:4px 4px 16px">Nummern aus Wikipedia (Stand Dez. 2026), keine amtliche Liste. Einzelne Fahrzeuge können fehlen oder schon ausgemustert sein. RBS, AB und die Seilbahn von Hand erfassen (z. B. «Walzer 1003»). VZO-Busse: Modelle und Bestand laut <a href="https://www.vzo.ch/fahrzeugparkt" target="_blank" rel="noopener">vzo.ch</a>, die Wagennummern trägst du selbst ein.</p>`}`;
+      album()}`;
   };
   return {
     title: "Fahrzeuge", html: page, keepScroll: true,
-    refresh(main) { if (!main.querySelector("#vq")?.matches(":focus")) { const open = [...main.querySelectorAll("details[open]")].map((d) => d.firstChild.textContent); main.innerHTML = String(page()); main.querySelectorAll("details").forEach((d) => open.includes(d.firstChild.textContent) && (d.open = true)); } },
+    refresh(main) { if (!main.querySelector("#vq")?.matches(":focus")) main.innerHTML = String(page()); },
     mount(main) {
-      main.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; main.innerHTML = String(page()); } });
+      main.addEventListener("click", (e) => { const f = e.target.closest("[data-show]"); if (f) { show = f.dataset.show; main.innerHTML = String(page()); main.querySelector(`[data-show="${show}"]`)?.focus({ preventScroll: true }); return; } const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; main.innerHTML = String(page()); } });
       main.addEventListener("input", (e) => { if (e.target.id === "vq") { q = e.target.value; const pos = q.length; main.innerHTML = String(page()); const i = main.querySelector("#vq"); i.focus(); i.setSelectionRange(pos, pos); } });
     },
   };
+}
+
+/** Eine Baureihe im Album: alle Nummern, gefahrene farbig. */
+export function albumView(key) {
+  const page = () => {
+    const x = albumOf(mine()).cards.find((c) => c.key === key);
+    if (!x) return html`<div class="card">${emptyBox("📖", "Diese Baureihe gibt es im Album nicht.")}</div>`;
+    const bus = x.kind === "bus", list = bus ? [...x.got].sort((a, b) => a.split(" ").pop() - b.split(" ").pop()) : x.nrs, miss = x.total - x.got.size;
+    return html`<div class="stack">
+      <div class="card al-d ${x.owned ? "on" : ""}" style="--c:${colorOf(x.op)}"><span class="al-art">${raw(artOf(x))}</span><h2>${x.name}</h2><div class="mu">${[x.op, x.sub].filter(Boolean).join(" · ")}</div>
+        <div class="pbar" role="img" aria-label="${x.got.size} von ${x.total}"><i style="width:${x.total ? Math.min(100, x.got.size / x.total * 100).toFixed(1) : 0}%"></i></div>
+        <b>${x.full ? "✓ Komplett gesammelt" : `${x.got.size} von ${x.total} ${bus ? "Bussen" : "Fahrzeugen"}`}</b>${x.owned && !x.full && miss > 0 ? html` <span class="mu">· noch ${miss}</span>` : ""}
+        ${x.owned && !x.got.size ? html`<p class="mu">Du bist schon damit gefahren, aber ohne Fahrzeugnummer. Trage die Nummer bei der Fahrt nach, dann füllt sich die Karte.</p>` : ""}
+        ${x.owned ? html`<div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.rides)}</b><span>${x.rides === 1 ? "Fahrt" : "Fahrten"}</span></div><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b>${x.got.size}</b><span>gesammelt</span></div></div>
+          <a class="li tap al-f" href="#/fahrt/${x.first.id}"><span class="grow"><span class="mu">Zum ersten Mal am ${dateDe(x.first.traveled_on)}</span><b class="ell">${x.first.from_station} → ${x.first.to_station}</b></span><span class="chev">›</span></a>` : html`<p class="mu">Noch nicht gesammelt.</p>`}</div>
+      <div class="card"><h3>${bus ? "Gefahrene Busse" : "Alle Nummern"}</h3>${list.length ? html`<div class="tiles al-t" style="--c:${colorOf(x.op)}">${list.map((n) => html`<a href="#/fahrzeug/${encodeURIComponent(n)}" class="${x.got.has(n) ? "on" : ""}" aria-label="${n}${x.got.has(n) ? ", gefahren" : ", fehlt noch"}">${n.split(" ").pop()}</a>`)}</div>` : html`<p class="mu" style="margin:0">Noch keiner. Beim Einchecken unter «Fahrzeug aus Liste wählen» das Modell wählen und die Wagennummer eintippen.</p>`}</div></div>`;
+  };
+  return { back: "#/fahrzeuge", title: "Sammelalbum", html: page, keepScroll: true, refresh(main) { main.innerHTML = String(page()); } };
 }
 
 export function vehicleView(n) {
