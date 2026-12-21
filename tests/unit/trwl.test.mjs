@@ -123,3 +123,9 @@ test("Eigene Fahrt bei Träwelling: Verkehrsart, Linie, Zeiten", () => {
   assert.deepEqual([b.category, b.lineName, b.journeyNumber, b.originId, b.destinationId], ["suburban", "S 7", 18766, 1, 2]);
   assert.equal(b.destinationArrivalPlanned, "2026-10-01T06:01:00.000Z", "Ankunft nach Abfahrt");
 });
+
+test("Doppelte nur nach Zeit (±2 Min.), auch wenn die Haltestelle anders heisst", () => {
+  const have = [{ dep: "2026-12-21T17:26:00Z", from_station: "Bubikon, Bahnhof", details: {} }];
+  const rows = [{ dep: "2026-12-21T17:27:00Z", from_station: "Bubikon", details: { trwl: 1 } }, { dep: "2026-12-21T17:40:00Z", from_station: "Bubikon", details: { trwl: 2 } }, { dep: "2026-12-21T17:41:00Z", from_station: "X", details: { trwl: 3 } }];
+  assert.deepEqual(onlyNew(rows, have).map((t) => t.details.trwl), [2]);
+});

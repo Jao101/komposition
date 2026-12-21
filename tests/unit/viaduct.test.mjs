@@ -47,3 +47,10 @@ test("Bahnhöfe für die Suche, Länderprüfung", () => {
   assert.equal(new Set(L.map((x) => x[0])).size, L.length);
   assert.ok(inCountry([47.37, 8.54], "CH")); assert.ok(!inCountry([51.5, -0.1], "CH")); assert.ok(inCountry([1, 1], "XX"), "unbekanntes Land: nicht prüfen");
 });
+
+test("Gattung in der Zugnummer wird getrennt", () => {
+  const t = toTrip({ ...R[0], line_number: "", train_code: "IR 2028", train_type: "IR" });
+  assert.deepEqual([t.category, t.train], ["IR", "2028"]);
+  const f = toTrip({ ...R[0], line_number: "", train_code: "TER96121", train_type: "" });
+  assert.deepEqual([f.category, f.train], ["TER", "96121"]);
+});
