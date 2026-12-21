@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { usernameOf, splitLine, thin, toTrip, onlyNew, fetchStatuses } from "../../js/lib/trwl.js";
+
+const F = JSON.parse(fs.readFileSync(new URL("../fixtures/trwl-statuses.json", import.meta.url)));
+const [re, bus] = F.pages[0].data, [plane, s7] = F.pages[1].data;
+
+test("Benutzername aus Eingabe, Link oder @", () => {
+  assert.equal(usernameOf("@zugfan"), "zugfan");
+  assert.equal(usernameOf("https://traewelling.de/@zug.fan_1"), "zug.fan_1");
+  assert.equal(usernameOf(" zugfan "), "zugfan");
+  assert.equal(usernameOf("zwei wörter"), "");
+});
+
+test("Linie aufteilen", () => {
+  assert.deepEqual(splitLine("RE 36"), ["RE", "36"]);
+  assert.deepEqual(splitLine("ICE123"), ["ICE", "123"]);
+  assert.deepEqual(splitLine("209"), ["", "209"]);
+  assert.deepEqual(splitLine("Einrücken"), ["", "Einrücken"]);
+});
+
+test("Status → Fahrt: Zug mit Tags, Strecke, Verspätung", () => {
+  const t = toTrip(re, F.polyline.features[0].geometry.coordinates);
+  assert.equal(t.from_station, "Ziegelbrücke"); assert.equal(t.to_station, "Chur");
+  assert.equal(t.traveled_on, "2026-11-14"); assert.equal(t.km, 61.5);
+  assert.equal(t.category, "RE"); assert.equal(t.details.line, "36"); assert.equal(t.train, "4321");
+  assert.equal(t.delay_min, 7); assert.deepEqual(t.vehicle_numbers, ["511 107"]);
+  assert.equal(t.details.wagon, "7"); assert.equal(t.details.class, "1. Klasse"); assert.equal(t.details.seat, "45");
+  assert.equal(t.details.trwl, 9001); assert.equal(t.details.rs, "tr");
+  assert.deepEqual(t.route[0], [47.1366, 9.0623], "Linie als [lat, lon]");
+  assert.deepEqual(t.stops[0].c, [47.1366, 9.0623]);
+  assert.equal(t.is_private, false); assert.equal(t.note, "Schöne Fahrt");
+});
+
+test("Status → Fahrt: Bus nach Mitternacht (Zürcher Datum), nur Follower = privat, Flug weg", () => {
+  const b = toTrip(bus);
+  assert.equal(b.category, "B"); assert.equal(b.details.line, "209"); assert.equal(b.train, "209");
+  assert.equal(b.traveled_on, "2026-11-16"); assert.equal(b.is_private, true); assert.equal(b.route, null);
+  assert.equal(toTrip(plane), null);
+});
+
+test("Doppelte: gleiche Träwelling-ID oder gleiche Abfahrt am gleichen Ort", () => {
+  const rows = [toTrip(re), toTrip(bus), toTrip(s7), toTrip(s7)];
+  const have = [{ from_station: "Rapperswil, Bahnhof", dep: "2026-11-16T00:15:00+01:00", details: {} }, { details: { trwl: 9001 } }];
+  assert.deepEqual(onlyNew(rows, have).map((t) => t.details.trwl), [9004]);
+});
+
+test("Linie verdünnen", () => {
+  const L = Array.from({ length: 1001 }, (_, i) => [i, i]);
+  const T = thin(L, 400);
+  assert.ok(T.length <= 401); assert.deepEqual(T[0], [0, 0]); assert.deepEqual(T.at(-1), [1000, 1000]);
+});
+
+test("Alle Seiten holen, mit Linien; unbekannter Name", async () => {
+  const calls = [];
+  const f = async (url) => {
+    calls.push(url);
+    if (url.includes("/polyline/")) return { ok: true, status: 200, json: async () => ({ data: url.includes("9001") ? F.polyline : { features: [] } }) };
+    if (url.includes("nobody")) return { ok: false, status: 404 };
+    const p = +new URL(url).searchParams.get("page");
+    return { ok: true, status: 200, json: async () => F.pages[p - 1] };
+  };
+  const steps = [];
+  const L = await fetchStatuses("testperson", { fetch: f, pause: 0, onStep: (n) => steps.push(n) });
+  assert.equal(L.length, 4); assert.deepEqual(steps, [2, 4]);
+  assert.equal(L[0][1].length, 3); assert.equal(L[1][1], null);
+  assert.ok(calls.some((u) => u.endsWith("/polyline/9001,9002")));
+  await assert.rejects(fetchStatuses("nobody", { fetch: f, pause: 0 }), /notfound/);
+});

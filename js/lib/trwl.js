@@ -1,0 +1,110 @@
+// Umzug von Träwelling: Check-ins («Status») aus der öffentlichen Träwelling-API in Komposition-Fahrten umwandeln.
+// API: https://traewelling.de/api/documentation (Daten gehören der Person selbst; wir lesen nur ihre eigenen Fahrten).
+import { localDate } from "./format.js";
+
+export const TRWL = "https://traewelling.de/api/v1";
+
+/** «@name», «https://traewelling.de/@name» oder «name» → «name». */
+export function usernameOf(input) {
+  const s = String(input || "").trim();
+  const m = s.match(/traewelling\.de\/@([\w.-]+)/i) || s.match(/^@?([\w.-]{1,40})$/);
+  return m ? m[1] : "";
+}
+
+// Träwelling-Kategorie → Kategorie-Code der App, wenn die Linie keinen eigenen Buchstaben hat («209» → Bus)
+const CAT = { bus: "B", tram: "T", subway: "M", ferry: "BAT", taxi: "TAXI" };
+const VIS_PUBLIC = new Set([0, 1]); // 0 öffentlich, 1 nicht gelistet; 2–4 nur Follower/privat/angemeldet
+
+/** Linie aufteilen: «RE 5» → ["RE", "5"], «ICE123» → ["ICE", "123"], «209» → ["", "209"]. Lange Wörter («Einrücken») sind keine Kategorie. */
+export function splitLine(name) {
+  const s = String(name || "").trim(), m = s.match(/^([A-Za-zÄÖÜäöü]{1,5})\s*(\d.*)?$/);
+  return m && (m[2] || m[1].length <= 4) ? [m[1].toUpperCase(), (m[2] || "").trim()] : ["", s];
+}
+
+/** Linie verdünnen (höchstens `max` Punkte, Anfang und Ende bleiben). */
+export function thin(pts, max = 400) {
+  if (!Array.isArray(pts) || pts.length <= max) return pts;
+  const k = Math.ceil(pts.length / max), out = pts.filter((_, i) => i % k === 0);
+  if (out.at(-1) !== pts.at(-1)) out.push(pts.at(-1));
+  return out;
+}
+
+const tagMap = (tags) => Object.fromEntries((tags || []).map((t) => [t.key, String(t.value ?? "").trim()]));
+
+/**
+ * Ein Träwelling-Status → Zeile für die Tabelle trips (ohne user_id, rider, points: setzt der Server).
+ * @param line optional: Streckenlinie als GeoJSON-Koordinaten [[lon, lat], …]
+ * @returns null für Flüge und Status ohne Abfahrt/Ankunft
+ */
+export function toTrip(st, line = null) {
+  const c = st?.checkin, o = c?.origin, d = c?.destination;
+  if (!c || !o || !d || c.category === "plane") return null;
+  const dep = c.manualDeparture || o.departurePlanned || o.departureReal, arr = c.manualArrival || d.arrivalPlanned || d.arrivalReal;
+  if (!dep || !o.station?.name || !d.station?.name) return null;
+  const [pre, rest] = splitLine(c.lineName);
+  const category = pre || CAT[c.category] || "";
+  const late = d.arrivalReal && d.arrivalPlanned ? Math.round((Date.parse(d.arrivalReal) - Date.parse(d.arrivalPlanned)) / 6e4) : 0;
+  const T = tagMap(st.tags), lt = (x) => [x.latitude ?? x.station?.latitude, x.longitude ?? x.station?.longitude];
+  const details = { trwl: st.id, ...(rest || c.lineName ? { line: rest || String(c.lineName) } : {}) };
+  if (T["trwl:wagon"]) details.wagon = T["trwl:wagon"].slice(0, 20);
+  if (T["trwl:seat"]) details.seat = T["trwl:seat"].slice(0, 20);
+  if (T["trwl:travel_class"]) details.class = /1/.test(T["trwl:travel_class"]) ? "1. Klasse" : "2. Klasse";
+  if (T["trwl:ticket"]) details.ticket = T["trwl:ticket"].slice(0, 120);
+  const route = Array.isArray(line) && line.length > 1 ? thin(line.map(([lon, lat]) => [+lat.toFixed(5), +lon.toFixed(5)])) : null;
+  if (route) details.rs = "tr"; // echte Linie aus Träwelling (Fahrplanquelle): behalten, nicht neu rechnen
+  return {
+    traveled_on: localDate(dep), dep, arr: arr || null,
+    from_station: o.station.name, to_station: d.station.name,
+    stops: [{ n: o.station.name, c: lt(o), t: dep }, { n: d.station.name, c: lt(d), ...(arr ? { t: arr } : {}) }],
+    km: Math.round((+c.distance || 0) / 100) / 10,
+    category, train: c.journeyNumber && !CAT[c.category] ? String(c.journeyNumber) : String(c.lineName || ""),
+    operator: c.operator?.name || "",
+    vehicle_type: T["trwl:locomotive_class"] || "",
+    vehicle_numbers: (T["trwl:vehicle_number"] || "").split(/[,;\/]/).map((x) => x.trim()).filter(Boolean).slice(0, 8),
+    delay_min: late > 0 ? late : 0,
+    note: String(st.body || "").slice(0, 300),
+    route, details,
+    is_private: !VIS_PUBLIC.has(st.visibility),
+  };
+}
+
+/** Fahrten, die schon da sind (gleiche Träwelling-ID oder gleiche Abfahrt am gleichen Ort). */
+export function dupKey(t) { return `${String(t.dep || "").slice(0, 16)}|${String(t.from_station || "").toLowerCase()}`; }
+export function onlyNew(rows, have) {
+  const ids = new Set(have.map((t) => t.details?.trwl).filter(Boolean)), keys = new Set(have.filter((t) => t.dep).map((t) => dupKey({ ...t, dep: new Date(t.dep).toISOString() })));
+  const out = [];
+  for (const r of rows) {
+    const k = dupKey({ ...r, dep: new Date(r.dep).toISOString() });
+    if (ids.has(r.details.trwl) || keys.has(k)) continue;
+    ids.add(r.details.trwl); keys.add(k); out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Alle öffentlich sichtbaren Status einer Person holen, Seite für Seite (15 pro Seite), dazu die Streckenlinien.
+ * @param onStep (geladen, Seite) für die Fortschrittsanzeige
+ */
+export async function fetchStatuses(username, { fetch: f = fetch, onStep = () => {}, pause = 250, maxPages = 400 } = {}) {
+  const out = [];
+  let url = `${TRWL}/user/${encodeURIComponent(username)}/statuses?page=1`;
+  for (let page = 1; url && page <= maxPages; page++) {
+    const r = await f(url, { headers: { Accept: "application/json" } });
+    if (r.status === 404) throw new Error("notfound");
+    if (r.status === 429) { await new Promise((res) => setTimeout(res, 5000)); page--; continue; }
+    if (!r.ok) throw new Error("http " + r.status);
+    const j = await r.json(), S = j.data || [];
+    if (S.length) {
+      const lines = {};
+      try {
+        const p = await f(`${TRWL}/polyline/${S.map((s) => s.id).join(",")}`, { headers: { Accept: "application/json" } });
+        if (p.ok) for (const ft of (await p.json()).data?.features || []) if (ft.properties?.statusId) lines[ft.properties.statusId] = ft.geometry?.coordinates;
+      } catch { /* ohne Linie weiter */ }
+      for (const s of S) out.push([s, lines[s.id] || null]);
+    }
+    onStep(out.length, page);
+    url = j.links?.next || null;
+    if (url && pause) await new Promise((res) => setTimeout(res, pause));
+  }
+  return out;
+}

@@ -36,6 +36,7 @@ export function settingsView() {
       <button class="set-out" data-out>Abmelden</button></div>
 
     <h2 class="sec">Meine Daten</h2>
+    <a class="card tap mv-cta" href="#/umzug"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Von Träwelling umziehen</b><div class="mu">Alle Fahrten mit einem Klick übernehmen</div></div><span class="chev">›</span></a>
     <div class="card"><h3>Exportieren</h3><div class="set-btns"><button class="btn s sm" data-export>Als CSV</button><button class="btn s sm" data-gpx>Als GPX (Karten-Apps)</button></div>
       <p class="mu set-lead" style="margin-top:12px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><div class="row"><select id="ics-year" class="grow" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select><button class="btn s sm" data-ics>Als Kalender (.ics)</button></div>
       <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>

@@ -20,6 +20,7 @@ import { boardView } from "./views/board.js";
 import { sxView } from "./views/sx.js";
 import { planView } from "./views/plan.js";
 import { reviewView } from "./views/review.js";
+import { moveView } from "./views/move.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 
@@ -46,6 +47,7 @@ const ROUTES = [
   [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m) => reviewView(m[1], m[2] || "")],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
   [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
+  [/^#\/umzug$/, "einst", () => moveView()],
   [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
 ];
 let current = null, cleanup = null;
