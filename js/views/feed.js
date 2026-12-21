@@ -11,6 +11,7 @@ import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 import { planCard } from "./plan.js";
+import { exitCard } from "./exitcard.js";
 
 let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
 
@@ -57,10 +58,10 @@ const sxOnTrip = (t) => (sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x)
 // Laufende Fahrten, nach Fahrzeug gruppiert: die eigene gross (mit allen, die mitfahren), die anderen als Zeilen
 function liveBlock() {
   const now = Date.now(), act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
-  const plan = planCard(now); // gespeicherte Reise: nächster Zug mit «Einchecken»
-  if (!act.length) return html`<div class="liveblock ${plan ? "stack" : ""}">${plan}</div>`;
+  const plan = planCard(now), ex = exitCard(); // gespeicherte Reise: nächster Zug mit «Einchecken»; Auto-Checkout: «Ausgestiegen in …?»
+  if (!act.length) return html`<div class="liveblock ${plan || ex ? "stack" : ""}">${ex}${plan}</div>`;
   const G = groupRides(act, S.me.id), myG = G.find((g) => g.some((t) => t.user_id === S.me.id)), others = G.filter((g) => g !== myG);
-  return html`<div class="liveblock stack">${myG ? liveCard(groupMain(myG, S.me.id), now, myG) : ""}${plan}
+  return html`<div class="liveblock stack">${ex}${myG ? liveCard(groupMain(myG, S.me.id), now, myG) : ""}${plan}
     ${others.length ? html`<div class="card"><h3>Gerade unterwegs · ${others.reduce((n, g) => n + g.length, 0)}</h3><div class="list">${others.map((g) => otherRow(g, now))}</div></div>` : ""}</div>`;
 }
 function otherRow(g, now) {

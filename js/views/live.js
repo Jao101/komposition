@@ -23,6 +23,7 @@ import { sxNow, sxLoad } from "../sx.js";
 import { accessAt, accRows, secList, accShort } from "../lib/access.js";
 import { accData, accLoad } from "../access.js";
 import { planCard } from "./plan.js";
+import { exitCard } from "./exitcard.js";
 import { activePlan } from "../lib/plans.js";
 import { myPlans } from "../plans.js";
 
@@ -255,7 +256,7 @@ export function liveView(id) {
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
     // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
     const nx = own && activePlan(myPlans(), now), planHere = nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station });
-    const foot = html`${planHere ? planCard(now) : ""}<div class="lv-acts">${own ? html`<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
+    const foot = html`${own ? exitCard(x) : ""}${planHere ? planCard(now) : ""}<div class="lv-acts">${own ? html`<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 

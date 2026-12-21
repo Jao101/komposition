@@ -76,6 +76,8 @@ export function tripView(id) {
       const x = t();
       if (x) ensureRoute(x).then((ok) => ok && main.isConnected && drawMap(main));
       if (location.hash.endsWith("#k")) main.querySelector("#k")?.scrollIntoView();
+      let ed = null; try { ed = sessionStorage.getItem("komp-edit"); sessionStorage.removeItem("komp-edit"); } catch { /* privat */ }
+      if (x && ed && +ed === x.id && x.user_id === S.me.id) { edit(x); const to = document.querySelector(".sheet [name=to]"); to?.focus(); to?.select(); } // «Weitergefahren?»: gleich das Ziel ändern
       bindCards(main);
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const x = t();
