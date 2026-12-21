@@ -24,13 +24,16 @@ function page() {
   }
   if (st.phase === "preview") {
     const p = st.plan, S0 = p.send, pub = S0.filter((t) => !t.is_private).length;
-    const W = st.wrong || [];
+    const W = st.wrong || [], B = p.badTime || [];
+    const bad = B.length ? html`<div class="card" id="ps-bad"><h3>${num(B.length)} ${B.length === 1 ? "Fahrt kommt" : "Fahrten kommen"} vor der Abfahrt an</h3>
+      <p class="mu">Träwelling nimmt diese nicht an. Korrigiere die Zeit in der Fahrt, dann nochmals abgleichen.</p>
+      <ul class="mu" style="padding-left:18px">${B.map((t) => html`<li><a href="#/fahrt/${t.id}">${dateDe(t.traveled_on)} ${t.from_station} → ${t.to_station}</a></li>`)}</ul></div>` : "";
     const fix = W.length ? html`<div class="card" id="ps-wrong"><h3>${num(W.length)} ${W.length === 1 ? "Fahrt" : "Fahrten"} mit falschem Bahnhof bei Träwelling</h3>
       <ul class="mu" style="padding-left:18px">${W.slice(0, 30).map((w) => html`<li>${dateDe(w.t.traveled_on)} ${w.t.from_station} → ${w.t.to_station}<br><small>dort: ${w.from} → ${w.to}</small></li>`)}</ul>
       <p class="mu">Die App löscht diese Check-ins bei Träwelling und sendet sie mit den richtigen Bahnhöfen neu. Likes und Kommentare dort gehen dabei verloren.</p>
       <button class="btn" data-psfix>${num(W.length)} reparieren</button></div>` : "";
-    if (!S0.length) return card(html`${fix}<div class="card"><h3>Alles schon dort ✓</h3><p class="mu">Alle ${num(p.there)} Fahrten sind schon bei Träwelling.</p><a class="btn s" href="#/einstellungen">Fertig</a></div>`);
-    return card(html`${fix}<div class="card"><h3>${num(S0.length)} Fahrten fehlen bei @${a.user}</h3>
+    if (!S0.length) return card(html`${fix}${bad}<div class="card"><h3>Alles schon dort ✓</h3><p class="mu">${num(p.there)} Fahrten sind schon bei Träwelling${p.links.length ? `, ${p.links.length} davon eben verknüpft` : ""}.</p><a class="btn s" href="#/einstellungen">Fertig</a></div>`);
+    return card(html`${fix}${bad}<div class="card"><h3>${num(S0.length)} Fahrten fehlen bei @${a.user}</h3>
       <p class="mu">${dateDe(S0[0].traveled_on)} bis ${dateDe(S0.at(-1).traveled_on)} · ${num(p.there)} schon dort${p.future ? ` · ${p.future} in der Zukunft (später)` : ""}${p.noTime ? ` · ${p.noTime} ohne Uhrzeit` : ""}</p>
       <ul class="mu set-lead" style="padding-left:18px"><li>${pub} öffentlich, ${S0.length - pub} privat, wie in Komposition.</li><li>Die App sucht zuerst den echten Zug. Findet sie ihn nicht, legt sie bei Träwelling eine eigene Fahrt an.</li><li>Lass die App offen, bis es fertig ist. Das dauert etwa ${Math.max(1, Math.round(S0.length * 2.5 / 60))} Minuten.</li><li>Löschen geht danach nur bei Träwelling von Hand.</li></ul>
       <button class="btn" data-psgo>${num(S0.length)} Fahrten senden</button> <button class="btn s" data-psback style="margin-top:8px">Abbrechen</button></div>`);
@@ -60,7 +63,11 @@ export function pushView() {
         try {
           const L = await ownStatuses((n) => { st.n = n; const el = main.querySelector("#ps-n"); if (el) el.textContent = n; });
           const Ss = L.map(([s]) => s);
-          st = { phase: "preview", plan: planPush(mine(), Ss), wrong: wrongStations(mine(), Ss) };
+          const plan = planPush(mine(), Ss);
+          // direkt bei Träwelling eingecheckt (Zeit etwas anders): verknüpfen, damit sie nicht jedes Mal wieder auftauchen
+          for (const { t, id } of plan.links) await sb.from("trips").update({ details: { ...(t.details || {}), trwl: id } }).eq("id", t.id);
+          st = { phase: "preview", plan, wrong: wrongStations(mine(), Ss) };
+          if (plan.links.length) load().catch(() => {});
         } catch { st = { phase: "err" }; }
         draw();
       };

@@ -156,3 +156,18 @@ test("wrongStations: findet Check-ins mit Bahnhof weit daneben", async () => {
   assert.deepEqual(W.map((w) => w.t.id), [10]);
   assert.equal(W[0].from, "Zürich Flughafen, Bahnhof");
 });
+
+test("planPush: direkt bei Träwelling eingecheckt (Zeit anders) wird verknüpft; Ankunft vor Abfahrt nicht gesendet", async () => {
+  const { planPush } = await import("../../js/lib/trwl.js");
+  const S = [{ id: 77, checkin: { origin: { station: { name: "Bubikon" }, departurePlanned: "2026-12-20T07:21:00Z" }, destination: { station: { name: "Zürich HB" }, arrivalPlanned: "2026-12-20T07:50:00Z" } } }];
+  const T = [
+    { id: 1, from_station: "Bubikon", to_station: "Zürich HB", dep: "2026-12-20T07:24:00Z", arr: "2026-12-20T07:50:00Z" }, // 3 Min. anders, gleicher Ort
+    { id: 2, from_station: "Rüti ZH", to_station: "Rapperswil", dep: "2026-12-20T07:30:00Z", arr: "2026-12-20T07:40:00Z" }, // gleiche Zeit, anderer Ort
+    { id: 3, from_station: "Glattbrugg", to_station: "Zürich Flughafen", dep: "2026-11-30T20:15:00Z", arr: "2026-11-30T19:21:00Z" },
+  ];
+  const p = planPush(T, S, Date.parse("2026-12-21T12:00:00Z"));
+  assert.deepEqual(p.links.map((l) => [l.t.id, l.id]), [[1, 77]]);
+  assert.deepEqual(p.send.map((t) => t.id), [2]);
+  assert.deepEqual(p.badTime.map((t) => t.id), [3]);
+  assert.equal(p.there, 1);
+});
