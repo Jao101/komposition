@@ -621,3 +621,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .rv-dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .rv-dots i{width:8px;height:8px;border-radius:50%;background:var(--ln);transition:background .2s,transform .2s}
 .rv-dots i.on{background:var(--tx);transform:scale(1.25)}
+
+/* Umzug von Träwelling */
+.mv-cta{display:flex;align-items:center;gap:12px}
+.mv-list{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:6px}
+.mv-list li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

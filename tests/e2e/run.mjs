@@ -90,6 +90,7 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
         return json(route, u.searchParams.get("select") === "id" ? rows.map((t) => ({ id: t.id })) : rows);
       }
       if (m === "POST" && log.failNet) return route.abort("failed");
+      if (m === "POST" && Array.isArray(JSON.parse(req.postData()))) { const B = JSON.parse(req.postData()); log.posts.push(["trips-many", B]); B.forEach((x, i) => { log.trips = [mk({ ...x, id: 500 + log.trips.length + i, created_at: new Date().toISOString() }), ...log.trips]; }); return json(route, [], 201); }
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
       if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
       if (m === "DELETE") { log.posts.push(["trips-delete", u.search]); return route.fulfill({ status: 204, headers: CORS }); }
@@ -390,6 +391,35 @@ await test("Feed: Reihenfolge nach Fahrzeit, nachgetragene Fahrt am richtigen Ta
   await page.goto(BASE); await page.waitForSelector(".trip");
   const order = await page.locator(".trip").evaluateAll((L) => L.map((e) => e.textContent.replace(/\s+/g, " ")).map((x) => ["Bern", "Uster", "Chur"].find((n) => x.includes(n + " →"))).filter(Boolean));
   eq([...new Set(order)], ["Bern", "Uster", "Chur"]); // erste Fundstelle je Ort (andere Fahrten im Beispiel können auch ab Bern sein)
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, übernehmen", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const F = FX("trwl-statuses.json"), json = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
+  await page.route("https://traewelling.de/**", (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.startsWith("/api/v1/polyline/")) return json(r, { data: u.pathname.includes("9001") ? F.polyline : { type: "FeatureCollection", features: [] } });
+    if (u.pathname === "/api/v1/user/testperson/statuses") return json(r, F.pages[+u.searchParams.get("page") - 1]);
+    return json(r, { message: "not found" }, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.click(".mv-cta");
+  await page.fill("#mv-user", "@niemand"); await page.click("#mv-form button");
+  await page.waitForSelector("[role=alert]"); ok((await page.textContent("[role=alert]")).includes("gibt es bei Träwelling nicht"), "unbekannter Name");
+  await page.fill("#mv-user", "https://traewelling.de/@testperson"); await page.click("#mv-form button");
+  await page.waitForSelector("[data-mvgo]");
+  const pv = (await page.textContent(".set")).replace(/\s+/g, " ");
+  ok(pv.includes("3 Fahrten gefunden") && pv.includes("Ziegelbrücke → Chur") && pv.includes("1 Flüge oder unvollständige übersprungen"), "Vorschau: " + pv.slice(0, 300));
+  await page.click("[data-mvgo]"); await page.waitForSelector("text=Willkommen in Komposition");
+  const sent = log.posts.filter((p) => p[0] === "trips-many").flatMap((p) => p[1]);
+  eq(sent.length, 3);
+  const re = sent.find((t) => t.details.trwl === 9001);
+  eq([re.category, re.details.line, re.delay_min, re.vehicle_numbers[0], re.is_private, re.rider], ["RE", "36", 7, "511 107", false, "Dilan"]);
+  eq(sent.find((t) => t.details.trwl === 9002).is_private, true, "nur Follower bleibt privat");
+  // nochmals: alles schon da
+  await page.click("a[href='#/ich']"); await page.evaluate(() => { location.hash = "#/umzug"; });
+  await page.fill("#mv-user", "testperson"); await page.click("#mv-form button");
+  await page.waitForSelector("text=Nichts Neues");
   eq(log.errors, []); await ctx.close();
 });
 

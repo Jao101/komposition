@@ -1,0 +1,331 @@
+{
+ "pages": [
+  {
+   "data": [
+    {
+     "id": 9001,
+     "uuid": "00000000-0000-4000-8000-000000009001",
+     "body": "Schöne Fahrt",
+     "visibility": 0,
+     "business": 0,
+     "checkin": {
+      "trip": 9001,
+      "category": "regional",
+      "lineName": "RE 36",
+      "number": "RE 36",
+      "journeyNumber": 4321,
+      "distance": 61500,
+      "points": 5,
+      "duration": 30,
+      "manualDeparture": null,
+      "manualArrival": null,
+      "operator": {
+       "name": "SBB"
+      },
+      "origin": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Ziegelbrücke",
+        "latitude": 47.1366,
+        "longitude": 9.0623
+       },
+       "latitude": 47.1366,
+       "longitude": 9.0623,
+       "arrivalPlanned": null,
+       "arrivalReal": null,
+       "departurePlanned": "2026-11-14T08:10:00+00:00",
+       "departureReal": "2026-11-14T08:10:00+00:00",
+       "departurePlatformPlanned": "3",
+       "departurePlatformReal": "3",
+       "platform": "3",
+       "cancelled": false
+      },
+      "destination": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Chur",
+        "latitude": 46.853,
+        "longitude": 9.5293
+       },
+       "latitude": 46.853,
+       "longitude": 9.5293,
+       "arrivalPlanned": "2026-11-14T09:05:00+00:00",
+       "arrivalReal": "2026-11-14T09:12:00+00:00",
+       "departurePlanned": null,
+       "departureReal": null,
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      }
+     },
+     "tags": [
+      {
+       "key": "trwl:vehicle_number",
+       "value": "511 107",
+       "visibility": 0
+      },
+      {
+       "key": "trwl:wagon",
+       "value": "7",
+       "visibility": 0
+      },
+      {
+       "key": "trwl:travel_class",
+       "value": "1",
+       "visibility": 0
+      },
+      {
+       "key": "trwl:seat",
+       "value": "45",
+       "visibility": 0
+      }
+     ],
+     "user": {
+      "username": "testperson",
+      "displayName": "Test"
+     },
+     "createdAt": "2026-01-01T00:00:00+00:00"
+    },
+    {
+     "id": 9002,
+     "uuid": "00000000-0000-4000-8000-000000009002",
+     "body": "",
+     "visibility": 2,
+     "business": 0,
+     "checkin": {
+      "trip": 9002,
+      "category": "bus",
+      "lineName": "209",
+      "number": "209",
+      "journeyNumber": 2099141,
+      "distance": 7200,
+      "points": 5,
+      "duration": 30,
+      "manualDeparture": null,
+      "manualArrival": null,
+      "operator": {
+       "name": "VZO"
+      },
+      "origin": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Rapperswil, Bahnhof",
+        "latitude": 47.2266,
+        "longitude": 8.8184
+       },
+       "latitude": 47.2266,
+       "longitude": 8.8184,
+       "arrivalPlanned": null,
+       "arrivalReal": null,
+       "departurePlanned": "2026-11-15T23:15:00+00:00",
+       "departureReal": "2026-11-15T23:15:00+00:00",
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      },
+      "destination": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Rüti ZH, Bahnhof",
+        "latitude": 47.2563,
+        "longitude": 8.8547
+       },
+       "latitude": 47.2563,
+       "longitude": 8.8547,
+       "arrivalPlanned": "2026-11-15T23:40:00+00:00",
+       "arrivalReal": "2026-11-15T23:40:00+00:00",
+       "departurePlanned": null,
+       "departureReal": null,
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      }
+     },
+     "tags": [],
+     "user": {
+      "username": "testperson",
+      "displayName": "Test"
+     },
+     "createdAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "links": {
+    "next": "https://traewelling.de/api/v1/user/testperson/statuses?page=2"
+   }
+  },
+  {
+   "data": [
+    {
+     "id": 9003,
+     "uuid": "00000000-0000-4000-8000-000000009003",
+     "body": "",
+     "visibility": 0,
+     "business": 0,
+     "checkin": {
+      "trip": 9003,
+      "category": "plane",
+      "lineName": "LX 1",
+      "number": "LX 1",
+      "journeyNumber": null,
+      "distance": 780000,
+      "points": 5,
+      "duration": 30,
+      "manualDeparture": null,
+      "manualArrival": null,
+      "operator": {
+       "name": "Swiss"
+      },
+      "origin": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Zürich Flughafen",
+        "latitude": 47.45,
+        "longitude": 8.56
+       },
+       "latitude": 47.45,
+       "longitude": 8.56,
+       "arrivalPlanned": null,
+       "arrivalReal": null,
+       "departurePlanned": "2026-10-01T10:00:00+00:00",
+       "departureReal": "2026-10-01T10:00:00+00:00",
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      },
+      "destination": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "London",
+        "latitude": 51.47,
+        "longitude": -0.45
+       },
+       "latitude": 51.47,
+       "longitude": -0.45,
+       "arrivalPlanned": "2026-10-01T11:00:00+00:00",
+       "arrivalReal": "2026-10-01T11:00:00+00:00",
+       "departurePlanned": null,
+       "departureReal": null,
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      }
+     },
+     "tags": [],
+     "user": {
+      "username": "testperson",
+      "displayName": "Test"
+     },
+     "createdAt": "2026-01-01T00:00:00+00:00"
+    },
+    {
+     "id": 9004,
+     "uuid": "00000000-0000-4000-8000-000000009004",
+     "body": "",
+     "visibility": 0,
+     "business": 0,
+     "checkin": {
+      "trip": 9004,
+      "category": "suburban",
+      "lineName": "S 7",
+      "number": "S 7",
+      "journeyNumber": 18766,
+      "distance": 33000,
+      "points": 5,
+      "duration": 30,
+      "manualDeparture": null,
+      "manualArrival": null,
+      "operator": {
+       "name": "SBB"
+      },
+      "origin": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Rapperswil",
+        "latitude": 47.2249,
+        "longitude": 8.8167
+       },
+       "latitude": 47.2249,
+       "longitude": 8.8167,
+       "arrivalPlanned": null,
+       "arrivalReal": null,
+       "departurePlanned": "2026-10-02T06:05:00+00:00",
+       "departureReal": "2026-10-02T06:05:00+00:00",
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      },
+      "destination": {
+       "id": 1,
+       "station": {
+        "id": 1,
+        "name": "Zürich HB",
+        "latitude": 47.3779,
+        "longitude": 8.5403
+       },
+       "latitude": 47.3779,
+       "longitude": 8.5403,
+       "arrivalPlanned": "2026-10-02T06:41:00+00:00",
+       "arrivalReal": "2026-10-02T06:41:00+00:00",
+       "departurePlanned": null,
+       "departureReal": null,
+       "departurePlatformPlanned": null,
+       "departurePlatformReal": null,
+       "platform": null,
+       "cancelled": false
+      }
+     },
+     "tags": [],
+     "user": {
+      "username": "testperson",
+      "displayName": "Test"
+     },
+     "createdAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "links": {
+    "next": null
+   }
+  }
+ ],
+ "polyline": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       9.0623,
+       47.1366
+      ],
+      [
+       9.3,
+       47.0
+      ],
+      [
+       9.5293,
+       46.853
+      ]
+     ]
+    },
+    "properties": {
+     "statusId": 9001
+    }
+   }
+  ]
+ }
+}
