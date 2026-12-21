@@ -16,7 +16,7 @@ const r5 = (c) => c.map((v) => +v.toFixed(5));
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 /**
  * Stücke zwischen zwei Halten, die das Routing nur als Luftlinie geliefert hat, durch den Verlauf echter Züge ersetzen.
- * trains(a, b) → [{ line, km }] (heutige Direktverbindungen). want = bekannte Länge der ganzen Fahrt (z. B. aus Viaduct):
+ * trains(a, b) → [{ line, km }] (heutige Direktverbindungen, beste zuerst). want = bekannte Länge der ganzen Fahrt (z. B. aus Viaduct):
  * Bei mehreren Varianten zählt die Kombination, die am besten dazu passt; sonst die erste Variante.
  */
 export async function fixStraight(g, pts, trains, want = 0) {
@@ -31,7 +31,7 @@ export async function fixStraight(g, pts, trains, want = 0) {
     from = at + 1; holes.push({ at, km: dist(a, b), a: pts[i - 1].c, b: pts[i].c });
   }
   if (!holes.length) return g;
-  for (const h of holes) h.cand = ((await trains(h.a, h.b).catch(() => null)) || []).slice(0, 3);
+  for (const h of holes) h.cand = ((await trains(h.a, h.b).catch(() => null)) || []).filter((c, i, A) => c.line && A.findIndex((o) => o.line && Math.abs(o.km - c.km) < 0.3) === i).slice(0, 3);
   const open = holes.filter((h) => h.cand.length);
   if (!open.length) return g;
   const rest = lineKm(g.line) - open.reduce((n, h) => n + h.km, 0);
@@ -53,7 +53,9 @@ export async function fixStraight(g, pts, trains, want = 0) {
 /**
  * { line, km, final } oder null.
  * 1. SBB-Linie (OJP) der Fahrt; Abschnitte, die an Via-Punkten vorbeigehen (z. B. über die Seestrecke statt durch den Tunnel), werden neu geroutet.
- * 2. ohne SBB-Linie: Routing über alle Punkte.
+ * 2. ohne SBB-Linie: Verlauf eines heutigen Direktzugs (trains), wenn er an allen Halten und Via-Punkten vorbeiführt und zur bekannten Länge passt.
+ *    Nicht bei eigenen Via-Orten: dann will die Person genau diesen Weg.
+ * 3. sonst Routing über alle Punkte.
  * final = false, wenn das Routing Teilstücke nicht geliefert hat (dann ohne Version speichern und später neu versuchen).
  */
 export async function computeLine(t, trips, { route, track, trains }) {
@@ -61,7 +63,7 @@ export async function computeLine(t, trips, { route, track, trains }) {
   const P = withSchlaufe(insertVia(S0, viaFor(t, trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
   const want = t.details?.viaduct && t.km > 0 ? +t.km : 0; // Viaduct kennt die gefahrene Länge
-  const rt = async (pts) => fixStraight(await route(pts.map((s) => s.c), kind), pts, kind === "rail" && trains ? (a, b) => trains(a, b, modeOf(t.category)) : null, pts === P ? want : 0);
+  const rt = async (pts) => fixStraight(await route(pts.map((s) => s.c), kind), pts, kind === "rail" && trains ? (a, b) => trains(a, b, modeOf(t.category), t) : null, pts === P ? want : 0);
   // Laufweg aus Transitous (bei Zügen ins Ausland gespeichert): Vorlage für Abschnitte, die der SBB-Verlauf nicht abdeckt
   const rs = t.details?.rs, base = (rs === "trx" || rs === "mix") && t.route?.length > 1 ? planHybrid(t.route, P) : null;
   try {
@@ -79,6 +81,11 @@ export async function computeLine(t, trips, { route, track, trains }) {
       }
       const line = despike(joinLines(parts));
       return { line, km: roundKm(lineKm(line)), final: !failed, ...(base ? { rs: "mix" } : {}) };
+    }
+    if (kind === "rail" && trains && !t.details?.via?.length) {
+      const L = await trains(S0[0].c, S0.at(-1).c, modeOf(t.category), t, true).catch(() => null);
+      const c = (L || []).find((x) => x.line && (!want || Math.abs(x.km / want - 1) <= 0.1) && planHybrid(x.line, P)?.every((p) => p.ojp));
+      if (c) return { line: despike(c.line), km: c.km, final: true };
     }
     const g = await rt(P);
     if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15, want * 1.1)) return null; // unplausibel, Luftlinie behalten

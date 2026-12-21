@@ -170,18 +170,6 @@ export function simplify(line, tol = 0.006) {
   return line.filter((_, i) => keep[i]);
 }
 
-/** Verläufe direkter Züge aus einer Transitous-Verbindungssuche, auf a → b zugeschnitten. → [{ line, km }], gleiche Längen nur einmal. */
-export function linesFromPlan(data, a, b) {
-  const out = [];
-  for (const it of data?.itineraries || []) {
-    const L = (it.legs || []).filter((l) => l.mode !== "WALK");
-    if (L.length !== 1 || !L[0].legGeometry?.points) continue;
-    const r = cutLine(decodePolyline(L[0].legGeometry.points, L[0].legGeometry.precision ?? 6), [{ c: a }, { c: b }], 3.2);
-    if (r && !out.some((o) => Math.abs(o.km - r.km) < 0.3)) out.push({ line: simplify(r.line), km: r.km });
-  }
-  return out;
-}
-
 const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
 const sameStop = (a, b) => {
   const ca = a.station?.coordinate, cb = b.station?.coordinate;

@@ -118,7 +118,7 @@ export function mapView(pre) {
     T.forEach((t) => {
       const line = lineOf(t); km += t.km;
       if (line.length > 1) L.polyline(line, { color: t.user_id === S.me.id ? infoOf(t).color : "#2563eb", weight: 3.5, opacity: scope === "alle" ? .45 : .6, dashArray: infoOf(t).dash }).addTo(layer);
-      (t.stops || []).filter((s) => s.c && s.n).forEach((s) => { (seen[s.n] ||= { c: s.c, n: 0 }).n++; });
+      (t.stops || []).filter((s) => s.c && s.n && !s.x).forEach((s) => { (seen[s.n] ||= { c: s.c, n: 0 }).n++; });
     });
     Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#c60018", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(`${name} · ${s.n}×`).addTo(layer));
     const live = drawLive(); pullLocs();

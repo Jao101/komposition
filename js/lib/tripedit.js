@@ -22,7 +22,8 @@ export function sliceStops(stops, from, to) {
   const i = L.findIndex((s) => s?.n && key(s.n) === key(from));
   if (i < 0) return null;
   const j = L.findIndex((s, k) => k > i && s?.n && key(s.n) === key(to));
-  return j < 0 ? null : L.slice(i, j + 1);
+  if (j < 0) return null;
+  return L.slice(i, j + 1).map((s, k, A) => { if (!s.x || (k && k < A.length - 1)) return s; const { x, ...r } = s; return r; }); // selbst gewählt: nicht mehr «ergänzt»
 }
 
 /**

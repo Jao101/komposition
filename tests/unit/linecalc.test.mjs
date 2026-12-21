@@ -72,18 +72,17 @@ test("computeLine: Luftlinie wird durch den Verlauf echter Züge ersetzt, Länge
   // Bus: keine Zugverläufe
   let n = 0; await computeLine(vTrip(133, { category: "B" }), [], { route, track: async () => null, trains: async () => { n++; return []; } }); assert.equal(n, 0);
 });
-test("linesFromPlan: nur Direktzüge, gleiche Verläufe einmal; simplify behält die Form", async () => {
-  const { linesFromPlan, simplify } = await import("../../js/lib/transitous.js");
-  const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
-  const a = [47, 8], b = [47, 8.2], L = Array.from({ length: 21 }, (_, i) => [47 + (i > 5 && i < 15 ? 0.03 : 0), 8 + i / 100]);
-  const leg = { mode: "REGIONAL_RAIL", legGeometry: { points: enc(L), precision: 6 } };
-  const R = linesFromPlan({ itineraries: [{ legs: [{ mode: "WALK" }, leg] }, { legs: [leg] }, { legs: [leg, leg] }] }, a, b);
-  assert.equal(R.length, 1); assert.ok(R[0].km > 17); assert.deepEqual(R[0].line[0], a); assert.deepEqual(R[0].line.at(-1), b);
-  assert.ok(R[0].line.length < 10);
-  assert.deepEqual(simplify([[47, 8], [47, 8.1], [47, 8.2]]), [[47, 8], [47, 8.2]]);
-});
 test("computeLine: gleicher Halt zweimal hintereinander zählt einmal", async () => {
   let got; const route = async (cs) => { got = cs; return { km: 133, line: cs, failed: 0 }; };
   const r = await computeLine(vTrip(133, { stops: [vA, { ...vA }, vB] }), [], { route, track: async () => null });
   assert.equal(got.length, 2); assert.ok(r.final);
+});
+
+test("computeLine: Direktzug zuerst (ohne Routing), nur wenn er an allen Halten vorbeifährt; eigene Via-Orte → Routing", async () => {
+  let n = 0; const mid = { n: "Mitte", c: [57.9, -4.9] }, route = async (cs) => { n++; return { km: 133, line: cs, failed: 0 }; }, whole = [];
+  const trains = async (a, b, m, t, w) => { whole.push(w); return [bow(57.4, 130), bow(57.9, 133)]; };
+  const r = await computeLine(vTrip(133, { stops: [vA, mid, vB] }), [], { route, track: async () => null, trains });
+  assert.equal(n, 0); assert.equal(r.line[1][0], 57.9); assert.equal(r.km, 133); assert.ok(r.final); assert.deepEqual(whole, [true]);
+  await computeLine(vTrip(200), [], { route, track: async () => null, trains }); assert.equal(n, 1); // Länge passt nicht
+  await computeLine(vTrip(133, { details: { viaduct: "1", via: [mid] } }), [], { route, track: async () => null, trains }); assert.equal(n, 2);
 });
