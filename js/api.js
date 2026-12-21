@@ -163,4 +163,16 @@ export const railRoute = (points, mode = "rail") => fn("route", { points, mode, 
 // Linie(n) als Linienstücke ablegen (eine Fahrt oder alle). Fehler sind egal: dann gibt es einfach keine Stücke.
 export const harvestRoute = (id) => fn("route", { harvest: 1, ...(id ? { id } : {}) }).catch(() => null);
 
+/**
+ * Verbindungen von A nach B (transport.opendata.ch). datetime: «2026-12-21T08:15» (Schweizer Zeit) oder leer = jetzt; arrival: Zeit ist Ankunft.
+ * Gibt die Liste «connections» zurück (mit sections, journey, departure, arrival).
+ */
+export async function connections(from, to, datetime = "", arrival = false) {
+  const p = new URLSearchParams({ from, to, limit: "6" });
+  const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(datetime || "");
+  if (m) { p.set("date", m[1]); p.set("time", m[2]); }
+  if (arrival) p.set("isArrivalTime", "1");
+  return (await getJSON(API + "connections?" + p, { signal: AbortSignal.timeout(12000) })).connections || [];
+}
+
 export { stopsOf } from "./lib/stops.js";

@@ -1,0 +1,75 @@
+// Gespeicherte Reisen: Verbindung (transport.opendata.ch «connections») → Abschnitte; später den Zug auf der Abfahrtstafel wiederfinden.
+// Reine Funktionen, ohne Netz und ohne Oberfläche.
+
+/** Zeit aus den Fahrplandiensten in ms («…+0100» wie «…+01:00»). NaN, wenn leer. */
+export const ms = (s) => (s ? Date.parse(String(s).replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : NaN);
+const st = (x) => ({ n: x?.name || "", ...(x?.id ? { id: String(x.id) } : {}), ...(x?.coordinate?.x ? { c: [x.coordinate.x, x.coordinate.y] } : {}) });
+const digits = (s) => String(s || "").replace(/^0+/, "").replace(/\D/g, "");
+
+/** Liniennummer, wie sie die App zeigt (S15, IC 1); bei Fernzügen ohne Linie leer. */
+const lineOf = (j) => (j.number && !/^\d{3,}$/.test(j.number) ? j.number : "");
+
+/**
+ * Eine Verbindung → Reise: { from_station, to_station, dep, arr, legs }.
+ * Fusswege fallen weg (sie stehen nur als Umsteigezeit da). Abschnitte: { from, to, dep, arr, name, category, number, line, dir, operator, pl, plArr }.
+ */
+export function planFrom(c) {
+  const legs = (c?.sections || []).filter((s) => s.journey).map((s) => {
+    const j = s.journey, d = s.departure || {}, a = s.arrival || {};
+    return {
+      from: st(d.station), to: st(a.station), dep: d.departure, arr: a.arrival,
+      name: j.name || "", category: j.category || "", number: j.number || "", line: lineOf(j), dir: j.to || "", operator: j.operator || "",
+      pl: d.prognosis?.platform || d.platform || "", plArr: a.prognosis?.platform || a.platform || "",
+    };
+  });
+  if (!legs.length) return null;
+  return { from_station: legs[0].from.n, to_station: legs.at(-1).to.n, dep: legs[0].dep, arr: legs.at(-1).arr, legs };
+}
+
+/** Kurzinfo zu einer Verbindung für die Trefferliste. */
+export function connInfo(c) {
+  const p = planFrom(c); if (!p) return null;
+  const dep = ms(p.dep), arr = ms(p.arr), min = Math.round((arr - dep) / 6e4);
+  return { ...p, min, changes: p.legs.length - 1, depMs: dep, arrMs: arr };
+}
+
+/**
+ * Den Zug eines Abschnitts auf einer Abfahrtstafel finden: gleiche Abfahrt (auf die Minute), dann Nummer, Zugnummer, Gattung.
+ * Gibt die Abfahrt zurück oder null.
+ */
+export function matchLeg(board, leg) {
+  const t = ms(leg.dep); if (!Number.isFinite(t)) return null;
+  const C = (board || []).filter((j) => Math.abs(ms(j.stop?.departure) - t) < 60e3);
+  if (!C.length) return null;
+  const nr = digits(leg.name);
+  const score = (j) => (nr && (digits(j.trainNumber) === nr || digits(j.name) === nr) ? 4 : 0)
+    + (leg.number && String(j.number || "") === String(leg.number) ? 2 : 0)
+    + (leg.category && String(j.category || "").toUpperCase() === String(leg.category).toUpperCase() ? 1 : 0);
+  const best = C.map((j) => [score(j), j]).sort((a, b) => b[0] - a[0]);
+  return best[0][0] > 0 || C.length === 1 ? best[0][1] : null;
+}
+
+/** Index des nächsten Abschnitts, der noch nicht eingecheckt ist und noch nicht angekommen; -1 = keiner. */
+export function nextLeg(plan, now = Date.now()) {
+  return (plan?.legs || []).findIndex((l) => !l.trip && ms(l.arr) > now);
+}
+
+/**
+ * Reise, die gerade dran ist: Abfahrt höchstens 3 Stunden voraus, noch ein Abschnitt offen.
+ * Gibt { plan, i, leg, soon } zurück (soon: Abfahrt in höchstens 60 Minuten oder schon unterwegs), sonst null.
+ */
+export function activePlan(plans, now = Date.now()) {
+  for (const p of [...(plans || [])].sort((a, b) => ms(a.dep) - ms(b.dep))) {
+    const i = nextLeg(p, now); if (i < 0) continue;
+    const leg = p.legs[i], d = ms(leg.dep);
+    if (d - now > 3 * 36e5) continue;
+    return { plan: p, i, leg, soon: d - now <= 60 * 6e4 };
+  }
+  return null;
+}
+
+/** Gespeicherte Reisen, die noch kommen oder laufen (Ankunft nicht länger als 1 Stunde her), nach Abfahrt. */
+export const upcoming = (plans, now = Date.now()) => [...(plans || [])].filter((p) => ms(p.arr) > now - 36e5).sort((a, b) => ms(a.dep) - ms(b.dep));
+
+/** Fahrt-ID des vorherigen, schon eingecheckten Abschnitts (für «Umsteigen»), sonst null. */
+export const prevTrip = (plan, i) => (i > 0 ? plan.legs[i - 1]?.trip ?? null : null);

@@ -3,7 +3,7 @@ import { OLD_STATIONS, pathKm } from "./lib/geo.js";
 import { notify } from "./push.js";
 
 const listeners = new Set();
-export const S = { follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, offline: !navigator.onLine, pending: [] };
+export const S = { plans: [], plansOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, offline: !navigator.onLine, pending: [] };
 export const on = (f) => (listeners.add(f), () => listeners.delete(f));
 export const emit = () => listeners.forEach((f) => f());
 
@@ -54,6 +54,7 @@ export async function load() {
     S.loaded = true; S.offline = false;
     try { const { loadProfiles } = await import("./profiles.js"); await loadProfiles(); } catch { S.profilesOk = false; }
     try { const { loadFollows } = await import("./follows.js"); await loadFollows(); } catch { S.followsOk = false; }
+    try { const { loadPlans } = await import("./plans.js"); await loadPlans(); } catch { /* Reisen sind optional */ }
     jset(CACHE, { uid: S.me.id, trips: S.trips, likes: S.likes, comments: S.comments, events: S.events });
   } catch (err) {
     const c = jget(CACHE, null);
