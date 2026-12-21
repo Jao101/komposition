@@ -2120,6 +2120,32 @@ await test("Startseite ohne Session: was die App kann, Umzug, Anmelden; schmal o
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private Fahrten nur für einen selbst", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const net = JSON.parse(fs.readFileSync(path.join(ROOT, "data/netz.json"), "utf8")), ride = (k) => net.s.filter((s) => s[0] === k);
+  // Je Stück eine Fahrt genau auf dem Gleis: Appenzell Innerrhoden öffentlich, Nidwalden privat. Der Bus im Kanton Uri zählt nicht.
+  const { decodePolyline } = await import(path.join(ROOT, "js/lib/transitous.js"));
+  const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
+  let id = 5000; const trips = (k, o) => ride(k).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", details: { rv: 5 }, ...o }));
+  log.trips = [...trips("AI", {}), ...trips("NW", { is_private: true }), ...trips("UR", { category: "B" }).slice(0, 5), ...trips("ZG", { user_id: FRIEND, rider: "Mia" })];
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".nz-cta"); ok(/Wie viel vom Bahnnetz/.test(await page.textContent(".nz-cta")), "Karte im Profil");
+  await page.click(".nz-cta"); await page.waitForSelector(".nz-k");
+  const rows = await page.locator(".nz-k").allTextContents(); eq(rows.length, 26, "alle Kantone");
+  const row = (n) => rows.find((r) => r.includes(n));
+  ok(/✓\s*100 %/.test(row("Appenzell Innerrhoden")) && /Komplett/.test(row("Appenzell Innerrhoden")), row("Appenzell Innerrhoden")); ok(/Komplett/.test(row("Nidwalden")), "private Fahrt zählt für mich"); ok(/^\s*Uri\s*0 %/.test(row("Uri")), "Bus zählt nicht: " + row("Uri"));
+  ok(/0\.7 %/.test(await page.textContent(".nz-pct")), await page.textContent(".nz-pct"));
+  await page.waitForSelector("#nmap canvas"); await page.waitForTimeout(400); await shot(page, "netz");
+  // Nächstes Ziel antippen: Kanton gewählt, Karte zoomt dorthin, «Ganze Schweiz» geht zurück
+  const goal = (await page.textContent(".nz-next b")).trim(); await page.click(".nz-next"); await page.waitForSelector(".nz-k.on"); ok((await page.textContent(".nz-k.on")).includes(goal), "Ziel gewählt");
+  await page.waitForTimeout(500); await shot(page, "netz-kanton"); await page.click("[data-ch]"); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
+  // Prozent steht danach im Profil; bei anderen zählen nur öffentliche Fahrten
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".nz-cta"); ok(/0\.7 % vom Bahnnetz/.test(await page.textContent(".nz-cta")), await page.textContent(".nz-cta"));
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".nz-cta"); await page.click(".nz-cta"); await page.waitForSelector(".nz-k"); ok(/Komplett/.test(await page.locator(".nz-k").filter({ hasText: "Zug" }).first().textContent()), "Mia: Zug komplett");
+  ok(/nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis bei anderen");
+  await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, viewport: { width: +(process.env.W || 360), height: 740 } });
   const bad = [];
@@ -2136,7 +2162,7 @@ await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async 
     }
     return out;
   }, where);
-  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/karte/live", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3", "#/abfahrten"]) {
+  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/karte/live", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3", "#/abfahrten", "#/netz"]) {
     await page.goto(BASE + h); await page.waitForTimeout(900); bad.push(...await scan(h)); await shot(page, "schmal-" + (h.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "feed"));
   }
   for (const tab of await page.goto(BASE + "#/ich").then(() => page.waitForSelector("[data-ptab]")).then(() => page.locator("[data-ptab]").evaluateAll((l) => l.map((e) => e.dataset.ptab)))) {

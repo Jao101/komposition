@@ -14,6 +14,7 @@ import { tripView } from "./views/trip.js";
 import { vehicleView, fleetView } from "./views/vehicles.js";
 import { profileView } from "./views/profile.js";
 import { mapView } from "./views/map.js";
+import { netzView } from "./views/netz.js";
 import { settingsView } from "./views/settings.js";
 import { liveView } from "./views/live.js";
 import { boardView } from "./views/board.js";
@@ -45,6 +46,7 @@ const ROUTES = [
   [/^#\/live\/(\d+)$/, "*feed", (m) => liveView(m[1])],
   [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m) => boardView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/karte(?:\/(live))?$/, "karte", (m) => mapView(m[1])],
+  [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m) => netzView(m[1])],
   [/^#\/stoerungen$/, "sx", () => sxView()],
   [/^#\/reise$/, "reise", () => planView()],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],

@@ -50,5 +50,6 @@ Komposition ist freie Software unter der **GNU Affero General Public License v3.
 - Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss (OJP, Formation)
 - Zugänge am Perron: Sektortafeln der SBB ([data.sbb.ch](https://data.sbb.ch/explore/dataset/sektortafel/)); Treppen, Lifte, Rolltreppen, Rampen © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL). Wöchentlich erzeugt von `.github/workflows/access.yml`, Ergebnis auf dem Branch `access-data` (ebenfalls ODbL)
 - Fahrplan Ausland: [Transitous](https://transitous.org) ([Datenquellen](https://transitous.org/sources/)); Nutzung nur für Open-Source-Projekte ohne kommerziellen Zweck
+- «Schweiz freifahren» (`data/netz.json`, gebaut mit `scripts/netz.py`): Schienennetz vom [Bundesamt für Verkehr BAV](https://opendata.swiss/de/dataset/schienennetz), Kantonsgrenzen © swisstopo, Personenverkehr nach GTFS von opentransportdata.swiss
 - Karte und Strecken: © OpenStreetMap-Mitwirkende (ODbL), BRouter
 - Fremdbibliotheken: siehe `vendor/LICENSES.md`
