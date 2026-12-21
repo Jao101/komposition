@@ -2032,9 +2032,19 @@ await test("Geplante Störungen: Tab «Geplant» mit Zeiten, Live-Meldung zur Ba
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Anmeldeseite ohne Session", async () => {
-  const { ctx, page } = await setup(browser);
-  await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login"); await ctx.close();
+await test("Startseite ohne Session: was die App kann, Umzug, Anmelden; schmal ohne Überlauf; mit Einladung", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "?nologin=1"); await page.waitForSelector("#login"); await shot(page, "14-login");
+  const t = (await page.textContent(".land")).replace(/\s+/g, " ");
+  ok(t.includes("Jede Fahrt festhalten") && t.includes("Wagenreihung") && t.includes("Schon bei Träwelling oder Viaduct?") && t.includes("auf Einladung"), "Inhalt");
+  eq(await page.locator("#login button[value=up]").count(), 0, "ohne Einladung kein Konto erstellen");
+  await page.click(".land-hero [data-tologin]"); await page.waitForFunction(() => document.activeElement?.id === "email");
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "kein Überlauf (390 px)");
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "kein Überlauf (360 px)");
+  await page.setViewportSize({ width: 1280, height: 860 }); await page.evaluate(() => scrollTo(0, 0)); await shot(page, "14b-landing-pc");
+  await page.goto(BASE + "?nologin=1&einladung=abc"); await page.waitForSelector("#login");
+  ok((await page.textContent(".land")).includes("Du bist eingeladen"), "Einladung"); eq(await page.locator("#login button[value=up]").count(), 1);
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async () => {

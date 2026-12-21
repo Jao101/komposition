@@ -184,6 +184,45 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---- Startseite für Neue (nicht angemeldet): was die App kann, Umzug, Anmeldung ----
+const FEATS = [
+  ["📍", "Einchecken ab Standort", "Die App zeigt alle Abfahrten in deiner Nähe oder erkennt den Zug, in dem du schon sitzt."],
+  ["🛰️", "Live unterwegs", "Nächster Halt, Gleis, Verspätung und Anschlüsse, auf Wunsch auch als Mitteilung."],
+  ["🧩", "Wagenreihung", "In welchem Sektor dein Wagen hält und welches Fahrzeug du erwischt hast."],
+  ["🗺️", "Deine Karte", "Jede Strecke auf der Karte, dazu Bahnhöfe, Fahrzeuge und Abzeichen."],
+  ["📊", "Statistik & Rückblick", "Kilometer, Pünktlichkeit, Lieblingsstrecke und dein Jahr zum Teilen."],
+  ["👥", "Mit Kollegen", "Feed, Rangliste und sehen, wer im selben Zug sitzt."],
+];
+function landing(form) {
+  return html`<div class="land">
+    <header class="land-top"><span class="logo">K</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
+    <section class="land-hero">
+      ${invite ? html`<p class="land-inv">🎉 Du bist eingeladen</p>` : ""}
+      <h1>Jede Fahrt festhalten.</h1>
+      <p class="land-lead">Zug, Tram, Bus und Schiff: in Sekunden einchecken, live mitfahren und am Ende des Jahres sehen, wie weit du gekommen bist.</p>
+      <a class="btn" href="#login-card" data-tologin>${invite ? "Jetzt mitmachen" : "Anmelden"}</a>
+      <div class="land-demo" aria-hidden="true">
+        <div class="ld-row"><span class="ld-badge">S 7</span><b>Rapperswil → Zürich HB</b></div>
+        <div class="ld-mu">Nächster Halt <b>Meilen</b> · 17:42 · Gleis 2</div>
+        <div class="ld-prog"><i></i></div>
+        <div class="ld-row ld-mu"><span>🚆 RABe 514 041</span><span class="grow"></span><span class="ld-late">+2'</span></div>
+      </div>
+    </section>
+    <section class="land-feat">${FEATS.map(([i, t, d]) => html`<div class="lf"><span aria-hidden="true">${i}</span><b>${t}</b><p>${d}</p></div>`)}</section>
+    <section class="land-move card">
+      <h2>Schon bei Träwelling oder Viaduct?</h2>
+      <ul><li><b>Deine Fahrten kommen mit:</b> Träwelling über deinen Namen, Viaduct über die CSV-Datei. Doppelte werden übersprungen.</li>
+      <li><b>Träwelling parallel weiter nutzen:</b> Verbinde dein Konto, dann checkt Komposition dort automatisch mit ein.</li></ul>
+    </section>
+    <section class="land-join card" id="login-card">
+      <h2>${invite ? "Konto erstellen oder anmelden" : "Anmelden"}</h2>
+      <p class="mu">${invite ? "Mit deinem Konto nimmst du die Einladung an." : html`Komposition läuft auf Einladung: Frag jemanden, der schon dabei ist, nach einem Link. Damit kannst du hier ein Konto erstellen.`}</p>
+      ${form}
+    </section>
+    <footer class="land-foot mu">Offen und frei (AGPL) · <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode</a> · Fahrplandaten: opentransportdata.swiss, <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>, Karten © OpenStreetMap</footer>
+  </div>`;
+}
+
 // ---- Anmeldung ----
 let uid = null;
 function authView(kind) {
@@ -201,12 +240,12 @@ function authView(kind) {
     return;
   }
   if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Bitte lass dir einen Einladungslink schicken.</p><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); return; }
-  root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Komposition</h2><p class="mu">${invite ? "Erstelle dein Konto oder melde dich an, um der Einladung zu folgen." : "Zug-Check-in für uns."}</p>
-    <form id="login"><label class="f" for="email">E-Mail</label><input id="email" type="email" autocomplete="username" required>
+  root.innerHTML = str(landing(html`<form id="login"><label class="f" for="email">E-Mail</label><input id="email" type="email" autocomplete="username" required>
     <label class="f" for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password">
     <button class="btn" value="in" style="margin-top:14px">Anmelden</button>
     ${invite ? html`<button class="btn s" value="up">Neues Konto erstellen</button>` : ""}
-    <button class="btn g" value="link">Login-Link per Mail</button></form></div>`);
+    <button class="btn g" value="link">Login-Link per Mail</button></form>`));
+  root.querySelectorAll("[data-tologin]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.getElementById("login-card").scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("email").focus({ preventScroll: true }), 400); }));
   document.getElementById("login").onsubmit = async (e) => {
     e.preventDefault();
     const k = e.submitter?.value || "in", email = document.getElementById("email").value, password = document.getElementById("pw").value;
