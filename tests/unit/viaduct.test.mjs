@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { parseCSV } from "../../js/lib/csv.js";
+import { isViaduct, records, stationsOf, toTrip, zonedIso, modeOf, shortOp, inCountry } from "../../js/lib/viaduct.js";
+
+const rows = parseCSV(fs.readFileSync(new URL("../fixtures/viaduct-trips.csv", import.meta.url), "utf8"));
+const R = records(rows);
+
+test("Viaduct-Datei erkennen", () => {
+  assert.ok(isViaduct(rows[0]));
+  assert.ok(!isViaduct(["Datum", "Von", "Nach"]));
+  assert.equal(R.length, 5);
+});
+
+test("Ortszeit mit Zeitzone → UTC (Sommer, Winter, London)", () => {
+  assert.equal(zonedIso("2026-07-04", "07:10", "Europe/Paris"), "2026-07-04T05:10:00.000Z");
+  assert.equal(zonedIso("2026-12-21", "07:10", "Europe/Zurich"), "2026-12-21T06:10:00.000Z");
+  assert.equal(zonedIso("2026-08-01", "08:00", "Europe/London"), "2026-08-01T07:00:00.000Z");
+  assert.equal(zonedIso("2026-03-29", "03:30", "Europe/Zurich"), "2026-03-29T01:30:00.000Z", "Tag der Umstellung");
+  assert.equal(zonedIso("", "07:00"), null);
+});
+
+test("Zug: Linie, Zugnummer, Betreiber, Verspätung, Pendeln, Zwischenhalt mit Koordinaten", () => {
+  const coords = new Map([["Rapperswil SG", [47.2249, 8.8167]], ["Zürich HB", [47.3779, 8.5403]], ["Meilen", [47.2696, 8.6436]]]);
+  const t = toTrip(R[0], coords);
+  assert.equal(t.dep, "2026-07-04T05:10:00.000Z"); assert.equal(t.arr, "2026-07-04T05:41:00.000Z");
+  assert.deepEqual([t.category, t.train, t.details.line, t.operator, t.delay_min, t.km], ["S", "18766", "7", "SBB", 3, 33.2]);
+  assert.deepEqual(t.details.tags, ["pendeln"]); assert.equal(t.details.class, "2. Klasse"); assert.equal(t.details.viaduct, "900001");
+  assert.deepEqual(t.stops.map((s) => s.n), ["Rapperswil SG", "Meilen", "Zürich HB"]);
+  assert.equal(t.vehicle_type, "RABe 514"); assert.equal(t.is_private, true);
+});
+
+test("Tram, Schiff, Ausland; abgesagt fällt weg", () => {
+  const tram = toTrip(R[1]), ship = toTrip(R[2]), gb = toTrip(R[3]);
+  assert.deepEqual([tram.category, tram.train, tram.details.line, tram.operator], ["T", "4", "4", "VBZ"]);
+  assert.deepEqual([ship.category, ship.details.class, ship.note], ["BAT", "1. Klasse", "Sonnig"]);
+  assert.equal(gb.dep, "2026-08-01T07:00:00.000Z"); assert.equal(gb.category, "AZUMA");
+  assert.equal(toTrip(R[4]), null);
+  assert.equal(modeOf("Metro"), "metro"); assert.equal(modeOf("Bus"), "bus"); assert.equal(modeOf("???"), "rail");
+  assert.equal(shortOp("BLS AG"), "BLS"); assert.equal(shortOp("Eigenes"), "Eigenes");
+});
+
+test("Bahnhöfe für die Suche, Länderprüfung", () => {
+  const L = stationsOf(R);
+  assert.ok(L.some(([n, c]) => n === "York" && c === "GB"));
+  assert.equal(new Set(L.map((x) => x[0])).size, L.length);
+  assert.ok(inCountry([47.37, 8.54], "CH")); assert.ok(!inCountry([51.5, -0.1], "CH")); assert.ok(inCountry([1, 1], "XX"), "unbekanntes Land: nicht prüfen");
+});

@@ -403,7 +403,7 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
     if (u.pathname === "/api/v1/user/testperson/statuses") return json(r, F.pages[+u.searchParams.get("page") - 1]);
     return json(r, { message: "not found" }, 404);
   });
-  await page.goto(BASE + "#/einstellungen"); await page.click(".mv-cta");
+  await page.goto(BASE + "#/einstellungen"); await page.click("#trwlcard .mv-cta");
   await page.fill("#mv-user", "@niemand"); await page.click("#mv-form button");
   await page.waitForSelector("[role=alert]"); ok((await page.textContent("[role=alert]")).includes("gibt es bei Träwelling nicht"), "unbekannter Name");
   await page.fill("#mv-user", "https://traewelling.de/@testperson"); await page.click("#mv-form button");
@@ -420,6 +420,31 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
   await page.click("a[href='#/ich']"); await page.evaluate(() => { location.hash = "#/umzug"; });
   await page.fill("#mv-user", "testperson"); await page.click("#mv-form button");
   await page.waitForSelector("text=Nichts Neues");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Umzug von Viaduct: CSV wählen, Bahnhöfe suchen, Vorschau, übernehmen, zweites Mal nichts Neues", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const file = path.join(ROOT, "tests/fixtures/viaduct-trips.csv");
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-viaduct]");
+  await page.waitForSelector("#mv-file", { state: "attached" });
+  ok((await page.textContent(".seg [aria-selected=true]")).includes("Viaduct"), "Viaduct-Reiter aktiv");
+  await page.setInputFiles("#mv-file", file);
+  await page.waitForSelector("[data-mvgo]", { timeout: 20000 });
+  const pv = (await page.textContent(".set")).replace(/\s+/g, " ");
+  ok(pv.includes("4 Fahrten gefunden") && pv.includes("1 Tram") && pv.includes("1 Schiff") && pv.includes("2 Zug") && pv.includes("1 abgesagte"), "Vorschau: " + pv.slice(0, 400));
+  await page.check("#mv-pub");
+  await page.click("[data-mvgo]"); await page.waitForSelector("text=Willkommen in Komposition");
+  ok((await page.textContent(".set")).includes("von Viaduct übernommen"));
+  const sent = log.posts.filter((p) => p[0] === "trips-many").flatMap((p) => p[1]);
+  eq(sent.length, 4); ok(sent.every((t) => t.is_private === false && t.details.viaduct), "öffentlich, mit Viaduct-ID");
+  eq(sent.find((t) => t.details.viaduct === "900002").category, "T");
+  await page.click("a[href='#/ich']"); await page.waitForSelector(".p-head");
+  await page.evaluate(() => { location.hash = "#/umzug/viaduct"; }); await page.waitForSelector("#mv-file", { state: "attached" });
+  await page.setInputFiles("#mv-file", file); await page.waitForSelector("text=Nichts Neues", { timeout: 20000 });
+  // falsche Datei
+  await page.click("[data-mvagain]"); await page.setInputFiles("#mv-file", { name: "x.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach\n2026-01-01;A;B") });
+  await page.waitForSelector("[role=alert]"); ok((await page.textContent("[role=alert]")).includes("keine Viaduct-Datei"));
   eq(log.errors, []); await ctx.close();
 });
 
