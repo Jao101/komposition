@@ -45,7 +45,7 @@ export function tripView(id) {
       ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
-      ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}"><b>${s.n}</b>${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div></div>` : ""}
+      ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "st" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</div>` : ""}
       <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">✕</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
         <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
       ${own ? html`<button class="btn q" data-del>Fahrt löschen</button>` : ""}
@@ -177,7 +177,7 @@ function edit(t) {
             return { n: x.name, c: [x.coordinate.x, x.coordinate.y] };
           }));
         } catch (er) { return toast(/nicht gefunden/.test(er.message) ? er.message : "Orte konnten nicht gesucht werden (kein Netz?)."); }
-        ["ojp", "tr", "rt", "fz", "wpos"].forEach((k) => drop.add(k));
+        ["ojp", "tr", "rt", "fz", "wpos", "sc"].forEach((k) => drop.add(k));
       }
       Object.assign(upd, { from_station: stops[0].n, to_station: stops.at(-1).n, stops, km: pathKm(stops) }); newRoute = true;
     }

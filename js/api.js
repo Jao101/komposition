@@ -1,6 +1,8 @@
 import { extractUnits, unitsOnRide } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
-import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt, linesFromPlan } from "./lib/transitous.js";
+import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
+import { trainsFromPlan, rankTrains, searchTimes } from "./lib/trainpick.js";
+import { MODES } from "./lib/modes.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -166,19 +168,20 @@ export async function formationTest({ evu, date, train }) {
 export const ojpLive = (journey, day) => fn("timetable", { live: 1, journey, day });
 export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
 export const railRoute = (points, mode = "rail") => fn("route", { points, mode, seg: 1 }); // mode: rail | road | ship
-/** Gleisverlauf a → b aus heutigen Direktzügen (Transitous). mode: rail | tram | metro. Mittag, sonst Nachmittag des nächsten Tages. */
 const trainCache = new Map();
-export function trainLines(a, b, mode = "rail") {
-  const key = [a, b, mode].join();
-  if (!trainCache.has(key)) trainCache.set(key, (async () => {
-    const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-    for (const h of ["10:00", "15:00"]) {
-      const L = linesFromPlan(await trGet("v5/plan", new URLSearchParams({ fromPlace: a.join(), toPlace: b.join(), time: `${day}T${h}:00Z`, transitModes: (mode === "rail" ? TR_MODES.train : TR_MODES.tram).join(","), maxTransfers: "0", numItineraries: "3", maxPreTransitTime: "1200", maxPostTransitTime: "1200" })), a, b);
-      if (L.length) return L;
-    }
-    return [];
-  })().catch((e) => { trainCache.delete(key); throw e; }));
-  return trainCache.get(key);
+/**
+ * Heutige Direktverbindungen a → b (Transitous), die am besten zur Fahrt t passende zuerst: [{ line, km, min, cat, no, trip, stops }].
+ * whole = a → b ist die ganze Fahrt (dann zählen auch Fahrzeit und Länge). Gleiche Abfragen nur einmal.
+ */
+export async function trainLines(a, b, mode = "rail", t = {}, whole = false) {
+  for (const time of searchTimes(t)) {
+    const key = [a, b, mode, time].join();
+    if (!trainCache.has(key)) trainCache.set(key, trGet("v5/plan", new URLSearchParams({ fromPlace: a.join(), toPlace: b.join(), time, transitModes: TR_MODES[MODES[mode].api].join(","), maxTransfers: "0", numItineraries: "6", maxPreTransitTime: "1200", maxPostTransitTime: "1200" }))
+      .then((d) => trainsFromPlan(d, a, b, mode === "rail" ? 0.6 : 0.3)).catch((e) => { trainCache.delete(key); throw e; }));
+    const L = await trainCache.get(key);
+    if (L.length) return rankTrains(t, L, { whole });
+  }
+  return [];
 }
 // Linie(n) als Linienstücke ablegen (eine Fahrt oder alle). Fehler sind egal: dann gibt es einfach keine Stücke.
 export const harvestRoute = (id) => fn("route", { harvest: 1, ...(id ? { id } : {}) }).catch(() => null);

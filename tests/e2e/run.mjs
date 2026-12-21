@@ -1146,18 +1146,26 @@ await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Importierte Fahrt ohne Strecke: rechnet im Hintergrund, echter Zugverlauf statt Luftlinie", async () => {
+await test("Importierte Fahrt ohne Strecke: echter Zugverlauf und Zwischenhalte im Hintergrund", async () => {
   const { ctx, page, log } = await setup(browser);
   const i1 = log.trips.findIndex((t) => t.id === 1), S0 = log.trips[i1].stops;
-  log.trips[i1] = { ...log.trips[i1], category: "S", route: null, km: 33, details: { viaduct: "77" } };
+  log.trips[i1] = { ...log.trips[i1], category: "S", route: null, km: 33, stops: [{ n: S0[0].n, c: S0[0].c, t: "2026-12-01T09:00:00Z" }, { n: S0[1].n, c: S0[1].c, t: "2026-12-01T09:26:00Z" }], dep: "2026-12-01T09:00:00Z", arr: "2026-12-01T09:26:00Z", train: "18520", details: { viaduct: "77", line: "5" } };
+  const L0 = log.trips[i1];
   log.routeResp = { km: 26, line: [S0[0].c, S0[1].c], straight: 1, failed: 0 };
   const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
   const [a, b] = [S0[0].c, S0[1].c], L = Array.from({ length: 21 }, (_, i) => [a[0] + (b[0] - a[0]) * i / 20 + Math.sin(i / 20 * Math.PI) * 0.06, a[1] + (b[1] - a[1]) * i / 20]), plans = [];
-  await page.route("https://api.transitous.org/api/v5/plan**", (r) => { plans.push(r.request().url()); return r.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ itineraries: [{ legs: [{ mode: "SUBURBAN", legGeometry: { points: enc(L), precision: 6 } }] }] }) }); });
+  await page.route("https://api.transitous.org/api/v5/plan**", (r) => { plans.push(r.request().url()); return r.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ itineraries: [{ legs: [{ mode: "SUBURBAN", routeShortName: "S5", tripShortName: "18520", duration: 1560, intermediateStops: [{ name: "Testhalt", lat: a[0], lon: a[1] + 0.05 }], legGeometry: { points: enc(L), precision: 6 } }] }] }) }); });
   await page.goto(BASE + "#/"); // Feed, nicht Karte
   for (let i = 0; i < 60 && !log.posts.some((q) => q[0] === "trips-patch"); i++) await page.waitForTimeout(250);
   const pt = log.posts.find((q) => q[0] === "trips-patch"); ok(pt, "nichts gespeichert");
   ok(pt[1].route.length > 8, "noch Luftlinie: " + pt[1].route.length); eq(pt[1].details.rv, 5); eq(pt[1].details.viaduct, "77"); eq(plans.length, 1);
+  ok(!log.posts.some((q) => q[0] === "route"), "Routing nicht nötig");
+  // danach die Zwischenhalte (gleiche Abfrage, keine zweite Anfrage), markiert und ohne Uhrzeit
+  for (let i = 0; i < 40 && log.posts.filter((q) => q[0] === "trips-patch").length < 2; i++) await page.waitForTimeout(250);
+  const p2 = log.posts.filter((q) => q[0] === "trips-patch")[1]; ok(p2, "Halte nicht gespeichert");
+  eq(p2[1].stops.map((s) => [s.n, s.x || 0, s.t || ""]), [[L0.stops[0].n, 0, L0.stops[0].t], ["Testhalt", 1, ""], [L0.stops[1].n, 0, L0.stops[1].t]]);
+  eq(p2[1].details, { viaduct: "77", line: "5", rv: 5, sc: 1 }); ok(!("km" in p2[1]) && !("route" in p2[1]), "Strecke und km bleiben"); eq(plans.length, 1);
+  await page.evaluate(() => { location.hash = "#/fahrt/1"; }); await page.waitForSelector("text=ergänzt aus dem heutigen Fahrplan"); ok((await page.textContent(".tl")).includes("Testhalt")); await shot(page, "ergaenzte-halte");
   eq(log.errors, []); await ctx.close();
 });
 

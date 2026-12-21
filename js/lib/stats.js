@@ -22,7 +22,7 @@ export function summarize(trips, year = "") {
   const points = T.reduce((n, t) => n + (t.points || 0), 0);
   const price = T.reduce((n, t) => n + (t.price || 0), 0);
   const vehicles = count(T.flatMap((t) => unitsOf(t)));
-  const stations = count(T.flatMap((t) => (t.stops || []).map((s) => s.n)));
+  const stations = count(T.flatMap((t) => (t.stops || []).filter((s) => !s.x).map((s) => s.n))); // x: aus dem Fahrplan ergänzt, nicht sicher
   const perMonth = Array(12).fill(0), perDay = Array(7).fill(0);
   for (const t of T) {
     const d = new Date(t.traveled_on + "T12:00:00");

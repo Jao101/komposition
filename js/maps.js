@@ -1,7 +1,8 @@
 import { sb, railRoute, ojpTrack, harvestRoute, trainLines } from "./api.js";
 import { S, mine } from "./store.js";
 import { sleep } from "./lib/util.js";
-import { infoOf } from "./lib/modes.js";
+import { infoOf, modeOf } from "./lib/modes.js";
+import { clearStops, withStops } from "./lib/trainpick.js";
 import { computeLine, saveFields, ROUTE_VERSION, needsRoute } from "./lib/linecalc.js";
 
 // Karten-Bibliothek erst laden, wenn eine Karte gebraucht wird (Feed startet so schneller).
@@ -79,8 +80,23 @@ export async function ensureRoutes(list, onOne) {
 /** Importierte Fahrten (Viaduct) haben noch keine Strecke: im Hintergrund nachrechnen, auch ohne offene Karte. */
 let filling = false;
 export async function fillImported() {
-  const L = mine().filter((t) => t.details?.viaduct && needsRoute(t) && !tried.has(t.id));
-  if (filling || !L.length || !navigator.onLine) return;
+  if (filling || !navigator.onLine) return;
   filling = true;
-  try { await ensureRoutes(L); } finally { filling = false; }
+  try {
+    await ensureRoutes(mine().filter((t) => t.details?.viaduct && needsRoute(t) && !tried.has(t.id)));
+    for (const { id } of mine().filter(needsStops)) { await fillStops(id).catch(() => {}); await sleep(600); }
+  } finally { filling = false; }
+}
+/** Importiert und nur mit Ein- und Ausstieg gespeichert, noch nicht geprüft (details.sc). */
+export const needsStops = (t) => { const d = t.details || {}; return !!(d.viaduct || d.trwl) && !d.ojp && !d.tr && !d.sc && t.stops?.length === 2 && t.stops.every((s) => s.c) && !!t.dep && !!t.arr; };
+/** Fehlende Zwischenhalte aus dem heutigen Fahrplan ergänzen, wenn der Zug klar ist. Sonst nur merken, dass geprüft wurde. */
+async function fillStops(id) {
+  const find = () => mine().find((t) => t.id === id), t0 = find();
+  if (!t0) return;
+  const mid = clearStops(t0, await trainLines(t0.stops[0].c, t0.stops[1].c, modeOf(t0.category), t0, true)); // Ausfall: Fehler, nächstes Mal neu
+  const t = find(); // inzwischen geändert oder gelöscht?
+  if (!t || !needsStops(t) || JSON.stringify(t.stops) !== JSON.stringify(t0.stops)) return;
+  const f = { details: { ...t.details, sc: 1 }, ...(mid?.length ? { stops: withStops(t.stops, mid) } : {}) };
+  const { error } = await sb.from("trips").update(f).eq("id", id);
+  if (!error) Object.assign(t, f);
 }
