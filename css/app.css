@@ -571,3 +571,14 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-accsrc{font-size:11px;margin-top:6px}
 .lv-accsrc a{color:inherit}
 .lv-hint.acc{border-color:color-mix(in srgb,var(--tx) 18%,transparent);background:var(--card)}
+/* Reisen (gespeicherte Verbindungen) */
+.pl-next{border:1px solid color-mix(in srgb,var(--info) 35%,transparent)}
+.pl-c>.li{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:none;text-align:left;color:inherit;font:inherit}
+.pl-c+.pl-c{border-top:1px solid var(--ln)}
+.pl-bs{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:45%}
+.pl-legs{padding:4px 14px 12px}
+.pl-leg{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--ln)}
+.pl-leg:first-child{border-top:0}
+.pl-saved details{margin-top:6px}
+.pl-saved summary{cursor:pointer;font-size:13px}
+.ck-plan{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}

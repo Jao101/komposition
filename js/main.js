@@ -17,6 +17,7 @@ import { settingsView } from "./views/settings.js";
 import { liveView } from "./views/live.js";
 import { boardView } from "./views/board.js";
 import { sxView } from "./views/sx.js";
+import { planView } from "./views/plan.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 
@@ -37,6 +38,7 @@ const ROUTES = [
   [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m) => boardView(m[1] ? decodeURIComponent(m[1]) : "")],
   [/^#\/karte(?:\/(live))?$/, "karte", (m) => mapView(m[1])],
   [/^#\/stoerungen$/, "sx", () => sxView()],
+  [/^#\/reise$/, "reise", () => planView()],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
@@ -48,11 +50,12 @@ let current = null, cleanup = null;
 // Handy: Leiste unten (Feed, Karte, Check-in, Fahrzeuge, Ich). PC (ab 1000 px, CSS): Seitenleiste links mit allen Bereichen.
 // d = nur auf dem PC sichtbar; sub = Bereiche, bei denen der Eintrag auf dem Handy als aktiv gilt (dort gibt es sie nicht als eigenen Eintrag).
 const NAV = [
-  { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf"] },
+  { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf", "reise"] },
   { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "ev", "sx"] },
   { k: "rang", href: "#/rangliste", label: "Rangliste", ic: icon.trophy, d: true },
   { k: "ev", href: "#/events", label: "Anlässe", ic: icon.cal, d: true },
   { k: "abf", href: "#/abfahrten", label: "Abfahrten", ic: icon.clock, d: true },
+  { k: "reise", href: "#/reise", label: "Reisen", ic: icon.cal, d: true },
   { k: "karte", href: "#/karte", label: "Karte", ic: icon.map },
   { k: "sx", href: "#/stoerungen", label: "Störungen", ic: icon.warn, d: true },
   { k: "fahrzeuge", href: "#/fahrzeuge", label: "Fahrzeuge", ic: icon.train },

@@ -102,6 +102,13 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
       log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
     }
+    if (p === "/rest/v1/plans") { // gespeicherte Reisen; ohne log.plans fehlt die Tabelle
+      if (!log.plans) return json(route, { code: "42P01", message: "relation \"public.plans\" does not exist" }, 404);
+      if (m === "GET") return json(route, log.plans);
+      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["plan", b]); const row = { ...b, id: 300 + log.plans.length, user_id: ME, created_at: new Date().toISOString() }; log.plans.push(row); return json(route, [row], 201); }
+      if (m === "PATCH") { const b = JSON.parse(req.postData()); log.posts.push(["plan-patch", b, u.search]); log.plans.forEach((x) => { if (`eq.${x.id}` === u.searchParams.get("id")) Object.assign(x, b); }); return route.fulfill({ status: 204, headers: CORS }); }
+      if (m === "DELETE") { log.posts.push(["plan-delete", u.search]); log.plans = log.plans.filter((x) => `eq.${x.id}` !== u.searchParams.get("id")); return route.fulfill({ status: 204, headers: CORS }); }
+    }
     if (p === "/rest/v1/live_positions") {
       if (m === "GET") return json(route, log.live || []);
       log.posts.push(["live-" + m, req.postData() || u.search]); return route.fulfill({ status: m === "POST" ? 201 : 204, headers: CORS });
@@ -113,6 +120,12 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
   await page.route("https://transport.opendata.ch/**", (route) => {
     const u = new URL(route.request().url());
     if (u.pathname.endsWith("/stationboard")) (log.board ||= []).push(u.searchParams.getAll("transportations[]").join(","));
+    if (u.pathname.endsWith("/connections")) { // Verbindungen: aufgezeichnet (Rapperswil → Bern), erste Abfahrt in 20 Minuten
+      (log.connHits ||= []).push(u.search);
+      const raw = JSON.stringify(FX("conn-rapperswil-bern.json")), d = Date.now() + 20 * 6e4 - Date.parse("2026-12-22T07:44:00+01:00");
+      const body = raw.replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d\d)(\d\d)"/g, (x, t, h, mi) => JSON.stringify(new Date(Date.parse(`${t}${h}:${mi}`) + d).toISOString()));
+      return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body });
+    }
     const body = u.pathname.endsWith("/stationboard") ? FX("board-rapperswil.json") : u.searchParams.get("x") ? FX("loc-near.json") : FX("loc-rapperswil.json");
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
@@ -643,6 +656,71 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   await p2.locator(".lv-acc").scrollIntoViewIfNeeded(); await shot(p2, "55b-live-zugaenge");
   ok((s2.log.accHits || []).length === 1, "Zugänge einmal geladen");
   eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
+});
+
+await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp einchecken, nächster Zug auf der Live-Seite", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.plans = [];
+  await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.waitForFunction(() => !document.querySelector(".pl-nodb"), null, { timeout: 5000 }); // Tabelle da: kein Hinweis
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]");
+  await page.waitForSelector(".pl-c"); eq(await page.locator(".pl-c").count(), 2);
+  ok((log.connHits || [])[0]?.includes("from=8503110"), "Verbindungen gefragt: " + log.connHits);
+  let txt = (await page.textContent(".pl-c")).replace(/\s+/g, " ");
+  ok(txt.includes("1 h 44 Min.") && txt.includes("1 Umstieg") && txt.includes("S15") && txt.includes("IC1"), "Treffer: " + txt);
+  await page.click("[data-plc='0']"); await page.waitForSelector("[data-plsave='0']");
+  txt = (await page.textContent(".pl-legs")).replace(/\s+/g, " ");
+  ok(txt.includes("Rapperswil SG") && txt.includes("Zürich HB") && txt.includes("Gl. 32") && txt.includes("Richtung Genève-Aéroport"), "Abschnitte: " + txt);
+  await page.locator(".pl-res").scrollIntoViewIfNeeded(); await shot(page, "70-reise-suche");
+  await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
+  const saved = log.posts.find((x) => x[0] === "plan")?.[1];
+  ok(saved && saved.to_station === "Bern" && saved.legs.length === 2 && saved.legs[0].from.id === "8503110" && saved.legs[1].name === "000710", "gespeichert: " + JSON.stringify(saved)?.slice(0, 200));
+  ok((await page.textContent(".pl-saved")).includes("0/2 eingecheckt"), "gespeicherte Reise");
+  // Feed: nächster Zug mit «Einchecken»
+  const leg = saved.legs[0], dep = new Date(Date.parse(leg.dep)).toISOString();
+  log.ojp = { stationboard: [
+    { name: "S 7", category: "S", number: "7", trainNumber: "18766", operator: "11", to: "Winterthur", stop: { departure: dep, platform: "2", delay: 0, prognosis: {} }, passList: [{ station: { name: "Rapperswil SG" }, departure: dep }, { station: { name: "Meilen" }, arrival: dep }] },
+    { name: "S 15", category: "S", number: "15", trainNumber: "19528", operator: "11", to: "Niederweningen", stop: { departure: dep, platform: "4", delay: 0, prognosis: {} },
+      passList: [{ station: { name: "Rapperswil SG", coordinate: { x: 47.2249, y: 8.8167 } }, departure: dep }, { station: { name: "Uster", coordinate: { x: 47.3486, y: 8.7179 } }, arrival: new Date(Date.parse(dep) + 18 * 6e4).toISOString() },
+        { station: { name: "Zürich HB", coordinate: { x: 47.3779, y: 8.5403 } }, arrival: leg.arr }, { station: { name: "Niederweningen" }, arrival: new Date(Date.parse(dep) + 70 * 6e4).toISOString() }] }] };
+  await page.goto(BASE + "#/"); await page.waitForSelector(".m-only .pl-next [data-plck]");
+  txt = (await page.textContent(".m-only .pl-next")).replace(/\s+/g, " ");
+  ok(txt.includes("Deine Reise nach Bern") && txt.includes("Zug 1 von 2") && txt.includes("ab Rapperswil SG") && txt.includes("Gleis 4") && txt.includes("nach Zürich HB"), "Feed: " + txt);
+  await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "71-reise-feed");
+  await page.click(".m-only .pl-next [data-plck]");
+  await page.waitForSelector("[data-send]", { timeout: 8000 }); // Zug und Ausstieg schon gewählt
+  ok((await page.textContent("main")).includes("Zürich HB"), "Ausstieg Zürich HB");
+  await shot(page, "72-reise-checkin");
+  await page.click("[data-send]");
+  await page.waitForFunction(() => /#\/(live|fahrt)\//.test(location.hash), null, { timeout: 8000 });
+  const trip = log.posts.find((x) => x[0] === "trips")?.[1];
+  ok(trip && trip.from_station === "Rapperswil SG" && trip.to_station === "Zürich HB" && trip.train === "15" && trip.category === "S", "Fahrt: " + JSON.stringify(trip)?.slice(0, 200));
+  for (let i = 0; i < 20 && !log.posts.some((x) => x[0] === "plan-patch"); i++) await page.waitForTimeout(100);
+  const pp = log.posts.find((x) => x[0] === "plan-patch");
+  ok(pp && pp[1].legs[0].trip > 100 && !pp[1].legs[1].trip && pp[2].includes("id=eq.300"), "Abschnitt eingecheckt: " + JSON.stringify(pp)?.slice(0, 160));
+  // Live-Seite: nächster Zug ab Zürich HB (noch über eine Stunde)
+  await page.waitForSelector(".pl-next", { timeout: 8000 });
+  txt = (await page.textContent(".pl-next")).replace(/\s+/g, " ");
+  ok(txt.includes("Zug 2 von 2") && txt.includes("ab Zürich HB") && txt.includes("Einchecken geht ab 60 Minuten vorher") && !(await page.$(".pl-next [data-plck]")), "Live: " + txt);
+  await page.locator(".pl-next").scrollIntoViewIfNeeded(); await shot(page, "73-reise-live");
+  // Löschen
+  page.on("dialog", (d) => d.accept());
+  await page.goto(BASE + "#/reise"); await page.waitForSelector("[data-pldel]");
+  await page.click("[data-pldel]"); await page.waitForFunction(() => !document.querySelector(".pl-saved"));
+  ok(log.posts.some((x) => x[0] === "plan-delete"), "gelöscht");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.waitForSelector(".pl-nodb");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.press("#pto", "Enter");
+  await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']");
+  ok(await page.locator("[data-plsave='0']").isDisabled(), "Speichern aus");
+  await page.goto(BASE + "#/"); await page.waitForSelector(".trip, .empty");
+  eq(await page.locator(".pl-next").count(), 0);
+  eq(log.errors.filter((e) => !/plans/.test(e)), []); await ctx.close();
 });
 
 await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Statistik nach Linie", async () => {
@@ -1310,7 +1388,7 @@ await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahr
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
-  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 5, "Rangliste, Events, Abfahrten, Störungen, Einstellungen in der Leiste");
+  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 6, "Rangliste, Events, Abfahrten, Reisen, Störungen, Einstellungen in der Leiste");
   ok(await page.isVisible("aside.side"), "rechte Spalte"); ok(!(await page.isVisible(".m-seg")), "keine Tabs oben");
   await page.click("nav.tabs a[href='#/rangliste']"); await page.waitForSelector(".meter"); ok(await page.isVisible("nav.tabs a[href='#/rangliste'].on"), "Rangliste aktiv");
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");

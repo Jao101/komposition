@@ -17,6 +17,9 @@ import { boardRow, inMin, LOAD } from "../lib/board.js";
 import { coachLayout, sectorOrder, sectorBand, trainParts, sectorSpan } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { isActive } from "../live.js";
+import { planCard } from "./plan.js";
+import { matchLeg } from "../lib/plans.js";
+import { legDone } from "../plans.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
 const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz)}T${t || localInput(Date.now(), tz).slice(11, 16)}`); // tz: Ortszeit des Bahnhofs
@@ -68,12 +71,13 @@ export function checkinView(preStation, opts = {}) {
     const my = mine(), T = transfer();
     const recent = count(my.flatMap((t) => [t.from_station, t.to_station])).slice(0, 4).map(([n]) => n);
     const routes = count(my.map((t) => `${t.from_station}→${t.to_station}`)).slice(0, 3);
-    return html`${ck.err ? errCard(ck.err) : ""}${T ? transferCard(T) : ""}
+    return html`${ck.err ? errCard(ck.err) : ""}${planCard()}${T ? transferCard(T) : ""}
       <div class="card"><div class="row ck-find"><div class="search grow">${icon.search}<input id="q" placeholder="Bahnhof suchen" autocomplete="off" enterkeyhint="search" aria-label="Bahnhof suchen"></div><button class="btn s sm" data-gps title="Abfahrten in meiner Nähe" aria-label="Abfahrten in meiner Nähe">📍 In der Nähe</button></div>
         <div id="hits" class="list" style="margin-top:8px"></div>
         ${recent.length ? html`<div class="chips ck-recent" style="margin-top:10px">${recent.map((n) => html`<button class="chip" data-st="${n}" title="${n}">${n}</button>`)}</div>` : ""}
         <div class="mu kbd-hint">Tipp: <kbd>/</kbd> sucht, <kbd>↑</kbd> <kbd>↓</kbd> und <kbd>Enter</kbd> wählen, <kbd>Esc</kbd> geht zurück.</div></div>
       ${routes.length ? html`<div><div class="sec">Meine Strecken</div><div class="card list">${routes.map(([r]) => { const [a, b] = r.split("→"); return html`<button class="li tap" data-st="${a}" data-hint="${b}"><div class="grow ell"><b>${a}</b> → ${b}</div><span class="chev">›</span></button>`; })}</div></div>` : ""}
+      <a class="card ck-plan tap" href="#/reise"><span class="grow"><b>🗓 Reise planen</b><div class="mu">Verbindung suchen und speichern, später mit einem Tipp einchecken</div></span><span class="chev">›</span></a>
       <div class="card"><details id="late" ${ck.late ? "open" : ""}><summary style="font-weight:600;cursor:pointer">Andere Fahrt erfassen</summary>
           <p class="mu" style="margin:8px 0 0"><b>Nachtragen:</b> Datum, Zeit und Ziel wählen, dann oben den Bahnhof. Züge, die im Ziel halten, stehen zuoberst. Nachträglich gibt es nur 1 Punkt.</p>
           <div class="row"><div class="grow"><label class="f" for="qdate">Datum (leer = heute)</label><input id="qdate" type="date" value="${ck.when.slice(0, 10)}"></div><div class="grow"><label class="f" for="qtime">Zeit</label><input id="qtime" type="time" value="${ck.when.slice(11, 16)}"></div></div>
@@ -386,7 +390,8 @@ export function checkinView(preStation, opts = {}) {
           row.details = { ...row.details, tr: { ...row.details?.tr, trip: j.trTrip } };
         }
       }
-      const r = await insertTrip(row, g("d-price"));
+      const r = await insertTrip(row, g("d-price")), plan = ck.plan;
+      if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
@@ -526,6 +531,20 @@ export function checkinView(preStation, opts = {}) {
       const late = sessionStorage.getItem("komposition-open-late");
       if (pre && preStation && pre.st === preStation) {
         reset(); ck.prev = pre.prev ?? null; ck.when = pre.when || ""; if (pre.mode && MODES[pre.mode]) ck.mode = pre.mode;
+        if (pre.leg) { // gespeicherte Reise: Zug auf der Tafel suchen, Ausstieg wählen, dann bleibt nur «Einchecken»
+          ck.plan = { id: pre.plan, i: pre.i }; ck.to = pre.leg.to.n;
+          const f = pre.leg.from, plan = ck.plan;
+          (f.id ? setStation({ id: f.id, name: f.n, coordinate: f.c ? { type: "WGS84", x: f.c[0], y: f.c[1] } : null }, { hint: pre.leg.to.n }) : pick(preStation, pre.leg.to.n)).then(() => {
+            if (!main.isConnected || ck.step !== "board") return;
+            ck.plan = plan;
+            const j = matchLeg(ck.board, pre.leg);
+            if (!j) { toast("Zug nicht auf der Tafel gefunden. Bitte wählen."); return; }
+            chooseJourney(j);
+            const key = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), exact = ck.P.findIndex((p, k) => k > 0 && key(p.n) === key(pre.leg.to.n));
+            const x = exact > 0 ? exact : ck.P.findIndex((p, k) => k > 0 && sameName(p.n, pre.leg.to.n));
+            if (x > 0) chooseExit(x);
+          });
+        } else
         pick(preStation).then(() => { const j = (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.name === pre.name) || (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.to === pre.to); if (j && main.isConnected && ck.step === "board") chooseJourney(j); });
       } else if (preStation) { reset(); pick(preStation); }
       // Handy (und #/abfahrten): gleich die Tafel des nächsten Bahnhofs. PC mit Maus und Tastatur: Suche (N, /), Standort per Knopf.
