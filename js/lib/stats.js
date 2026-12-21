@@ -1,5 +1,5 @@
 import { minutes, lineNo } from "./format.js";
-import { typeOf } from "./types.js";
+import { typeOf, namedUnit } from "./types.js";
 import { count, uniq } from "./util.js";
 
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -8,7 +8,7 @@ const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 export const years = (trips) => uniq(trips.map((t) => t.traveled_on.slice(0, 4))).sort().reverse();
 
 /** Fahrzeug-Nummern einer Fahrt (nur echte Triebzug-/Loknummern «502 015»). */
-export const unitsOf = (t) => (t.vehicle_numbers || []).filter((n) => /^\d{3} \d{3}$/.test(n));
+export const unitsOf = (t) => (t.vehicle_numbers || []).filter((n) => /^\d{3} \d{3}$/.test(n) || namedUnit(n));
 
 export function summarize(trips, year = "") {
   const T = year ? trips.filter((t) => t.traveled_on.startsWith(year)) : trips;

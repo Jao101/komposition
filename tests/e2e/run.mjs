@@ -1361,6 +1361,27 @@ await test("Check-in von Hand: Fahrzeug aus Liste wählen statt tippen", async (
   eq(row.vehicle_numbers, ["ABe 4/12 Walzer 1003"]); eq(row.vehicle_type, "Walzer"); eq(log.errors, []); await ctx.close();
 });
 
+await test("VZO-Bus: Modell wählen, Wagennummer eintippen, im Flottenalbum", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']"); await page.waitForSelector("[data-j]");
+  await page.click("[data-change]"); await page.waitForSelector("#late summary"); await page.click("#late summary"); await page.click("[data-manual]");
+  await page.selectOption("#mmode", "bus"); await page.fill("#mfrom", "Rapperswil SG"); await page.fill("#mto", "Jona"); await page.fill("#mop", "VZO"); await page.press("#mop", "Tab");
+  eq(await page.locator("#fl-ser optgroup").first().getAttribute("label"), "VZO", "Betrieb des Betreibers zuerst");
+  eq(await page.locator("#fl-ser optgroup[label='VZO'] option").allTextContents(), ["Citaro (Standardbus)", "Citaro G (Gelenkbus)", "eCitaro (Elektrobus)", "Sprinter (Kleinbus)"]);
+  await page.selectOption("#fl-ser", { label: "Citaro G (Gelenkbus)" }); await page.waitForSelector("#fl-nr");
+  await page.fill("#fl-nr", "114"); await page.press("#fl-nr", "Enter");
+  await page.waitForSelector("[data-fl='VZO Citaro G 114'].on");
+  eq(await page.inputValue("#nr"), "VZO Citaro G 114", "Nummer übernommen");
+  await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  const [, row] = log.posts.find((p) => p[0] === "trips");
+  eq(row.vehicle_numbers, ["VZO Citaro G 114"]); eq(row.vehicle_type, "Mercedes Citaro G"); eq(row.operator, "VZO");
+  await page.evaluate(() => (location.hash = "#/fahrzeuge")); await page.click("[data-tab='album']"); await page.waitForSelector(".fleet-op"); // ohne Neuladen: die neue Fahrt ist da
+  const sum = await page.locator("details.fleet summary", { hasText: "Citaro G (Gelenkbus)" }).textContent();
+  ok(sum.includes("1 gefahren") && sum.includes("Bestand 55"), "Album: " + sum);
+  eq(log.errors, []); await ctx.close();
+});
+
 for (const [cat, mode, kmWanted] of [["B", "road", 7], ["T", "rail", 7], ["M", "rail", 7], ["BAT", "ship", 7], ["IC", "rail", 7], ["GB", null, 5]]) {
   await test(`Linie je Verkehrsmittel: ${cat} → ${mode ?? "Luftlinie, gestrichelt"}`, async () => {
     const { ctx, page, log } = await setup(browser);

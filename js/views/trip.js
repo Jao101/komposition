@@ -10,7 +10,7 @@ import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
 import { pathKm } from "../lib/geo.js";
 import { sliceStops, applyTimes, timeOf, dateOf } from "../lib/tripedit.js";
-import { operatorChoices, typeFor } from "../lib/types.js";
+import { operatorChoices, typeFor, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
@@ -138,10 +138,13 @@ function edit(t) {
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
   const form = s.el.querySelector("form"), opOf = () => form.elements.op.value.trim() || t.operator || "";
   const drawPick = (list) => { form.querySelector("#efl").innerHTML = String(fleetPick(opOf(), ser, list)); };
+  form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "fl-nr") { e.preventDefault(); form.querySelector("[data-flnr]")?.click(); } }); // Enter fügt den Bus hinzu statt zu speichern
   form.addEventListener("change", (e) => { if (e.target.id === "fl-ser") { ser = e.target.value; drawPick(nrsOf(form.elements.nr.value, opOf())); } });
   form.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-fl]"); if (!b) return;
-    const list = toggleNr(nrsOf(form.elements.nr.value, opOf()), b.dataset.fl);
+    const b = e.target.closest("[data-fl], [data-flnr]"); if (!b) return;
+    const now = nrsOf(form.elements.nr.value, opOf()), add = b.dataset.flnr !== undefined && busNr(FLEET[+ser], form.querySelector("#fl-nr")?.value);
+    if (b.dataset.flnr !== undefined && !add) { form.querySelector("#fl-nr")?.focus(); return; }
+    const list = add ? [...now.filter((x) => x !== add), add] : toggleNr(now, b.dataset.fl);
     form.elements.nr.value = list.join(", "); drawPick(list);
     if (form.elements.typ.value === typ0 || !form.elements.typ.value) form.elements.typ.value = typeFor(list, opOf()) || typ0; // Typ folgt der Wahl, solange nicht von Hand geändert
   });
