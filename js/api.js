@@ -52,7 +52,7 @@ export async function nearbyStations(lat, lon) {
 }
 async function stationboardTr(id, datetime, transport, tz) {
   const p = new URLSearchParams({ stopId: id.slice(3), n: "30", radius: "200" }); // Umkreis: Abfahrten aller Datensätze am selben Bahnhof
-  p.set("mode", (TR_MODES[transport] || TR_MODES.train).join(","));
+  p.set("mode", (transport === "all" ? Object.values(TR_MODES).flat() : TR_MODES[transport] || TR_MODES.train).join(","));
   if (datetime) { const iso = zurichISO(datetime, tz || undefined); if (iso) p.set("time", new Date(iso).toISOString()); } // eingegebene Zeit = Ortszeit des Bahnhofs
   return boardFromTr(await trGet("v5/stoptimes", p));
 }
@@ -118,12 +118,13 @@ export async function extendAbroad(j, st) {
 }
 const stationboardOld = (id, datetime, transport = "train") => timetable(
   async () => {
-    let u = API + "stationboard?limit=30&transportations[]=" + encodeURIComponent(transport) + "&id=" + encodeURIComponent(id);
+    let u = API + "stationboard?limit=30" + (transport === "all" ? "" : "&transportations[]=" + encodeURIComponent(transport)) + "&id=" + encodeURIComponent(id); // ohne Angabe: alle Verkehrsmittel
     if (datetime) u += "&datetime=" + encodeURIComponent(datetime.replace("T", " "));
     return (await getJSON(u, T8())).stationboard;
   },
-  async () => boardFrom(await getJSON(SC + `stationboard.json?limit=30&show_subsequent_stops=1&show_delays=1&show_tracks=1&transportation_types=${encodeURIComponent(transport)}&stop=${encodeURIComponent(id)}` + whenParams(datetime), T8())));
+  async () => boardFrom(await getJSON(SC + `stationboard.json?limit=30&show_subsequent_stops=1&show_delays=1&show_tracks=1${transport === "all" ? "" : "&transportation_types=" + encodeURIComponent(transport)}&stop=${encodeURIComponent(id)}` + whenParams(datetime), T8())));
 
+// transport: train | tram | bus | ship | cableway | all (alle Verkehrsmittel)
 // Abfahrtstafel: zuerst die offizielle Schnittstelle (OJP, über unsere Edge Function «timetable», braucht Anmeldung),
 // bei jedem Fehler (kein Schlüssel, Ausfall, leere Antwort) die bisherigen Dienste.
 export async function stationboard(id, datetime, transport = "train", tz = "") {

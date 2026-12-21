@@ -1,6 +1,6 @@
 // Edge Function «timetable»: Abfahrtstafel aus OJP 2.0 (opentransportdata.swiss).
 //   GET ?live=1&journey=<JourneyRef>&day=<JJJJ-MM-TT> → Live-Daten einer Fahrt (Halte mit Echtzeit, Gleis, Ausfälle, Störungen)
-//   GET ?stop=<Bahnhofsnummer>&when=<ISO-Zeit, optional>&transport=<train|tram|bus|ship|cableway, optional>
+//   GET ?stop=<Bahnhofsnummer>&when=<ISO-Zeit, optional>&transport=<train|tram|bus|ship|cableway|all, optional>
 // Antwort: { stationboard: [...] } im Format von transport.opendata.ch. Nur für Mitglieder (members, RLS).
 // Der Schlüssel OTD_OJP_KEY (sonst OTD_API_KEY) liegt nur als Secret in Supabase, nie im Browser.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
   const stop = q.get('stop') ?? '';
   const when = q.get('when') || new Date().toISOString();
   const transport = q.get('transport') || 'train';
-  if (!/^\d{4,9}$/.test(stop) || Number.isNaN(Date.parse(when)) || !['train', 'tram', 'bus', 'ship', 'cableway'].includes(transport)) return json({ error: 'bad_request' }, 400);
+  if (!/^\d{4,9}$/.test(stop) || Number.isNaN(Date.parse(when)) || !['train', 'tram', 'bus', 'ship', 'cableway', 'all'].includes(transport)) return json({ error: 'bad_request' }, 400);
   const key = Deno.env.get('OTD_OJP_KEY') ?? Deno.env.get('OTD_API_KEY');
   if (!key) return json({ error: 'OTD_OJP_KEY_missing' }, 500);
   let r: Response;
@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
     });
   } catch { return json({ error: 'upstream_unreachable' }, 502); }
   if (!r.ok) return json({ error: 'upstream', status: r.status }, 502);
-  const board = parseBoard(await r.text(), transport);
+  const board = parseBoard(await r.text(), transport === 'all' ? '' : transport); // all: alle Verkehrsmittel
   const unknown = [...new Set(board.filter((b: any) => !b.operator && b.operatorRef).map((b: any) => b.operatorRef + ' ' + b.name))];
   if (unknown.length) console.log('OJPOPS', JSON.stringify(unknown.slice(0, 20))); // unbekannte Betreiber-Nummern (zum Ergänzen der Liste)
   if (!board.length) return json({ error: 'empty_or_unparsed' }, 502); // lieber Fehler als falsch leer: die App nimmt dann den nächsten Dienst

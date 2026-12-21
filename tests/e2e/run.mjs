@@ -73,7 +73,11 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
     if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); const L = typeof log.ojpLive === "function" ? log.ojpLive(u.searchParams.get("journey")) : log.ojpLive; return L ? json(route, L) : json(route, { error: "no_calls" }, 502); }
-    if (p.startsWith("/functions/v1/timetable")) { (log.ojpHits ||= []).push(u.searchParams.get("stop")); return log.ojp ? json(route, log.ojp) : json(route, { error: "x" }, 502); }
+    if (p.startsWith("/functions/v1/timetable")) { // log.ojp: Tafel oder Funktion (stop, transport) → Tafel
+      (log.ojpHits ||= []).push(u.searchParams.get("stop")); (log.ojpT ||= []).push(u.searchParams.get("transport"));
+      const b = typeof log.ojp === "function" ? log.ojp(u.searchParams.get("stop"), u.searchParams.get("transport")) : log.ojp;
+      return b ? json(route, b) : json(route, { error: "x" }, 502);
+    }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
@@ -755,7 +759,11 @@ await test("Live-Abfahrtstafel: Bahnhof per GPS, Gleisänderung, Ausfall, Tippen
   ok((await page.textContent(".bd-row >> nth=1")).includes("fällt aus"), "Ausfall fehlt");
   ok(/in [5-7] Min\./.test(t1), "«in X Min.» (4 Min. + 2 Min. Verspätung) fehlt: " + t1);
   ok(await page.locator("[data-near]").count() >= 2, "Bahnhöfe in der Nähe fehlen");
-  eq(await page.locator("[data-mode]").count(), 5, "Verkehrsmittel auf der Tafel");
+  eq(await page.locator("[data-mode]").count(), 0, "nur Züge: keine Filter-Knöpfe");
+  eq(await page.textContent(".ck-head h2"), "In deiner Nähe");
+  ok(await page.$("[data-nearall].on"), "«Alle in der Nähe» gewählt");
+  eq([...new Set(log.ojpHits)].sort(), ["8503110", "8503667", "8576090", "8591746"], "vier Halte bis 300 m");
+  ok(log.ojpT.every((t) => t === "all"), "alle Verkehrsmittel: " + log.ojpT);
   eq(await page.textContent("header h1"), "Abfahrten");
   await page.waitForTimeout(300); await shot(page, "50-abfahrtstafel");
   await page.click(".bd-row >> nth=2"); await page.waitForSelector("[data-x]", { timeout: 8000 });
@@ -1308,14 +1316,24 @@ await test("Abgelehnte Check-ins sind sichtbar und lassen sich verwerfen", async
 
 await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speichern", async () => {
   const { ctx, page, log } = await setup(browser);
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const r = (name, cat, num, to, m) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "1", delay: 0, prognosis: {} }, passList: [{ station: { name: "Rapperswil SG" }, departure: isoS(m) }, { station: { name: to }, arrival: isoS(m + 10) }] });
+  const bus = [r("B 991", "B", "991", "Kempraten", 2), r("B 993", "B", "993", "Jona", 6), r("B 995", "B", "995", "Wagen", 9)];
+  log.ojp = (stop, t) => ({ stationboard: t === "bus" ? bus : [r("S 7", "S", "7", "Winterthur", 4), bus[0]] });
+  
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
   eq(await page.locator("[data-mode]").count(), 0, "Verkehrsmittel sind auf der Tafel, nicht auf dem Start");
   await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-mode='bus']"); await page.waitForSelector("[data-j]");
-  eq(await page.locator("[data-mode]").count(), 5, "Verkehrsmittel-Auswahl"); eq(await page.locator("[data-mode='plane'],[data-mode='flug']").count(), 0, "kein Flugzeug");
-  eq(log.board, ["train"], "erst Zug");
+  eq(await page.locator("[data-mode]").evaluateAll((l) => l.map((e) => e.dataset.mode + (e.classList.contains("on") ? "*" : ""))), ["all*", "rail", "bus"], "Alle + nur vorhandene Arten");
+  eq(await page.locator(".bd-row").count(), 2, "Zug und Bus auf einer Tafel");
+  eq(log.ojpT, ["all"], "eine Abfrage für alles");
   await page.click("[data-mode='bus']"); await page.waitForFunction(() => document.querySelector("[data-mode='bus']")?.classList.contains("on"));
-  await page.waitForSelector("[data-j]"); eq(log.board, ["train", "bus"], "Abfrage nach Bus");
+  await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 3);
+  eq(log.ojpT, ["all", "bus"], "wenige Busse: nur Bus neu geladen");
+  ok((await page.textContent(".bd-row >> nth=0")).includes("Kempraten"), "Bus-Tafel");
+  await page.click("[data-mode='all']"); await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 2);
+  eq(log.ojpT, ["all", "bus", "all"]);
   await page.click("[data-change]"); await page.waitForSelector("#late summary");
   await page.click("#late summary"); await page.click("[data-manual]");
   await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.fill("#mop", "ZSG"); await page.click("[data-send]");
@@ -1434,9 +1452,9 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   await page.tap("nav.tabs a.fab"); // Tap 1: «+»
   await page.waitForSelector(".bd-row", { timeout: 8000 });
   eq(await page.locator("#q").count(), 0, "keine Suche, wenn der Standort klappt");
-  ok((await page.textContent(".ck-head h2")).includes("Rapperswil SG"), "nächster Bahnhof fehlt");
+  eq(await page.textContent(".ck-head h2"), "In deiner Nähe", "alle Halte in der Nähe");
   ok(await page.locator("[data-near]").count() >= 2, "Chips für Bahnhöfe in der Nähe fehlen");
-  ok(await page.locator("[data-mode='rail'].on").count() === 1, "Verkehrsmittel-Chips fehlen auf der Tafel");
+  eq(await page.locator("[data-mode]").count(), 0, "nur Züge: kein Verkehrsmittel wählen nötig");
   ok(/in [345] Min\./.test(await page.textContent(".bd-row >> nth=0")), "«in X Min.» fehlt");
   ok(await page.$(".bd-row >> nth=0 >> .bd-pl.chg"), "Gleisänderung nicht markiert");
   await page.waitForTimeout(200); await shot(page, "60-gps-tafel");
@@ -1446,6 +1464,39 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   await page.tap("[data-send]"); // Tap 4: Einchecken
   await page.waitForFunction(() => location.hash.startsWith("#/live/"));
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.from_station, "Rapperswil SG"); eq(r.to_station, "Chur"); eq(r.category, "IR"); eq(r.is_private, false);
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in ab Standort: eine Tafel für alle Halte in der Nähe, Bus am Nachbarhalt einchecken", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const r = (name, cat, num, to, m, from) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: cat === "B" ? "" : "2", delay: 0, prognosis: {} },
+    passList: [{ station: { name: from, coordinate: { x: 47.2251, y: 8.8166 } }, departure: isoS(m) }, { station: { name: "Kreuz", coordinate: { x: 47.23, y: 8.83 } }, arrival: isoS(m + 4) }, { station: { name: to, coordinate: { x: 47.24, y: 8.84 } }, arrival: isoS(m + 9) }] });
+  log.ojp = (stop) => ({ stationboard: stop === "8503110" ? [r("S 7", "S", "7", "Winterthur", 6, "Rapperswil SG")]
+    : stop === "8576090" ? [r("B 991", "B", "991", "Kempraten", 3, "Rapperswil SG, Bahnhof"), r("B 993", "B", "993", "Jona", 9, "Rapperswil SG, Bahnhof")]
+      : stop === "8591746" ? [r("B 993", "B", "993", "Jona", 10, "Rapperswil SG, Bahnhof Süd")] : [] });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".bd-row", { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 3);
+  eq(await page.textContent(".ck-head h2"), "In deiner Nähe");
+  const rows = await page.locator(".bd-row").evaluateAll((l) => l.map((e) => e.textContent.replace(/\s+/g, " ")));
+  ok(rows[0].includes("Kempraten") && rows[0].includes("ab Rapperswil SG, Bahnhof") && rows[1].includes("Winterthur") && !rows[1].includes("ab Rapperswil") && rows[2].includes("Jona"), "Tafel: " + rows.join(" | "));
+  eq(await page.locator("[data-mode]").evaluateAll((l) => l.map((e) => e.dataset.mode)), ["all", "rail", "bus"], "Filter nur für vorhandene Arten");
+  await page.waitForTimeout(200); await shot(page, "63-naehe-tafel");
+  // Bus am Nachbarhalt: Halt der Fahrt ist der Bushalt
+  await page.tap(".bd-row >> nth=0"); await page.waitForSelector("[data-x]");
+  ok((await page.textContent("main")).includes("ab Rapperswil SG, Bahnhof"), "Ausstieg: ab Bushalt");
+  await page.tap("[data-back]"); await page.waitForSelector(".bd-row");
+  eq(await page.textContent(".ck-head h2"), "In deiner Nähe", "zurück: wieder die Nähe-Tafel");
+  await page.tap(".bd-row >> nth=0"); await page.waitForSelector("[data-x]"); await page.tap("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.tap("[data-send]");
+  await page.waitForFunction(() => /#\/(live|fahrt)\//.test(location.hash));
+  const [, t] = log.posts.find((q) => q[0] === "trips");
+  eq([t.from_station, t.to_station, t.category, t.train], ["Rapperswil SG, Bahnhof", "Kempraten", "B", "991"]);
+  // Einzelner Halt per Knopf, dann wieder alle
+  await page.goto(BASE + "#/abfahrten"); await page.waitForSelector("[data-near='0']");
+  await page.tap("[data-near='0']"); await page.waitForFunction(() => document.querySelector(".ck-head h2")?.textContent === "Rapperswil SG");
+  await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 1);
+  await page.tap("[data-nearall]"); await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 3);
   eq(log.errors, []); await ctx.close();
 });
 

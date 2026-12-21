@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardRow, inMin } from "../../js/lib/board.js";
+import { boardRow, inMin, nearGroup, mergeBoards } from "../../js/lib/board.js";
 
 test("Abfahrtstafel-Zeile: Gleisänderung aus OJP und opendata, Ausfall, Auslastung", () => {
   const ojp = boardRow({ cancelled: true, stop: { departure: "2026-12-19T10:00:00Z", platform: "7", platformPlan: "5", delay: 3, prognosis: {} } });
@@ -20,4 +20,23 @@ test("Abfahrtstafel: «in X Min.» nur für die nächste Stunde, weg = leer", ()
   assert.equal(inMin(now - 5 * 6e4, now), "vor 5 Min.", "eben abgefahren");
   assert.equal(inMin(now - 90 * 6e4, now), "");
   assert.equal(inMin(now + 75 * 6e4, now), "");
+});
+
+test("nearGroup: nächster Halt und weitere bis 300 m, höchstens 4", () => {
+  const s = (id, distance) => ({ id, name: id, distance });
+  assert.deepEqual(nearGroup([s("A", 20), s("B", 150), s("C", 310), s("D", 290)]).map((x) => x.id), ["A", "B", "D"]);
+  assert.deepEqual(nearGroup([s("A", null), s("B", null)]).map((x) => x.id), ["A"], "ohne Entfernung nur der erste");
+  assert.deepEqual(nearGroup([s("A", 900), s("B", 1000)]).map((x) => x.id), ["A"], "der nächste immer, auch weit weg");
+  assert.equal(nearGroup([s("A", 1), s("B", 2), s("C", 3), s("D", 4), s("E", 5)]).length, 4);
+  assert.deepEqual(nearGroup([]), []);
+});
+test("mergeBoards: nach Zeit, Halt an jeder Abfahrt, gleiche Fahrt nur einmal", () => {
+  const A = { id: "1", name: "Bahnhof" }, B = { id: "2", name: "Bahnhof Süd" };
+  const j = (cat, nr, to, t) => ({ category: cat, number: nr, name: cat + nr, to, stop: { departure: `2026-12-21T08:${String(t).padStart(2, "0")}:00+01:00` } });
+  const L = mergeBoards([
+    { st: A, board: [j("S", "5", "Zug", 3), j("B", "993", "Wald", 10), j("B", "993", "Wald", 20)] },
+    { st: B, board: [j("B", "993", "Wald", 12), j("B", "1", "Spital", 1), j("B", "993", "Wald", 30)] },
+  ]);
+  assert.deepEqual(L.map((x) => `${x.name}@${x.at.id}:${x.stop.departure.slice(14, 16)}`), ["B1@2:01", "S5@1:03", "B993@1:10", "B993@1:20", "B993@2:30"]);
+  assert.deepEqual(mergeBoards([{ st: A, board: null }]), []);
 });
