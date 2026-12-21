@@ -8,6 +8,10 @@ const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 export const years = (trips) => uniq(trips.map((t) => t.traveled_on.slice(0, 4))).sort().reverse();
 
 /** Fahrzeug-Nummern einer Fahrt (nur echte Triebzug-/Loknummern «502 015»). */
+/** Zeitpunkt der Fahrt (Abfahrt, sonst Mittag des Reisetags), für die Reihenfolge. */
+export const tripTime = (t) => Date.parse(t.dep) || Date.parse((t.traveled_on || "") + "T12:00:00") || 0;
+/** Fahrten nach Fahrzeit, neueste zuerst (nicht nach Erfassung: Nachgetragenes steht so am richtigen Tag); gleiche Zeit: zuletzt erfasste zuerst. */
+export const byTime = (T) => [...T].sort((a, b) => tripTime(b) - tripTime(a) || b.id - a.id);
 export const unitsOf = (t) => (t.vehicle_numbers || []).filter((n) => /^\d{3} \d{3}$/.test(n) || namedUnit(n));
 
 export function summarize(trips, year = "") {

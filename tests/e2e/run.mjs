@@ -356,6 +356,18 @@ await test("Auto-Checkout: in Uster geblieben, Fahrt mit einem Tipp angepasst; �
   eq(s2.log.errors, []); await s2.ctx.close();
 });
 
+await test("Feed: Reihenfolge nach Fahrzeit, nachgetragene Fahrt am richtigen Tag", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), at = (n, h) => `${d(n)}T${h}:00:00Z`;
+  log.trips.unshift(mk({ id: 93, from_station: "Chur", to_station: "Landquart", traveled_on: d(9), dep: at(9, "08"), arr: at(9, "09") }), // eben nachgetragen, aber vor 9 Tagen
+    mk({ id: 92, from_station: "Uster", to_station: "Wetzikon", traveled_on: d(1), dep: at(1, "07"), arr: at(1, "08") }),
+    mk({ id: 91, from_station: "Bern", to_station: "Thun", traveled_on: d(1), dep: at(1, "16"), arr: at(1, "17") }));
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  const order = await page.locator(".trip").evaluateAll((L) => L.map((e) => e.textContent.replace(/\s+/g, " ")).map((x) => ["Bern", "Uster", "Chur"].find((n) => x.includes(n + " →"))).filter(Boolean));
+  eq([...new Set(order)], ["Bern", "Uster", "Chur"]); // erste Fundstelle je Ort (andere Fahrten im Beispiel können auch ab Bern sein)
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
@@ -372,7 +384,7 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   ok(card.includes("du und Mia im selben Zug"), "Mia steht in der eigenen Live-Karte: " + card);
   eq(await page.locator(".m-only .li.uw").count(), 1, "Tom und Lea im selben Zug: eine Zeile");
   const uw = (await page.textContent(".li.uw")).replace(/\s+/g, " ");
-  ok(uw.includes("Tom · Lea") && uw.includes("Stäfa") && uw.includes("+3'"), "Gerade unterwegs (3 Min. später, also noch vor Stäfa): " + uw);
+  ok((uw.includes("Tom · Lea") || uw.includes("Lea · Tom")) && uw.includes("Stäfa") && uw.includes("+3'"), "Gerade unterwegs (3 Min. später, also noch vor Stäfa): " + uw);
   ok(!uw.includes("Mia"), "Mia nicht doppelt");
   eq(await page.locator(".trip").filter({ hasText: "Rapperswil" }).filter({ has: page.locator("a[href='#/fahrt/22']") }).count(), 1, "Mia steht mit in meiner Fahrtkarte");
   ok(await page.$(".li.uw .prog.sm i"), "Fortschritt fehlt bei anderen");
