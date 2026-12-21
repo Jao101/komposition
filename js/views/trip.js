@@ -15,6 +15,7 @@ import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 import { isActive } from "../live.js";
+import { shareTrip } from "./tripshare.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -35,7 +36,7 @@ export function tripView(id) {
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b class="${x.delay_min ? "bad" : ""}">${x.delay_min ? `+${x.delay_min}'` : "0'"}</b><span>Verspätung</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>
-        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom aria-label="Kommentare, ${C.length}">💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}${navigator.share ? html`<button class="btn s sm" data-share>Teilen</button>` : ""}</div></div>
+        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom aria-label="Kommentare, ${C.length}">💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}<button class="btn s sm" data-share>↗ Teilen</button></div></div>
       ${mates.length ? html`<div class="card"><h3>🤝 Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
       <div class="t-rest stack">
@@ -83,7 +84,7 @@ export function tripView(id) {
         const b = e.target.closest("button"); if (!b) return; const x = t();
         if (b.dataset.like) toggleLike(x.id);
         else if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
-        else if (b.dataset.share !== undefined) navigator.share({ title: "Komposition", text: `${x.rider}: ${x.from_station} → ${x.to_station}${x.vehicle_numbers.length ? " mit " + x.vehicle_numbers.join(", ") : ""}` }).catch(() => {});
+        else if (b.dataset.share !== undefined) { b.disabled = true; try { await shareTrip(x, lineOf(x)); } finally { b.disabled = false; } }
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
