@@ -7,6 +7,7 @@ import { profileOf, editProfile } from "../profiles.js";
 import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall } from "../install.js";
+import { reviewYear } from "../lib/review.js";
 
 let year = "";
 const LIM = "komposition-delay-limit";
@@ -65,9 +66,16 @@ function nextGoal(b) {
 
 const badge = (x) => html`<div class="badge ${x.ok ? "" : "off"}" title="${x.ok ? "Erreicht" : x.need ? `${x.have} von ${x.need}` : "Noch nicht erreicht"}"><b>${x.icon}</b>${x.name}</div>`;
 
-function overview(s, b) {
+// Jahresrückblick: gewähltes Jahr, sonst im Dezember/Januar das passende Jahr
+function reviewCard(uid, isMe, T) {
+  const y = year || reviewYear();
+  if (!y || !T.some((t) => t.traveled_on.startsWith(y))) return "";
+  return html`<a class="card tap rv-cta" href="#/rueckblick/${y}${isMe ? "" : "/" + uid}"><span class="p-ic" aria-hidden="true">🎉</span><div class="grow"><b>${isMe ? "Dein" : "Das"} Jahr ${y}</b><div class="mu">Jahresrückblick ansehen</div></div><span class="chev">›</span></a>`;
+}
+
+function overview(s, b, rv = "") {
   const got = b.filter((x) => x.ok), open = b.filter((x) => !x.ok), next = nextGoal(b), L = s.longest, W = s.worstDelay;
-  return html`${L ? html`<div class="card list">
+  return html`${rv}${L ? html`<div class="card list">
       <a class="li tap p-hl" href="#/fahrt/${L.id}"><span class="p-ic" aria-hidden="true">🏆</span><div class="grow"><div class="mu">Längste Fahrt</div><b>${L.from_station} → ${L.to_station}</b><div class="mu">${num(L.km)} km · ${dateDe(L.traveled_on)}</div></div><span class="chev">›</span></a>
       ${W?.delay_min ? html`<a class="li tap p-hl" href="#/fahrt/${W.id}"><span class="p-ic" aria-hidden="true">🐌</span><div class="grow"><div class="mu">Grösste Verspätung</div><b>+${W.delay_min}'</b><div class="mu">${W.from_station} → ${W.to_station} · ${dateDe(W.traveled_on)}</div></div><span class="chev">›</span></a>` : ""}</div>` : ""}
     <div class="card"><h3>Abzeichen · ${got.length} von ${b.length}</h3>
@@ -104,7 +112,7 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T);
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b);
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b, reviewCard(uid, isMe, T));
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${ptab === k}">${l}</button>`)}</div>

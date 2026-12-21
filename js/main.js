@@ -19,6 +19,7 @@ import { liveView } from "./views/live.js";
 import { boardView } from "./views/board.js";
 import { sxView } from "./views/sx.js";
 import { planView } from "./views/plan.js";
+import { reviewView } from "./views/review.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 
@@ -42,6 +43,7 @@ const ROUTES = [
   [/^#\/reise$/, "reise", () => planView()],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
+  [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m) => reviewView(m[1], m[2] || "")],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
   [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
   [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
