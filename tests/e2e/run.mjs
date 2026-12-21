@@ -1315,7 +1315,14 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
   await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector(".list a.li"); await shot(page, "09-fleet");
   await page.click("[data-tab='album']"); const al = await page.textContent("main");
   for (const w of ["Giruno", "Traverso", "Astoro", "Walzer", "Tango", "Worbla", "NExT", "Seconda", "Felsenegg", "SZU"]) ok(al.includes(w), "Album ohne " + w);
-  await page.click("details.fleet:has-text('Walzer') summary"); ok((await page.textContent("details.fleet[open] .tiles")).includes("1003"), "Kachel 1003"); await shot(page, "09b-album"); await ctx.close();
+  ok(/2\s*von \d+ Baureihen gesammelt/.test(await page.textContent(".al-top")), await page.textContent(".al-top")); await shot(page, "09b-album");
+  // Filter «Fehlt noch», dann eine Karte öffnen: alle Nummern, keine gefahren
+  await page.click("[data-show='fehlt']"); eq(await page.locator(".al-c.on").count(), 0); await page.click("[data-show='hab']"); eq(await page.locator(".al-c").count(), 2);
+  await page.locator(".al-c", { hasText: "FV-Dosto" }).click(); await page.waitForSelector(".al-t"); eq((await page.locator(".al-t .on").allTextContents()).sort(), ["004", "015"]); ok((await page.textContent(".al-d")).includes("2 von 62"), "FV-Dosto 2 von 62"); await shot(page, "09c-album-karte");
+  await page.click("header.top a[data-back]"); await page.click("[data-show='alle']"); await page.locator(".al-c", { hasText: "Walzer" }).click(); await page.waitForSelector(".al-t"); ok((await page.textContent(".al-t")).includes("1003"), "Kachel 1003"); ok((await page.textContent(".al-d")).includes("Noch nicht gesammelt"), "Walzer fehlt noch");
+  // Fahrt: neu im Album, nur bei der eigenen
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector(".al-new"); ok(/Neu im Album: FV-Dosto\s*2 von 62/.test(await page.textContent(".al-new")), await page.textContent(".al-new")); await shot(page, "09d-neu");
+  await page.goto(BASE + "#/fahrt/3"); await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Oberdeck")); eq(await page.locator(".al-new").count(), 0); await ctx.close();
 });
 
 await test("Profil, Statistik, Karte, Einstellungen", async () => {
@@ -1699,8 +1706,8 @@ await test("VZO-Bus: Modell wählen, Wagennummer eintippen, im Flottenalbum", as
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.vehicle_numbers, ["VZO Citaro G 114"]); eq(row.vehicle_type, "Mercedes Citaro G"); eq(row.operator, "VZO");
   await page.evaluate(() => (location.hash = "#/fahrzeuge")); await page.click("[data-tab='album']"); await page.waitForSelector(".fleet-op"); // ohne Neuladen: die neue Fahrt ist da
-  const sum = await page.locator("details.fleet summary", { hasText: "Citaro G (Gelenkbus)" }).textContent();
-  ok(sum.includes("1 gefahren") && sum.includes("Bestand 55"), "Album: " + sum);
+  const sum = await page.locator(".al-c.on", { hasText: "Gelenkbus" }).textContent(); ok(sum.includes("1 von 55"), "Album: " + sum);
+  await page.locator(".al-c.on", { hasText: "Gelenkbus" }).click(); await page.waitForSelector(".al-t .on"); eq((await page.textContent(".al-t .on")).trim(), "114");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2186,7 +2193,7 @@ await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async 
     }
     return out;
   }, where);
-  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/karte/live", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3", "#/abfahrten", "#/netz"]) {
+  for (const h of ["#/", "#/rangliste", "#/events", "#/checkin", "#/karte", "#/karte/live", "#/fahrzeuge", "#/ich", "#/einstellungen", "#/fahrt/2", "#/fahrt/3", "#/abfahrten", "#/netz", "#/album/sbb-fv-dosto-rabe-502"]) {
     await page.goto(BASE + h); await page.waitForTimeout(900); bad.push(...await scan(h)); await shot(page, "schmal-" + (h.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "feed"));
   }
   for (const tab of await page.goto(BASE + "#/ich").then(() => page.waitForSelector("[data-ptab]")).then(() => page.locator("[data-ptab]").evaluateAll((l) => l.map((e) => e.dataset.ptab)))) {

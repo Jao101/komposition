@@ -11,7 +11,7 @@ import "./install.js";
 import { feedView } from "./views/feed.js";
 import { checkinView } from "./views/checkin.js";
 import { tripView } from "./views/trip.js";
-import { vehicleView, fleetView } from "./views/vehicles.js";
+import { vehicleView, albumView, fleetView } from "./views/vehicles.js";
 import { profileView } from "./views/profile.js";
 import { mapView } from "./views/map.js";
 import { netzView } from "./views/netz.js";
@@ -50,6 +50,7 @@ const ROUTES = [
   [/^#\/stoerungen$/, "sx", () => sxView()],
   [/^#\/reise$/, "reise", () => planView()],
   [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
+  [/^#\/album\/([\w-]+)$/, "fahrzeuge", (m) => albumView(m[1])],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m) => reviewView(m[1], m[2] || "")],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],

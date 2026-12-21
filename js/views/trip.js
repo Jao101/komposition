@@ -15,11 +15,14 @@ import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 import { isActive } from "../live.js";
+import { newInAlbum } from "../lib/album.js";
 import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
+  // Sammelalbum: neue Baureihe oder neue Nummern mit dieser Fahrt
+  const albumBox = (x) => newInAlbum(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.card.key}"><span aria-hidden="true">📖</span><span class="grow"><b>${n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`}</b>${n.have ? html`<span class="mu">${n.have} von ${n.card.total} gesammelt</span>` : ""}</span><span class="chev">›</span></a>`);
   // «Schweiz freifahren»: neue km dieser Fahrt, wird nach dem Zeichnen gerechnet
   let found = null;
   const newBox = () => (found && found.km >= 0.05 ? html`<a class="nz-new" href="#/netz${t()?.user_id === S.me.id ? "" : "/" + t()?.user_id}"><span aria-hidden="true">🧭</span><span class="grow"><b>+${num(found.km, found.km < 10 ? 1 : 0)} km neu entdeckt</b>${found.cantons.length ? html`<span class="mu">🎉 ${found.cantons.join(", ")} komplett</span>` : ""}</span><span class="chev">›</span></a>` : "");
@@ -43,7 +46,7 @@ export function tripView(id) {
       <div class="card t-head"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · 🔒 privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt" title="Punkte">${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
-        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b class="${x.delay_min ? "bad" : ""}">${x.delay_min ? `+${x.delay_min}'` : "0'"}</b><span>Verspätung</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div><div data-new>${newBox()}</div>
+        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b class="${x.delay_min ? "bad" : ""}">${x.delay_min ? `+${x.delay_min}'` : "0'"}</b><span>Verspätung</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>${own ? albumBox(x) : ""}<div data-new>${newBox()}</div>
         ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${liked ? "♥" : "♡"} Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom aria-label="Kommentare, ${C.length}">💬 ${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}<button class="btn s sm" data-share>↗ Teilen</button></div></div>
       ${mates.length ? html`<div class="card"><h3>🤝 Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
