@@ -1,5 +1,5 @@
-import { sb, railRoute, ojpTrack, harvestRoute } from "./api.js";
-import { S } from "./store.js";
+import { sb, railRoute, ojpTrack, harvestRoute, trainLines } from "./api.js";
+import { S, mine } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { infoOf } from "./lib/modes.js";
 import { computeLine, saveFields, ROUTE_VERSION, needsRoute } from "./lib/linecalc.js";
@@ -43,7 +43,7 @@ export { ROUTE_VERSION, needsRoute };
 const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
 const cacheKey = (t) => `komp-rt:${t.id}:${ROUTE_VERSION}`;
-const io = { route: (cs, kind) => railRoute(cs.map((c) => c.join(",")).join("|"), kind), track: ojpTrack };
+const io = { route: (cs, kind) => railRoute(cs.map((c) => c.join(",")).join("|"), kind), track: ojpTrack, trains: trainLines };
 const calc = (t) => computeLine(t, S.trips, io);
 /** Eigene Fahrten: Linie neu berechnen und speichern. Fahrten anderer darf die App nicht ändern: Die Linie wird nur für die Anzeige berechnet und auf dem Gerät gemerkt. */
 export async function ensureRoute(t) {
@@ -75,4 +75,12 @@ export async function ensureRoutes(list, onOne) {
   // Einmal pro Gerät: alle fertigen Linien als Linienstücke ablegen (füllt die Tabelle mit den alten Fahrten)
   if (!localStorage.getItem("komp-harvest-1")) harvestRoute().then((r) => { if (r && !r.error) localStorage.setItem("komp-harvest-1", "1"); });
   for (const t of list) { if (await ensureRoute(t)) onOne?.(t); await sleep(1200); }
+}
+/** Importierte Fahrten (Viaduct) haben noch keine Strecke: im Hintergrund nachrechnen, auch ohne offene Karte. */
+let filling = false;
+export async function fillImported() {
+  const L = mine().filter((t) => t.details?.viaduct && needsRoute(t) && !tried.has(t.id));
+  if (filling || !L.length || !navigator.onLine) return;
+  filling = true;
+  try { await ensureRoutes(L); } finally { filling = false; }
 }

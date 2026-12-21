@@ -22,6 +22,7 @@ import { planView } from "./views/plan.js";
 import { reviewView } from "./views/review.js";
 import { moveView } from "./views/move.js";
 import { finishConnect } from "./traewelling.js";
+import { fillImported } from "./maps.js";
 import { pushView } from "./views/push.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
@@ -272,6 +273,7 @@ async function show(session) {
   cached(); route();
   try { await flushQueue(); await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
   startLocShare(); startExitWatch();
+  setTimeout(() => fillImported().catch(() => {}), 4000);
 }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 

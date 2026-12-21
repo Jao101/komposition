@@ -8,6 +8,7 @@ import { usernameOf, fetchStatuses, toTrip, onlyNew, sameStation } from "../lib/
 import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry } from "../lib/viaduct.js";
 import { toast } from "../ui.js";
 import { trwlAccount, authedFetch, connect } from "../traewelling.js";
+import { fillImported } from "../maps.js";
 
 const NAME = { trwl: "Träwelling", via: "Viaduct" };
 let st = { src: "trwl", phase: "start", user: "", fresh: [], skipped: 0, n: 0, err: "", keepVis: true, pub: false, done: 0, of: 0 };
@@ -54,7 +55,7 @@ const page = () => html`<div class="stack set">
     st.phase === "load" ? loading() :
     st.phase === "preview" ? preview() :
     st.phase === "save" ? html`<div class="card"><p><span class="spin"></span> Speichere … ${st.done} / ${st.fresh.length}</p></div>` :
-    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p><div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>`}
+    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p>${st.src === "viaduct" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>`}
   ${st.src === "trwl" ? html`<p class="mu" style="font-size:var(--fs-xs)">Daten von <a href="https://traewelling.de" target="_blank" rel="noopener" style="text-decoration:underline">Träwelling</a>, abgefragt über deren öffentliche Schnittstelle.</p>` : ""}</div>`;
 
 /** Bahnhöfe der Viaduct-Datei suchen (Koordinaten), nur Treffer im richtigen Land. */
@@ -127,7 +128,7 @@ export function moveView(src = "") {
           if (error) { toast(error.message); st = { ...st, phase: "preview", fresh: st.fresh.slice(st.done) }; await load(); return draw(); }
           st.done += Math.min(50, R.length - i); draw();
         }
-        st.phase = "done"; await load(); draw();
+        st.phase = "done"; await load(); draw(); fillImported().catch(() => {});
       });
     },
   };

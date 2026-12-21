@@ -56,3 +56,29 @@ test("computeLine: Zug ins Ausland (rs trx) → Schweizer Teil aus dem SBB-Verla
   await computeLine({ ...t, details: { ojp: t.details.ojp } }, [], io);
   assert.equal(calls.length, 1);
 });
+
+const vA = { n: "Inverness", c: [57.48, -4.223] }, vB = { n: "Kyle", c: [57.28, -5.714] };
+const vTrip = (km, x = {}) => ({ id: 9, category: "SR", km, stops: [vA, vB], details: { viaduct: "1" }, ...x });
+const bow = (lat, km) => ({ line: [[57.48, -4.223], [lat, -4.9], [57.28, -5.714]], km });
+test("computeLine: Luftlinie wird durch den Verlauf echter Züge ersetzt, Länge aus Viaduct wählt die Variante", async () => {
+  const route = async (cs) => ({ km: 92, line: cs, straight: 1, failed: 1 }), asked = [];
+  const trains = async (a, b, mode) => { asked.push(mode); return [bow(57.4, 93), bow(57.9, 133)]; };
+  const r = await computeLine(vTrip(133), [], { route, track: async () => null, trains });
+  assert.equal(r.line.length, 3); assert.equal(r.line[1][0], 57.9); assert.ok(r.final);
+  assert.equal((await computeLine(vTrip(94), [], { route, track: async () => null, trains })).line[1][0], 57.4);
+  assert.deepEqual(asked, ["rail", "rail"]);
+  // nichts gefunden oder Ausfall: bleibt vorläufig, wird später neu versucht
+  for (const t of [async () => [], async () => { throw new Error("x"); }]) { const q = await computeLine(vTrip(133), [], { route, track: async () => null, trains: t }); assert.equal(q.line.length, 2); assert.equal(q.final, false); }
+  // Bus: keine Zugverläufe
+  let n = 0; await computeLine(vTrip(133, { category: "B" }), [], { route, track: async () => null, trains: async () => { n++; return []; } }); assert.equal(n, 0);
+});
+test("linesFromPlan: nur Direktzüge, gleiche Verläufe einmal; simplify behält die Form", async () => {
+  const { linesFromPlan, simplify } = await import("../../js/lib/transitous.js");
+  const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
+  const a = [47, 8], b = [47, 8.2], L = Array.from({ length: 21 }, (_, i) => [47 + (i > 5 && i < 15 ? 0.03 : 0), 8 + i / 100]);
+  const leg = { mode: "REGIONAL_RAIL", legGeometry: { points: enc(L), precision: 6 } };
+  const R = linesFromPlan({ itineraries: [{ legs: [{ mode: "WALK" }, leg] }, { legs: [leg] }, { legs: [leg, leg] }] }, a, b);
+  assert.equal(R.length, 1); assert.ok(R[0].km > 17); assert.deepEqual(R[0].line[0], a); assert.deepEqual(R[0].line.at(-1), b);
+  assert.ok(R[0].line.length < 10);
+  assert.deepEqual(simplify([[47, 8], [47, 8.1], [47, 8.2]]), [[47, 8], [47, 8.2]]);
+});
