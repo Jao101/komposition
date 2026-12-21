@@ -326,6 +326,36 @@ await test("Live: verschwindet bei der Ankunft, Anschluss wird erst nach der Ank
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Auto-Checkout: in Uster geblieben, Fahrt mit einem Tipp angepasst; «Nein» fragt nicht mehr", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-25)), st("Uster", 47.3471, 8.7180, iso(-7)), st("Zürich HB", 47.3779, 8.5403, iso(15))];
+  log.trips.unshift(mk({ id: 41, traveled_on: today, dep: iso(-25), arr: iso(15), stops, route: stops.map((s) => s.c) }));
+  await ctx.setGeolocation({ latitude: 47.3472, longitude: 8.7181 }); // in Uster, der Zug ist seit 7 Min. weg
+  await page.goto(BASE); await page.waitForSelector(".card.live");
+  await page.waitForTimeout(800); await ctx.setGeolocation({ latitude: 47.3470, longitude: 8.7179 });
+  await page.waitForSelector(".ex-card", { timeout: 8000 });
+  ok((await page.textContent(".ex-card")).includes("Ausgestiegen in Uster?"), "Frage fehlt");
+  await page.waitForTimeout(200); await shot(page, "66-auto-checkout");
+  await page.click(".ex-card [data-exitok]");
+  await page.waitForFunction(() => !document.querySelector(".ex-card"), null, { timeout: 5000 });
+  const [, row] = log.posts.find((q) => q[0] === "trips-patch") || [, null];
+  ok(row, "nicht gespeichert"); eq(row.to_station, "Uster"); eq(row.stops.length, 2); eq(row.arr, iso(-7)); eq(row.route, null); eq(row.details.exit.from, "Zürich HB");
+  eq(log.errors, []); await ctx.close();
+  // «Nein, stimmt so»: Karte weg, auch nach dem Neuladen
+  const s2 = await setup(browser);
+  s2.log.trips.unshift(mk({ id: 41, traveled_on: today, dep: iso(-25), arr: iso(15), stops, route: stops.map((s) => s.c) }));
+  await s2.ctx.setGeolocation({ latitude: 47.3472, longitude: 8.7181 });
+  await s2.page.goto(BASE); await s2.page.waitForSelector(".card.live");
+  await s2.page.waitForTimeout(800); await s2.ctx.setGeolocation({ latitude: 47.3470, longitude: 8.7179 });
+  await s2.page.waitForSelector(".ex-card [data-exitno]", { timeout: 8000 }); await s2.page.click(".ex-card [data-exitno]");
+  await s2.page.waitForFunction(() => !document.querySelector(".ex-card"), null, { timeout: 5000 });
+  await s2.page.reload(); await s2.page.waitForSelector(".card.live"); await s2.page.waitForTimeout(2500);
+  eq(await s2.page.locator(".ex-card").count(), 0, "nach «Nein» nicht mehr fragen");
+  ok(!s2.log.posts.some((q) => q[0] === "trips-patch"), "nichts geändert");
+  eq(s2.log.errors, []); await s2.ctx.close();
+});
+
 await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

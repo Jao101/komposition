@@ -4,6 +4,7 @@ import { html, str } from "./lib/util.js";
 import { icon, toast, resetLayers, lineBadge } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
+import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
 import "./install.js";
@@ -222,7 +223,7 @@ async function show(session) {
   if (invite) forgetInvite();
   cached(); route();
   try { await flushQueue(); await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
-  startLocShare();
+  startLocShare(); startExitWatch();
 }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 
