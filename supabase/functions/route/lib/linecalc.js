@@ -57,7 +57,7 @@ export async function fixStraight(g, pts, trains, want = 0) {
  * final = false, wenn das Routing Teilstücke nicht geliefert hat (dann ohne Version speichern und später neu versuchen).
  */
 export async function computeLine(t, trips, { route, track, trains }) {
-  const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).map((s) => ({ ...s, stop: true }));
+  const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).filter((s, i, A) => !i || !same(s.c, A[i - 1].c)).map((s) => ({ ...s, stop: true })); // gleicher Halt zweimal: Stück mit Länge 0 wäre immer ein Ausfall
   const P = withSchlaufe(insertVia(S0, viaFor(t, trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
   const want = t.details?.viaduct && t.km > 0 ? +t.km : 0; // Viaduct kennt die gefahrene Länge

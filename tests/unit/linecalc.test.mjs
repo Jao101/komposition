@@ -82,3 +82,8 @@ test("linesFromPlan: nur Direktzüge, gleiche Verläufe einmal; simplify behält
   assert.ok(R[0].line.length < 10);
   assert.deepEqual(simplify([[47, 8], [47, 8.1], [47, 8.2]]), [[47, 8], [47, 8.2]]);
 });
+test("computeLine: gleicher Halt zweimal hintereinander zählt einmal", async () => {
+  let got; const route = async (cs) => { got = cs; return { km: 133, line: cs, failed: 0 }; };
+  const r = await computeLine(vTrip(133, { stops: [vA, { ...vA }, vB] }), [], { route, track: async () => null });
+  assert.equal(got.length, 2); assert.ok(r.final);
+});
