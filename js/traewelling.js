@@ -1,0 +1,103 @@
+// Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
+// Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
+import { TRWL, matchDeparture, trwlCheckinBody } from "./lib/trwl.js";
+
+const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
+const SITE = "https://traewelling.de";
+const SCOPES = "read-statuses write-statuses";
+const KEY = "komposition-trwl", PKCE = "komposition-trwl-pkce", PREF = "komposition-trwl-mirror";
+
+// Muss genau der bei Träwelling eingetragenen Adresse entsprechen
+const redirect = () => (location.hostname === "jao101.github.io" ? "https://jao101.github.io/komposition/" : location.origin + location.pathname);
+const jget = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const jset = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* privat */ } };
+
+export const trwlAccount = () => jget(KEY); // { access, refresh, exp, user }
+export const trwlLinked = () => !!trwlAccount()?.access;
+export const mirrorOn = () => trwlLinked() && localStorage.getItem(PREF) !== "0";
+export const setMirror = (on) => { try { localStorage.setItem(PREF, on ? "1" : "0"); } catch { /* */ } };
+export const disconnect = () => jset(KEY, null);
+
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+/** Zu Träwelling weiterleiten. Nach dem Login kommt man auf `back` (Hash) zurück. */
+export async function connect(back = "#/einstellungen") {
+  const verifier = rand(48), state = rand(16);
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  jset(PKCE, { verifier, state, back, at: Date.now() });
+  const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: redirect(), response_type: "code", scope: SCOPES, state, code_challenge: challenge, code_challenge_method: "S256" });
+  location.assign(`${SITE}/oauth/authorize?${q}`);
+}
+
+async function token(body) {
+  const r = await fetch(`${SITE}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
+  if (!r.ok) throw new Error("token " + r.status);
+  const j = await r.json();
+  return { access: j.access_token, refresh: j.refresh_token || null, exp: Date.now() + (j.expires_in || 0) * 1000 };
+}
+
+/**
+ * Beim Start: Kommt man von Träwelling zurück (?code=…&state=…), Token holen und die Adresse aufräumen.
+ * @returns null (kein Rückweg), { ok: true, user } oder { ok: false }
+ */
+export async function finishConnect() {
+  const p = new URLSearchParams(location.search), saved = jget(PKCE);
+  if (!saved || !p.get("state") || p.get("state") !== saved.state) return null;
+  jset(PKCE, null);
+  const keep = new URLSearchParams(location.search); ["code", "state", "error", "error_description", "hint", "message"].forEach((k) => keep.delete(k));
+  history.replaceState(null, "", location.pathname + (keep.toString() ? "?" + keep : "") + (saved.back || ""));
+  if (!p.get("code")) return { ok: false };
+  try {
+    const t = await token({ grant_type: "authorization_code", redirect_uri: redirect(), code_verifier: saved.verifier, code: p.get("code") });
+    jset(KEY, t);
+    const me = await api("/auth/user");
+    const user = me?.data?.username || "";
+    jset(KEY, { ...t, user });
+    if (localStorage.getItem(PREF) == null) setMirror(true);
+    return { ok: true, user };
+  } catch { jset(KEY, null); return { ok: false }; }
+}
+
+/** Anfrage an die Träwelling-API mit dem eigenen Token (erneuert es einmal, wenn es abgelaufen ist). */
+export async function api(path, { method = "GET", body } = {}, retry = true) {
+  const a = trwlAccount();
+  if (!a?.access) throw new Error("nicht verbunden");
+  const r = await fetch(TRWL + path, { method, headers: { Authorization: "Bearer " + a.access, Accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && retry && a.refresh) {
+    try { jset(KEY, { ...a, ...(await token({ grant_type: "refresh_token", refresh_token: a.refresh, scope: SCOPES })) }); } catch { disconnect(); throw new Error("abgemeldet"); }
+    return api(path, { method, body }, false);
+  }
+  if (r.status === 401) { disconnect(); throw new Error("abgemeldet"); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error(j?.message || "http " + r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+/** Fetch mit Token, für den Umzug (dann kommen auch private Fahrten). */
+export const authedFetch = (url, o = {}) => fetch(url, { ...o, headers: { ...(o.headers || {}), Authorization: "Bearer " + trwlAccount()?.access } });
+
+const nearest = async (c) => {
+  if (!Array.isArray(c) || c[0] == null) return null;
+  const j = await api(`/trains/station/nearby?latitude=${c[0]}&longitude=${c[1]}`);
+  return j?.data?.id ? j.data : Array.isArray(j?.data) ? j.data[0] || null : null;
+};
+
+/**
+ * Eine eben gespeicherte Fahrt auch bei Träwelling einchecken.
+ * @returns { ok: true, id } oder { ok: false, why: "nomatch" | "collision" | "error" }
+ */
+export async function mirrorTrip(row) {
+  try {
+    const S0 = row.stops || [], from = await nearest(S0[0]?.c), to = await nearest(S0.at(-1)?.c);
+    if (!from || !to || !row.dep) return { ok: false, why: "nomatch" };
+    const when = new Date(Date.parse(row.dep) - 5 * 6e4).toISOString();
+    const D = (await api(`/station/${from.id}/departures?when=${encodeURIComponent(when)}`))?.data || [];
+    const d = matchDeparture(D, row);
+    if (!d) return { ok: false, why: "nomatch" };
+    const res = await api("/trains/checkin", { method: "POST", body: trwlCheckinBody(row, d, from, to) });
+    return { ok: true, id: res?.data?.status?.id || null };
+  } catch (e) {
+    return { ok: false, why: e.status === 409 ? "collision" : "error" };
+  }
+}

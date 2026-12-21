@@ -12,8 +12,22 @@ import { zurichDate } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
 import { toast } from "../ui.js";
+import { trwlAccount, mirrorOn, setMirror, connect, disconnect } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey, generateVapid } from "../push.js";
+
+function trwlCard() {
+  const a = trwlAccount();
+  const move = html`<a class="li tap mv-cta" href="#/umzug"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Träwelling übernehmen</b><div class="mu">${a ? "Alle, auch private" : "Alle öffentlichen, ohne Verbindung"}</div></div><span class="chev">›</span></a>`;
+  if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling, und du kannst alle Fahrten übernehmen. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie.</p>
+    <button class="btn" data-trwlcon>Mit Träwelling verbinden</button><div class="list" style="margin-top:10px">${move}</div>`;
+  return html`<p style="margin:0 0 8px">✓ Verbunden${a.user ? html` als <b>@${a.user}</b>` : ""}</p>
+    <label class="chk set-chk"><input type="checkbox" id="trwlmirror" ${mirrorOn() ? "checked" : ""}>Neue Check-ins auch bei Träwelling</label>
+    <p class="mu set-lead">Die App sucht dort denselben Zug. Private Fahrten bleiben auch dort privat.</p>
+    <div class="list">${move}</div>
+    <button class="btn g sm" data-trwloff style="margin-top:8px">Trennen</button>
+    <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">Trennen löscht den Zugang auf diesem Gerät. Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
+}
 
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
@@ -35,8 +49,10 @@ export function settingsView() {
       <form id="pwform" class="set-part"><label class="f" for="newpw">Passwort setzen</label><p class="mu set-lead">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><div class="row"><input id="newpw" class="grow" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s sm">Speichern</button></div></form>
       <button class="set-out" data-out>Abmelden</button></div>
 
+    <h2 class="sec">Träwelling</h2>
+    <div class="card" id="trwlcard">${trwlCard()}</div>
+
     <h2 class="sec">Meine Daten</h2>
-    <a class="card tap mv-cta" href="#/umzug"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Von Träwelling umziehen</b><div class="mu">Alle Fahrten mit einem Klick übernehmen</div></div><span class="chev">›</span></a>
     <div class="card"><h3>Exportieren</h3><div class="set-btns"><button class="btn s sm" data-export>Als CSV</button><button class="btn s sm" data-gpx>Als GPX (Karten-Apps)</button></div>
       <p class="mu set-lead" style="margin-top:12px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><div class="row"><select id="ics-year" class="grow" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select><button class="btn s sm" data-ics>Als Kalender (.ics)</button></div>
       <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Träwelling, Viaduct, Excel oder dem eigenen Export. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
@@ -93,9 +109,12 @@ export function settingsView() {
         const prefs = Object.fromEntries([...main.querySelectorAll("[data-pp]")].map((x) => [x.dataset.pp, x.checked]));
         await setPushPrefs(prefs); toast("Gespeichert");
       });
+      main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+        if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen"); }
+        if (d.trwloff !== undefined) { disconnect(); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
         if (d.opendev !== undefined) { const dev = main.querySelector("#dev"); dev.open = true; dev.scrollIntoView({ block: "start" }); }
         else if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }

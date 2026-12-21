@@ -21,8 +21,11 @@ import { sxView } from "./views/sx.js";
 import { planView } from "./views/plan.js";
 import { reviewView } from "./views/review.js";
 import { moveView } from "./views/move.js";
+import { finishConnect } from "./traewelling.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
+// Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
+finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${r.user ? " als @" + r.user : ""} ✓` : "Verbindung mit Träwelling hat nicht geklappt."); if (S.name) route(); } });
 
 // ---- Einladung merken ----
 let invite = new URLSearchParams(location.search).get("einladung");
