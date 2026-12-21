@@ -27,7 +27,7 @@ const BASE = `http://localhost:${server.address().port}/`;
 const ME = "11111111-1111-4111-8111-111111111111", FRIEND = "22222222-2222-4222-8222-222222222222";
 const st = (n, x, y, t) => ({ n, c: [x, y], t });
 const today = new Date().toLocaleDateString("sv");
-const mk = (o) => ({ user_id: ME, from_station: "Rapperswil", to_station: "Zürich HB", train: "18566", vehicle_type: "", vehicle_numbers: [], delay_min: 0, traveled_on: today, created_at: new Date().toISOString(), rider: "Dilan", stops: [], dep: null, arr: null, km: 0, operator: "SBB", note: "", is_private: false, event_id: null, route: null, points: 0, category: "S", details: {}, previous_id: null, ...o });
+const mk = (o) => ({ user_id: ME, from_station: "Rapperswil", to_station: "Zürich HB", train: "18566", vehicle_type: "", vehicle_numbers: [], delay_min: 0, traveled_on: today, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), rider: "Dilan", stops: [], dep: null, arr: null, km: 0, operator: "SBB", note: "", is_private: false, event_id: null, route: null, points: 0, category: "S", details: {}, previous_id: null, ...o });
 const TRIPS = [
   mk({ id: 3, user_id: FRIEND, rider: "Mia", from_station: "Bern", to_station: "Zürich HB", train: "1021", category: "IC", operator: "SBB", vehicle_numbers: ["502 015"], vehicle_type: "FV-Dosto", km: 95, points: 14, delay_min: 4, traveled_on: "2026-11-30", dep: "2026-11-30T08:02:00Z", arr: "2026-11-30T09:00:00Z", note: "Oberdeck!", stops: [st("Bern", 46.9488, 7.4391), st("Olten", 47.3519, 7.9077), st("Zürich HB", 47.3779, 8.5403)] }),
   mk({ id: 2, from_station: "Zürich HB", to_station: "Chur", train: "563", category: "IC", vehicle_numbers: ["502 015", "502 004"], vehicle_type: "FV-Dosto", km: 118, points: 18, traveled_on: "2026-11-30", dep: "2026-11-30T10:00:00Z", arr: "2026-11-30T11:30:00Z", details: { wagon: "7", class: "2. Klasse" }, stops: [st("Zürich HB", 47.3779, 8.5403, "2026-11-30T10:00:00Z"), st("Sargans", 47.0451, 9.4417, "2026-11-30T11:00:00Z"), st("Chur", 46.853, 9.5293, "2026-11-30T11:30:00Z")], price: 28.4 }),
@@ -85,7 +85,9 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
       if (m === "GET") { // eq.-Filter der Abfrage beachten (z. B. Doppelt-Prüfung der Warteschlange)
         let rows = log.trips;
         for (const [k, v] of u.searchParams) if (v.startsWith("eq.")) rows = rows.filter((t) => String(t[k] ?? "") === v.slice(3));
-        return json(route, rows);
+        const gt = u.searchParams.get("updated_at"); if (gt?.startsWith("gt.")) rows = rows.filter((t) => Date.parse(t.updated_at) > Date.parse(gt.slice(3))); // nur Geändertes
+        (log.tripGets ||= []).push(u.searchParams.get("select") === "id" ? "ids" : gt ? "changed" : "all");
+        return json(route, u.searchParams.get("select") === "id" ? rows.map((t) => ({ id: t.id })) : rows);
       }
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
@@ -354,6 +356,29 @@ await test("Auto-Checkout: in Uster geblieben, Fahrt mit einem Tipp angepasst; �
   eq(await s2.page.locator(".ex-card").count(), 0, "nach «Nein» nicht mehr fragen");
   ok(!s2.log.posts.some((q) => q[0] === "trips-patch"), "nichts geändert");
   eq(s2.log.errors, []); await s2.ctx.close();
+});
+
+await test("Neuladen holt nur Geändertes: neue Fahrt kommt dazu, gelöschte fällt weg, Offline-Speicher kompakt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const old = new Date(Date.now() - 36e5).toISOString();
+  log.trips.forEach((t) => (t.updated_at = old));
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /cache/i.test(k)) || "null") || "null")?.syncAt);
+  ok(log.tripGets.includes("all"), "erst alles: " + log.tripGets);
+  const gone = log.trips.find((t) => t.from_station === "Bern"); log.trips = log.trips.filter((t) => t !== gone);
+  log.trips.unshift(mk({ id: 77, from_station: "Glarus", to_station: "Ziegelbrücke", route: [[47.0402, 9.0679], [47.08, 9.07], [47.1366, 9.0623]], details: { rv: 99, rs: "tr" }, traveled_on: today, dep: new Date().toISOString(), arr: new Date(Date.now() + 9e5).toISOString() }));
+  log.tripGets = [];
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => document.body.textContent.includes("Glarus"), null, { timeout: 8000 });
+  eq(log.tripGets.sort(), ["changed", "ids"], "nur Geändertes und die IDs");
+  ok(!(await page.locator(`.trip a[href='#/fahrt/${gone.id}']`).count()), "gelöschte Fahrt ist weg");
+  const cache = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => /cache/i.test(k))));
+  ok(cache.includes('"routeP"') && !/"route":\[\[/.test(cache), "Linien kompakt gespeichert");
+  // Neustart mit Offline-Speicher: gleich nur Geändertes
+  log.tripGets = []; await page.reload(); await page.waitForFunction(() => document.body.textContent.includes("Glarus"));
+  await page.waitForTimeout(800);
+  ok(!log.tripGets.includes("all"), "nach dem Neustart nicht alles: " + log.tripGets);
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Feed: Reihenfolge nach Fahrzeit, nachgetragene Fahrt am richtigen Tag", async () => {
