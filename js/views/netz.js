@@ -2,11 +2,12 @@
 import { S, mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { num } from "../lib/format.js";
-import { pct } from "../lib/netz.js";
+import { pct, counts } from "../lib/netz.js";
 import { modeOf } from "../lib/modes.js";
 import { standOf } from "../netz.js";
 import { makeMap, leaflet, ensureRoutes, needsRoute } from "../maps.js";
-import { emptyBox } from "../ui.js";
+import { emptyBox, toast } from "../ui.js";
+import { shareNet } from "./tripshare.js";
 
 const OPEN = "#64748b", DONE = "#0f9d8a";
 const km = (v) => num(v, v < 10 ? 1 : 0) + " km";
@@ -24,7 +25,8 @@ export function netzView(who) {
     <span class="mu">${c.full ? `Komplett · ${km(c.km)}` : `${km(c.done)} von ${km(c.km)} · noch ${leftKm(c.open)}`}</span></button>`;
   const numbers = () => html`<div class="card nz-top"><div class="nz-pct"><b>${pct(st.part, 1)}</b><span class="mu">vom Schweizer Bahnnetz</span></div>
       <div class="pbar" role="img" aria-label="${pct(st.part, 1)} gefahren"><i style="width:${(st.part * 100).toFixed(1)}%"></i></div>
-      <div class="mu">${km(st.km)} von ${km(st.total)} gefahren</div></div>
+      <div class="mu">${km(st.km)} von ${km(st.total)} gefahren</div>
+      ${isMe ? html`<div class="nz-share"><button class="btn s sm" data-share>↗ Als Bild teilen</button>${mine().some((t) => t.is_private && counts(t)) ? html`<span class="mu">Im Bild zählen nur öffentliche Fahrten.</span>` : ""}</div>` : ""}</div>
     ${st.next ? html`<button class="card tap nz-next" data-k="${st.next.k}"><span class="p-ic" aria-hidden="true">🎯</span><span class="grow"><span class="mu">Nächstes Ziel</span><b>${st.next.name}</b><span class="mu">Noch ${leftKm(st.next.open)} bis zum ganzen Kanton</span></span><span class="chev">›</span></button>` : ""}
     ${isMe && st.open ? html`<p class="mu" style="margin-bottom:0">${st.open === 1 ? "Bei 1 Zugfahrt fehlt" : `Bei ${st.open} Zugfahrten fehlt`} noch die genaue Strecke. Sie ${st.open === 1 ? "zählt" : "zählen"}, sobald sie berechnet ist.</p>` : ""}`;
   const list = () => html`<div class="card"><h3>Kantone</h3><p class="mu" style="margin:0 0 4px">Antippen zeigt den Kanton auf der Karte.</p>${st.cantons.map(row)}</div>
@@ -68,6 +70,10 @@ export function netzView(who) {
       if (isMe) ensureRoutes(mine().filter((t) => modeOf(t.category) === "rail" && needsRoute(t)), () => { if (!stop) update(main); });
       main.addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.share !== undefined) {
+          b.disabled = true;
+          return void standOf(uid, true).then((p) => (p.km > 0 ? shareNet(p, S.name || name(), uid) : toast("Im Bild zählen nur öffentliche Fahrten. Du hast noch keine."))).catch(() => toast("Das Bild konnte nicht erstellt werden.")).finally(() => { b.disabled = false; });
+        }
         if (b.dataset.again !== undefined) return update(main, true);
         if (b.dataset.ch !== undefined) sel = ""; else if (b.dataset.k) sel = sel === b.dataset.k && b.matches(".nz-k") ? "" : b.dataset.k; else return;
         const k = b.dataset.k, inList = b.matches(".nz-k"); side(main); paint(); zoom();

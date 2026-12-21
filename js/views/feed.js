@@ -1,3 +1,5 @@
+import { pct } from "../lib/netz.js";
+import { netRanking } from "../netz.js";
 import { sb } from "../api.js";
 import { S, load, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
@@ -121,9 +123,19 @@ function ranking(days) {
   return Object.values(m).sort((a, b) => b.p - a.p);
 }
 
+// Rangliste «Schweiz»: Anteil am Bahnnetz, wird beim Öffnen gerechnet (nur öffentliche Fahrten)
+let netR = null;
+function netList() {
+  if (netR === "err") return html`<div class="card">${emptyBox("📡", "Das Bahnnetz konnte nicht geladen werden.")}</div>`;
+  return html`<div class="card list">${!netR ? html`<div class="li mu">Wird berechnet …</div>` : netR.length ? netR.map((x, i) => html`<a class="li tap" href="#/netz/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${num(x.km)} km${x.full ? ` · ${x.full} ${x.full === 1 ? "Kanton" : "Kantone"} komplett` : ""}</div></div><b>${pct(x.part, 1)}</b></div><div class="meter"><i style="width:${(x.part * 100).toFixed(1)}%;background:#0f9d8a"></i></div></a>`) : emptyBox("🏁", "Noch keine öffentlichen Zugfahrten in der Schweiz.")}</div>
+    <p class="mu">Wer hat am meisten vom Schweizer Bahnnetz gefahren? Hier zählen nur öffentliche Fahrten. <a href="#/netz">Deine Karte →</a></p>`;
+}
+
 function rankList() {
+  const seg = html`<div class="seg" style="margin-bottom:12px">${[[7, "7 Tage"], [30, "30 Tage"], [0, "Ewig"], ["netz", "Schweiz"]].map(([v, l]) => html`<button class="${period === v ? "on" : ""}" data-period="${v}">${l}</button>`)}</div>`;
+  if (period === "netz") return html`${seg}${netList()}`;
   const R = ranking(period), top = R[0]?.p || 1;
-  return html`<div class="seg" style="margin-bottom:12px">${[[7, "7 Tage"], [30, "30 Tage"], [0, "Ewig"]].map(([v, l]) => html`<button class="${period === v ? "on" : ""}" data-period="${v}">${l}</button>`)}</div>
+  return html`${seg}
     <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
     <p class="mu">Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
@@ -153,11 +165,16 @@ export function feedView(initial = "feed") {
   const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${reviewBanner()}${sxBlock()}${feedList()}` : tab === "rang" ? rankList() : eventList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
+  const calcNet = async (main) => {
+    if (tab !== "rang" || period !== "netz") return;
+    netR = await netRanking().catch(() => (Array.isArray(netR) ? netR : "err"));
+    if (main.isConnected && tab === "rang" && period === "netz" && main.querySelector("[data-period]")) main.innerHTML = String(page());
+  };
   return {
     title: { feed: "Feed", rang: "Rangliste", ev: "Anlässe" }[initial], html: () => page(),
-    refresh(main) { main.innerHTML = String(page()); kick(); }, // neue Daten: Live-Teil gleich nachladen
+    refresh(main) { main.innerHTML = String(page()); kick(); calcNet(main); }, // neue Daten: Live-Teil gleich nachladen
     mount(main) {
-      bindCards(main);
+      bindCards(main); calcNet(main);
       const redraw = () => { main.innerHTML = String(page()); };
       main.addEventListener("click", async (e) => {
         const t = e.target.closest("button,[data-clear-ev]");
@@ -166,7 +183,7 @@ export function feedView(initial = "feed") {
         else if (t.dataset.rvno) { localStorage.setItem(RVNO + t.dataset.rvno, "1"); redraw(); }
         else if (t.dataset.scope) { scope = t.dataset.scope; redraw(); }
         else if (t.dataset.more !== undefined) { shown += 20; redraw(); }
-        else if (t.dataset.period) { period = +t.dataset.period; redraw(); }
+        else if (t.dataset.period) { period = t.dataset.period === "netz" ? "netz" : +t.dataset.period; redraw(); calcNet(main); }
         else if (t.dataset.clearEv !== undefined) { e.preventDefault(); eventFilter = null; redraw(); }
         else if (e.target.closest("[data-evdel]")) {
           e.stopPropagation(); const id = +e.target.closest("[data-evdel]").dataset.evdel;
