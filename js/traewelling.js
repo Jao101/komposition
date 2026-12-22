@@ -87,10 +87,13 @@ const nearest = async (c) => {
 export const mirrorTrip = (row) => pushTrip(row, new Map(), 1);
 
 // ---- Alle Fahrten zu Träwelling senden ----
-/** Alle eigenen Status bei Träwelling (auch private), für den Abgleich. */
-/** Einen eigenen Check-in bei Träwelling löschen. */
-export const deleteStatus = (id) => api(`/status/${id}`, { method: "DELETE" });
+/** Einen eigenen Check-in bei Träwelling löschen. Schon weg (404) gilt als gelöscht, sonst Fehler. */
+export async function deleteStatus(id) {
+  try { await api(`/status/${id}`, { method: "DELETE" }); } catch (e) { if (e.status !== 404) throw e; }
+  goneIds.set(id, true);
+}
 
+/** Alle eigenen Status bei Träwelling (auch private), für den Abgleich. */
 export const ownStatuses = (onStep) => fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep });
 
 /** Träwelling-Halt zu einem Halt der App: über Koordinaten, sonst über den Namen. Mit Zwischenspeicher. */

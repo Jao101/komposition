@@ -27,7 +27,7 @@ import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
 import { statusUrl } from "../lib/trwl.js";
-import { statusGone, knownGone } from "../traewelling.js";
+import { statusGone, knownGone, trwlLinked, deleteStatus } from "../traewelling.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -136,8 +136,13 @@ export function tripView(id) {
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
-          if (!(await confirmSheet("Fahrt löschen?", `${x.from_station} → ${x.to_station} wird endgültig gelöscht.`, "Löschen"))) return;
+          const name = `${x.from_station} → ${x.to_station}`, both = trwlLinked() && statusUrl(x) && !knownGone(x.details.trwl);
+          const how = both ? await askWhere(name) : (await confirmSheet("Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen")) && "here";
+          if (!how) return;
+          // Zuerst bei Träwelling: klappt das nicht, bleibt auch hier alles (sonst wäre die Verknüpfung weg)
+          if (how === "both") try { await deleteStatus(x.details.trwl); } catch (er) { return toast(er.message === "abgemeldet" ? "Nichts gelöscht: Bitte Träwelling in den Einstellungen neu verbinden." : "Nichts gelöscht: Träwelling antwortet gerade nicht richtig."); }
           const { error } = await sb.from("trips").delete().eq("id", x.id); if (error) return toast(error.message);
+          if (both) toast(how === "both" ? "Fahrt gelöscht, auch bei Träwelling" : "Fahrt gelöscht, bei Träwelling bleibt sie");
           await load(); location.hash = "#/";
         }
       });
@@ -152,6 +157,15 @@ export function tripView(id) {
     },
   };
 }
+
+// Fahrt ist auch bei Träwelling: wo löschen? → "both", "here" oder false
+const askWhere = (name) => new Promise((res) => {
+  let how = false;
+  const s = sheet(html`<h3>Fahrt löschen?</h3><p class="mu">${name} ist auch bei Träwelling eingecheckt. Gelöschtes kommt nicht zurück, bei Träwelling auch Likes und Kommentare nicht.</p>
+    <button class="btn" data-how="both">Auch bei Träwelling löschen</button><button class="btn s" data-how="here">Nur in Komposition löschen</button><button class="btn s" data-n>Abbrechen</button>`, { onClose: () => { if (!how) res(false); } });
+  s.el.querySelectorAll("[data-how]").forEach((b) => (b.onclick = async () => { how = b.dataset.how; await s.close(); res(how); }));
+  s.el.querySelector("[data-n]").onclick = () => s.close();
+});
 
 // Bearbeiten geht für jede eigene Fahrt, egal wie alt: fehlende Felder alter Fahrten gelten als leer,
 // und alle Angaben, die das Formular nicht zeigt, bleiben erhalten (editDetails).

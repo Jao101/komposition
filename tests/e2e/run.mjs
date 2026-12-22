@@ -250,6 +250,28 @@ await test("Fahrt-Detail: Link zu Träwelling, nur bei verknüpften eigenen Fahr
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt löschen: auch bei Träwelling, nur hier oder gar nicht; Fehler dort löscht nichts", async () => {
+  const { ctx, page, log } = await setup(browser); const tw = { del: [], code: 200 };
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,DELETE", "content-type": "application/json" };
+    if (q.method() === "DELETE") { tw.del.push(new URL(q.url()).pathname); return r.fulfill({ status: tw.code, headers: h, body: "{}" }); }
+    return r.fulfill({ status: q.method() === "OPTIONS" ? 204 : 200, headers: h, body: q.method() === "OPTIONS" ? "" : "{}" });
+  });
+  const i = log.trips.findIndex((t) => t.id === 2); log.trips[i] = { ...log.trips[i], details: { ...log.trips[i].details, trwl: 777 } };
+  const gone = () => log.posts.filter((p) => p[0] === "trips-delete").length, open = async () => { await page.click("[data-del]"); await page.waitForSelector(".sheet [data-how=both]"); };
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-trwllink]");
+  await open(); await shot(page, "03-trip-loeschen"); await page.click(".sheet [data-n]"); await page.waitForSelector(".sheet", { state: "detached" });
+  eq([gone(), tw.del.length], [0, 0], "Abbrechen");
+  tw.code = 500; await open(); await page.click(".sheet [data-how=both]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Nichts gelöscht"));
+  eq([gone(), tw.del.length], [0, 1], "Fehler bei Träwelling: hier bleibt die Fahrt");
+  tw.code = 200; await open(); await page.click(".sheet [data-how=both]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("auch bei Träwelling"));
+  eq([gone(), tw.del.length, tw.del[1]], [1, 2, "/api/v1/status/777"]);
+  await page.goto(BASE + "#/feed"); await page.reload(); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-trwllink]");
+  await open(); await page.click(".sheet [data-how=here]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("bleibt sie"));
+  eq([gone(), tw.del.length], [2, 2], "nur hier"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafen Wien, mit echtem Laufweg", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
@@ -2462,10 +2484,19 @@ await test("Stammstrecke: 2 Taps bis eingecheckt, rückgängig; Nachtragen ab de
   // Zug auf der Tafel und einer seiner Halte werden zur Stammstrecke
   const [from, to] = await page.evaluate(async () => { document.querySelector("[data-j]:not(.gone):not(.past)").click(); await new Promise((r) => setTimeout(r, 400)); const x = [...document.querySelectorAll("[data-x]")].at(-1).querySelector("b").textContent; return [document.querySelector("main").innerText.match(/ab (.+?) \d\d:\d\d/)[1], x]; });
   for (let i = 0; i < 3; i++) log.trips.push(mk({ id: 60 + i, from_station: from, to_station: to, traveled_on: "2026-09-0" + (i + 1), dep: `2026-09-0${i + 1}T06:00:00Z`, arr: `2026-09-0${i + 1}T06:40:00Z` }));
+  const tw = []; // auch bei Träwelling: «Rückgängig» nimmt beide Check-ins zurück
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,DELETE", "content-type": "application/json" };
+    if (q.method() !== "OPTIONS") tw.push(q.method() + " " + p);
+    const b = p.endsWith("/nearby") ? { data: { id: 11, name: from } } : p.endsWith("/departures") ? { data: [] } : p.endsWith("/trips") ? { data: { tripId: "man-1", lineName: "S 7" } } : p.endsWith("/checkin") ? { data: { status: { id: 888 } } } : {};
+    return r.fulfill({ status: q.method() === "OPTIONS" ? 204 : 200, headers: h, body: q.method() === "OPTIONS" ? "" : JSON.stringify(b) });
+  });
+  await page.evaluate(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
   await page.goto(BASE + "#/"); await page.reload(); await waitCache(page, (c) => c.trips.some((t) => t.traveled_on === "2026-09-03")); // eigene Fahrten sind da
   await page.evaluate(() => (location.hash = "#/checkin/Rapperswil")); await page.waitForSelector("[data-quick]", { timeout: 8000 }); await shot(page, "p2-quick"); await page.click("[data-quick]"); await page.waitForSelector(".toast-b");
   const row = log.posts.find((p) => p[0] === "trips")[1]; eq([row.from_station, row.to_station, row.event_id], [from, to, null]);
-  await page.click(".toast-b"); await tick(600); ok(log.posts.some((p) => p[0] === "trips-delete"), "nicht rückgängig"); eq(log.errors, []);
+  await page.click(".toast-b"); await tick(600); ok(log.posts.some((p) => p[0] === "trips-delete"), "nicht rückgängig");
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("gelöscht, auch bei Träwelling")); ok(tw.includes("POST /api/v1/trains/checkin") && tw.at(-1) === "DELETE /api/v1/status/888", "Träwelling: " + tw.join(", ")); eq(log.errors, []);
   await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-latef]"); await page.click("[data-latef]"); await page.waitForSelector("#late[open]"); await ctx.close();
 });
 
