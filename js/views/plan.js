@@ -42,7 +42,7 @@ export function planView() {
   const result = (c, k) => {
     const x = connInfo(c); if (!x) return "";
     const open = q.open === k;
-    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${open}"><div class="grow"><b>${hm(x.depMs)} → ${hm(x.arrMs)}</b>
+    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${hm(x.depMs)} → ${hm(x.arrMs)}</b>
       <div class="mu">${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}</div></div>
       <span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span></button>
       ${open ? html`<div class="pl-legs">${x.legs.map(legRow)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;

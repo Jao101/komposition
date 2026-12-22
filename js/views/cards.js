@@ -33,7 +33,7 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}
     ${mates.length ? html`<div class="mu together">mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
     ${others.length ? html`<div class="mu together">mit ${others.map((o, i) => html`${i ? ", " : ""}<a href="#/fahrt/${o.id}" class="u">${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${late0(o)}</a>`)} im selben ${vehicleWord(t)}</div>` : ""}
-    <div class="t-foot"><div class="tags">${tags}</div><div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${liked}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button>
+    <div class="t-foot"><div class="tags">${tags}</div><div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button>
       <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</a></div></div>
   </article>`;
 }
