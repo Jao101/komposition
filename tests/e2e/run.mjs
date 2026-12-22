@@ -1268,6 +1268,30 @@ await test("Eigene Fahrt bei Träwelling: mit Zwischenhalten, abgelehnt ohne, Gr
   await page.waitForTimeout(100); await ctx.close();
 });
 
+await test("Linien bei Träwelling verbessern: Vorschau, Zwischenhalte nachtragen, Fehler gemeldet", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const add = [];
+  const t2 = log.trips.find((t) => t.id === 2), i = log.trips.indexOf(t2); log.trips[i] = { ...t2, details: { ...t2.details, trwl: 777 } };
+  log.trips.push({ ...t2, id: 70, dep: "2026-11-29T10:00:00Z", arr: "2026-11-29T11:30:00Z", traveled_on: "2026-11-29", stops: t2.stops.map(({ n, c }) => ({ n, c })), details: { trwl: 778 } });
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), u = new URL(q.url()), p = u.pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" };
+    const J = (b, status = 200) => r.fulfill({ status, headers: h, body: status === 204 ? "" : JSON.stringify(b) });
+    if (q.method() === "OPTIONS") return J({}, 204);
+    const so = (d) => [{ station: { id: 1 }, arrivalPlanned: d + "T10:00:00Z", departurePlanned: d + "T10:00:00Z" }, { station: { id: 2 }, arrivalPlanned: d + "T11:30:00Z", departurePlanned: d + "T11:30:00Z" }];
+    if (p.endsWith("/statuses")) return J({ data: [{ id: 777, checkin: { hafasId: "m-1" } }, { id: 778, checkin: { hafasId: "m-2" } }], links: { next: null } });
+    if (p.endsWith("/api/v1/trips")) return u.searchParams.get("cursor") ? J({ data: [{ uuid: "u-2", tripId: "m-2", stopovers: so("2026-11-29") }], meta: { next_cursor: null } }) : J({ data: [{ uuid: "u-1", tripId: "m-1", stopovers: so("2026-11-30") }], meta: { next_cursor: "abc" } });
+    if (p.endsWith("/nearby")) return J({ data: { id: 3, uuid: "s-3", name: "Sargans", latitude: +u.searchParams.get("latitude"), longitude: +u.searchParams.get("longitude") } });
+    if (p.endsWith("/stopovers")) { add.push([p.split("/").at(-2), JSON.parse(q.postData())]); return p.includes("u-2") ? J({ message: "nicht erlaubt" }, 403) : J(null, 204); }
+    return J({}, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-toline]"); await page.click("[data-tlcheck]"); await page.waitForSelector("[data-tlgo]"); await page.waitForTimeout(300); await shot(page, "p2-trwl-linien");
+  ok((await page.textContent("[data-tlgo]")).startsWith("2 Fahrten")); eq(add, [], "vor dem Bestätigen nichts");
+  await page.click("[data-tlgo]"); await page.waitForSelector("h3:text-is('Fertig')");
+  const at = new Date(Date.parse(t2.stops[1].t)).toISOString(); eq(add[0], ["u-1", { stationUuid: "s-3", arrivalPlanned: at, departurePlanned: at }]); eq(add.length, 2);
+  const x = await page.textContent(".set"); ok(x.includes("1 von 2 verbessert, 1 Halt nachgetragen") && x.includes("nicht erlaubt"), x);
+  await ctx.close();
+});
+
 await test("Träwelling reparieren: Check-in mit falschem Bahnhof löschen und richtig neu senden", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
