@@ -1,5 +1,7 @@
 import { sb, searchStations, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets, ridesNear, trTrip } from "../api.js";
-import { ticketField } from "../ticketpick.js";
+import { ticketField, suggested } from "../ticketpick.js";
+import { editPass } from "../passes.js";
+import { abroad } from "../lib/passes.js";
 import { isTr, cutLine, TR_SOURCES, parseLine } from "../lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "../lib/detect.js";
 import { ROUTE_VERSION } from "../lib/linecalc.js";
@@ -340,7 +342,7 @@ export function checkinView(preStation, opts = {}) {
     return html`<div class="ck-fill">${steps()}${goneNote()}<div class="card"><div class="row">${lineBadge(jLine(j))}<b class="grow ell">${ck.st.name} → ${x.n}</b></div>
         <div class="times row" style="margin-top:8px"><b>${hm(dep, ck.st.tz)}</b><span class="mu grow" style="text-align:center">${duration(min)} · ${km} km</span><b>${hm(arr, x.z)}</b></div>
         <div class="tags"><span class="tag pt">≈ ${pts} ${pts === 1 ? "Punkt" : "Punkte"}</span>${j.stop.platform ? html`<span class="tag">Gleis ${j.stop.platform}</span>` : ""}${x.d > 0 || j.stop.delay > 0 ? html`<span class="tag">${delayText(Math.max(x.d || 0, j.stop.delay || 0))}</span>` : ""}</div></div>
-      <div class="card" id="veh"></div>
+      <div id="tkbox"></div><div class="card" id="veh"></div>
       ${ev ? html`<div class="card"><label class="ck-priv" for="d-evon" style="padding:0"><span class="grow"><b>Zählt zum Anlass «${ev.name}»</b><span class="mu">Läuft gerade. Nur einschalten, wenn die Fahrt dazugehört.</span></span><input type="checkbox" id="d-evon" class="sw" role="switch" data-ev="${ev.id}"></label></div>` : ""}
       <div class="card"><details id="more"><summary style="font-weight:600;cursor:pointer">Mehr Angaben (optional)</summary>${extra()}</details></div>
       ${sendBar("Einchecken")}</div>`;
@@ -352,7 +354,7 @@ export function checkinView(preStation, opts = {}) {
   const extra = () => html`<label class="f">Notiz</label><input id="d-note" maxlength="300" placeholder="Erlebnis, Sitzplatz …">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
     <label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
-    <div class="row"><div class="grow"><label class="f" for="d-ticket-s">Billett</label>${ticketField("", { id: "d-ticket" })}</div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
+    <div class="row"><div class="grow"><label class="f" for="d-ticket-s">Billett</label>${ticketField("", { id: "d-ticket", more: ck.manual ? [] : suggested(rideNow()).map((x) => x.p.name) })}</div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
     <label class="f">Tags (mit Komma)</label><input id="d-tags" maxlength="120" placeholder="pendeln, nachtzug …">
     <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>
     <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" inputmode="numeric" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
@@ -369,6 +371,19 @@ export function checkinView(preStation, opts = {}) {
   }
 
   // Fahrzeug aus einer Liste wählen (fleetpick.js); Bahn des Betreibers zuerst
+  // Eigene Billette, die für diese Fahrt gelten: sichtbar zum Antippen, das passende ist schon gewählt
+  const rideNow = () => ({ id: 0, dep: ck.j.stop.departure, traveled_on: localDate(ck.j.stop.departure, ck.st.tz), stops: ck.P.slice(0, ck.exitI + 1), details: {} });
+  function setTicket(name, cls = "") {
+    const i = el("#d-ticket"), s = el("#d-ticket-s"), k = el("#d-class"); if (!i || !s) return;
+    if (name && ![...s.options].some((o) => o.value === name)) s.add(new Option(name, name), 1);
+    s.value = name; i.value = name; i.hidden = true; if (k && cls && !k.value) k.value = cls;
+  }
+  function fillTickets(first = false) {
+    const b = el("#tkbox"); if (!b || ck.manual || !S.passesOk) return;
+    const L = suggested(rideNow()); if (first && L[0]?.auto) setTicket(L[0].p.name, L[0].p.class);
+    const now = el("#d-ticket")?.value || "", chip = (n, l, on) => html`<button type="button" class="chip ${on ? "on" : ""}" aria-pressed="${String(on)}" data-tkset="${n}">${l}</button>`;
+    b.innerHTML = String(L.length || abroad(rideNow()) ? html`<div class="card"><h3>Billett</h3>${L.length ? html`<div class="chips">${L.map(({ p }) => chip(p.name, p.name, now === p.name))}${chip("", "Anderes", !L.some((x) => x.p.name === now))}</div>` : ""}<button type="button" class="btn ${L.length ? "q" : "s"} sm" data-tknew>${L.length ? "Neues Billett erfassen" : "Billett gekauft? Hier erfassen"}</button></div>` : "");
+  }
   const opNow = () => (ck.manual ? el("#mop")?.value : ck.j?.operator) || "";
   const typedNrs = () => nrsOf(el("#nr")?.value ?? [...ck.picked].join(","), opNow());
   function fleetBox() { if (ck.ser === null) ck.ser = fleetDefault(opNow()); return fleetPick(opNow(), ck.ser, ck.picked); }
@@ -470,7 +485,7 @@ export function checkinView(preStation, opts = {}) {
     if (ck.step === "board" && !ck.st && !ck.locating) ck.step = "start";
     const keep = document.activeElement?.id, val = document.activeElement?.value;
     main.innerHTML = String({ start, board, exit: exitStep, confirm }[ck.step]());
-    if (ck.step === "confirm") fillVehicles();
+    if (ck.step === "confirm") { fillVehicles(); fillTickets(true); }
     if (ck.step === "start") bindSearch();
     if (keep && el("#" + keep) && ["xq", "q"].includes(keep)) { const i = el("#" + keep); i.focus(); i.setSelectionRange(val.length, val.length); }
     else if (desk()) { // PC: gleich lostippen bzw. mit Enter/Pfeiltasten weiter
@@ -623,7 +638,9 @@ export function checkinView(preStation, opts = {}) {
       m.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
-        if (d.gps !== undefined) locate(false);
+        if (d.tkset !== undefined) { setTicket(d.tkset, suggested(rideNow()).find((x) => x.p.name === d.tkset)?.p.class); fillTickets(); }
+        else if (d.tknew !== undefined) editPass(null, { day: rideNow().traveled_on, done: (p) => { if (el("#tkbox") && suggested(rideNow()).some((x) => x.p.id === p.id)) setTicket(p.name, p.class); fillTickets(); } });
+        else if (d.gps !== undefined) locate(false);
         else if (d.find !== undefined || d.change !== undefined) toSearch();
         else if (d.retry !== undefined) { if (ck.st) { ck.err = null; loadBoard(); } else if (ck.err?.name) pick(ck.err.name, ck.err.hint); else locate(ck.auto); }
         else if (d.st) pick(d.st, d.hint);
@@ -662,6 +679,7 @@ export function checkinView(preStation, opts = {}) {
       m.addEventListener("toggle", (e) => { if (e.target.id === "nrfix") ck.nrOpen = e.target.open; }, true);
       m.addEventListener("input", (e) => { if (e.target.id === "qto") { ck.to = e.target.value.trim(); ck.late = true; } if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
       m.addEventListener("change", (e) => {
+        if (e.target.id === "d-ticket-s" || e.target.id === "d-ticket") setTimeout(() => fillTickets());
         const id = e.target.id;
         if (id === "qdate" || id === "qtime") { ck.when = joinWhen(el("#qdate").value, el("#qtime").value); ck.late = ck.whenOpen = true; } // Nachtragen: Zeitwahl auf der Tafel offen
         if (id === "d-evon") el("#d-event").value = e.target.checked ? e.target.dataset.ev : "";

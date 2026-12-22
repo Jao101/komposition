@@ -1,16 +1,15 @@
-// Eigene Pässe und Tages-Upgrades (Tabelle «passes», nur eigene, supabase/migrations/20261222150000_passes.sql) und ihre Fenster und Karten.
+// Eigene Billette, Pässe und Tages-Upgrades (Tabelle «passes», nur eigene, supabase/migrations/20261222150000_passes.sql) und ihre Fenster und Karten.
 import { sb } from "./api.js";
-import { S, emit, mine } from "./store.js";
+import { S, emit, mine, load } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast, confirmSheet } from "./ui.js";
-import { dateDe } from "./lib/format.js";
-import { chf } from "./lib/fares.js";
-import { passStats, openPass, endAfter, upgradeOn, today } from "./lib/passes.js";
+import { dateDe, dateShort } from "./lib/format.js";
+import { PRESETS, AREAS, passStats, openPass, openFor, endAfter, monthOf, upgradeOn, today, money } from "./lib/passes.js";
 
 const KEY = "komp-passes";
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: S.me?.id, passes: S.passes })); } catch { /* voll oder privat */ } };
 try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c?.passes) { S.passes = c.passes; S.passesUid = c.uid; S.passesOk = true; } } catch { /* kaputt */ }
-const tidy = (p) => ({ ...p, price: p.price == null ? null : +p.price });
+const tidy = (p) => ({ ...p, price: p.price == null ? null : +p.price, currency: p.currency || "CHF", area: p.area || "all" });
 
 export async function loadPasses() {
   if (!S.me) return;
@@ -24,6 +23,7 @@ async function store(row, id) {
   const { data, error } = id ? await sb.from("passes").update(row).eq("id", id).select("*") : await sb.from("passes").insert(row).select("*");
   if (error) throw new Error(error.message);
   S.passes = [...myPasses().filter((p) => p.id !== data[0].id), tidy(data[0])].sort((a, b) => (a.starts_on < b.starts_on ? -1 : 1)); S.passesUid = S.me.id; keep(); emit();
+  return tidy(data[0]);
 }
 async function remove(id) {
   const { error } = await sb.from("passes").delete().eq("id", id); if (error) throw new Error(error.message);
@@ -36,48 +36,79 @@ export async function setUpgrade(day, price) {
   if (!u || u.price !== price) await store({ kind: "upgrade", name: "Tages-Upgrade", class: "1. Klasse", price, starts_on: day, ends_on: day }, u?.id);
 }
 
-/** Karte «Meine Pässe» auf der Seite «Ich»; leer, wenn es nichts zu zeigen gibt */
-export function passCard() {
-  if (!S.passesOk) return "";
-  const T = mine(), P = myPasses().filter((p) => p.kind === "pass"), o = openPass(T, myPasses());
-  if (!P.length && !o) return "";
-  return html`<div class="card p-pass"><h3>Meine Pässe</h3>
-    ${P.slice().reverse().map((p) => { const s = passStats(p, T), over = p.days && s.used > p.days;
-      return html`<div class="p-pa"><div class="row"><b class="grow ell">${p.name}</b><button class="btn q sm" data-passedit="${p.id}" aria-label="${p.name} ändern">Ändern</button></div>
-        <div class="mu">${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}${p.class ? ` · ${p.class}` : ""}${p.price != null ? ` · ${chf(p.price)}` : ""}</div>
-        ${p.days ? html`<div class="pbar" role="img" aria-label="${s.used} von ${p.days} Reisetagen"><i style="width:${Math.min(100, Math.round(s.used / p.days * 100))}%"></i></div>` : ""}
-        <div>${p.days ? `${s.used} von ${p.days} Reisetagen gebraucht` : `${s.used} ${s.used === 1 ? "Reisetag" : "Reisetage"}`} · ${s.trips} ${s.trips === 1 ? "Fahrt" : "Fahrten"}</div>
-        ${s.perDay != null ? html`<div><b>${chf(s.perDay)}</b> pro Reisetag · <b>${chf(s.perTrip)}</b> pro Fahrt</div>` : p.price == null ? html`<div class="mu">Preis eintragen, dann siehst du die Kosten pro Tag und Fahrt.</div>` : ""}
-        ${over ? html`<div class="warn">Mehr Tage als im Pass. Stimmt das Billett bei allen Fahrten?</div>` : ""}</div>`; })}
-    ${o ? html`<p class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} mit ${o.name} ohne Pass. Trage den Pass ein, dann rechnet die App die Kosten pro Tag aus.</p>` : ""}
-    <button class="btn s sm" data-passadd>Pass hinzufügen</button></div>`;
+/** Billett (und Klasse, null: unverändert) für eigene Fahrten setzen */
+export async function saveTickets(ids, ticket, cls) {
+  for (let i = 0; i < ids.length; i += 500) { const { error } = await sb.rpc("set_trip_tickets", { p_ids: ids.slice(i, i + 500), p_ticket: ticket, p_class: cls }); if (error) throw new Error(error.message); }
 }
 
-/** Fenster: Pass anlegen oder ändern */
-export function editPass(id = null) {
-  const p = myPasses().find((x) => x.id === id), o = p ? null : openPass(mine(), myPasses());
-  const v = p || { name: o?.name || "Interrail", class: "", price: null, days: o?.days || "", starts_on: o?.starts_on || today(), ends_on: o?.ends_on || endAfter(today(), 1) };
-  const s = sheet(html`<h3>${p ? "Pass ändern" : "Pass hinzufügen"}</h3><form>
-    <label class="f" for="pa-name">Name</label><input id="pa-name" name="name" maxlength="60" required value="${v.name}">
-    <div class="row" style="gap:8px"><div class="grow"><label class="f" for="pa-price">Preis, CHF</label><input id="pa-price" name="price" type="number" min="0" step="0.05" inputmode="decimal" value="${v.price ?? ""}"></div>
-      <div class="grow"><label class="f" for="pa-days">Reisetage im Pass</label><input id="pa-days" name="days" type="number" min="1" max="366" inputmode="numeric" placeholder="alle" value="${v.days ?? ""}"></div></div>
-    <label class="f" for="pa-class">Klasse</label><select id="pa-class" name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${v.class === c ? "selected" : ""}>${c}</option>`)}</select>
+const fahrten = (n) => `${n} ${n === 1 ? "Fahrt" : "Fahrten"}`;
+const when = (p) => (p.starts_on === p.ends_on ? dateDe(p.starts_on) : `${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}`);
+/** Karte «Meine Billette und Pässe» auf der Seite «Ich» */
+export function passCard() {
+  if (!S.passesOk) return "";
+  const T = mine(), all = myPasses(), P = all.filter((p) => p.kind === "pass").reverse(), o = openPass(T, all);
+  const row = (p) => { const s = passStats(p, T, all), over = p.days && s.used > p.days, free = openFor(p, T).length;
+    return html`<div class="p-pa"><div class="row"><b class="grow ell">${p.name}</b><button class="btn q sm" data-passedit="${p.id}" aria-label="${p.name} ändern">Ändern</button></div>
+      <div class="mu">${when(p)}${p.class ? ` · ${p.class}` : ""}${p.price != null ? html` · <span class="nw">${money(p.price, p.currency)}</span>` : ""}</div>
+      ${p.days ? html`<div class="pbar" role="img" aria-label="${s.used} von ${p.days} Reisetagen"><i style="width:${Math.min(100, Math.round(s.used / p.days * 100))}%"></i></div>` : ""}
+      <div>${p.days ? `${s.used} von ${p.days} Reisetagen gebraucht · ` : s.used > 1 ? `${s.used} Reisetage · ` : ""}${fahrten(s.trips)}</div>
+      ${s.perTrip != null ? html`<div>${s.used > 1 ? html`<b>${money(s.perDay, p.currency)}</b> pro Reisetag · ` : ""}<b>${money(s.perTrip, p.currency)}</b> pro Fahrt</div>` : p.price == null ? html`<div class="mu">Preis eintragen, dann siehst du die Kosten pro Tag und Fahrt.</div>` : ""}
+      ${over ? html`<div class="warn">Mehr Tage als im Pass. Stimmt das Billett bei allen Fahrten?</div>` : ""}
+      ${free ? html`<button class="btn s sm" data-passfit="${p.id}">${free === 1 ? "1 passende Fahrt ohne Billett" : `${free} passende Fahrten ohne Billett`}</button>` : ""}</div>`; };
+  return html`<div class="card p-pass"><h3>Meine Billette und Pässe</h3>
+    ${P.length ? "" : html`<p class="mu" style="margin:0">Billett gekauft, zum Beispiel ein Baden-Württemberg-Ticket, eine Tageskarte oder Interrail? Einmal erfassen, dann schlägt die App es bei deinen Fahrten vor.</p>`}
+    ${P.slice(0, 3).map(row)}${P.length > 3 ? html`<details class="more"><summary>${P.length - 3} ältere</summary>${P.slice(3).map(row)}</details>` : ""}
+    ${o ? html`<p class="mu">${fahrten(o.n)} mit ${o.name} ohne Pass. Erfasse den Pass, dann rechnet die App die Kosten pro Tag aus.</p>` : ""}
+    <button class="btn s sm" data-passadd>Billett hinzufügen</button></div>`;
+}
+
+/** Fenster: passende Fahrten ohne Billett zuordnen */
+export function assignPass(p) {
+  const L = openFor(p, mine()).sort((a, b) => (a.t.dep || a.t.traveled_on) < (b.t.dep || b.t.traveled_on) ? -1 : 1); if (!L.length) return;
+  const s = sheet(html`<h3>${p.name}: passende Fahrten</h3><form><p class="mu" style="margin:0">Diese Fahrten haben noch kein Billett. Mit welchen warst du mit «${p.name}» unterwegs?</p>
+    ${L.map(({ t, auto }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" ${auto ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${dateShort(t.traveled_on)}</span></span></label>`)}
+    <button class="btn" style="margin-top:14px">Zuordnen</button></form>`);
+  s.el.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault(); const ids = new FormData(e.target).getAll("t").map(Number), b = e.target.querySelector(".btn"); if (!ids.length) return s.close();
+    b.disabled = true; try { await saveTickets(ids, p.name, p.class || null); } catch (er) { b.disabled = false; return toast("Nicht gespeichert: " + er.message); }
+    s.close(); toast(`${p.name}: ${fahrten(ids.length)}`); await load();
+  };
+}
+
+/** Fenster: Billett oder Pass erfassen oder ändern. day: Vorgabe für das Datum, done(p): nach dem Speichern (sonst werden passende Fahrten angeboten) */
+export function editPass(id = null, { day = "", done } = {}) {
+  const p = myPasses().find((x) => x.id === id), o = p || day ? null : openPass(mine(), myPasses()), d = day || today();
+  const v = p || { name: o?.name || "", class: "", price: null, currency: o || !day ? "CHF" : "EUR", area: o || !day ? "all" : "abroad", days: o?.days || "", starts_on: o?.starts_on || d, ends_on: o?.ends_on || d };
+  const s = sheet(html`<h3>${p ? "Billett ändern" : "Billett hinzufügen"}</h3><form>
+    <label class="f" for="pa-name">Name</label><input id="pa-name" name="name" maxlength="60" required autocomplete="off" list="pa-list" placeholder="z. B. Baden-Württemberg-Ticket" value="${v.name}"><datalist id="pa-list">${PRESETS.map(([n]) => html`<option value="${n}">`)}</datalist>
+    <div class="row" style="gap:8px"><div class="grow"><label class="f" for="pa-price">Preis</label><input id="pa-price" name="price" type="number" min="0" step="0.01" inputmode="decimal" value="${v.price ?? ""}"></div>
+      <div><label class="f" for="pa-cur">Währung</label><select id="pa-cur" name="currency">${["CHF", "EUR", "GBP"].map((c) => html`<option ${v.currency === c ? "selected" : ""}>${c}</option>`)}</select></div></div>
     <div class="row" style="gap:8px"><div class="grow"><label class="f" for="pa-from">Gültig von</label><input id="pa-from" name="from" type="date" required value="${v.starts_on}"></div><div class="grow"><label class="f" for="pa-to">Gültig bis</label><input id="pa-to" name="to" type="date" required value="${v.ends_on}"></div></div>
-    <div class="chips" style="margin-top:8px">${[1, 2, 3].map((n) => html`<button type="button" class="chip" data-months="${n}">${n} ${n === 1 ? "Monat" : "Monate"}</button>`)}</div>
-    <p class="mu" style="font-size:13px;margin:8px 0 0">Zum Pass zählen alle Fahrten in diesem Zeitraum, bei denen das Billett gleich heisst. Den Pass siehst nur du.</p>
-    <button class="btn" style="margin-top:14px">Speichern</button>${p ? html`<button type="button" class="btn q" data-passdel>Pass löschen</button>` : ""}</form>`);
-  const form = s.el.querySelector("form");
+    <div class="chips" style="margin-top:8px">${[[0, "1 Tag"], [1, "1 Monat"], [2, "2 Monate"], [3, "3 Monate"]].map(([n, l]) => html`<button type="button" class="chip" data-months="${n}">${l}</button>`)}</div>
+    <label class="f" for="pa-area">Gilt</label><select id="pa-area" name="area">${AREAS.map(([k, l]) => html`<option value="${k}" ${v.area === k ? "selected" : ""}>${l}</option>`)}</select>
+    <div class="row" style="gap:8px"><div class="grow"><label class="f" for="pa-class">Klasse</label><select id="pa-class" name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${v.class === c ? "selected" : ""}>${c}</option>`)}</select></div>
+      <div class="grow"><label class="f" for="pa-days">Anzahl Reisetage</label><input id="pa-days" name="days" type="number" min="1" max="366" inputmode="numeric" placeholder="alle" value="${v.days ?? ""}"></div></div>
+    <p class="mu" style="font-size:13px;margin:8px 0 0">Reisetage nur bei Pässen wie Interrail ausfüllen. Den Preis siehst nur du.</p>
+    <button class="btn" style="margin-top:14px">Speichern</button>${p ? html`<button type="button" class="btn q" data-passdel>Löschen</button>` : ""}</form>`);
+  const form = s.el.querySelector("form"), F = form.elements;
+  // Bekannter Name: Währung, Gebiet und Dauer gleich passend setzen
+  F.name.addEventListener("input", () => {
+    const x = !p && PRESETS.find(([n]) => n.toLowerCase() === F.name.value.trim().toLowerCase()); if (!x) return;
+    F.area.value = x[1]; F.currency.value = x[2]; if (F.from.value && x[3] === "day") F.to.value = F.from.value; if (F.from.value && x[3] === "month") [F.from.value, F.to.value] = monthOf(F.from.value);
+  });
+  let span = !p && v.starts_on === v.ends_on; // ein Tag: das Enddatum geht mit
+  F.from.addEventListener("change", () => { if (span || F.to.value < F.from.value) F.to.value = F.from.value; }); F.to.addEventListener("change", () => { span = false; });
   form.addEventListener("click", async (e) => {
-    const m = e.target.closest("[data-months]"), F = form.elements;
-    if (m) { if (F.from.value) F.to.value = endAfter(F.from.value, +m.dataset.months); return; }
-    if (e.target.closest("[data-passdel]") && (await confirmSheet("Pass löschen?", "Die Fahrten und ihre Billette bleiben.", "Löschen"))) { try { await remove(p.id); s.close(); toast("Pass gelöscht"); } catch (er) { toast(er.message); } }
+    const m = e.target.closest("[data-months]");
+    if (m) { if (F.from.value) { span = m.dataset.months === "0"; F.to.value = span ? F.from.value : endAfter(F.from.value, +m.dataset.months); } return; }
+    if (e.target.closest("[data-passdel]") && (await confirmSheet("Billett löschen?", "Die Fahrten und ihre Billette bleiben.", "Löschen"))) { try { await remove(p.id); s.close(); toast("Gelöscht"); } catch (er) { toast(er.message); } }
   });
   form.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(form), g = (k) => String(f.get(k) || "").trim();
     if (g("to") < g("from")) return toast("«Gültig bis» liegt vor «Gültig von».");
-    const btn = form.querySelector(".btn:not([type=button])"); btn.disabled = true;
-    try { await store({ kind: "pass", name: g("name"), class: g("class"), price: g("price") === "" ? null : +g("price"), days: +g("days") || null, starts_on: g("from"), ends_on: g("to") }, p?.id); }
+    const btn = form.querySelector(".btn:not([type=button])"); btn.disabled = true; let n;
+    try { n = await store({ kind: "pass", name: g("name"), class: g("class"), price: g("price") === "" ? null : +g("price"), currency: g("currency"), area: g("area"), days: +g("days") || null, starts_on: g("from"), ends_on: g("to") }, p?.id); }
     catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
-    s.close(); toast("Gespeichert");
+    await s.close(); toast("Gespeichert"); if (done) done(n); else if (!p) assignPass(n);
   };
 }

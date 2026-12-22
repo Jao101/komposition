@@ -2578,8 +2578,34 @@ await test("Pässe: Tages-Upgrade zählt einmal pro Tag, Interrail mit Reisetage
   await page.fill("#pa-price", "300"); await page.fill("#pa-days", "4"); await page.selectOption("#pa-class", "1. Klasse"); await page.click('[data-months="2"]'); eq(await page.inputValue("#pa-to"), "2027-02-02"); await tick(400); await shot(page, "87-pass"); await page.click(".sheet form > .btn");
   await page.waitForFunction(() => /2 von 4 Reisetagen gebraucht · 3 Fahrten/.test(document.querySelector(".p-pass").textContent)); const t = await page.textContent(".p-pass"); ok(t.includes("CHF 150.00") && t.includes("CHF 100.00"), t); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "87-ich-pass");
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
-  await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => /Interrail, pro Fahrt.*100\.00.*2 von 4/s.test(document.querySelector(".t-fare")?.textContent || ""));
+  await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => /Kosten pro Fahrt.*100\.00.*2 von 4/s.test(document.querySelector(".t-fare")?.textContent || ""));
   await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-ticket]"); await page.click("[data-ticket]"); await page.uncheck(".sheet [name=up]"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet")); eq(log.passes.map((p) => p.kind), ["pass"]);
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Billett im Ausland: beim Einchecken erfassen, danach automatisch vorgeschlagen, ältere Fahrten zuordnen", async () => {
+  const { ctx, page, log } = await setup(browser); log.passes = [];
+  const toConfirm = async () => {
+    await page.goto(BASE + "#/checkin"); await page.reload(); await page.waitForSelector("#q"); await page.fill("#q", "Wien Meidling"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']"); await page.waitForSelector("[data-j]");
+    const i = await page.evaluate(() => [...document.querySelectorAll("[data-j]")].findIndex((b) => b.textContent.includes("Flughafen Wien"))); await page.click(`[data-j='${i}']`);
+    await page.waitForFunction(() => document.querySelectorAll("[data-x]").length >= 2, null, { timeout: 8000 }); await page.fill("#xq", "Flughafen"); await page.waitForSelector("[data-x]"); await page.click("[data-x]"); await page.waitForSelector("[data-send]");
+  };
+  await toConfirm(); await page.waitForSelector("[data-tknew]"); ok((await page.textContent("#tkbox")).includes("Billett gekauft?")); await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz");
+  await page.click("[data-tknew]"); await page.waitForSelector("#pa-name"); const day = await page.inputValue("#pa-from"); eq([await page.inputValue("#pa-to"), await page.inputValue("#pa-area"), await page.inputValue("#pa-cur")], [day, "abroad", "EUR"]);
+  await page.fill("#pa-name", "Baden-Württemberg-Ticket"); await page.fill("#pa-price", "29.5"); await page.selectOption("#pa-class", "2. Klasse"); await tick(400); await shot(page, "88-erfassen"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  const b = log.posts.find((p) => p[0] === "pass")[1]; eq([b.kind, b.name, b.price, b.currency, b.area, b.days, b.starts_on, b.ends_on], ["pass", "Baden-Württemberg-Ticket", 29.5, "EUR", "abroad", null, day, day]);
+  await page.waitForSelector("[data-tkset].on"); eq([await page.textContent("[data-tkset].on"), await page.inputValue("#d-ticket"), await page.inputValue("#d-class"), await page.inputValue("#d-note")], ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", "2. Klasse", "Fensterplatz"]);
+  await page.click('[data-tkset=""]'); eq(await page.inputValue("#d-ticket"), ""); eq(await page.textContent("[data-tkset].on"), "Anderes"); await page.selectOption("#d-ticket-s", "Baden-Württemberg-Ticket"); await page.waitForFunction(() => /Baden/.test(document.querySelector("[data-tkset].on").textContent));
+  await toConfirm(); await page.waitForSelector("[data-tkset].on"); eq(await page.inputValue("#d-ticket"), "Baden-Württemberg-Ticket", "beim nächsten Mal schon gewählt"); await page.locator("#tkbox").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "88-checkin");
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  eq(log.posts.find((q) => q[0] === "trips")[1].details.ticket, "Baden-Württemberg-Ticket");
+  // ältere Fahrten ohne Billett: Ausland passt, Schweiz nicht
+  const R = (id, a, z, c1, c2, details = {}) => mk({ id, category: "RE", from_station: a, to_station: z, stops: [{ n: a, c: c1 }, { n: z, c: c2 }], traveled_on: day, dep: day + "T08:00:00Z", arr: day + "T09:00:00Z", details });
+  log.trips.splice(0, log.trips.length, R(90, "Singen", "Radolfzell", [47.759, 8.841], [47.737, 8.968]), R(91, "Konstanz", "Singen", [47.658, 9.177], [47.759, 8.841]), R(92, "Bern", "Thun", [46.949, 7.439], [46.755, 7.63]));
+  await page.goto(BASE + "#/fahrt/92"); await page.reload(); await page.waitForSelector(".t-fare"); eq(await page.locator("[data-usepass]").count(), 0, "Schweizer Fahrt");
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-usepass]"); await page.locator("[data-usepass]").scrollIntoViewIfNeeded(); await shot(page, "88-fahrt"); await page.click("[data-usepass]"); await page.waitForFunction(() => /Kosten pro Fahrt.*EUR 29\.50/s.test(document.querySelector(".t-fare").textContent) && !document.querySelector("[data-usepass]"));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-passfit]"); eq(await page.textContent("[data-passfit]"), "1 passende Fahrt ohne Billett"); await page.click("[data-passfit]"); ok((await page.textContent(".sheet")).includes("Konstanz → Singen")); ok(await page.isChecked(".sheet [name=t]")); await tick(400); await shot(page, "88-zuordnen"); await page.click(".sheet form > .btn");
+  await page.waitForFunction(() => /EUR 14\.75 pro Fahrt/.test(document.querySelector(".p-pass").textContent)); eq(log.trips.map((t) => t.details.ticket || ""), ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", ""]); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(300); await shot(page, "88-ich");
   eq(log.errors, []); await ctx.close();
 });
 

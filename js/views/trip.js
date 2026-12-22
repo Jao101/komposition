@@ -20,10 +20,10 @@ import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
 import { unitPrice, known } from "../worth.js";
 import { costOf, unitKey } from "../lib/worth.js";
-import { ticketField, editTicket } from "../ticketpick.js";
+import { ticketField, editTicket, suggested } from "../ticketpick.js";
 import { ticketOf, ticketName, ticketKind, klOf } from "../lib/tickets.js";
-import { passOf, passStats, upgradeOn } from "../lib/passes.js";
-import { myPasses } from "../passes.js";
+import { passOf, passStats, upgradeOn, money } from "../lib/passes.js";
+import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
 
@@ -42,10 +42,11 @@ export function tripView(id) {
   const fareBox = () => {
     const x = t(); if (!x || x.user_id !== S.me.id) return "";
     const e = known(unitKey([x])), a = myAbos(), tk = ticketOf(x), P = myPasses(), up = upgradeOn(x.traveled_on, P), pass = passOf(x, P), c = e ? costOf(e, [x], a, !!up) : null, li = (k, v) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`;
-    const ps = pass && passStats(pass, mine()), upOn = up && x.price == null && klOf(x, a) === "1" && !pass;
-    const paid = pass ? (ps.perTrip != null ? [`${pass.name}, pro Fahrt`, chf(ps.perTrip)] : null) : x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
+    const ps = pass && passStats(pass, mine(), P), sug = !tk && x.price == null ? suggested(x) : [], upOn = up && x.price == null && klOf(x, a) === "1" && !pass;
+    const paid = pass ? (ps.perTrip != null ? ["Kosten pro Fahrt", money(ps.perTrip, pass.currency)] : null) : x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
     return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
-      ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}${upOn ? li("Tages-Upgrade 1. Klasse", `${chf(+up.price || 0)} für den Tag`) : ""}${ps ? li("Reisetage", pass.days ? `${ps.used} von ${pass.days}` : ps.used) : ""}</div>`;
+      ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}${upOn ? li("Tages-Upgrade 1. Klasse", `${chf(+up.price || 0)} für den Tag`) : ""}${ps?.used && (pass.days || ps.used > 1) ? li("Reisetage", pass.days ? `${ps.used} von ${pass.days}` : ps.used) : ""}
+      ${sug.length ? html`<div class="t-sug"><span class="mu">Passendes Billett</span><div class="chips">${sug.map(({ p }) => html`<button class="chip" data-usepass="${p.id}">${p.name} übernehmen</button>`)}</div></div>` : ""}</div>`;
   };
   const calcFare = async (main) => {
     const x = t(); if (!x || x.user_id !== S.me.id) return;
@@ -120,6 +121,7 @@ export function tripView(id) {
         if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
         else if (b.dataset.share !== undefined) { b.disabled = true; try { await shareTrip(x, lineOf(x)); } finally { b.disabled = false; } }
         else if (b.dataset.ticket !== undefined) editTicket(x);
+        else if (b.dataset.usepass) { const p = myPasses().find((q) => q.id === +b.dataset.usepass); if (!p) return; b.disabled = true; try { await saveTickets([x.id], p.name, x.details?.class || p.class || null); toast(p.name); await load(); } catch (er) { b.disabled = false; toast("Nicht gespeichert: " + er.message); } }
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
@@ -167,7 +169,7 @@ function edit(t) {
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
-    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "")}
+    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "", { more: suggested(t).map((x) => x.p.name) })}
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
     <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${viaNames.join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
