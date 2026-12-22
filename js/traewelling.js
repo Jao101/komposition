@@ -117,7 +117,7 @@ async function midStations(t, from, to, cache) {
   for (const m of midStops(t).slice(0, 60)) {
     const s = await stationFor(m, cache);
     if (!s?.id || seen.has(s.id) || s.latitude == null || kmBetween(m.c, [+s.latitude, +s.longitude]) > 0.8) continue;
-    seen.add(s.id); out.push({ id: s.id, t: m.t });
+    seen.add(s.id); out.push({ id: s.id, uuid: s.uuid, t: m.t });
   }
   return out;
 }
@@ -206,4 +206,33 @@ export async function makePublic(id, tries = 3) {
     if (e.status === 429 && tries > 0) { await new Promise((r) => setTimeout(r, 20e3)); return makePublic(id, tries - 1); }
     return e.message === "abgemeldet" || e.message === "nicht verbunden" ? "logout" : "error";
   }
+}
+
+// ---- Zwischenhalte nachtragen ----
+/** Alle selbst angelegten Fahrten bei Träwelling, mit Halten. */
+export async function manualTrips() {
+  const out = []; let q = "";
+  for (let i = 0; i < 60; i++) {
+    const j = await patient(() => api("/trips" + q)), next = j?.meta?.next_cursor || new URLSearchParams(String(j?.links?.next || "").split("?")[1] || "").get("cursor");
+    out.push(...(j?.data || [])); if (!next) break;
+    q = "?cursor=" + encodeURIComponent(next); await new Promise((r) => setTimeout(r, 250));
+  }
+  return out;
+}
+/** Bei «zu viele Anfragen» warten und nochmals. */
+async function patient(f, tries = 4) {
+  for (;;) try { return await f(); } catch (e) { if (e.status !== 429 || tries-- <= 0) throw e; await new Promise((r) => setTimeout(r, 20e3)); }
+}
+/** Zwischenhalte einer eigenen Fahrt dort eintragen (x aus straightTrips). → { n: eingetragene Halte, logout, msg } */
+export async function addMidStops(x, cache) {
+  const out = { n: 0 };
+  try {
+    for (const m of await midStations(x.row, x.from, x.to, cache)) {
+      if (!m.uuid) continue;
+      const at = new Date(m.t).toISOString();
+      try { await patient(() => api(`/trips/${x.uuid}/stopovers`, { method: "POST", body: { stationUuid: m.uuid, arrivalPlanned: at, departurePlanned: at } })); out.n++; } catch (e) { if (!e.status) throw e; out.msg = e.message; if (e.status === 403 || e.status === 404) break; } // ein Halt abgelehnt: die anderen trotzdem
+      await new Promise((r) => setTimeout(r, 500)); // Träwelling erlaubt 500 Anfragen in 5 Minuten
+    }
+  } catch (e) { out.msg = e.message; out.logout = e.message === "abgemeldet" || e.message === "nicht verbunden"; }
+  return out;
 }

@@ -26,7 +26,8 @@ function trwlCard() {
     <label class="chk set-chk"><input type="checkbox" id="trwlmirror" ${mirrorOn() ? "checked" : ""}>Neue Check-ins auch bei Träwelling</label>
     <p class="mu set-lead">Die App sucht dort denselben Zug. Private Fahrten bleiben auch dort privat.</p>
     <div class="list">${move}<a class="li tap" href="#/zu-traewelling" data-topush><div class="grow"><b>Alle Fahrten zu Träwelling senden</b><div class="mu">Was dort fehlt, wird nachgetragen</div></div><span class="chev">›</span></a>
-      <a class="li tap" href="#/traewelling-sichtbar" data-tovis><div class="grow"><b>Fahrten bei Träwelling öffentlich machen</b><div class="mu">Wenn sie dort nur Follower sehen</div></div><span class="chev">›</span></a></div>
+      <a class="li tap" href="#/traewelling-sichtbar" data-tovis><div class="grow"><b>Fahrten bei Träwelling öffentlich machen</b><div class="mu">Wenn sie dort nur Follower sehen</div></div><span class="chev">›</span></a>
+      <a class="li tap" href="#/traewelling-linien" data-toline><div class="grow"><b>Linien bei Träwelling verbessern</b><div class="mu">Zwischenhalte statt gerader Linie</div></div><span class="chev">›</span></a></div>
     <button class="btn g sm" data-trwloff style="margin-top:8px">Trennen</button>
     <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">Trennen löscht den Zugang auf diesem Gerät. Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
 }
