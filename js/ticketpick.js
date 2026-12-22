@@ -1,8 +1,11 @@
 // Billett auswählen: Feld (Einchecken, Bearbeiten), Fenster für eine Fahrt und für viele Fahrten auf einmal.
 import { sb } from "./api.js";
-import { mine, load } from "./store.js";
+import { S, mine, load } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast } from "./ui.js";
+import { upgradeOn } from "./lib/passes.js";
+import { myPasses, setUpgrade } from "./passes.js";
+import { dateShort } from "./lib/format.js";
 import { TICKETS, ticketOf, ticketName, pickTrips } from "./lib/tickets.js";
 
 /** Auswahl mit «Anderes …». Der Wert steht immer im Textfeld (id bzw. name), sichtbar ist es nur bei «Anderes». */
@@ -24,18 +27,26 @@ async function save(ids, ticket, cls) {
 
 /** Fenster «Billett» für eine eigene Fahrt */
 export function editTicket(t) {
+  const up = upgradeOn(t.traveled_on, myPasses());
   const s = sheet(html`<h3>Billett für diese Fahrt</h3><form>
     <label class="f" for="tk-ticket-s">Billett</label>${ticketField(ticketOf(t))}
     ${klass(t.details?.class || "", false)}
+    ${S.passesOk ? html`<label class="chk"><input type="checkbox" name="up" ${up ? "checked" : ""}>Tages-Upgrade 1. Klasse am ${dateShort(t.traveled_on + "T12:00:00Z")}</label>
+    <div data-uprow ${up ? "" : "hidden"}><label class="f" for="tk-up">Preis des Upgrades, CHF</label><input id="tk-up" name="upprice" type="number" min="0" step="0.05" inputmode="decimal" value="${up?.price ?? ""}"><p class="mu" style="font-size:13px;margin:6px 0 0">Zählt einmal und gilt für alle deine Fahrten in der 1. Klasse an diesem Tag.</p></div>` : ""}
     <label class="f" for="tk-price">Selbst bezahlt, CHF (freiwillig)</label><input id="tk-price" name="price" type="number" min="0" step="0.05" inputmode="decimal" value="${t.price ?? ""}">
     <p class="mu" style="font-size:13px;margin:6px 0 0">Bei Tageskarte und Sparbillett braucht es den Preis zum Rechnen. Bei einer Tageskarte reicht er bei einer Fahrt des Tages. Den Preis siehst nur du, das Billett sehen auch die anderen.</p>
     <button class="btn" style="margin-top:14px">Speichern</button></form>`);
-  s.el.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target), price = String(f.get("price") || "").trim(), btn = e.target.querySelector("button:not([type=button])"); btn.disabled = true;
+  const form = s.el.querySelector("form");
+  form.addEventListener("change", (e) => { if (e.target.name !== "up") return; form.querySelector("[data-uprow]").hidden = !e.target.checked; if (e.target.checked) { form.elements.class.value = "1. Klasse"; form.elements.upprice.focus(); } });
+  form.onsubmit = async (e) => {
+    e.preventDefault(); const f = new FormData(e.target), upp = String(f.get("upprice") || "").trim();
+    if (f.get("up") && upp === "") return toast("Preis des Upgrades eintragen.");
+    const price = String(f.get("price") || "").trim(), btn = e.target.querySelector("button:not([type=button])"); btn.disabled = true;
     try {
       await save([t.id], String(f.get("ticket") || "").trim(), String(f.get("class") || ""));
       const r = price === String(t.price ?? "") ? {} : price === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +price });
       if (r.error) throw new Error(r.error.message);
+      if (S.passesOk) await setUpgrade(t.traveled_on, f.get("up") ? +upp : null);
     } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
     s.close(); toast("Gespeichert"); await load();
   };

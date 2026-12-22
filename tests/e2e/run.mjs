@@ -116,6 +116,15 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
       log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
     }
+    if (p === "/rest/v1/passes") { // Pässe und Tages-Upgrades; ohne log.passes fehlt die Tabelle
+      if (!log.passes) return json(route, { code: "42P01", message: "relation \"public.passes\" does not exist" }, 404);
+      const id = u.searchParams.get("id");
+      if (m === "GET") return json(route, log.passes);
+      if (m === "DELETE") { log.posts.push(["pass-delete", id]); log.passes = log.passes.filter((x) => `eq.${x.id}` !== id); return route.fulfill({ status: 204, headers: CORS }); }
+      const b = JSON.parse(req.postData()); log.posts.push(["pass", b]);
+      if (m === "POST") { const row = { ...b, id: 400 + log.posts.length, user_id: ME }; log.passes.push(row); return json(route, [row], 201); }
+      const row = log.passes.find((x) => `eq.${x.id}` === id); Object.assign(row, b); return json(route, [row]);
+    }
     if (p === "/rest/v1/plans") { // gespeicherte Reisen; ohne log.plans fehlt die Tabelle
       if (!log.plans) return json(route, { code: "42P01", message: "relation \"public.plans\" does not exist" }, 404);
       if (m === "GET") return json(route, log.plans);
@@ -2551,6 +2560,27 @@ await test("Billett auswählen: bei einer Fahrt, für viele auf einmal, im Check
   await page.goto(BASE + "#/fahrt/91"); await page.click("[data-ticket]"); await page.selectOption(".sheet [data-tk]", "*"); await page.fill(".sheet [name=ticket]", "Interrail"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => /Interrail/.test(document.querySelector(".t-fare")?.textContent || "") && !document.querySelector(".sheet")); ok((await page.textContent(".t-fare")).includes("Preis eintragen"));
   await page.click("[data-ticket]"); await page.selectOption(".sheet [data-tk]", "GA"); await page.selectOption(".sheet [name=class]", "1. Klasse"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => /Klassenwechsel in die 1\. KlasseCHF 19\.00/.test(document.querySelector(".t-fare")?.textContent.replace(/\s+/g, " ").replace(/ CHF/g, "CHF") || "")); await tick(400); await shot(page, "86-klassenwechsel");
   await page.goto(BASE + "#/fahrt/93"); await page.waitForSelector(".t-head"); eq(await page.locator("[data-ticket]").count(), 0, "fremde Fahrt"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Pässe: Tages-Upgrade zählt einmal pro Tag, Interrail mit Reisetagen und Kosten", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.passes = [];
+  const R = (id, on, h, details, to = "Bern") => mk({ id, category: "S", train: "S 5", from_station: "Rapperswil", to_station: to, stops: [], traveled_on: on, dep: `${on}T${h}:00:00Z`, arr: `${on}T${h}:50:00Z`, details });
+  const G = { ticket: "GA", class: "1. Klasse" }, I = { ticket: "Interrail", class: "1. Klasse" };
+  log.trips.splice(0, log.trips.length, R(90, "2026-12-01", "08", G), R(91, "2026-12-01", "14", G), R(92, "2026-12-03", "08", I, "Paris"), R(93, "2026-12-03", "12", I, "Lyon"), R(94, "2026-12-05", "08", I, "Paris"));
+  await page.goto(BASE + "#/ich"); await page.evaluate(() => localStorage.setItem("komp-fares", JSON.stringify({ "rapperswil>bern:rail": { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() } })));
+  await page.goto(BASE + "#/fahrt/90"); await page.reload(); await page.waitForFunction(() => /Klassenwechsel/.test(document.querySelector(".t-fare")?.textContent || ""));
+  await page.click("[data-ticket]"); ok(!(await page.isVisible("#tk-up"))); await page.check(".sheet [name=up]"); ok(await page.isVisible("#tk-up")); await page.click(".sheet form > .btn"); ok(await page.isVisible("#tk-up"), "ohne Preis bleibt das Fenster offen");
+  await page.fill("#tk-up", "33"); await tick(400); await shot(page, "87-upgrade"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet") && /33\.00 für den Tag/.test(document.querySelector(".t-fare").textContent));
+  const b = log.posts.find((p) => p[0] === "pass")[1]; eq([b.kind, b.price, b.starts_on, b.ends_on], ["upgrade", 33, "2026-12-01", "2026-12-01"]); ok(!(await page.textContent(".t-fare")).includes("Klassenwechsel")); await shot(page, "87-fahrt-upgrade");
+  await page.goto(BASE + "#/fahrt/91"); await page.waitForFunction(() => /33\.00 für den Tag/.test(document.querySelector(".t-fare")?.textContent || ""));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-pass"); eq(await page.textContent(".p-chf"), "CHF 143"); ok((await page.textContent(".p-pass")).includes("3 Fahrten mit Interrail ohne Pass"));
+  await page.click("[data-passadd]"); eq([await page.inputValue("#pa-name"), await page.inputValue("#pa-days"), await page.inputValue("#pa-from"), await page.inputValue("#pa-to")], ["Interrail", "2", "2026-12-03", "2026-12-05"]);
+  await page.fill("#pa-price", "300"); await page.fill("#pa-days", "4"); await page.selectOption("#pa-class", "1. Klasse"); await page.click('[data-months="2"]'); eq(await page.inputValue("#pa-to"), "2027-02-02"); await tick(400); await shot(page, "87-pass"); await page.click(".sheet form > .btn");
+  await page.waitForFunction(() => /2 von 4 Reisetagen gebraucht · 3 Fahrten/.test(document.querySelector(".p-pass").textContent)); const t = await page.textContent(".p-pass"); ok(t.includes("CHF 150.00") && t.includes("CHF 100.00"), t); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "87-ich-pass");
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
+  await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => /Interrail, pro Fahrt.*100\.00.*2 von 4/s.test(document.querySelector(".t-fare")?.textContent || ""));
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-ticket]"); await page.click("[data-ticket]"); await page.uncheck(".sheet [name=up]"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet")); eq(log.passes.map((p) => p.kind), ["pass"]);
+  eq(log.errors, []); await ctx.close();
 });
 
 await browser.close(); server.close();

@@ -17,6 +17,8 @@ import { worthOf, francs } from "../lib/worth.js";
 import { known, fillPrices, retryFailed, quotaSpent } from "../worth.js";
 import { ticketOf, ticketName } from "../lib/tickets.js";
 import { editManyTickets } from "../ticketpick.js";
+import { myPasses, passCard, editPass } from "../passes.js";
+import { spent } from "../lib/passes.js";
 import { aboCard, bindAbos } from "../abocard.js";
 
 let year = "";
@@ -61,7 +63,7 @@ function moreNumbers(s, isMe) {
   const k = (v, unit, label) => html`<div class="kpi"><b>${v}${unit ? html`<small> ${unit}</small>` : ""}</b><span>${label}</span></div>`;
   return html`<div class="kpis">
     ${k(num(s.min / 60, 1), "h", "Unterwegs")}${k(num(s.vehicles.length), "", s.vehicles.length === 1 ? "Fahrzeug" : "Fahrzeuge")}${k(num(s.stations.length), "", s.stations.length === 1 ? "Bahnhof" : "Bahnhöfe")}
-    ${k(num(s.delay), "Min.", "Verspätung total")}${k(num(s.streak), s.streak === 1 ? "Tag" : "Tage", "Längste Serie")}${isMe ? k(num(s.price), "CHF", "Ausgegeben") : k(num(s.operators.length), "", "Betreiber")}</div>`;
+    ${k(num(s.delay), "Min.", "Verspätung total")}${k(num(s.streak), s.streak === 1 ? "Tag" : "Tage", "Längste Serie")}${isMe ? k(num(s.price + spent(myPasses(), year)), "CHF", "Ausgegeben") : k(num(s.operators.length), "", "Betreiber")}</div>`;
 }
 
 // Eingeklappte Teile (Abschnitte, «Alle Abzeichen») und aufgeklappte Toplisten bleiben beim Neuzeichnen so, wie man sie gelassen hat
@@ -123,14 +125,14 @@ const emptyMe = () => html`<div class="card">${emptyBox(html`<b class="e-t">Noch
 let worthOn = false, worthState = ""; // worthOn: ohne Abo erst auf Tipp rechnen; worthState: "" | "run" | "err"
 const aboName = (a) => (a.ga ? "Dein GA hat" : a.ht && !a.night && !a.routes.length ? "Dein Halbtax hat" : a.night && !a.ht && !a.routes.length ? "Dein GA Night hat" : a.routes.length === 1 && !a.ht && !a.night ? "Dein Strecken-Abo hat" : "Deine Abos haben");
 function worthBox(T) {
-  const a = myAbos(), tick = T.some(ticketOf), abo = hasAbo(a) || tick, w = worthOf(T, a, known), when = year ? ` ${year}` : "";
+  const a = myAbos(), tick = T.some(ticketOf), abo = hasAbo(a) || tick, w = worthOf(T, a, known, myPasses()), when = year ? ` ${year}` : "";
   if (!T.length) return "";
   if (!abo && !worthOn && !w.trips) return html`<div class="card p-worth" data-worth><b>Was hätten deine Fahrten gekostet?</b><p class="mu">Rechnet den Preis aller deiner Fahrten als Einzelbillette aus.</p><button class="btn s sm" data-worthgo>Ausrechnen</button> ${html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>`}</div>`;
-  const left = w.todo.length, saved = Math.max(0, w.full - w.pay), assign = html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>`;
+  const left = w.todo.length, saved = Math.max(0, w.full - w.pay), assign = html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>${S.passesOk && !passCard() ? html` <button class="btn s sm" data-passadd>Pass hinzufügen</button>` : ""}`;
   return html`<div class="card p-worth" data-worth>
     ${w.trips ? html`<div class="mu">${abo ? `${tick ? "Deine Abos und Billette haben" : aboName(a)} dir${when}${left ? " bisher" : ""} gespart` : `Deine Fahrten${when} als Einzelbillette`}</div><div class="p-chf">CHF ${francs(abo ? saved : w.full)}</div>
       <p class="mu">${abo ? `Ohne Abo: CHF ${francs(w.full)}${w.pay ? ` · bezahlt: CHF ${francs(w.pay)}` : ""}` : `Mit Halbtax: CHF ${francs(w.half)}`}</p>` : html`<b>Preise deiner Fahrten</b>`}
-    <p class="mu">${w.trips} von ${w.total} Fahrten gerechnet${left ? "" : w.none ? ` · ${w.none} ohne Preis (zum Beispiel Ausland)` : ""}${w.open ? ` · bei ${w.open} fehlt dein bezahlter Preis (Tageskarte, Sparbillett)` : ""}</p>
+    <p class="mu">${w.trips} von ${w.total} Fahrten gerechnet${left ? "" : w.none ? ` · ${w.none} ohne Preis (zum Beispiel Ausland)` : ""}${w.open ? ` · bei ${w.open} fehlt dein bezahlter Preis (Tageskarte, Sparbillett)` : ""}${w.pass ? ` · ${w.pass} mit Pass, siehe unten` : ""}</p>
     ${w.by.length > 1 || (w.by[0]?.[0]) ? html`<div class="p-by">${w.by.map(([k, n, x]) => html`<div class="row"><span class="grow ell">${k ? ticketName(k) : hasAbo(a) ? "Wie meine Abos" : "Ohne Angabe"}</span><span class="mu">${plural(n, "Fahrt", "Fahrten")} · CHF ${francs(Math.max(0, x))} gespart</span></div>`)}</div>` : ""}
     ${left ? (worthState === "run" ? html`<div class="pbar" role="img" aria-label="${w.trips} von ${w.total}"><i style="width:${Math.round((w.trips + w.none) / w.total * 100)}%"></i></div><p class="mu">Wird ausgerechnet. Du kannst die App normal weiter benützen, auf anderen Seiten macht es Pause.</p>`
       : html`<p class="mu">${worthState === "err" ? "Der Preis-Dienst antwortet gerade nicht. " : ""}${left} ${left === 1 ? "Strecke fehlt" : "Strecken fehlen"} noch.${quotaSpent() ? " Für heute sind genug Preise geholt, morgen geht es weiter." : ""}</p>${quotaSpent() ? "" : html`<button class="btn s sm" data-worthgo>Weiter rechnen</button>`}`) : ""}
@@ -147,7 +149,7 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`${isMe ? html`${aboCard()}${worthBox(s.trips)}` : ""}<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`${isMe ? html`${aboCard()}${worthBox(s.trips)}${passCard()}` : ""}<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>
@@ -168,7 +170,7 @@ export function profileView(uid, isMe) {
   async function worth(main) {
     if (!isMe || gone || mineRuns || !(hasAbo(myAbos()) || worthOn || mine().some(ticketOf))) return;
     if (worthState === "run") return void setTimeout(() => worth(main), 1500); // eine frühere Seite hört gerade erst auf
-    const list = () => summarize(visibleTo(uid), year).trips, todo = () => worthOf(list(), myAbos(), known).todo;
+    const list = () => summarize(visibleTo(uid), year).trips, todo = () => worthOf(list(), myAbos(), known, myPasses()).todo;
     if (!todo().length || quotaSpent()) return;
     const show = () => { const el = main.querySelector("[data-worth]"); if (el) el.outerHTML = String(worthBox(list())); };
     worthState = "run"; mineRuns = true; show();
@@ -187,6 +189,8 @@ export function profileView(uid, isMe) {
       main.addEventListener("toggle", (e) => { const d = e.target; if (d.matches?.("details[data-sec]")) secOpen.set(d.dataset.sec, d.open); }, true);
       main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
+        if (e.target.closest("[data-passadd]")) return editPass();
+        const pe = e.target.closest("[data-passedit]"); if (pe) return editPass(+pe.dataset.passedit);
         if (e.target.closest("[data-manytickets]")) return editManyTickets(year);
         if (e.target.closest("[data-worthgo]")) { worthOn = true; retryFailed(); return worth(main); }
         if (e.target.closest("[data-editprofile]")) return editProfile();

@@ -9,7 +9,7 @@ const T = (ticket, o = {}) => ({ id: ++n, from_station: "A", to_station: "B", de
 const E = { f: [20, 10, 34, 17], ids: [1, 2], m: 0 }, GA = cleanAbos({ ga: true }), NO = cleanAbos(null);
 
 test("Billett-Art, auch für frei getippte Texte", () => {
-  assert.deepEqual(TICKETS.map(([k]) => ticketKind(k)), ["", "ga", "ga", "half", "full", "free", "free", "free", "own", "own", "free"]);
+  assert.deepEqual(TICKETS.map(([k]) => ticketKind(k)), ["", "ga", "ga", "half", "full", "free", "free", "free", "own", "own", "own", "free"]);
   assert.deepEqual(["GA 2. Klasse", "GA FVP", "Baden-Württemberg-Ticket", "Halbtax", "Spartageskarte Halbtax", "Einzelbillett"].map(ticketKind), ["ga", "ga", "own", "half", "own", "full"]);
   assert.equal(ticketName("Halbtax"), "Billett mit Halbtax"); assert.equal(ticketName("Interrail"), "Interrail");
 });
