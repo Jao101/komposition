@@ -9,7 +9,7 @@ import { hm, arrTz, localInput, lineNo } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
-import { connectionsAt, CONN_TEXT, nextTrip, connStatus, needMin, needTrip } from "../lib/connections.js";
+import { connectionsAt, CONN_TEXT, nextTrip, connStatus, needMin, needTrip, walkTo } from "../lib/connections.js";
 import { umData, umLoad } from "../umsteig.js";
 import { lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
@@ -64,14 +64,16 @@ export function liveView(id) {
     if (conn.busy || (Date.now() - conn.at < 12e4 && Math.abs(arr - conn.arr) < 3 * 6e4)) return false;
     conn.busy = true; conn.at = Date.now(); conn.arr = arr;
     try {
-      conn.st ||= (await searchStations(x.to_station))[0] || null;
+      await umLoad();
+      const w = walkTo(umData(), x.to_station); // Bus- oder Tramhaltestelle: Züge am Bahnhof daneben
+      conn.walk = w; conn.st ||= w ? { id: w.id, name: w.name } : (await searchStations(x.to_station))[0] || null;
       if (conn.st) conn.board = await stationboard(conn.st.id, localInput(arr - 2 * 6e4, conn.st.tz || arrTz(x) || "Europe/Zurich"), "train", conn.st.tz || "");
     } catch { /* offline: alte Liste bleibt */ } finally { conn.busy = false; }
     return true;
   }
   // Gewählter Anschluss (eingecheckte Folgefahrt) mit echter Umsteigezeit
   const myConn = (x, arr, track) => {
-    const n = nextTrip(x, S.trips); if (!n?.dep) return null;
+    const n = nextTrip(x, S.trips, umData()); if (!n?.dep) return null;
     const r0 = liveStops[n.id]?.[0], d = Math.max(0, r0?.d ?? 0), dep = Date.parse(n.dep) + d * 6e4;
     const plan = Math.floor((Date.parse(n.dep) - Date.parse(x.arr)) / 6e4), buf = Math.floor((dep - arr) / 6e4), need = needTrip(umData(), x, n, track, r0?.pl);
     return { n, d, dep, buf, need, pl: r0?.pl || null, plChg: r0?.pl && r0?.plPlan && r0.pl !== r0.plPlan ? r0.plPlan : null, s: liveInfo[n.id]?.cancelled ? "weg" : connStatus(buf, Number.isFinite(plan) ? plan : 5, need), cancelled: !!liveInfo[n.id]?.cancelled };
@@ -82,8 +84,9 @@ export function liveView(id) {
   // Anschlüsse am Ziel: { sum, body } oder null
   const connInfo = (x, arr, now, track) => {
     if (!conn.board) return conn.st === null && conn.at ? null : { sum: html`<span class="mu">Wird geladen…</span>`, body: html`<div class="mu">Wird geladen…</div>` };
-    const usual = count(S.trips.filter((o) => o.user_id === x.user_id && o.id !== x.id && o.from_station === x.to_station && o.to_station !== x.from_station).map((o) => o.to_station)).map(([n]) => n).slice(0, 5);
-    const L = connectionsAt(conn.board, { arr, train: x.train, now, usual, data: umData(), station: x.to_station, track }), z = arrTz(x);
+    const w = conn.walk, at = w ? w.name : x.to_station;
+    const usual = count(S.trips.filter((o) => o.user_id === x.user_id && o.id !== x.id && o.from_station === at && o.to_station !== x.from_station).map((o) => o.to_station)).map(([n]) => n).slice(0, 5);
+    const L = connectionsAt(conn.board, { arr, train: w ? "" : x.train, now, usual, data: umData(), station: at, track, walk: w?.min }), z = arrTz(x);
     if (!L.length) return null;
     const favs = L.filter((c) => c.fav).slice(0, 3), others = L.filter((c) => !favs.includes(c)), safe = others.map((c, i) => (c.state === "ok" ? i + 1 : 0)).filter(Boolean),
       shown = connAll ? others : others.slice(0, Math.max(8, safe[2] || safe.at(-1) || 0)); // mindestens 8, und so weit, dass drei sicher erreichbare dabei sind
@@ -92,7 +95,7 @@ export function liveView(id) {
       ${lineBadge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" })}<div class="grow ell"><b>${c.j.to}</b><div class="mu${c.same ? "" : " ell"}">Gleis ${c.j.stop.platform || "–"} · ${c.buf} Min. Zeit${c.same ? " · gleicher Perron" : ""}${c.fav && c.fav !== c.j.to ? ` · hält in ${c.fav}` : ""}</div></div>
       <div class="right"><b>${hm(c.j.stop.departure, z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`;
     const sum = nx ? html`${good.length} erreichbar · <span class="mu">${nx.j.to} ${hm(nx.j.stop.departure, z)}</span>` : html`<span class="bad">keiner sicher erreichbar</span>`;
-    return { sum, body: html`<div class="mu" style="margin-bottom:4px">Ab ${x.to_station}. Umsteigen dauert hier etwa ${needMin(umData(), x.to_station)} Min.${needMin(umData(), x.to_station) > 2 ? ", am gleichen Perron 2" : ""}.</div>${favs.length ? html`<div class="sec">Deine Strecken</div><div class="list">${favs.map(row)}</div>${shown.length ? html`<div class="sec">Weitere</div>` : ""}` : ""}<div class="list">${shown.map(row)}</div>
+    return { sum, body: html`<div class="mu" style="margin-bottom:4px">${w ? html`Züge ab ${at}, etwa ${w.min} Min. zu Fuss von deiner Haltestelle.` : html`Ab ${at}. Umsteigen dauert hier etwa ${needMin(umData(), at)} Min.${needMin(umData(), at) > 2 ? ", am gleichen Perron 2" : ""}.`}</div>${favs.length ? html`<div class="sec">Deine Strecken</div><div class="list">${favs.map(row)}</div>${shown.length ? html`<div class="sec">Weitere</div>` : ""}` : ""}<div class="list">${shown.map(row)}</div>
       ${others.length > shown.length ? html`<button class="btn q sm" data-cnall>${others.length - shown.length} weitere anzeigen</button>` : ""}
       <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div>` };
   };
@@ -152,7 +155,7 @@ export function liveView(id) {
   const connList = () => { // gleiche Rechnung wie in connInfo
     const x = t(); if (!x || !conn.board) return [];
     const p = progressOf(x, Date.now(), gpsOf(x));
-    return connectionsAt(conn.board, { arr: p.eta.at(-1), train: x.train, data: umData(), station: x.to_station, track: p.platforms.at(-1) });
+    return connectionsAt(conn.board, { arr: p.eta.at(-1), train: conn.walk ? "" : x.train, data: umData(), station: conn.walk?.name || x.to_station, track: p.platforms.at(-1), walk: conn.walk?.min });
   };
   const t = () => tripById(id);
   const gpsOf = (x) => {
@@ -266,7 +269,7 @@ export function liveView(id) {
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
     // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
     const nx = own && activePlan(myPlans(), now), planHere = nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station });
-    const foot = html`${own ? exitCard(x) : ""}${planHere ? planCard(now) : ""}<div class="lv-acts">${own ? html`<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
+    const foot = html`${own ? exitCard(x) : ""}${planHere ? planCard(now) : ""}<div class="lv-acts">${own ? html`${walkTo(umData(), x.to_station) ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${walkTo(umData(), x.to_station).name}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 
@@ -353,7 +356,7 @@ export function liveView(id) {
         loadFz(x).then((ch) => ch && !stop && paint0());
         umLoad().then((ch) => ch && !stop && paint0());
         accLoad().then((ch) => ch && !stop && paint0());
-        const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0, 3e4); // Live-Daten des Anschlusses
+        const nx = x.user_id === S.me.id && nextTrip(x, S.trips, umData()); if (nx) refreshDelay(nx, paint0, 3e4); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
         if (Date.now() - locsAt > 3e4) { locsAt = Date.now(); locs = await livePositions().catch(() => locs); } // Echtzeit unten; das hier nur zur Sicherheit
         if (!stop) paint0();
@@ -371,17 +374,20 @@ export function liveView(id) {
         if (fs) { fz.sel = +fs.dataset.fzs; fz.car = null; return paint0(); }
         if (car) { fz.car = fz.car === +car.dataset.car ? null : +car.dataset.car; return paint0(); }
         const x = t();
-        if (e.target.closest("[data-cont]") && x) { // Umsteigen: Check-in ab dem Ziel, Abfahrten ab der (echten) Ankunft
+        const cont = e.target.closest("[data-cont]");
+        if (cont && x) { // Umsteigen: Check-in ab dem Ziel, Abfahrten ab der (echten) Ankunft
           const arr = progressOf(x, Date.now(), gpsOf(x)).eta.at(-1);
-          try { sessionStorage.setItem("komp-ck", JSON.stringify({ st: x.to_station, prev: x.id, when: localInput(Number.isFinite(arr) ? arr : Date.parse(x.arr), arrTz(x) || "Europe/Zurich") })); } catch { /* privat */ }
-          location.hash = "#/checkin/" + encodeURIComponent(x.to_station);
+          const w = cont.dataset.cont === "zug" ? walkTo(umData(), x.to_station) : null, st = w?.name || x.to_station;
+          try { sessionStorage.setItem("komp-ck", JSON.stringify({ st, prev: x.id, ...(w ? { mode: "rail" } : {}), when: localInput(Number.isFinite(arr) ? arr : Date.parse(x.arr), arrTz(x) || "Europe/Zurich") })); } catch { /* privat */ }
+          location.hash = "#/checkin/" + encodeURIComponent(st);
           return;
         }
         const b = e.target.closest("[data-cn]"); if (!b || !x) return;
         const c = connList().find((c) => c.key === b.dataset.cn); if (!c) return;
         // Check-in mit dieser Abfahrt vorbereiten (Umsteigen: gleiche Kette wie «Weiter ab …»)
-        try { sessionStorage.setItem("komp-ck", JSON.stringify({ st: x.to_station, prev: x.id, when: localInput(c.j.stop.departure, conn.st?.tz || arrTz(x) || "Europe/Zurich"), dep: c.j.stop.departure, name: c.j.name, to: c.j.to })); } catch { /* privat */ }
-        location.hash = "#/checkin/" + encodeURIComponent(x.to_station);
+        const st = conn.walk?.name || x.to_station;
+        try { sessionStorage.setItem("komp-ck", JSON.stringify({ st, prev: x.id, ...(conn.walk ? { mode: "rail" } : {}), when: localInput(c.j.stop.departure, conn.st?.tz || arrTz(x) || "Europe/Zurich"), dep: c.j.stop.departure, name: c.j.name, to: c.j.to })); } catch { /* privat */ }
+        location.hash = "#/checkin/" + encodeURIComponent(st);
       });
       // Standorte der anderen in Echtzeit (sobald gesendet), mit Tempo aus den letzten zwei Punkten
       const offRt = subscribeLive((r) => {

@@ -24,6 +24,8 @@ import { isActive } from "../live.js";
 import { planCard } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { matchLeg } from "../lib/plans.js";
+import { walkTo } from "../lib/connections.js";
+import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
 import { trwlLinked, mirrorOn, mirrorTrip } from "../traewelling.js";
 
@@ -73,7 +75,9 @@ export function checkinView(preStation, opts = {}) {
     const last = mine().filter((t) => t.arr).sort((a, b) => +new Date(b.arr) - +new Date(a.arr))[0];
     return last && Date.now() - new Date(last.arr) < 3 * 36e5 && Date.now() - new Date(last.arr) > -36e5 ? last : null;
   }
-  const transferCard = (t) => html`<button class="card ck-transfer" data-transfer="${t.id}"><div class="grow"><div class="mu">Umsteigen</div><b>Weiter ab ${t.to_station}</b></div><span class="chev">›</span></button>`;
+  // Haltestelle neben einem Bahnhof: dort gleich die Züge anbieten
+  const walkCard = (t) => { const w = walkTo(umData(), t.to_station); return w ? html`<button class="card ck-transfer" data-transfer="${t.id}" data-walk="${w.name}"><div class="grow"><div class="mu">${w.min} Min. zu Fuss</div><b>Weiter mit dem Zug ab ${w.name}</b></div><span class="chev">›</span></button>` : ""; };
+  const transferCard = (t) => html`<button class="card ck-transfer" data-transfer="${t.id}"><div class="grow"><div class="mu">Umsteigen</div><b>Weiter ab ${t.to_station}</b></div><span class="chev">›</span></button>${walkCard(t)}`;
   function start() {
     const my = mine(), T = transfer();
     const recent = count(my.flatMap((t) => [t.from_station, t.to_station])).slice(0, 4).map(([n]) => n);
@@ -650,7 +654,7 @@ export function checkinView(preStation, opts = {}) {
         else if (d.ride !== undefined) ridePick(+d.ride);
         else if (d.rideat !== undefined) { const r = ck.ride; if (r?.stops) rideAt(r.cands[r.pick], r.stops[+d.rideat]); }
         else if (d.nearall !== undefined) { ck.group = nearGroup(ck.near); ck.st = ck.group[0]; ck.boardSt = null; ck.err = null; loadBoard(); }
-        else if (d.transfer) { const t = S.trips.find((t) => t.id == d.transfer); ck.prev = t.id; ck.when = t.arr ? localInput(t.arr, arrTz(t)) : ""; ck.to = ""; ck.hint = null; ck.whenOpen = false; ck.err = null; pick(t.to_station); }
+        else if (d.transfer) { const t = S.trips.find((t) => t.id == d.transfer); ck.prev = t.id; ck.when = t.arr ? localInput(t.arr, arrTz(t)) : ""; ck.to = ""; ck.hint = null; ck.whenOpen = false; ck.err = null; if (d.walk) ck.mode = "rail"; pick(d.walk || t.to_station); }
         else if (d.manual !== undefined) { cancelGps(); ck.manual = true; go("confirm"); }
         else if (d.back !== undefined) back();
         else if (d.gostep) go(d.gostep);
@@ -689,6 +693,7 @@ export function checkinView(preStation, opts = {}) {
         if (id === "wdate" || id === "wtime") { ck.when = joinWhen(el("#wdate").value, el("#wtime").value, ck.st?.tz); loadBoard(); }
       });
       document.addEventListener("keydown", onKey);
+      umLoad().then((ch) => ch && main.isConnected && this.refresh?.()); // Fusswege für «Weiter mit dem Zug»
       // Von der Live-Seite (Anschluss gewählt): Abfahrt gleich auswählen
       let pre = null; try { pre = JSON.parse(sessionStorage.getItem("komp-ck") || "null"); sessionStorage.removeItem("komp-ck"); } catch { /* privat */ }
       const late = sessionStorage.getItem("komposition-open-late");

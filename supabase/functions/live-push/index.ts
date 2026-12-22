@@ -55,7 +55,7 @@ Deno.serve(async () => {
     }
     cache.set(t.id, live); return live;
   };
-  // Umsteigezeiten pro Bahnhof aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
+  // Umsteigezeiten und Fusswege aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
   let umP: Promise<unknown> | null = null;
   const umOf = () => umP ??= fetch('https://jao101.github.io/komposition/data/umsteig.json', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // Alternativen, wenn der Anschluss weg ist: nächste Abfahrten ab dem Umsteigehalt, die am Ziel der Folgefahrt halten
@@ -81,7 +81,7 @@ Deno.serve(async () => {
     checked++;
     const { state, msgs } = liveEvents(t, live, prev ?? null, now);
     // Anschluss-Wächter: eingecheckte Folgefahrt, solange der Zubringer noch nicht da ist (höchstens 60 Min. voraus)
-    const n = nextTrip(t, all ?? []);
+    const n = nextTrip(t, all ?? [], (all ?? []).some((o) => o.user_id === t.user_id && o.id !== t.id) ? await umOf() : null);
     if (n && state.ae > now && state.ae - now < 60 * MIN) {
       const ln = await liveOf(n);
       if (ln) {
