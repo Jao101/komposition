@@ -27,7 +27,7 @@ import { matchLeg } from "../lib/plans.js";
 import { walkTo } from "../lib/connections.js";
 import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
-import { trwlLinked, mirrorOn, mirrorTrip } from "../traewelling.js";
+import { trwlLinked, mirrorOn, mirrorTrip, deleteStatus } from "../traewelling.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
 const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz)}T${t || localInput(Date.now(), tz).slice(11, 16)}`); // tz: Ortszeit des Bahnhofs
@@ -418,10 +418,13 @@ export function checkinView(preStation, opts = {}) {
       <div class="card"><div id="veh"></div></div><div class="card">${extra()}</div><button class="btn g" data-back>Abbrechen</button>${sendBar("Speichern")}</div>`;
   }
 
-  async function undo(id, trwl) {
+  // sent: laufender Check-in bei Träwelling (Nummer oder null). Der wird mit zurückgenommen.
+  async function undo(id, sent) {
     const { error } = await sb.from("trips").delete().eq("id", id); if (error) return toast(error.message);
     await load().catch(() => {}); if (/#\/(live|fahrt)\//.test(location.hash)) location.hash = "#/";
-    toast(trwl ? "Check-in gelöscht. Bei Träwelling bitte selber löschen." : "Check-in gelöscht");
+    let tid = null;
+    try { tid = await sent; if (tid) await deleteStatus(tid); } catch { return toast("Check-in gelöscht. Bei Träwelling hat es nicht geklappt, bitte dort selber löschen."); }
+    toast(tid ? "Check-in gelöscht, auch bei Träwelling" : "Check-in gelöscht");
   }
   async function send(btn, fast = false) { // fast: mit einem Tipp ab der Tafel, darum mit «Rückgängig»
     const g = (i) => el("#" + i)?.value?.trim() ?? "";
@@ -464,12 +467,13 @@ export function checkinView(preStation, opts = {}) {
         }
       }
       const r = await insertTrip(row, g("d-price")), plan = ck.plan;
-      if (toTrwl && r.id) toTraewelling(row, r.id); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
+      let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
+      if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) location.hash = "#/"; return; }
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
-      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", fast ? { label: "Rückgängig", fn: () => undo(r.id, toTrwl) } : undefined); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
+      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
       const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
       const h = here(); if (ck === my) reset();
@@ -734,15 +738,16 @@ export function checkinView(preStation, opts = {}) {
 }
 
 // Fahrt auch bei Träwelling einchecken; die Träwelling-ID wird gespeichert (der Umzug überspringt sie dann)
-async function toTraewelling(row, id) {
+async function toTraewelling(row, id, back) {
   const m = await mirrorTrip(row);
-  if (!m.ok) return toast({ there: "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt.", nostation: "Träwelling: Haltestelle dort nicht gefunden. Bitte dort von Hand einchecken.", logout: "Träwelling: Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden." }[m.why]
-    || "Träwelling: Einchecken hat nicht geklappt. Du kannst die Fahrt in den Einstellungen nachsenden.");
-  toast(m.how === "eigen" ? "Bei Träwelling als eigene Fahrt eingecheckt (Zug dort nicht gefunden)" : "Auch bei Träwelling eingecheckt");
-  if (!m.id) return;
+  if (!m.ok) { toast({ there: "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt.", nostation: "Träwelling: Haltestelle dort nicht gefunden. Bitte dort von Hand einchecken.", logout: "Träwelling: Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden." }[m.why]
+    || "Träwelling: Einchecken hat nicht geklappt. Du kannst die Fahrt in den Einstellungen nachsenden.", back); return null; }
+  toast(m.how === "eigen" ? "Bei Träwelling als eigene Fahrt eingecheckt (Zug dort nicht gefunden)" : "Auch bei Träwelling eingecheckt", back);
+  if (!m.id) return null;
   // Inzwischen kann die App oder der Server etwas ergänzt haben (Strecke, echte Ankunft): nur die Nummer dazuschreiben
   const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
   const local = () => mine().find((t) => t.id === id), details = { ...(data?.details || local()?.details || row.details || {}), trwl: m.id };
   const { error } = await sb.from("trips").update({ details }).eq("id", id);
   if (!error && local()) local().details = { ...local().details, trwl: m.id };
+  return m.id;
 }
