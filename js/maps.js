@@ -70,11 +70,12 @@ async function ensureOwn(t) {
   tried.add(t.id);
   const r = await calc(t);
   if (!r) return false;
-  const f = saveFields(t, r);
+  const now = mine().find((x) => x.id === t.id) || t; // inzwischen ergänzt (z. B. Träwelling-Nummer)? Nicht überschreiben
+  const f = saveFields({ ...t, details: now.details }, r);
   const { error } = await sb.from("trips").update(f).eq("id", t.id);
   if (error) return false;
   if (r.final) harvestRoute(t.id);
-  Object.assign(t, f); return true;
+  Object.assign(t, f); if (now !== t) Object.assign(now, f); return true;
 }
 export async function ensureRoutes(list, onOne) {
   // Einmal pro Gerät: alle fertigen Linien als Linienstücke ablegen (füllt die Tabelle mit den alten Fahrten)

@@ -1081,6 +1081,12 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
       const row = log.posts.filter((p) => p[0] === "trips").at(-1)[1];
       return J(r, { data: [{ tripId: "trip-ir32", line: { name: "IR 32", fahrtNr: row.train }, plannedWhen: row.dep, when: row.dep, cancelled: false }, { tripId: "other", line: { name: "S 5", fahrtNr: "1" }, plannedWhen: row.dep, when: row.dep }] });
     }
+    if (u.pathname === "/api/v1/trains/trip") {
+      const row = log.posts.filter((p) => p[0] === "trips").at(-1)[1], A = row.stops[0], B = row.stops.at(-1);
+      tw.trip = u.searchParams.get("hafasTripId"); tw.arr = new Date(Date.parse(row.arr) + 6e4).toISOString();
+      const h = (id, s, a, d) => ({ station: { id, name: s.n, latitude: s.c[0], longitude: s.c[1] }, arrivalPlanned: a, departurePlanned: d });
+      return J(r, { data: { stopovers: [h(111, A, null, row.dep), h(222, B, tw.arr, null)] } });
+    }
     if (u.pathname === "/api/v1/trains/checkin") { tw.checkin = JSON.parse(req.postData()); return J(r, { data: { status: { id: 777 } } }, 201); }
     return J(r, { message: "?" }, 404);
   });
@@ -1103,7 +1109,7 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
   await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   await page.waitForFunction(() => document.body.textContent.includes("Auch bei Träwelling eingecheckt"));
-  eq([tw.checkin.tripId, tw.checkin.lineName, tw.checkin.start, tw.checkin.visibility], ["trip-ir32", "IR 32", 11, 0]);
+  eq([tw.checkin.tripId, tw.checkin.lineName, tw.checkin.start, tw.checkin.destination, tw.checkin.arrival, tw.checkin.visibility], ["trip-ir32", "IR 32", 111, 222, tw.arr, 0], "Halte und Zeiten vom Träwelling-Zug");
   ok(tw.bearer.every((b) => b === "Bearer tok-1"), "Token mitgeschickt");
   await page.waitForFunction(() => true); await page.waitForTimeout(300);
   const patch = log.posts.find((p) => p[0] === "trips-patch"); ok(patch && patch[1].details.trwl === 777, "Träwelling-ID gespeichert");

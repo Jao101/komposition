@@ -736,8 +736,13 @@ export function checkinView(preStation, opts = {}) {
 // Fahrt auch bei Träwelling einchecken; die Träwelling-ID wird gespeichert (der Umzug überspringt sie dann)
 async function toTraewelling(row, id) {
   const m = await mirrorTrip(row);
-  if (m.ok) {
-    toast("Auch bei Träwelling eingecheckt");
-    if (m.id) { await sb.from("trips").update({ details: { ...(row.details || {}), trwl: m.id } }).eq("id", id); }
-  } else toast(m.why === "collision" ? "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt." : m.why === "nomatch" ? "Träwelling: Zug dort nicht gefunden. Bitte dort von Hand einchecken." : "Träwelling: Einchecken hat nicht geklappt.");
+  if (!m.ok) return toast({ there: "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt.", nostation: "Träwelling: Haltestelle dort nicht gefunden. Bitte dort von Hand einchecken.", logout: "Träwelling: Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden." }[m.why]
+    || "Träwelling: Einchecken hat nicht geklappt. Du kannst die Fahrt in den Einstellungen nachsenden.");
+  toast(m.how === "eigen" ? "Bei Träwelling als eigene Fahrt eingecheckt (Zug dort nicht gefunden)" : "Auch bei Träwelling eingecheckt");
+  if (!m.id) return;
+  // Inzwischen kann die App oder der Server etwas ergänzt haben (Strecke, echte Ankunft): nur die Nummer dazuschreiben
+  const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
+  const local = () => mine().find((t) => t.id === id), details = { ...(data?.details || local()?.details || row.details || {}), trwl: m.id };
+  const { error } = await sb.from("trips").update({ details }).eq("id", id);
+  if (!error && local()) local().details = { ...local().details, trwl: m.id };
 }

@@ -171,3 +171,31 @@ test("planPush: direkt bei Träwelling eingecheckt (Zeit anders) wird verknüpft
   assert.deepEqual(p.badTime.map((t) => t.id), [3]);
   assert.equal(p.there, 1);
 });
+
+import { departuresFor, journeyNo, legOnTrip } from "../../js/lib/trwl.js";
+
+test("Zugnummer aus der Fahrplan-ID, kurze Nummern sind Linien", () => {
+  assert.equal(journeyNo({ train: "15", details: { ojp: { j: "ch:1:sjyid:100001:19569-001" } } }), "19569");
+  assert.equal(journeyNo({ train: "880", details: { ojp: { j: "ch:1:sjyid:100637:plan:396843b4-2aee-4162-9bc9-359ae922e77a" } } }), "880");
+  assert.equal(journeyNo({ train: "5", details: {} }), "");
+});
+
+test("S-Bahn ohne Linie in details: per Zugnummer, sonst «S5», nie das Tram 5", () => {
+  const T = "2026-12-22T17:09:00Z", D = [dep("ir", "IR13", "3279", "2026-12-22T17:08:00Z"), dep("s15", "S15", "19569", T), dep("s5", "S5", "18568", T), dep("tram", "5", "32192", T)];
+  assert.equal(matchDeparture(D, { dep: T, category: "S", train: "15", details: { ojp: { j: "ch:1:sjyid:100001:19569-001" } } }).tripId, "s15");
+  assert.equal(matchDeparture(D, { dep: T, category: "S", train: "5", details: {} }).tripId, "s5");
+  assert.equal(matchDeparture(D, { dep: T, category: "T", train: "5", details: {} }).tripId, "tram");
+  assert.deepEqual(departuresFor(D, { dep: T, category: "S", train: "9", details: {} }), []);
+  const two = [dep("hin", "885", "85347", T), dep("her", "885", "85348", T)];
+  assert.deepEqual(departuresFor(two, { dep: T, category: "B", train: "885", details: {} }).map((d) => d.tripId), ["hin", "her"], "beide Richtungen: der Halt entscheidet");
+});
+
+test("Ein- und Ausstieg vom Träwelling-Zug nehmen, Gegenrichtung passt nicht", () => {
+  const st = (id, name, latitude, longitude, arrivalPlanned, departurePlanned) => ({ station: { id, name, latitude, longitude }, latitude, longitude, arrivalPlanned, departurePlanned });
+  const S = [st(1, "Zürich HB", 47.379, 8.539, "2026-12-22T17:08:00+00:00", "2026-12-22T17:09:00+00:00"), st(2, "Uster", 47.351, 8.718, "2026-12-22T17:23:00+00:00", "2026-12-22T17:24:00+00:00"), st(3, "Bubikon", 47.27, 8.824, "2026-12-22T17:36:00+00:00", null)];
+  const row = { dep: "2026-12-22T17:09:00Z", arr: "2026-12-22T17:35:00Z", from_station: "Zürich HB", to_station: "Bubikon", stops: [{ n: "Zürich HB", c: [47.37905, 8.5389] }, { n: "Bubikon", c: [47.27006, 8.82414] }] };
+  const L = legOnTrip(S, row);
+  assert.deepEqual([L.from.id, L.to.id, L.arrival], [1, 3, "2026-12-22T17:36:00+00:00"], "Planzeit von Träwelling");
+  assert.equal(legOnTrip(S.slice(0, 2), row), null);
+  assert.equal(legOnTrip([], row), null);
+});
