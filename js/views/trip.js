@@ -40,7 +40,7 @@ export function tripView(id) {
   const fareBox = () => {
     const x = t(); if (!x || x.user_id !== S.me.id) return "";
     const e = known(unitKey([x])), a = myAbos(), tk = ticketOf(x), c = e ? costOf(e, [x], a) : null, li = (k, v) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`;
-    const paid = x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
+    const paid = x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
     return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
       ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}</div>`;
   };
