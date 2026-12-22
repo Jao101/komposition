@@ -79,17 +79,17 @@ const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
 // Privatbahnen mit eigenen Hausnummern: [Bahn, Typ, Übername, Bereiche, "paar"?]. Name eines Fahrzeugs: «MGB ABeh 8/12 304».
 // «paar»: Züge aus zwei Triebwagen mit Doppelnummer (401/402), gezählt wird die ungerade. Quelle: Wikipedia (Dez. 2026), keine amtliche Liste.
 const PRIVAT = [
-  ["MGB", "ABeh 8/12", "Orion", [[301, 337]]], ["MGB", "ABDeh 4/10", "Komet", [[2011, 2014]]], ["MGB", "ABDeh 4/8", "Komet", [[2021, 2028]]], ["MGB", "BDSeh 4/8", "Zermatt Shuttle", [[2051, 2054]]], ["MGB", "HGe 4/4 II", "", [[1, 5], [101, 103], [106, 108]]],
-  ["MOB", "ABe 4/4", "", [[9301, 9306]]], ["MOB", "Be 4/4", "", [[5001, 5004], [9201, 9206]]], ["MOB", "Ge 4/4", "", [[8001, 8002], [8004, 8004]]], ["MOB", "GDe 4/4", "", [[6001, 6006]]],
+  ["MGB", "ABeh 8/12", "Orion", [[301, 337]]], ["MGB", "ABDeh 4/10", "Komet", [[2011, 2014]]], ["MGB", "ABDeh 4/8", "Komet", [[2021, 2028]]], ["MGB", "BDSeh 4/8", "Zermatt Shuttle", [[2051, 2054]]], ["MGB", "HGe 4/4 II", "", [[3, 5], [101, 109]]],
+  ["MOB", "ABe 4/4", "", [[9301, 9306]]], ["MOB", "Be 4/4", "", [[5001, 5004], [9201, 9206]]], ["MOB", "Ge 4/4", "", [[8001, 8002], [8004, 8004]]], ["MOB", "GDe 4/4", "", [[6002, 6003], [6005, 6006]]],
   ["MVR", "ABeh 2/6", "", [[7501, 7508]]], ["MVR", "Bhe 4/8", "", [[301, 305]]],
-  ["TPC", "Beh 2/6", "", [[541, 547]]], ["TPC", "ABe 4/8", "", [[471, 473]]], ["TPC", "Beh 4/8", "", [[91, 93], [591, 592]]], ["TPC", "BDe 4/4", "", [[401, 404]]], ["TPC", "BDeh 4/4", "", [[81, 83], [301, 302], [311, 313], [501, 503]]],
+  ["TPC", "Beh 2/6", "", [[541, 547]]], ["TPC", "ABe 4/8", "", [[471, 473]]], ["TPC", "Beh 4/8", "", [[91, 93], [591, 592]]], ["TPC", "BDeh 4/4", "", [[81, 83], [301, 302], [311, 313], [501, 503]]],
   ["TPF", "ABe 2/4 + Be 2/4", "", [[101, 110]]], ["TPF", "Be 4/4", "", [[121, 124]]],
   ["TMR", "Beh 4/8", "", [[71, 72], [91, 97]]], ["TMR", "BDeh 4/8", "", [[21, 22]]],
   ["MBC", "Be 4/4", "", [[31, 38]], "paar"], ["MBC", "Ge 4/4", "", [[21, 22]]],
   ["NStCM", "ABe 4/8", "", [[401, 420]], "paar"], ["LEB", "RBe 4/8", "", [[41, 50]]], ["LEB", "Be 4/8", "", [[61, 66], [71, 74]]],
   ["travys", "Be 4/4", "", [[3001, 3006]], "paar"], ["travys", "Be 2/6", "GTW", [[2000, 2001]]],
-  ["transN", "ABe 4/8", "", [[9, 10]]], ["transN", "BDe 4/4", "", [[6, 8]]], ["transN", "Be 4/8", "Littorail", [[31, 35]]],
-  ["CJ", "ABe 4/12", "", [[671, 675]]], ["CJ", "ABe 4/8", "", [[676, 676]]], ["CJ", "ABe 2/6", "GTW", [[631, 634]]], ["CJ", "BDe 4/4 II", "", [[611, 614]]], ["CJ", "Be 4/4", "", [[651, 651]]],
+  ["transN", "ABe 4/8", "", [[9, 10]]], ["transN", "Be 4/8", "Littorail", [[31, 35]]],
+  ["CJ", "ABe 4/12", "", [[671, 675]]], ["CJ", "ABe 4/8", "", [[676, 676]]], ["CJ", "ABe 2/6", "GTW", [[631, 634]]], ["CJ", "Be 4/4", "", [[651, 651]]],
   ["ASm", "Be 4/8", "Star", [[110, 115]]], ["ASm", "Be 2/6", "GTW", [[501, 507], [509, 513]]],
   ["AVA", "ABe 4/12", "Saphir", [[70, 74]]], ["AVA", "ABe 4/8", "Saphir II", [[41, 45]]], ["AVA", "ABe 4/8 WSB", "", [[28, 39]]], ["AVA", "ABe 4/8 BDB", "Diamant", [[5001, 5014]]], ["AVA", "Be 6/8", "Limmattalbahn", [[8001, 8008]]],
   ["AB", "ABe 4/8", "Frauenfeld–Wil", [[7001, 7005]]], ["AB", "BDeh 3/6", "Rorschach–Heiden", [[25, 25]]], ["AB", "ABDeh 2/4", "Rorschach–Heiden", [[23, 24]]], ["AB", "BDeh 1/2", "Rheineck–Walzenhausen", [[1, 1]]],
@@ -102,8 +102,12 @@ const PRIVAT = [
   ["PB", "Bhe 2/2", "", [[41, 48]]], ["RB", "Bhe 4/6", "", [[41, 46]]], ["RB", "BDhe 4/4", "", [[15, 15], [21, 22]]], ["MG", "Bhe 4/8", "", [[11, 14]]],
   ["BRB", "H 2/3", "Dampflok", [[2, 2], [5, 7], [12, 12], [14, 16]]], ["Dolderbahn", "Bhe 1/2", "", [[1, 2]]],
 ];
+// Ausgemustert: nicht mehr im Album, aber alte Fahrten behalten ihren Fahrzeugnamen. Gleicher Aufbau wie PRIVAT.
+const EHEMALS = [
+  ["MGB", "HGe 4/4 II", "", [[1, 2]]], ["MOB", "GDe 4/4", "", [[6001, 6001], [6004, 6004]]], ["TPC", "BDe 4/4", "", [[401, 404]]], ["transN", "BDe 4/4", "", [[6, 8]]], ["CJ", "BDe 4/4 II", "", [[611, 614]]],
+];
 // Zeilen für LOCAL: [Typ der Formation, von, bis, Name, Übername, Bahn, "paar"?, Typ]
-const PRIV_ROWS = PRIVAT.flatMap(([bahn, typ, nick, R, pair]) => R.map(([a, b]) => [null, a, b, `${bahn} ${typ}`, nick, bahn, pair, typ]));
+const PRIV_ROWS = [...PRIVAT, ...EHEMALS].flatMap(([bahn, typ, nick, R, pair]) => R.map(([a, b]) => [null, a, b, `${bahn} ${typ}`, nick, bahn, pair, typ]));
 // Schmalspur und Seilbahn nach Hausnummer: [Typ der Formation oder null, von, bis, Name, Kurzname, Bahn].
 // RhB: allgemein bekannte Bereiche, Triebzüge haben 5-stellige Wagennummern (31065 = Wagen 0 von Zug 3165); Typ des Endwagens egal.
 // Mit «Bahn» gilt ein Bereich nur, wenn der Betreiber bekannt ist (gleiche Nummern gibt es bei mehreren Bahnen).
@@ -112,7 +116,7 @@ const LOCAL = [
   ["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 653, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3172, "ABe 4/16 Capricorn", "Capricorn"],
   [null, 3501, 3515, "ABe 8/12 Allegra", "Allegra"], ["Ge", 701, 707, "Ge 6/6 II"], ["ABe", 51, 56, "ABe 4/4 III"],
   [null, 1001, 1005, "ABe 4/12 Walzer", "Walzer", "AB"], [null, 4001, 4011, "ABe 8/12 Tango", "Tango", "AB"],
-  [null, 1, 16, "Be 4/10 Worbla", "Worbla", "RBS"], [null, 21, 34, "RABe 4/12 NExT", "NExT", "RBS"], [null, 62, 72, "Be 4/12 Seconda", "Seconda", "RBS"],
+  [null, 1, 17, "Be 4/10 Worbla", "Worbla", "RBS"], [null, 21, 34, "RABe 4/12 NExT", "NExT", "RBS"], [null, 62, 72, "Be 4/12 Seconda", "Seconda", "RBS"],
   [null, 1, 2, "Felseneggbahn Kabine", "Luftseilbahn Adliswil–Felsenegg", "SZU"],
   ...PRIV_ROWS,
 ];
@@ -221,7 +225,8 @@ export const busNr = (f, nr) => { const k = String(nr || "").replace(/\D/g, "");
 
 /**
  * Flottenalbum: [Name, Baureihe (Zahl = Normalspur «SSS NNN», Text = Name + Hausnummer), Nummernbereiche, Bahn].
- * Bereiche aus Wikipedia (Dez. 2026), keine amtliche Liste: einzelne Nummern können fehlen oder ausgemustert sein.
+ * Nur Fahrzeuge, die noch fahren (Stand Dez. 2026). Quellen: Flottenseiten der Bahnen (Thurbo, RBS, zb, TPF, transN, BLT, Brienz Rothorn Bahn),
+ * sonst Wikipedia und juergs.ch. Keine amtliche Liste. Ausgemusterte Privatbahn-Fahrzeuge stehen in EHEMALS.
  */
 export const FLEET = [
   ["KISS (RABe 511)", 511, [[1, 69], [101, 124]], "SBB"],
@@ -234,41 +239,38 @@ export const FLEET = [
   ["FLIRT (RABe 521)", 521, [[1, 30]], "SBB"],
   ["FLIRT (RABe 522)", 522, [[201, 232]], "SBB"],
   ["FLIRT (RABe 523)", 523, [[1, 73], [101, 114], [501, 511]], "SBB"],
-  ["FLIRT TILO (RABe 524)", 524, [[1, 19], [101, 117], [301, 305]], "SBB"],
-  ["Domino (RBDe 560)", 560, [[201, 234], [244, 244], [246, 246], [248, 273], [275, 275], [277, 293], [295, 303]], "SBB"],
+  ["FLIRT TILO (RABe 524)", 524, [[1, 19], [101, 117], [201, 204], [301, 301], [303, 314]], "SBB"],
+  ["Domino (RBDe 560)", 560, [[201, 212], [214, 234], [248, 268], [270, 273], [275, 275], [277, 293], [295, 303], [384, 385]], "SBB"],
   ["FLIRT Evo (RABe 531)", 531, [[1, 299]], "SBB", "offen"],
   ["FLIRT Evo (RABe 532)", 532, [[1, 299]], "SBB", "offen"],
   ["FLIRT Evo (RABe 533)", 533, [[1, 299]], "SBB", "offen"],
-  ["GTW Seetal (RABe 520)", 520, [[0, 16]], "SBB"],
+  ["GTW Seetal (RABe 520)", 520, [[1, 15]], "SBB"],
   ["Lok 2000 (Re 460)", 460, [[0, 118]], "SBB"],
   ["S-Bahn Zürich (Re 450)", 450, [[0, 24], [26, 66], [68, 69], [71, 114]], "SBB"],
   ["LION (Re 420)", 420, [[201, 230]], "SBB"],
   ["MIKA (RABe 528)", 528, [[101, 139], [201, 228]], "BLS"],
   ["MUTZ (RABe 515)", 515, [[1, 39]], "BLS"],
-  ["NINA (RABe 525)", 525, [[1, 30], [32, 38]], "BLS"],
+  ["NINA (RABe 525)", 525, [[1, 30], [32, 37]], "BLS"],
   ["Lötschberger (RABe 535)", 535, [[101, 125]], "BLS"],
-  ["NPZ (RBDe 565)", 565, [[721, 742]], "BLS"],
-  ["NPZ (RBDe 566)", 566, [[230, 242]], "BLS"],
-  ["Lok 2000 (Re 465)", 465, [[1, 18]], "BLS"],
+  ["Lok 2000 (Re 465)", 465, [[2, 3], [5, 9], [13, 18]], "BLS"],
   ["GTW (RABe 526)", 526, [[260, 265], [280, 286], [701, 708], [719, 805]], "Thurbo"],
+  ["GTW Seetaler (RABe 520)", 520, [[0, 0], [16, 16]], "Thurbo"],
   ["FLIRT Evo (RABe 531)", 531, [[401, 499]], "Thurbo", "offen"],
   ["FLIRT Evo (RABe 533)", 533, [[301, 399], [501, 599]], "Thurbo", "offen"],
   ["FLIRT (RABe 526.0)", 526, [[1, 13], [41, 63]], "SOB"],
   ["Traverso (RABe 526.1)", 526, [[101, 130]], "SOB"],
-  ["NPZ (RBDe 561)", 561, [[81, 84], [174, 174]], "SOB"],
   ["Be 552 (Uetlibergbahn)", 552, [[511, 516], [571, 575]], "SZU"],
   ["Re 456 (S4)", 456, [[542, 547]], "SZU"],
   ["Luftseilbahn Adliswil–Felsenegg", "Felseneggbahn Kabine", [[1, 2]], "SZU"],
   ["Allegra (ABe 8/12)", "ABe 8/12 Allegra", [[3501, 3515]], "RhB"],
   ["Allegra (ABe 4/16)", "ABe 4/16", [[3101, 3105]], "RhB"],
   ["Capricorn (ABe 4/16)", "ABe 4/16 Capricorn", [[3111, 3172]], "RhB"],
-  ["Ge 4/4 II", "Ge 4/4 II", [[611, 633]], "RhB"],
+  ["Ge 4/4 II", "Ge 4/4 II", [[611, 612], [614, 615], [617, 618], [620, 627], [629, 633]], "RhB"],
   ["Ge 4/4 III", "Ge 4/4 III", [[641, 653]], "RhB"],
-  ["ABe 4/4 III", "ABe 4/4 III", [[51, 56]], "RhB"],
   ["Walzer (ABe 4/12)", "ABe 4/12 Walzer", [[1001, 1005]], "AB"],
   ["Tango (ABe 8/12)", "ABe 8/12 Tango", [[4001, 4011]], "AB"],
-  ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 16]], "RBS"],
-  ["NExT (RABe 4/12)", "RABe 4/12 NExT", [[21, 34]], "RBS"],
+  ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 17]], "RBS"],
+  ["NExT (RABe 4/12)", "RABe 4/12 NExT", [[21, 31], [33, 34]], "RBS"],
   ["Seconda (Be 4/12)", "Be 4/12 Seconda", [[62, 72]], "RBS"],
   ["Adler (ABeh 150)", 150, [[1, 4]], "zb"],
   ["Fink (ABeh 160)", 160, [[1, 6]], "zb"],
@@ -276,12 +278,13 @@ export const FLEET = [
   ["Fink (ABeh 162)", 162, [[21, 30]], "zb"],
   ["HGe 4/4 II (HGe 101)", 101, [[961, 968]], "zb"],
   ["Spatz (ABe 130)", 130, [[1, 10]], "zb"],
+  ["Meiringen–Innertkirchen (Be 125)", 125, [[13, 13]], "zb"],
   ["FLIRT (RABe 527)", 527, [[191, 198]], "TPF"],
-  ["Domino (RBDe 560)", 560, [[235, 243], [245, 245], [247, 247]], "TPF"],
-  ["NPZ (RBDe 567)", 567, [[171, 173]], "TPF"],
+  ["Domino (RBDe 560)", 560, [[235, 247], [269, 269]], "TPF"],
   ["FLIRT Evo (RABe 533)", 533, [[701, 724]], "RegionAlps"],
-  ["Domino (RBDe 560)", 560, [[401, 416]], "RegionAlps"],
-  ["NINA (RABe 525)", 525, [[39, 41]], "RegionAlps"],
+  ["Domino (RBDe 560)", 560, [[401, 409], [411, 416]], "RegionAlps"],
+  ["NINA (RABe 525)", 525, [[38, 41]], "RegionAlps"],
+  ["NPZ (RBDe 567)", 567, [[181, 182]], "CJ"],
   ["FLIRT (RABe 527)", 527, [[331, 333]], "transN"],
   ["FLIRT (RABe 523)", 523, [[74, 77]], "transN"],
   ...PRIVAT.map(([bahn, typ, nick, R, pair]) => [nick ? `${nick} (${typ})` : typ, `${bahn} ${typ}`, R, bahn, pair]),

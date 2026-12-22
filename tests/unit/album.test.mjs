@@ -56,3 +56,9 @@ test("FLIRT Evo: Nummer eintippen, nur im Bereich der Bahn", () => {
 test("Bahn aus dem Betreiber: Kürzel und ganze Namen", () => {
   for (const [op, g] of [["Montreux-Berner Oberland-Bahn", "MOB"], ["Berner Oberland-Bahnen", "BOB"], ["Transports publics neuchâtelois", "transN"], ["Transports publics fribourgeois", "TPF"], ["TMR", "TMR"], ["RegionAlps", "RegionAlps"], ["ASm", "ASm"], ["THURBO", "Thurbo"], ["ZB", "zb"], ["SBB", "SBB"], ["VBZ", ""], ["Basler Verkehrsbetriebe", ""], ["Südbadenbus", ""], ["DB Regio AG, Regio Südwest", ""], ["SNCF", ""]]) assert.equal(fleetGroupOf(op), g, op);
 });
+test("Nur aktive Fahrzeuge: Ausgemustertes hat keine Karte, behält aber seinen Namen", () => {
+  for (const n of ["565 731", "566 241", "561 081", "567 171", "560 213", "560 410", "524 302", "465 001", "Ge 4/4 II 628", "ABe 4/4 III 54", "RABe 4/12 NExT 32", "MOB GDe 4/4 6001"]) { assert.equal(cardOfNr(n), null, n); assert.ok(typeOf(n), n); }
+  assert.equal(normNr("402", "TPC"), "TPC BDe 4/4 402"); assert.equal(cardOfNr("TPC BDe 4/4 402"), null); assert.equal(normNr("6004", "MOB"), "MOB GDe 4/4 6004");
+  assert.equal(name(cardOfNr("560 246")), "TPF Domino"); assert.equal(name(cardOfNr("520 016")), "Thurbo GTW Seetaler"); assert.equal(name(cardOfNr("525 038")), "RegionAlps NINA"); assert.equal(name(cardOfNr(normNr("17", "RBS"))), "RBS Worbla"); assert.equal(name(cardOfNr("125 013")), "zb Meiringen–Innertkirchen");
+  assert.equal(CARDS.find((c) => c.key === "thurbo-gtw-rabe-526").total, 108); // so viele nennt thurbo.ch (41 + 13 + 54)
+});
