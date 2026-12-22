@@ -608,6 +608,27 @@ await test("Live Schweiz (OJP): Gleisänderung, Halt fällt aus, Meldung, Versp�
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live: im Bus die Züge am Bahnhof nebenan (Fussweg), Tippen checkt ein", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => iso(m).slice(0, 17) + "00+00:00";
+  const stops = [st("Rüti ZH, Jonamarkt", 47.262, 8.856, iso(-4)), st("Rüti ZH, Bahnhof", 47.2602, 8.851, iso(6))];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, category: "B", train: "885", from_station: "Rüti ZH, Jonamarkt", to_station: "Rüti ZH, Bahnhof", dep: iso(-4), arr: iso(6), stops, route: stops.map((s) => s.c) }));
+  const row = (name, num, to, m) => ({ name, category: "S", number: num, operator: "11", to, stop: { departure: isoS(m), platform: "1", delay: 0, prognosis: {} },
+    passList: [{ station: { name: "Rüti ZH" }, arrival: null, departure: isoS(m), delay: 0, platform: "1" }, { station: { name: to }, arrival: isoS(m + 30), departure: null, delay: 0, platform: null }] });
+  log.ojp = { stationboard: [row("S 15", "15", "Verpasst", 7), row("S 5", "5", "Zug", 12), row("S 26", "26", "Winterthur", 20)] };
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector("[data-tab='conn']", { timeout: 8000 }); await page.click("[data-tab='conn']");
+  await page.waitForSelector(".lv-conn [data-cn]", { timeout: 8000 });
+  const txt = (await page.textContent(".lv-conn")).replace(/\s+/g, " ");
+  ok(txt.includes("Züge ab Rüti ZH, etwa 2 Min. zu Fuss") && !txt.includes("Verpasst") && txt.includes("Winterthur"), "Fussweg: " + txt);
+  eq(await page.locator(".lv-conn .cn-ok").count(), 2); await page.waitForTimeout(300); await shot(page, "47b-live-bus-zu-zug");
+  ok((await page.textContent("[data-cont='zug']")).includes("Weiter mit dem Zug ab Rüti ZH"));
+  await page.click(".lv-conn .cn-ok:has-text('Zug')"); await page.waitForSelector("[data-x]", { timeout: 8000 });
+  ok(decodeURIComponent(await page.evaluate(() => location.hash)).endsWith("/Rüti ZH"), "Check-in ab dem Bahnhof");
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.previous_id, 21); eq(r.category, "S"); eq(r.to_station, "Zug");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Umsteigen)", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";

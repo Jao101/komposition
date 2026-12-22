@@ -1,11 +1,12 @@
-# Umsteigezeiten pro Bahnhof und Gleise am gleichen Perron → data/umsteig.json (für «Anschlüsse» auf der Live-Seite und live-push).
-# Quelle: opentransportdata.swiss, Fahrplan HRDF (Datei UMSTEIGB: Mindest-Umsteigezeit) und GTFS (stops.txt: Haltekanten).
+# Umsteigezeiten pro Bahnhof, Gleise am gleichen Perron und Fusswege von der Haltestelle zum Bahnhof → data/umsteig.json (für «Anschlüsse» auf der Live-Seite und live-push).
+# Quelle: opentransportdata.swiss, Fahrplan HRDF (UMSTEIGB: Mindest-Umsteigezeit, METABHF: Fusswege) und GTFS (stops.txt: Haltekanten).
 # Einmal im Jahr nach dem Fahrplanwechsel neu erzeugen:
-#   python3 -I scripts/umsteig.py hrdf.zip gtfs.zip data/umsteig.json
-# Format: { quelle, min: { "7": "zurichhb|…", … }, perron: { "zurichhb": "4/5,6/7,…" } }, Namen klein, ohne Akzente und Leerzeichen.
+#   python3 -I scripts/umsteig.py hrdf.zip gtfs.zip trains.json data/umsteig.json
+# trains.json (Branch trains-data) sagt, an welchen Bahnhöfen Züge halten.
+# Format: { quelle, min: { "7": "zurichhb|…", … }, perron: { "zurichhb": "4/5,6/7,…" }, fuss: { "8503121": ["Rüti ZH", "rutizhbahnhof:2|…"] } }, Namen klein, ohne Akzente und Leerzeichen.
 import collections, csv, io, json, re, sys, unicodedata, zipfile
 
-HRDF, GTFS, OUT = sys.argv[1:4]
+HRDF, GTFS, TRAINS, OUT = sys.argv[1:5]
 nn = lambda s: re.sub(r"[^a-z0-9]", "", "".join(c for c in unicodedata.normalize("NFD", s.lower()) if not unicodedata.combining(c)))
 
 need, h = {}, zipfile.ZipFile(HRDF)
@@ -26,9 +27,25 @@ for k, g in groups.items():
     P = sorted(tuple(sorted(v)) for v in g.values() if len(v) == 2 and max(v) - min(v) <= 2)
     if P and need[k] > 2: perron[k] = ",".join("/".join(map(str, p)) for p in P)
 
+# Fussweg Haltestelle → nächster Bahnhof mit Zügen (kürzester Weg, höchstens 20 Min.)
+hf = lambda n: io.TextIOWrapper(h.open(next(x for x in h.namelist() if x.split("/")[-1] == n)), "utf-8")
+names = {l[:7]: l[12:].split("$")[0].strip() for l in hf("BAHNHOF")}
+rail = {nn(s[0]) for s in json.load(open(TRAINS))["stops"]}
+way = {}
+for l in hf("METABHF"):
+    m = re.match(r"(\d{7}) (\d{7}) (\d{3})\s*$", l)
+    if not m or not m[1].startswith("85") or not m[2].startswith("85") or int(m[3]) > 20: continue
+    a, b = names.get(m[1], ""), names.get(m[2], "")
+    if "," not in a or "," in b or nn(b) not in rail: continue
+    v = (max(1, int(m[3])), m[2], b)
+    if nn(a) not in way or v < way[nn(a)]: way[nn(a)] = v
+fuss = {}
+for a, (m, no, b) in sorted(way.items()): fuss.setdefault(no, [b, []])[1].append(f"{a}:{m}")
+
 by = collections.defaultdict(list)
 for k, m in need.items():
     if m != 5: by[m].append(k)  # 5 Min. nimmt die App ohnehin an, wenn ein Bahnhof fehlt
-json.dump({"quelle": "opentransportdata.swiss, Fahrplan (HRDF UMSTEIGB, GTFS stops)", "min": {str(m): "|".join(sorted(by[m])) for m in sorted(by)}, "perron": dict(sorted(perron.items()))},
+json.dump({"quelle": "opentransportdata.swiss, Fahrplan (HRDF UMSTEIGB und METABHF, GTFS stops)", "min": {str(m): "|".join(sorted(by[m])) for m in sorted(by)}, "perron": dict(sorted(perron.items())),
+           "fuss": {k: [n, "|".join(L)] for k, (n, L) in sorted(fuss.items())}},
           open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
-print({m: len(v) for m, v in sorted(by.items())}, len(perron), "Bahnhöfe mit Perrons")
+print({m: len(v) for m, v in sorted(by.items())}, len(perron), "Bahnhöfe mit Perrons,", len(way), "Haltestellen mit Fussweg")

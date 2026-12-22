@@ -30,11 +30,23 @@ test("Umsteigezeit nach Bahnhof und Gleis (echte Tabelle)", () => {
   assert.equal(needMin(um, "Winterthur", "3", "4"), 3); assert.equal(needMin(um, "Bern"), 6); assert.equal(needMin(um, "Bubikon", "2", "3"), 2);
   assert.equal(needMin(um, "Lausanne", "1", "7"), 5, "unglaubwürdige Gruppe zählt nicht"); assert.equal(needMin(um, "Irgendwo"), 5); assert.equal(needMin(null, z, "33", "7"), 5);
   assert.equal(samePerron(um, z, "", "7"), false);
-  assert.equal(needTrip(um, { to_station: "Rüti ZH, Bahnhof" }, { from_station: "Rüti ZH" }, "2", "2"), 5, "Bus → Bahnhof: Fussweg, Gleise nicht vergleichen");
+  assert.equal(needTrip(um, { to_station: "Rüti ZH, Bahnhof" }, { from_station: "Rüti ZH" }, "2", "2"), 2, "Bus → Bahnhof: Fussweg, Gleise nicht vergleichen");
   const b = (name, m, platform) => ({ ...j(name, m), stop: { departure: at(m), delay: 0, platform } });
   const r = connectionsAt([b("S 1", 3, "7"), b("S 2", 3, "34"), b("S 3", 4, "7"), b("S 4", 7, "7")], { arr: T, now: T, data: um, station: z, track: "33" });
   assert.deepEqual(r.map((c) => [c.j.name, c.state, c.same]), [["S 2", "ok", true], ["S 3", "knapp", false], ["S 4", "ok", false]]);
   assert.equal(connStatus(6, 9, 7), "knapp"); assert.equal(connStatus(4, 4, 7), "ok"); assert.equal(connStatus(2, 9, 7), "knapp"); assert.equal(connStatus(1, 9, 7), "weg");
+});
+
+import { walkTo } from "../../js/lib/connections.js";
+test("Fussweg von der Haltestelle zum Bahnhof (echte Tabelle)", () => {
+  const um = JSON.parse(readFileSync("data/umsteig.json", "utf8"));
+  assert.deepEqual(walkTo(um, "Rüti ZH, Bahnhof"), { id: "8503121", name: "Rüti ZH", min: 2 });
+  assert.equal(walkTo(um, "Bubikon, Bahnhof").name, "Bubikon"); assert.equal(walkTo(um, "Rapperswil SG, Bahnhof").min, 4); assert.equal(walkTo(um, "Zürich, Bahnhofquai/HB").name, "Zürich HB");
+  assert.equal(walkTo(um, "Rüti ZH"), null); assert.equal(walkTo(um, "Bubikon, Dorf"), null); assert.equal(walkTo(null, "Rüti ZH, Bahnhof"), null);
+  const r = connectionsAt([j("S 1", 2), j("S 2", 3), j("S 3", 4)], { arr: T, now: T, data: um, station: "Rapperswil SG", walk: 4 });
+  assert.deepEqual(r.map((c) => [c.j.name, c.state]), [["S 2", "knapp"], ["S 3", "ok"]]);
+  const bus = { id: 1, user_id: "u", to_station: "Rüti ZH, Bahnhof", arr: at(0) }, zug = { id: 2, user_id: "u", from_station: "Rüti ZH", dep: at(6) };
+  assert.equal(nextTrip(bus, [bus, zug], um).id, 2); assert.equal(nextTrip(bus, [bus, zug]), null); assert.equal(nextTrip(bus, [bus, { ...zug, from_station: "Bubikon" }], um), null);
 });
 
 import { nextTrip, connStatus } from "../../js/lib/connections.js";
