@@ -40,9 +40,10 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
-async function setup(browser, { dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true } = {}) {
+async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
+  if (share) await ctx.addInitScript(() => { if (localStorage.getItem("komp-loc") == null && !sessionStorage.getItem("t-out")) localStorage.setItem("komp-loc", "1"); }); // Frage nach dem Standort ist beantwortet
   const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
   const page = await ctx.newPage();
   page.on("pageerror", (e) => log.errors.push("pageerror: " + e.message + " " + (e.stack || "").split("\n").slice(1, 14).join(" | ")));
@@ -167,6 +168,10 @@ async function setup(browser, { dark = false, offline = false, noMember = false,
   if (offline) await ctx.setOffline(true);
   return { ctx, page, log };
 }
+
+// Offline-Speicher der App (IndexedDB) lesen oder leeren
+const cacheOf = (page) => page.evaluate(async () => { const { kvGet } = await import(location.origin + "/js/lib/kv.js"); return kvGet("komposition-cache-v2"); });
+const waitCache = async (page, f) => { for (let i = 0; i < 60; i++) { const c = await cacheOf(page); if (c && f(c)) return c; await page.waitForTimeout(100); } throw new Error("Offline-Speicher nicht geschrieben"); };
 
 // ---------- Mini-Testrahmen ----------
 let failed = 0, passed = 0;
@@ -366,7 +371,7 @@ await test("Neuladen holt nur Geändertes: neue Fahrt kommt dazu, gelöschte fä
   const old = new Date(Date.now() - 36e5).toISOString();
   log.trips.forEach((t) => (t.updated_at = old));
   await page.goto(BASE); await page.waitForSelector(".trip");
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /cache/i.test(k)) || "null") || "null")?.syncAt);
+  await waitCache(page, (c) => c.syncAt);
   ok(log.tripGets.includes("all"), "erst alles: " + log.tripGets);
   const gone = log.trips.find((t) => t.from_station === "Bern"); log.trips = log.trips.filter((t) => t !== gone);
   log.trips.unshift(mk({ id: 77, from_station: "Glarus", to_station: "Ziegelbrücke", route: [[47.0402, 9.0679], [47.08, 9.07], [47.1366, 9.0623]], details: { rv: 99, rs: "tr" }, traveled_on: today, dep: new Date().toISOString(), arr: new Date(Date.now() + 9e5).toISOString() }));
@@ -375,7 +380,7 @@ await test("Neuladen holt nur Geändertes: neue Fahrt kommt dazu, gelöschte fä
   await page.waitForFunction(() => document.body.textContent.includes("Glarus"), null, { timeout: 8000 });
   eq(log.tripGets.sort(), ["changed", "ids"], "nur Geändertes und die IDs");
   ok(!(await page.locator(`.trip a[href='#/fahrt/${gone.id}']`).count()), "gelöschte Fahrt ist weg");
-  const cache = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => /cache/i.test(k))));
+  const cache = JSON.stringify(await waitCache(page, (c) => c.trips.some((t) => t.id === 77)));
   ok(cache.includes('"routeP"') && !/"route":\[\[/.test(cache), "Linien kompakt gespeichert");
   // Neustart mit Offline-Speicher: gleich nur Geändertes
   log.tripGets = []; await page.reload(); await page.waitForFunction(() => document.body.textContent.includes("Glarus"));
@@ -2314,7 +2319,7 @@ await test("Abmelden löscht Persönliches vom Gerät und warnt vor Ungesendetem
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-out]"); await page.click("[data-out]"); await page.click(".sheet [data-n]"); await tick(300);
   ok(await page.locator("[data-out]").count(), "trotz Abbrechen abgemeldet");
   await page.click("[data-out]"); await page.click(".sheet [data-y]"); await page.waitForSelector("#login"); await tick(500);
-  eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => !/^sb-/.test(k))), ["komp-loc"], "bleibt liegen"); await ctx.close();
+  eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => !/^sb-/.test(k) && k !== "komp-loc")), [], "bleibt liegen"); eq(await cacheOf(page), null, "Fahrten noch auf dem Gerät"); await ctx.close();
 });
 
 // ---------- Bedienung und Anmeldung (Paket 2) ----------
@@ -2367,7 +2372,7 @@ await test("Stammstrecke: 2 Taps bis eingecheckt, rückgängig; Nachtragen ab de
   // Zug auf der Tafel und einer seiner Halte werden zur Stammstrecke
   const [from, to] = await page.evaluate(async () => { document.querySelector("[data-j]:not(.gone):not(.past)").click(); await new Promise((r) => setTimeout(r, 400)); const x = [...document.querySelectorAll("[data-x]")].at(-1).querySelector("b").textContent; return [document.querySelector("main").innerText.match(/ab (.+?) \d\d:\d\d/)[1], x]; });
   for (let i = 0; i < 3; i++) log.trips.push(mk({ id: 60 + i, from_station: from, to_station: to, traveled_on: "2026-09-0" + (i + 1), dep: `2026-09-0${i + 1}T06:00:00Z`, arr: `2026-09-0${i + 1}T06:40:00Z` }));
-  await page.goto(BASE + "#/"); await page.reload(); await page.waitForFunction(() => localStorage.getItem("komposition-cache-v2")?.includes("2026-09-03")); // eigene Fahrten sind da
+  await page.goto(BASE + "#/"); await page.reload(); await waitCache(page, (c) => c.trips.some((t) => t.traveled_on === "2026-09-03")); // eigene Fahrten sind da
   await page.evaluate(() => (location.hash = "#/checkin/Rapperswil")); await page.waitForSelector("[data-quick]", { timeout: 8000 }); await shot(page, "p2-quick"); await page.click("[data-quick]"); await page.waitForSelector(".toast-b");
   const row = log.posts.find((p) => p[0] === "trips")[1]; eq([row.from_station, row.to_station, row.event_id], [from, to, null]);
   await page.click(".toast-b"); await tick(600); ok(log.posts.some((p) => p[0] === "trips-delete"), "nicht rückgängig"); eq(log.errors, []);
@@ -2384,7 +2389,41 @@ await test("Ausfallender Zug: Warnung und Rückfrage beim Einchecken", async () 
 await test("Leerer Feed und «Folge ich» erklären den nächsten Schritt", async () => {
   const { ctx, page, log } = await setup(browser); log.follows = []; await page.goto(BASE); await page.waitForSelector("[data-scope=folge]"); await page.click("[data-scope=folge]");
   await page.waitForFunction(() => document.querySelector("main").textContent.includes("Du folgst noch niemandem")).catch(() => { throw new Error("Hinweis fehlt"); });
-  log.trips.length = 0; await page.evaluate(() => localStorage.removeItem("komposition-cache-v2")); await page.reload(); await page.waitForSelector("[data-invitef]"); await shot(page, "p2-leer"); eq(await page.title(), "Feed · Komposition"); await ctx.close();
+  log.trips.length = 0; await page.reload(); await page.waitForSelector("[data-invitef]"); await shot(page, "p2-leer"); eq(await page.title(), "Feed · Komposition"); await ctx.close();
+});
+
+// ---------- Tempo und Standort (Paket 3) ----------
+await test("Erster Start mit vielen Fahrten: neuste zuerst, dann alle; Seiten zu je 1000 Zeilen", async () => {
+  const { ctx, page, log } = await setup(browser); const q = [];
+  for (let i = 0; i < 1300; i++) log.trips.push(mk({ id: 2000 + i, user_id: FRIEND, rider: "Mia", train: String(i), traveled_on: "2025-03-01", dep: "2025-03-01T08:00:00Z", arr: "2025-03-01T09:00:00Z" }));
+  log.comments = Array.from({ length: 1005 }, (_, i) => ({ id: i + 1, trip_id: 3, user_id: FRIEND, author: "Mia", body: "K" + i, created_at: new Date().toISOString() }));
+  const cut = (u, L) => L.slice(+(u.searchParams.get("offset") || 0), +(u.searchParams.get("offset") || 0) + Math.min(1000, +(u.searchParams.get("limit") || 1000)));
+  await page.route(SBX + "/rest/v1/comments**", (r) => (r.request().method() === "GET" ? jsonX(r, cut(new URL(r.request().url()), log.comments)) : r.fallback()));
+  await page.route(SBX + "/rest/v1/trips**", async (r) => { const u = new URL(r.request().url()); if (r.request().method() !== "GET" || u.searchParams.get("select") === "id") return r.fallback(); q.push(+u.searchParams.get("limit")); if (q.length > 1) await tick(1200); return jsonX(r, cut(u, log.trips)); });
+  await page.goto(BASE); await page.waitForSelector(".trip"); eq(q[0], 50, "zuerst nur die neusten"); const n = () => page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return [S.trips.length, S.comments.length, S.partial]; });
+  eq((await n())[2], true, "Rest kommt noch"); for (let i = 0; i < 100 && (await n())[2]; i++) await tick(100); eq(await n(), [1304, 1005, false]);
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Abgleich ohne Änderung zeichnet nicht neu", async () => {
+  const { ctx, page, log } = await setup(browser); await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-main"); await tick(800);
+  await page.evaluate(async () => { const m = await import(location.origin + "/js/store.js"); window.__n = 0; m.on(() => window.__n++); await m.load(); await m.load(); }); eq(await page.evaluate(() => window.__n), 0, "neu gezeichnet");
+  log.trips.unshift(mk({ id: 79, from_station: "Olten", to_station: "Aarau" })); await page.evaluate(async () => (await import(location.origin + "/js/store.js")).load()); ok((await page.evaluate(() => window.__n)) > 0, "Änderung nicht gezeichnet"); await ctx.close();
+});
+
+await test("Service Worker: zweiter Start ganz ohne Server", async () => {
+  const { ctx, page } = await setup(browser, { sw: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(() => navigator.serviceWorker.controller); await waitCache(page, (c) => c.trips.length);
+  await ctx.setOffline(true); await page.reload(); await page.waitForSelector(".trip", { timeout: 5000 }); await ctx.close();
+});
+
+await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft löschen", async () => {
+  const { ctx, page, log } = await setup(browser, { share: false }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));
+  await page.goto(BASE); await page.waitForSelector(".card.live"); await tick(1000); ok(!log.posts.some((p) => p[0] === "live-POST"), "ohne Zustimmung gesendet");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare"); ok(!(await page.isChecked("#locshare")), "darf nicht an sein"); await page.check("#locshare"); await tick(1200); ok(log.posts.some((p) => p[0] === "live-POST"), "nach Zustimmung nicht gesendet");
+  // App war bei der Ankunft zu: beim nächsten Öffnen wird der Punkt gelöscht
+  Object.assign(log.trips[0], { arr: iso(-1), updated_at: new Date(Date.now() + 5e3).toISOString() }); log.trips[0].stops[1].t = iso(-1); const n = log.posts.length; await page.goto(BASE + "#/"); await page.reload(); await page.waitForSelector(".trip"); await tick(1500);
+  ok(log.posts.slice(n).some((p) => p[0] === "live-DELETE"), "Punkt bleibt liegen"); await ctx.close();
 });
 
 await browser.close(); server.close();

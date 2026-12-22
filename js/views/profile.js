@@ -121,13 +121,14 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? s.trips.map((t) => tripCard(t, { showUser: false })) : overview(s, b, html`${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}`);
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${ptab === k}">${l}</button>`)}</div>
       ${s.n ? body : html`<div class="card">${emptyBox("📅", "In diesem Jahr keine Fahrten.")}</div>`}</div>
     </div>`;
   };
+  let shownT = 30;
   const redraw = (main) => { main.innerHTML = String(page()); };
   // «Schweiz freifahren» im Hintergrund rechnen: Prozentzahl und Abzeichen, neu zeichnen nur bei einer Änderung
   async function netz(main) {
@@ -156,6 +157,7 @@ export function profileView(uid, isMe) {
         }
         if (e.target.closest("[data-late]")) sessionStorage.setItem("komposition-open-late", "1");
         const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow);
+        if (e.target.closest("[data-moret]")) { shownT += 50; const y = scrollY; redraw(main); window.scrollTo(0, y); return; }
         const t = e.target.closest("[data-ptab]"); if (t) { ptab = t.dataset.ptab; redraw(main); main.querySelector(".p-main")?.scrollIntoView({ block: "nearest" }); return; }
         const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; redraw(main); return; }
         const r = e.target.closest("[data-allk]"); if (r) { const k = r.dataset.allk; allRows.has(k) ? allRows.delete(k) : allRows.add(k); redraw(main); main.querySelector(`[data-allk="${k}"]`)?.focus({ preventScroll: true }); }

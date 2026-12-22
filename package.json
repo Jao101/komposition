@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/unit/*.test.mjs",
+    "version": "node scripts/sw-version.mjs",
     "e2e": "node tests/e2e/run.mjs"
   },
   "devDependencies": {

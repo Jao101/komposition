@@ -19,6 +19,7 @@ import { coachLayout, sectorOrder, sectorBand, trainParts, sectorSpan } from "..
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { isActive } from "../live.js";
 import { planCard } from "./plan.js";
+import { shareAsked, setShare } from "../locshare.js";
 import { matchLeg } from "../lib/plans.js";
 import { legDone } from "../plans.js";
 import { trwlLinked, mirrorOn, mirrorTrip } from "../traewelling.js";
@@ -457,6 +458,8 @@ export function checkinView(preStation, opts = {}) {
       if (!h) { emit(); return; }
       const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
       location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
+      // Einmal fragen, ob der Standort während der Fahrt geteilt werden darf
+      if (live && !row.is_private && !shareAsked() && navigator.geolocation) { await sleep(700); setShare(await confirmSheet("Standort während der Fahrt teilen?", "Die anderen Mitglieder sehen dich dann auf der Karte, solange du eingecheckt bist und die App offen ist. Nie bei privaten Fahrten. Du kannst das in den Einstellungen jederzeit ändern.", "Ja, teilen", "Nein")); }
     } catch (e) { toast(e.message || "Fehler beim Speichern"); }
     finally { my.sending = false; const b = ck === my && el("[data-send]"); if (b) { b.disabled = false; b.textContent = label; } }
   }

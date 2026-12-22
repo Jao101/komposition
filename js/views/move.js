@@ -1,6 +1,6 @@
 // «Umziehen»: Fahrten von Träwelling (Benutzername oder Verbindung) oder Viaduct (CSV-Export) übernehmen, mit Vorschau
 import { sb, searchStations } from "../api.js";
-import { S, mine, load } from "../store.js";
+import { allTrips, S, mine, load } from "../store.js";
 import { html, sleep } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { parseCSV } from "../lib/csv.js";
@@ -91,6 +91,7 @@ export function moveView(src = "") {
         if (!u) { st.err = "Das ist kein gültiger Benutzername."; return draw(); }
         st = { ...st, phase: "load", user: u, n: 0, err: "" }; draw();
         try {
+          await allTrips();
           const own = trwlAccount()?.user && trwlAccount().user.toLowerCase() === u.toLowerCase();
           const L = await fetchStatuses(u, { fetch: own ? authedFetch : fetch, onStep: count });
           const rows = L.map(([s, line]) => toTrip(s, line)).filter(Boolean);
@@ -107,6 +108,7 @@ export function moveView(src = "") {
         if (e.target.id !== "mv-file" || !e.target.files[0]) return;
         const rows = parseCSV(await e.target.files[0].text());
         if (!rows.length || !isViaduct(rows[0])) { st.err = "Das ist keine Viaduct-Datei. Andere CSV-Dateien kannst du in den Einstellungen unter «Importieren» laden."; return draw(); }
+        await allTrips();
         const R = records(rows), have = new Set(mine().map((t) => t.details?.viaduct).filter(Boolean));
         const todo = R.filter((r) => !have.has(r.trip_id)), list = stationsOf(todo);
         st = { ...st, phase: "load", n: 0, of: list.length, err: "" }; draw();

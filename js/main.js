@@ -295,26 +295,28 @@ function knownName(id) {
   if (!who) { try { who = JSON.parse(lget("komposition-cache-v2"))?.uid; } catch { /* leer */ } } // vor dieser Version gab es nur den Datenstand
   return who === id ? lget(NAME) : "";
 }
+let booting = null; // solange der gespeicherte Stand gelesen wird
 function begin(u, name) { // App mit dem gespeicherten Stand zeigen
-  Object.assign(S, { me: u, name, trips: [], syncAt: null, loaded: false });
-  cached(); route();
+  Object.assign(S, { me: u, name, trips: [], likes: [], comments: [], events: [], syncAt: null, loaded: false, partial: false });
+  return (booting = cached().catch(() => {}).then(() => { if (S.me?.id === u.id && S.name) route(); }));
 }
 async function show(session) {
+  await booting;
   const u = session?.user || null;
   if (!u && storedUser()) { if (!S.name) authView("retry"); return; } // Anmeldung ist noch da, liess sich nur nicht erneuern (kein Netz)
   if (!u) { uid = null; Object.assign(S, { me: null, name: "", trips: [], syncAt: null, loaded: false }); authView("login"); return; }
   if (u.id === uid) { S.me = u; return; } // Supabase meldet dieselbe Anmeldung mehrmals
   uid = u.id;
   const known = knownName(u.id);
-  if (lget(UID) && lget(UID) !== u.id) clearDevice(); // andere Person an diesem Gerät: nichts vom letzten Konto übernehmen
-  if (S.me?.id === u.id && S.name) S.me = u; else if (known) begin(u, known); else Object.assign(S, { me: u, name: "" });
+  if (lget(UID) && lget(UID) !== u.id) await clearDevice(); // andere Person an diesem Gerät: nichts vom letzten Konto übernehmen
+  if (S.me?.id === u.id && S.name) S.me = u; else if (known) await begin(u, known); else Object.assign(S, { me: u, name: "" });
   let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
   if (uid !== u.id) return;
   if (r.error) { if (!S.name) { uid = null; return authView("retry"); } } // Serverfehler heisst nicht «kein Mitglied»
   else if (!r.data?.display_name) { S.name = ""; try { localStorage.removeItem(NAME); } catch { /* */ } return authView(invite ? "join" : "pending"); }
   else {
     try { localStorage.setItem(NAME, r.data.display_name); localStorage.setItem(UID, u.id); } catch { /* privat */ }
-    if (S.name) S.name = r.data.display_name; else begin(u, r.data.display_name);
+    if (S.name) S.name = r.data.display_name; else await begin(u, r.data.display_name);
   }
   if (invite) forgetInvite();
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
@@ -342,4 +344,13 @@ document.addEventListener("visibilitychange", reload);
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Neue Version: Der Service Worker holt sie im Hintergrund als Ganzes. Ist die App eben erst geöffnet und unberührt, gleich neu laden, sonst anbieten.
+if ("serviceWorker" in navigator) {
+  const had = !!navigator.serviceWorker.controller; let asked = Date.now();
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!had) return; // allererster Besuch
+    if (performance.now() < 15e3 && !navigator.userActivation?.hasBeenActive) return location.reload();
+    toast("Neue Version der App ist da.", { label: "Laden", fn: () => location.reload() });
+  });
+  navigator.serviceWorker.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - asked > 36e5) { asked = Date.now(); r.update().catch(() => {}); } })).catch(() => {});
+}
