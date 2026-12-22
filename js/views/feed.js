@@ -7,6 +7,7 @@ import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge, icon } from ".
 import { dateDe, hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
+import { inviteFriend } from "../profiles.js";
 import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
@@ -95,9 +96,10 @@ function feedList() {
   const ev = eventFilter && S.events.find((e) => e.id === eventFilter);
   return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">📅 ${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
     <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="chip ${scope === "folge" ? "on" : ""}" data-scope="folge">Folge ich</button>` : ""}</div>
+    ${scope === "folge" && S.loaded && !followingIds().size ? html`<div class="card" style="margin-bottom:12px">${emptyBox("👥", html`<b class="e-t">Du folgst noch niemandem</b>Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.<br><a class="btn sm" style="margin-top:14px" href="#/rangliste">Zur Rangliste</a>`)}</div>` : ""}
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
       T.length ? feedCards(T) :
-        html`<div class="card">${emptyBox("🚆", html`Noch keine Fahrten.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`)}</div>`}`;
+        html`<div class="card">${emptyBox("🚆", html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><button class="btn s sm" style="margin-top:10px" data-invitef>👥 Kollegen einladen</button><br><a class="mu" style="display:inline-block;margin-top:12px;text-decoration:underline" href="#/umzug">Fahrten von Träwelling oder Viaduct übernehmen</a>`)}</div>`}`;
 }
 
 // Im Dezember und Januar: Hinweis auf den eigenen Jahresrückblick (wegklickbar)
@@ -136,14 +138,14 @@ function rankList() {
   if (period === "netz") return html`${seg}${netList()}`;
   const R = ranking(period), top = R[0]?.p || 1;
   return html`${seg}
-    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} Fahrten · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
+    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} ${x.n === 1 ? "Fahrt" : "Fahrten"} · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
     <p class="mu">Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 
 function eventList() {
   return html`<div class="card list">${S.events.length ? S.events.map((x) => {
     const T = S.trips.filter((t) => t.event_id === x.id);
-    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} Fahrten${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">✕</span>` : ""}</button>`;
+    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"}${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">✕</span>` : ""}</button>`;
   }) : emptyBox("📅", "Noch keine Anlässe.")}</div>
   <button class="btn" data-newev style="margin-top:12px">Neuer Anlass</button>`;
 }
@@ -177,6 +179,7 @@ export function feedView(initial = "feed") {
       bindCards(main); calcNet(main);
       const redraw = () => { main.innerHTML = String(page()); };
       main.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-invitef]")) return inviteFriend();
         const t = e.target.closest("button,[data-clear-ev]");
         if (!t) return;
         if (t.dataset.tab) { location.hash = TAB_HASH[t.dataset.tab]; }

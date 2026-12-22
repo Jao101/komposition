@@ -22,7 +22,7 @@ export function netzView(who) {
   const row = (c) => html`<button class="nz-k ${sel === c.k ? "on" : ""}" data-k="${c.k}" aria-pressed="${sel === c.k}">
     <span class="row"><b class="grow ell">${c.name}${c.full ? " ✓" : ""}</b><b>${pct(c.part)}</b></span>
     <span class="pbar" aria-hidden="true"><i style="width:${(c.part * 100).toFixed(1)}%"></i></span>
-    <span class="mu">${c.full ? `Komplett · ${km(c.km)}` : `${km(c.done)} von ${km(c.km)} · noch ${leftKm(c.open)}`}</span></button>`;
+    <span class="mu">${c.full ? `Komplett · ${km(c.km)}` : `${km(c.done)} von ${km(c.km)} · noch ${leftKm(Math.min(c.open, Math.round(c.km)))}`}</span></button>`;
   const numbers = () => html`<div class="card nz-top"><div class="nz-pct"><b>${pct(st.part, 1)}</b><span class="mu">vom Schweizer Bahnnetz</span></div>
       <div class="pbar" role="img" aria-label="${pct(st.part, 1)} gefahren"><i style="width:${(st.part * 100).toFixed(1)}%"></i></div>
       <div class="mu">${km(st.km)} von ${km(st.total)} gefahren</div>

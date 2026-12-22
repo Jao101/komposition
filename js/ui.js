@@ -1,4 +1,4 @@
-import { html, raw, str, esc } from "./lib/util.js";
+import { html, raw, str, esc, deErr } from "./lib/util.js";
 import { hue, initials, hm, dateShort, duration, minutes, num, ago, lineLabel, lineKind } from "./lib/format.js";
 import { typeFor, typeOf } from "./lib/types.js";
 
@@ -39,9 +39,11 @@ export const emptyBox = (emoji, text) => html`<div class="empty"><b>${emoji}</b>
 
 // ---- Toast / Sheet ----
 let tt;
-export function toast(t) {
+/** Kurze Meldung. act: { label, fn } = Knopf darin (z. B. «Rückgängig»), dann bleibt sie 8 s stehen. */
+export function toast(t, act) {
   const el = document.getElementById("toast");
-  el.hidden = false; el.textContent = t; clearTimeout(tt); tt = setTimeout(() => (el.hidden = true), 3800);
+  el.hidden = false; el.textContent = deErr(t); clearTimeout(tt); tt = setTimeout(() => (el.hidden = true), act ? 8000 : 3800);
+  if (act) { const b = document.createElement("button"); b.className = "toast-b"; b.textContent = act.label; b.onclick = () => { el.hidden = true; act.fn(); }; el.append(b); }
 }
 // ---- Zurück-Taste (Android, Wischgeste, Browser) ----
 // Ein offenes Fenster oder ein Check-in-Schritt legt einen Eintrag in den Verlauf. «Zurück» schliesst dann zuerst
@@ -71,18 +73,47 @@ window.addEventListener("popstate", (ev) => {
   if (ev.state?.komp) history.back(); // übrig gebliebener Eintrag ohne Fenster: überspringen
 });
 
+let fid = 0;
+/** Beschriftungen (label.f ohne «for») mit dem Feld danach verbinden: für Vorlesehilfen und damit Antippen ins Feld springt. */
+export function tieLabels(root) {
+  root.querySelectorAll("label.f:not([for])").forEach((l) => {
+    const f = l.nextElementSibling; if (l.querySelector("input,select,textarea") || !f?.matches("input,select,textarea")) return;
+    f.id ||= "lf" + ++fid; l.htmlFor = f.id;
+  });
+}
+
 export function sheet(content, { onClose } = {}) {
-  const bg = document.createElement("div");
+  const bg = document.createElement("div"), before = document.activeElement;
   bg.className = "sheet-bg";
-  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${str(content)}</div>`;
-  let open = true;
-  const shut = () => { if (!open) return false; open = false; bg.remove(); onClose?.(); return true; };
-  const layer = pushLayer(shut);
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${str(content)}</div>`;
+  const box = bg.firstChild, h = box.querySelector("h2,h3");
+  if (h) { h.id ||= "lf" + ++fid; box.setAttribute("aria-labelledby", h.id); }
+  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", '<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">✕</button>');
+  tieLabels(box);
+  let open = true, dirty = false, layer;
+  const shut = () => { if (!open) return false; open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };
   // Schliessen in der App: Fenster weg und Verlaufseintrag entfernen (Promise: erst danach navigieren)
   const close = () => (shut() ? dropLayer(layer) : Promise.resolve());
-  bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+  // Schliessen durch den Nutzer (daneben tippen, ×, Escape, Zurück): bei geänderten Feldern zuerst fragen
+  const discard = () => confirmSheet("Änderungen verwerfen?", "Deine Eingaben sind noch nicht gespeichert.", "Verwerfen");
+  const ask = async () => { if (!dirty || (await discard())) close(); };
+  const onBack = async () => { // «Zurück» hat den Verlaufseintrag schon entfernt
+    if (!dirty) return shut();
+    layer = pushLayer(onBack); if (await discard()) close();
+  };
+  layer = pushLayer(onBack);
+  box.addEventListener("input", () => (dirty = !!box.querySelector("form")));
+  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-sheetx]")) ask(); });
+  bg.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return ask(); }
+    if (e.key !== "Tab") return; // Tab bleibt im Fenster
+    const F = [...box.querySelectorAll("a[href],button,input,select,textarea,summary")].filter((x) => !x.disabled && x.offsetParent); if (!F.length) return e.preventDefault();
+    const a = document.activeElement, first = F[0], last = F.at(-1);
+    if (e.shiftKey ? a === first || a === box : a === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  });
   document.body.append(bg);
-  return { el: bg.firstChild, close };
+  box.focus({ preventScroll: true });
+  return { el: box, close };
 }
 export const confirmSheet = (title, body, yes = "Ja") => new Promise((res) => {
   let ok = false;

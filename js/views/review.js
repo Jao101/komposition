@@ -5,7 +5,7 @@ import { num, dateDe } from "../lib/format.js";
 import { yearReview, clock } from "../lib/review.js";
 import { emptyBox, toast } from "../ui.js";
 
-const nf = (v) => String(v).replace(".", ",");
+const nf = (v) => String(v); // Schweizer Schreibweise: Punkt
 const pl = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
 function slides(r, who, isMe) {
