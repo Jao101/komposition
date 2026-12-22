@@ -219,3 +219,13 @@ test("Nicht öffentliche Check-ins: eingeschränkte und private getrennt", () =>
   const h = hiddenStatuses([0, 1, 2, 3, 4, 5].map((visibility) => ({ id: 10 + visibility, visibility })).concat({ id: 99 }));
   assert.deepEqual([h.limited.map((s) => s.id), h.priv.map((s) => s.id)], [[12, 14, 15], [13]]);
 });
+
+test("planPush: gleiche Abfahrt ±2 Min. wird verknüpft, jede Nummer nur einmal", () => {
+  const s = (id, dep, a, b) => ({ id, checkin: { origin: { station: { name: a }, departurePlanned: dep }, destination: { station: { name: b } } } });
+  const S = [s(70, "2026-12-20T07:24:00Z", "Bubikon", "Zürich HB"), s(71, "2026-12-20T07:25:00Z", "Uster", "Wetzikon ZH"), s(72, "2026-12-19T12:39:00Z", "Bubikon", "Zürich Stadelhofen")];
+  const t = (id, dep, a, b, details = {}) => ({ id, dep, arr: new Date(Date.parse(dep) + 18e5).toISOString(), from_station: a, to_station: b, details });
+  const T = [t(1, "2026-12-20T07:25:00Z", "Bubikon", "Zürich HB"), t(2, "2026-12-19T12:39:00Z", "Bubikon", "Zürich Stadelhofen"), t(3, "2026-12-20T07:24:00Z", "Bern", "Thun", { trwl: 71 })];
+  const p = planPush(T, S, Date.parse("2026-12-21T12:00:00Z"));
+  assert.deepEqual([p.links.map((l) => [l.t.id, l.id]), p.there, p.send.length], [[[1, 70], [2, 72]], 3, 0]);
+  assert.deepEqual(planPush([T[1]], S, Date.parse("2026-12-21T12:00:00Z"), [72]).links, [], "Nummer gehört schon zu einer anderen Fahrt");
+});

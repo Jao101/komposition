@@ -4,6 +4,7 @@ import { mine, load, allTrips } from "../store.js";
 import { html, sleep } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { planPush, wrongStations } from "../lib/trwl.js";
+import { saveLinks } from "../trwllink.js";
 import { trwlAccount, ownStatuses, pushTrip, deleteStatus } from "../traewelling.js";
 
 let st = { phase: "start" };
@@ -66,7 +67,7 @@ export function pushView() {
           const Ss = L.map(([s]) => s);
           const plan = planPush(mine(), Ss);
           // direkt bei Träwelling eingecheckt (Zeit etwas anders): verknüpfen, damit sie nicht jedes Mal wieder auftauchen
-          for (const { t, id } of plan.links) await sb.from("trips").update({ details: { ...(t.details || {}), trwl: id } }).eq("id", t.id);
+          await saveLinks(plan.links);
           st = { phase: "preview", plan, wrong: wrongStations(mine(), Ss) };
           if (plan.links.length) load().catch(() => {});
         } catch { st = { phase: "err" }; }
