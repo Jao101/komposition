@@ -1,6 +1,6 @@
 // «Alle Fahrten zu Träwelling senden»: abgleichen, Vorschau, dann eine nach der anderen nachtragen
 import { sb } from "../api.js";
-import { mine, load } from "../store.js";
+import { mine, load, allTrips } from "../store.js";
 import { html, sleep } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { planPush, wrongStations } from "../lib/trwl.js";
@@ -61,6 +61,7 @@ export function pushView() {
       const check = async () => {
         st = { phase: "check", n: 0 }; draw();
         try {
+          await allTrips();
           const L = await ownStatuses((n) => { st.n = n; const el = main.querySelector("#ps-n"); if (el) el.textContent = n; });
           const Ss = L.map(([s]) => s);
           const plan = planPush(mine(), Ss);

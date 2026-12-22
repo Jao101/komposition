@@ -1,6 +1,6 @@
 import { tagsOf } from "../lib/tags.js";
 import { sb, dropSession } from "../api.js";
-import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
+import { S, mine, load, allTrips, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
 import { html } from "../lib/util.js";
 import { toGPX } from "../lib/gpx.js";
 import { toICS } from "../lib/ics.js";
@@ -42,7 +42,7 @@ export function settingsView() {
     <h2 class="sec">Privatsphäre</h2>
     <div class="card"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
       <p class="mu set-lead" style="margin-top:4px">Andere sehen dich auf der Karte, nur solange du eingecheckt bist.</p>
-      <details class="more"><summary>Mehr erfahren</summary><p class="mu">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht.</p></details></div>
+      <details class="more"><summary>Mehr erfahren</summary><p class="mu">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht, spätestens 20 Minuten nach dem letzten Punkt.</p></details></div>
 
     <h2 class="sec">Konto</h2>
     <div class="card set-acc">
@@ -125,7 +125,7 @@ export function settingsView() {
           const wait = new Promise((r) => setTimeout(r, 5000)); // ohne Netz nicht hängen bleiben
           await Promise.race([disablePush().catch(() => {}), wait]);
           const r = await Promise.race([sb.auth.signOut().catch((error) => ({ error })), wait.then(() => ({ error: true }))]);
-          S.me = null; clearDevice(); dropSession();
+          S.me = null; await clearDevice(); dropSession();
           location.hash = "#/"; if (r.error) location.reload(); // Server nicht erreicht: hier trotzdem abgemeldet
         }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
@@ -147,11 +147,14 @@ export function settingsView() {
         else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
         else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
         else if (d.export !== undefined) {
+          await allTrips();
           const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])];
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
         } else if (d.gpx !== undefined) {
+          await allTrips();
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toGPX(mine())], { type: "application/gpx+xml" })); a.download = "komposition-fahrten.gpx"; a.click();
         } else if (d.ics !== undefined) {
+          await allTrips();
           const y = main.querySelector("#ics-year").value, list = mine().filter((t) => !y || t.traveled_on?.startsWith(y));
           if (!list.length) return toast("Keine Fahrten im Zeitraum");
           const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toICS(list)], { type: "text/calendar" })); a.download = `komposition-fahrten${y ? "-" + y : ""}.ics`; a.click();
@@ -176,7 +179,7 @@ export function settingsView() {
       async function doImport(btn) {
         const M = {}; main.querySelectorAll("#mapping select").forEach((s) => (M[s.dataset.k] = +s.value));
         if (M.date < 0 || M.from < 0 || M.to < 0) return toast("Datum, Von und Nach müssen zugeordnet sein.");
-        btn.disabled = true;
+        btn.disabled = true; await allTrips();
         const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = []; let skip = 0, dup = 0;
         const key = (t) => [t.traveled_on, t.from_station, t.to_station, t.train].join("|").toLowerCase(), have = new Set(mine().map(key));
         const data = rows.slice(1);

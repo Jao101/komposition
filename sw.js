@@ -1,17 +1,25 @@
-// Service Worker: App-Hülle offline verfügbar. Netz zuerst, Cache als Rückfall.
-// Daten (Supabase, Fahrplan, Karten-Kacheln) gehen immer direkt ans Netz; die App hält ihren eigenen Datenstand in localStorage.
-const V = "komposition-shell-v1";
+// Service Worker: Die App-Hülle startet immer aus dem Speicher (schnell, auch ohne Netz) und wird nur als Ganzes ersetzt.
+// V ist die Prüfsumme der Hülle (npm run version): Ändert sich eine Datei, lädt der Browser im Hintergrund alle neu.
+// Daten (Supabase, Fahrplan, Karten-Kacheln) gehen immer direkt ans Netz; die App hält ihren eigenen Datenstand in IndexedDB.
+const V = "komposition-shell-c6df29a97c46";
 const SHELL = ["./", "index.html", "css/app.css", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-192.png", "icon-maskable-192.png", "icon-maskable-512.png", "vendor/supabase.js", "vendor/leaflet.js", "vendor/leaflet.css",
-  "js/main.js", "js/api.js", "js/store.js", "js/ui.js", "js/live.js", "js/locshare.js", "js/install.js", "js/wakelock.js", "js/push.js", "js/profiles.js", "js/follows.js", "js/maps.js", "js/lib/util.js", "js/lib/geo.js", "js/lib/format.js", "js/lib/types.js", "js/lib/fleetdata.js", "js/lib/segcache.js", "js/lib/livepos.js", "js/lib/ics.js", "js/lib/connections.js", "js/lib/coaches.js", "js/lib/points.js", "js/lib/csv.js", "js/lib/modes.js", "js/lib/stats.js", "js/lib/tags.js", "js/lib/searchch.js", "js/lib/stops.js", "js/lib/gpx.js", "js/lib/via.js", "js/lib/hybrid.js", "js/lib/linecalc.js", "js/lib/transitous.js", "js/lib/trainpick.js", "js/lib/together.js",
+  "js/main.js", "js/api.js", "js/store.js", "js/ui.js", "js/live.js", "js/locshare.js", "js/install.js", "js/wakelock.js", "js/push.js", "js/profiles.js", "js/follows.js", "js/maps.js", "js/lib/util.js", "js/lib/kv.js", "js/lib/geo.js", "js/lib/format.js", "js/lib/types.js", "js/lib/fleetdata.js", "js/lib/segcache.js", "js/lib/livepos.js", "js/lib/ics.js", "js/lib/connections.js", "js/lib/coaches.js", "js/lib/points.js", "js/lib/csv.js", "js/lib/modes.js", "js/lib/stats.js", "js/lib/tags.js", "js/lib/searchch.js", "js/lib/stops.js", "js/lib/gpx.js", "js/lib/via.js", "js/lib/hybrid.js", "js/lib/linecalc.js", "js/lib/transitous.js", "js/lib/trainpick.js", "js/lib/together.js",
   "js/views/cards.js", "js/views/feed.js", "js/views/checkin.js", "js/views/trip.js", "js/views/vehicles.js", "js/views/profile.js", "js/views/map.js", "js/views/settings.js", "js/views/live.js", "js/views/formation.js", "js/views/fleetpick.js", "js/views/board.js", "js/lib/liveprog.js", "js/lib/board.js", "js/lib/tripedit.js", "js/lib/sx.js", "js/sx.js", "js/views/sx.js", "js/lib/access.js", "js/access.js", "js/lib/plans.js", "js/plans.js", "js/views/plan.js", "js/lib/detect.js", "js/lib/checkout.js", "js/checkout.js", "js/views/exitcard.js", "js/lib/sync.js", "js/lib/review.js", "js/views/review.js", "js/lib/trwl.js", "js/views/move.js", "js/traewelling.js", "js/lib/viaduct.js", "js/views/push.js", "js/lib/tripcard.js", "js/views/tripshare.js", "js/lib/netz.js", "js/netz.js", "js/views/netz.js", "js/lib/album.js"];
 
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
+const DATA = "komposition-data-v1", FILES = new Set(SHELL.map((f) => new URL(f, self.registration.scope).pathname));
+// no-cache: beim Server nachfragen, sonst liefert der Browser bis 10 Min. alte Dateien
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL.map((f) => new Request(f, { cache: "no-cache" })))).then(() => self.skipWaiting())); });
+self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V && x !== DATA).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin) return;
-  // no-cache: beim Server nachfragen (ETag), sonst liefert der Browser bis 10 Min. alte Dateien und neue Versionen kommen verspätet an
-  e.respondWith(fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (r.ok) { const c = r.clone(); caches.open(V).then((x) => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("index.html"))));
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.endsWith("/sw.js")) return;
+  const page = e.request.mode === "navigate" && u.pathname.startsWith(new URL(self.registration.scope).pathname);
+  if (page || FILES.has(u.pathname)) { e.respondWith(caches.open(V).then((c) => c.match(page ? "index.html" : u.pathname)).then((r) => r || fetch(e.request))); return; }
+  // Übrige eigene Dateien (z. B. Bahnnetz): Netz zuerst, nach 4 s ohne Antwort der gespeicherte Stand
+  const old = () => caches.open(DATA).then((c) => c.match(u.pathname));
+  const net = fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (r.ok) { const c = r.clone(); caches.open(DATA).then((x) => x.put(u.pathname, c)); } return r; });
+  const slow = new Promise((r) => setTimeout(r, 4000)).then(old).then((r) => r || net);
+  e.respondWith(Promise.race([net, slow]).catch(() => old().then((r) => r || Response.error())));
 });
 
 // ---- Mitteilungen (Web Push) ----

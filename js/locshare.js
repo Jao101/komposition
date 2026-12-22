@@ -1,5 +1,5 @@
 // Live-Standort: Solange eine eigene, nicht private Fahrt läuft und die App offen ist, wird der GPS-Standort
-// geteilt (Tabelle live_positions, nur der letzte Punkt, kein Verlauf). Ausschalten in den Einstellungen.
+// geteilt (Tabelle live_positions, nur der letzte Punkt, kein Verlauf). Erst nach einem Ja (Frage beim ersten Check-in), ausschalten in den Einstellungen.
 import { sb } from "./api.js";
 import { S, mine } from "./store.js";
 import { isActive } from "./live.js";
@@ -7,7 +7,10 @@ import { speedOf } from "./lib/liveprog.js";
 export { speedOf };
 
 const KEY = "komp-loc";
-export const shareOn = () => { try { return localStorage.getItem(KEY) !== "0"; } catch { return true; } };
+/** Teilen erlaubt? Nur nach einem ausdrücklichen Ja. */
+export const shareOn = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
+/** Wurde die Frage schon beantwortet? */
+export const shareAsked = () => { try { return localStorage.getItem(KEY) != null; } catch { return true; } };
 export const setShare = (on) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* privat */ } sync(); if (!on) clearOwn(); };
 
 let watch = null, trip = null, lastSent = 0, lastPos = null, missing = false, prevFix = null, speed = null;
@@ -29,13 +32,14 @@ export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private 
 
 async function send(p) {
   if (missing || !trip || !S.me) return;
-  lastSent = Date.now();
+  lastSent = Date.now(); try { localStorage.setItem(SENT, "1"); } catch { /* privat */ }
   const row = { ...rowOf(p), updated_at: new Date().toISOString() };
   const { error } = await sb.from("live_positions").upsert(row);
   if (error && /live_positions|relation|schema cache/i.test(error.message)) missing = true; // Tabelle fehlt: still aufhören
   else if (!error && !own.row?.local) own.set(row);
 }
-function clearOwn() { if (S.me && !missing) sb.from("live_positions").delete().eq("user_id", S.me.id).then(() => {}, () => {}); }
+const SENT = "komposition-loc-sent"; // auf dem Server liegt ein Punkt von diesem Gerät: nach der Ankunft löschen, auch wenn die App dann zu war
+function clearOwn() { try { localStorage.removeItem(SENT); } catch { /* privat */ } if (S.me && !missing) sb.from("live_positions").delete().eq("user_id", S.me.id).then(() => {}, () => {}); }
 
 /** Startet oder beendet das Teilen je nach laufender Fahrt. Mehrfach aufrufen ist harmlos. */
 export function sync() {
@@ -48,9 +52,9 @@ export function sync() {
     if (lastPos && Date.now() - lastSent >= EVERY) send(lastPos);
   } else if (!t && watch) {
     navigator.geolocation.clearWatch(watch); watch = null; prevFix = null; speed = null;
-    if (trip && !isActive(trip)) clearOwn(); // angekommen: Standort löschen
     trip = null;
   }
+  if (S.me && S.loaded && !S.partial && !document.hidden && !shareTrip()) { try { if (localStorage.getItem(SENT)) clearOwn(); } catch { /* privat */ } } // angekommen: Standort löschen
 }
 
 // Eigener Standort sofort (ohne Server-Runde) auf der Karte

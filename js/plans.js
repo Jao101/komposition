@@ -8,12 +8,12 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: S.me?
 try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c?.plans) { S.plans = c.plans; S.plansUid = c.uid; S.plansOk = true; } } catch { /* kaputt */ }
 
 /** Eigene Reisen laden (nur solche, die nicht länger als einen Tag vorbei sind). */
-export async function loadPlans() {
+export async function loadPlans(quiet = false) { // quiet: der Aufrufer zeichnet selbst neu
   if (!S.me) return;
   if (S.plansUid && S.plansUid !== S.me.id) S.plans = [];
   const r = await sb.from("plans").select("*").gt("arr", new Date(Date.now() - 864e5).toISOString()).order("dep");
   if (r.error) { if (/plans|relation|schema cache|does not exist/i.test(r.error.message || "")) S.plansOk = false; return; } // ohne Netz: alter Stand bleibt
-  S.plansOk = true; S.plans = r.data || []; S.plansUid = S.me.id; keep(); emit();
+  S.plansOk = true; S.plans = r.data || []; S.plansUid = S.me.id; keep(); if (!quiet) emit();
 }
 
 export async function savePlan(p) {

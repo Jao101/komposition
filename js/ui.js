@@ -115,10 +115,10 @@ export function sheet(content, { onClose } = {}) {
   box.focus({ preventScroll: true });
   return { el: box, close };
 }
-export const confirmSheet = (title, body, yes = "Ja") => new Promise((res) => {
+export const confirmSheet = (title, body, yes = "Ja", no = "Abbrechen") => new Promise((res) => {
   let ok = false;
   // «Ja» antwortet erst, wenn das Fenster zu und der Verlauf zurückgesetzt ist (danach darf der Aufrufer navigieren)
-  const s = sheet(html`<h3>${title}</h3><p class="mu">${body}</p><button class="btn" data-y>${yes}</button><button class="btn s" data-n>Abbrechen</button>`, { onClose: () => { if (!ok) res(false); } });
+  const s = sheet(html`<h3>${title}</h3><p class="mu">${body}</p><button class="btn" data-y>${yes}</button><button class="btn s" data-n>${no}</button>`, { onClose: () => { if (!ok) res(false); } });
   s.el.querySelector("[data-y]").onclick = async () => { ok = true; await s.close(); res(true); };
   s.el.querySelector("[data-n]").onclick = () => s.close();
 });

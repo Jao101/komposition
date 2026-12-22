@@ -38,11 +38,14 @@ export function vehicleWord(t) {
 export function groupRides(trips, me = null) {
   const out = [], used = new Set(), T = trips || [];
   const ok = (t) => !t.is_private || t.user_id === me;
+  // Nur Fahrten mit gleicher Nummer, Gattung und gleichem Tag vergleichen (sonst jede mit jeder: bei Tausenden spürbar langsam)
+  const by = new Map(), key = (t) => `${t.train}|${t.traveled_on}|${cat(t)}`;
+  for (const t of T) if (t.train && ok(t)) { const k = key(t); by.has(k) ? by.get(k).push(t) : by.set(k, [t]); }
   for (const t of T) {
     if (used.has(t)) continue;
     used.add(t);
     const g = [t];
-    if (ok(t)) for (const o of T) if (!used.has(o) && ok(o) && !g.some((x) => x.user_id === o.user_id) && g.some((x) => sameRide(x, o))) { g.push(o); used.add(o); }
+    if (ok(t) && t.train) for (const o of by.get(key(t))) if (!used.has(o) && !g.some((x) => x.user_id === o.user_id) && g.some((x) => sameRide(x, o))) { g.push(o); used.add(o); }
     out.push(g);
   }
   return out;
