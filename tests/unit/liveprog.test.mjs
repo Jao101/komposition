@@ -63,3 +63,10 @@ test("speedOf: Tempo vom Gerät, sonst aus zwei Punkten, Ausreisser und ungenaue
   assert.equal(speedOf(a, { ...b, lat: 48 }, 7), 7, "Sprung: Ausreisser");
   assert.equal(speedOf(null, { ...b, speed: 30 }, 20), 26, "geglättet");
 });
+
+test("Abfahrt am Zwischenhalt: der Zug steht bis zur Abfahrt, Verspätung wird im Halt aufgeholt", () => {
+  const S = stops.map((s, i) => (i === 1 ? { ...s, ab: at(12) } : s)), B = { ...base, stops: S };
+  const r = liveProgress({ ...B, delays: [], now: now(11) }); assert.equal(r.etd[1], now(12)); assert.ok(Math.abs(r.km - r.stopKm[1]) < 1e-9, "steht in B"); assert.equal(r.next, 2);
+  assert.equal(liveProgress({ ...B, delays: [0, 1, 0], now: now(5) }).etd[1], now(12), "1 Minute später an, pünktlich ab"); assert.equal(liveProgress({ ...B, delays: [0, 4, 4], now: now(5) }).etd[1], now(15), "4 Minuten später an, eine Minute Halt");
+  assert.equal(liveProgress({ ...B, delays: [0, 1, 1], depDelays: [null, 5, null], now: now(5) }).etd[1], now(17), "gemeldete Abfahrt zählt"); assert.deepEqual(liveProgress({ ...base, delays: [], now: now(5) }).etd, [now(0), now(10), now(15)], "alte Fahrten ohne Abfahrt");
+});

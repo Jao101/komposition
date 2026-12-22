@@ -3,7 +3,7 @@
 import { S, mine } from "../store.js";
 import { html, count, debounce } from "../lib/util.js";
 import { hm, dateShort, localInput, localDate, zurichDate, duration } from "../lib/format.js";
-import { lineBadge, emptyBox, toast } from "../ui.js";
+import { lineBadge, emptyBox, toast, anAb } from "../ui.js";
 import { searchStations, connections } from "../api.js";
 import { connInfo, planFrom, activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
 import { chf } from "../lib/fares.js";
@@ -42,13 +42,16 @@ const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: f
 export function planView() {
   const legRow = (l) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell"><b>${hm(ms(l.dep))}</b> ${l.from.n}${l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
     <div><b>${hm(ms(l.arr))}</b> ${l.to.n}${l.plArr ? html` <span class="mu">Gl. ${l.plArr}</span>` : ""}</div><div class="mu ell" style="font-size:12px">Richtung ${l.dir}</div></div>${l.trip ? html`<span class="ok" title="eingecheckt">✓</span>` : ""}</div>`;
+  // Zwischenhalte eines Zuges mit Ankunft und Abfahrt (nur bei den Treffern, gespeichert werden sie nicht)
+  const midStops = (s) => { const L = (s?.journey?.passList || []).slice(1, -1).filter((p) => p.station?.name && (p.arrival || p.departure));
+    return L.length ? html`<details class="pl-mid"><summary>${L.length} ${L.length === 1 ? "Zwischenhalt" : "Zwischenhalte"}</summary>${L.map((p) => html`<div class="row"><span class="grow">${p.station.name}</span>${anAb(p.arrival, p.departure)}</div>`)}</details>` : ""; };
   const result = (c, k) => {
     const x = connInfo(c); if (!x) return "";
     const open = q.open === k;
     return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${hm(x.depMs)} → ${hm(x.arrMs)}</b>
       <div class="mu">${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}</div></div>
       <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${priceText(k)}</span></span></button>
-      ${open ? html`<div class="pl-legs">${x.legs.map(legRow)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
+      ${open ? html`<div class="pl-legs">${c.sections.filter((s) => s.journey).map((s, i) => html`${legRow(x.legs[i])}${midStops(s)}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
   };
   // Preis: undefined = wird geholt, null = unbekannt
   function priceText(k) { const p = q.price[k]; return p === undefined ? "" : p === null ? html`<span class="mu">Preis unbekannt</span>` : p.all ? "im Abo" : `${p.max ? "höchstens " : p.part ? "Rest " : ""}${chf(p.chf)}`; }

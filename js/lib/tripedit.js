@@ -23,7 +23,8 @@ export function sliceStops(stops, from, to) {
   if (i < 0) return null;
   const j = L.findIndex((s, k) => k > i && s?.n && key(s.n) === key(to));
   if (j < 0) return null;
-  return L.slice(i, j + 1).map((s, k, A) => { if (!s.x || (k && k < A.length - 1)) return s; const { x, ...r } = s; return r; }); // selbst gewählt: nicht mehr «ergänzt»
+  return L.slice(i, j + 1).map((s, k, A) => { if (k && k < A.length - 1) return s; const { ab, ...r } = s; return ab && !k ? { ...r, t: ab } : r; }) // Einstieg: Abfahrt zählt, Ausstieg: Ankunft
+    .map((s, k, A) => { if (!s.x || (k && k < A.length - 1)) return s; const { x, ...r } = s; return r; }); // selbst gewählt: nicht mehr «ergänzt»
 }
 
 /**
@@ -37,7 +38,7 @@ export function applyTimes(t, { date, dep, arr }) {
   let a = arr ? zonedIso(date, arr, az) : null;
   while (a && d && Date.parse(a) <= Date.parse(d)) a = new Date(Date.parse(a) + DAY).toISOString();
   const shift = d && t.dep ? Date.parse(d) - Date.parse(t.dep) : 0;
-  const out = stops.map((s) => (s && s.t && shift ? { ...s, t: new Date(Date.parse(s.t) + shift).toISOString() } : s));
+  const out = stops.map((s) => (s && s.t && shift ? { ...s, t: new Date(Date.parse(s.t) + shift).toISOString(), ...(s.ab ? { ab: new Date(Date.parse(s.ab) + shift).toISOString() } : {}) } : s));
   return { traveled_on: date || t.traveled_on, dep: d, arr: d ? a : null, stops: out };
 }
 

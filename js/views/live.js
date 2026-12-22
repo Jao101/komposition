@@ -10,7 +10,7 @@ import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
-import { lineBadge, emptyBox, ic, icon } from "../ui.js";
+import { lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
@@ -241,9 +241,9 @@ export function liveView(id) {
     const stopsSum = p.status === "arrived" || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt";
     const rows = () => html`<div class="mu lv-psum">${stopsSum}</div>${nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!hidePast)}">${hidePast ? (nPast === 1 ? "1 früheren Halt anzeigen" : `${nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${S0.map((s, i) => {
       const passed = p.status === "arrived" || (!before && i < p.next), here = !before && p.status !== "arrived" && i === p.next;
-      const plan = i === 0 && x.dep ? +new Date(x.dep) : i === last && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0;
+      const plan = i === 0 && x.dep ? +new Date(x.dep) : i === last && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0, ab = i && i < last && p.stops[i].ab ? +new Date(p.stops[i].ab) : null;
       return html`${here ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${here ? "cur" : ""}"${hidePast && i < nPast ? " hidden" : ""}>
-        <span class="lv-t">${Number.isFinite(plan) ? hm(plan, z(i)) : ""}${d > 0 ? html`<b class="bad">${hm(p.eta[i], z(i))}</b>` : ""}</span>
+        <span class="lv-t">${i ? anAb(Number.isFinite(plan) ? plan : null, ab, z(i), { ran: d > 0 ? p.eta[i] : 0, rab: ab && p.etd[i] - ab >= 6e4 ? p.etd[i] : 0 }) : anAb(null, Number.isFinite(plan) ? plan : null, z(0), { rab: d > 0 ? p.eta[0] : 0 })}</span>
         <span class="lv-dot"></span><b class="grow ${p.gone[i] ? "gone" : ""}">${s.n}${p.gone[i] ? html` <span class="lv-gone">fällt aus</span>` : ""}</b>${p.platforms[i] && !p.gone[i] ? (p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i] ? html`<span class="bad" title="Gleisänderung">Gl. ${p.platforms[i]} <s class="mu">${p.platformPlan[i]}</s></span>` : html`<span class="mu">Gl. ${p.platforms[i]}</span>`) : ""}</div>`;
     })}</div>`;
     const pane = cur === "stops" ? html`<div class="card lv-pane lv-halte">${rows()}</div>`

@@ -14,8 +14,8 @@ export function trainLayer(map, onText, kind = "") {
   let net = null, live = false, dead = false, pop = null, sel = null;
   const label = (x) => x.r.T.line || x.r.T.cat;
   const card = (x) => {
-    const { T, t0, late } = x.r, i = x.next, name = (k) => net.stops[T.st[k]][0], at = (k) => t0 + T.arr[k] * 6e4;
-    const lv = lateLevel(x.late), last = T.st.length - 1, row = (k) => `${esc(name(k))} ${hm(at(k), "Europe/Zurich")}${late && late[k] >= 60 ? ` <span class="late">+${Math.floor(late[k] / 60)}′</span>` : ""}`;
+    const { T, t0, late } = x.r, i = x.next, name = (k) => net.stops[T.st[k]][0], at = (k) => t0 + T.arr[k] * 6e4, off = (k) => t0 + T.dep[k] * 6e4;
+    const lv = lateLevel(x.late), last = T.st.length - 1, row = (k) => `${esc(name(k))} an ${hm(at(k), "Europe/Zurich")}${k < last ? `, ab ${hm(off(k), "Europe/Zurich")}` : ""}${late && late[k] >= 60 ? ` <span class="late">+${Math.floor(late[k] / 60)}′</span>` : ""}`;
     return `<div class="mi-who"><b>${esc(label(x))}</b>${T.nr ? ` · Zug ${esc(T.nr)}` : ""}</div><div>${esc(name(0))} → ${esc(T.dest || name(last))}</div>
       <div class="mi-mu"><span class="zt ${lv}">${lateText(x.late)}</span><br>${i < last ? `Nächster Halt: ${row(i)}<br>` : ""}Ziel: ${row(last)}<br>${esc(T.op)}</div>`;
   };
