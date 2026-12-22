@@ -103,7 +103,7 @@ export function sheet(content, { onClose } = {}) {
   bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${str(content)}</div>`;
   const box = bg.firstChild, h = box.querySelector("h2,h3");
   if (h) { h.id ||= "lf" + ++fid; box.setAttribute("aria-labelledby", h.id); }
-  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", '<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>');
+  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", `<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>`);
   tieLabels(box);
   let open = true, dirty = false, layer;
   const shut = () => { if (!open) return false; open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };

@@ -699,6 +699,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 /* Reise planen: Preise und Abos */
 .pl-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:48%}.pl-r .pl-bs{max-width:none}.pl-p{font-size:14px;font-weight:600;min-height:20px;white-space:nowrap}.pl-p .mu{font-weight:400}
 .pl-abo summary{display:flex;align-items:center;gap:12px;min-height:var(--tap);cursor:pointer;list-style:none}.pl-abo summary::-webkit-details-marker{display:none}.pl-abo summary .grow{min-width:0}.pl-abo summary .grow>*,.pl-ra .mu,.pl-abo label .mu{display:block}.pl-abo .mu{font-size:13px;font-weight:400}.pl-abo .lk{color:var(--link);font-weight:600;font-size:14px}
-.p-worth p{margin:4px 0 0;font-size:13px}.p-worth .btn{margin-top:10px}.p-worth .pbar{margin-top:10px}.p-chf{font-size:30px;font-weight:800;line-height:1.2;margin:2px 0}[data-fare]:empty{display:none}
+.p-worth p{margin:4px 0 0;font-size:13px}.p-worth .btn{margin-top:10px}.p-worth .pbar{margin-top:10px}.tk{display:grid;gap:8px}.tk [hidden]{display:none}.t-fare .lk{color:var(--link);font-weight:600;font-size:14px;flex:none}.t-fare button.li{width:100%;text-align:left}.p-by{margin-top:8px;font-size:14px}.p-by .row{padding:4px 0}.p-by .mu{flex:none;font-size:13px}
+.p-chf{font-size:30px;font-weight:800;line-height:1.2;margin:2px 0}[data-fare]:empty{display:none}
 .pl-abo .seg{margin:10px 0}.pl-abo h3{margin:14px 0 6px}.pl-abo .set-chk{min-height:var(--tap)}.pl-ra{padding:6px 0;border-top:1px solid var(--ln)}
 .pl-raf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.pl-raf input{min-width:0;margin:0}.pl-note{font-size:12px;margin:10px 2px 0}
