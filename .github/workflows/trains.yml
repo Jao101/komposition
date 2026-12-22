@@ -1,0 +1,46 @@
+name: Züge für die Karte
+
+# Jede Nacht den Fahrplan (GTFS, opentransportdata.swiss, öffentlich, ohne Schlüssel) holen, die Züge von gestern bis übermorgen
+# herausziehen (scripts/trains.py) und auf den Branch «trains-data» legen. Der Branch hat immer nur einen Commit.
+# Lesen tun ihn die Karte «Züge» (trains.json) und die Edge Function «trains» (routes.json). Montag und Donnerstag erscheint ein neuer
+# Fahrplan, darum dann nachmittags nochmals (die Echtzeit wechselt um 15 Uhr).
+
+on:
+  schedule:
+    - cron: "23 1 * * *"
+    - cron: "13 13 * * 1,4"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/trains.py, .github/workflows/trains.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trains
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herunterladen und klein machen
+        run: |
+          Y=$(date -d '+18 days' +%Y)
+          curl -sfL --retry 3 -A "komposition (github.com/Jao101/komposition)" "https://data.opentransportdata.swiss/dataset/timetable-${Y}-gtfs2020/permalink" -o gtfs.zip
+          python3 -I scripts/trains.py gtfs.zip data/netz.json out
+      - name: Auf Branch trains-data legen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          printf '# Züge für die Karte\n\nAutomatisch erzeugt von .github/workflows/trains.yml (main). Quellen: Fahrplan opentransportdata.swiss (GTFS), Schienennetz Bundesamt für Verkehr BAV.\n' > README.md
+          git init -q -b trains-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add trains.json routes.json README.md
+          git commit -qm "Züge $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:trains-data

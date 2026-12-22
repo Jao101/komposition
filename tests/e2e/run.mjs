@@ -73,6 +73,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
+    if (p.startsWith("/functions/v1/trains")) { (log.trainHits ||= []).push(1); return log.trainRt ? json(route, log.trainRt) : json(route, { error: "OTD_GTFSRT_KEY_missing" }, 503); }
     if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); const L = typeof log.ojpLive === "function" ? log.ojpLive(u.searchParams.get("journey")) : log.ojpLive; return L ? json(route, L) : json(route, { error: "no_calls" }, 502); }
     if (p.startsWith("/functions/v1/timetable")) { // log.ojp: Tafel oder Funktion (stop, transport) → Tafel
       (log.ojpHits ||= []).push(u.searchParams.get("stop")); (log.ojpT ||= []).push(u.searchParams.get("transport"));
@@ -165,6 +166,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       const acc = log.acc ?? { at: 1, src: "Test", st: { "8503000": { n: "Zurich HB", c: [47.3779, 8.5403], g: { 7: { B: "LT", D: "E" } } }, "8503110": { n: "Rapperswil SG", c: [47.2266, 8.8184], g: { 2: { A: "TR" } } } } };
       return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(acc) });
     }
+    if (route.request().url().includes("/trains-data/")) return route.fulfill(log.trains ? { status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.trains) } : { status: 404, headers: CORS, body: "" });
     const j = FX("sx-planned.json"), d = Date.now() - j.at, sh = (t) => (t && t < Date.parse("2400-01-01") ? t + d : t);
     j.at += d; for (const x of j.list) { x.from = sh(x.from); x.to = sh(x.to); x.updated = sh(x.updated); x.periods = x.periods.map((p) => p.map(sh)); }
     (log.sxpHits ||= []).push(1);
@@ -1398,6 +1400,31 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Karte «Züge»: alle Züge mit Verspätung, Filter, Infokarte, ohne Echtzeit und ohne Daten", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" }).format(Date.now()), day = fmt.slice(0, 10), min = +fmt.slice(11, 13) * 60 + +fmt.slice(14, 16);
+  const noon = +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).format(Date.parse(day + "T12:00:00Z")) - 12, mid = Date.parse(day + "T00:00:00Z") - noon * 36e5, now = Math.round((Date.now() - mid) / 6e4) || min;
+  // Zug 1 steht genau in Kartenmitte (langer Halt), 2 und 3 fahren
+  log.trains = { v: "1", days: [day], ops: ["SBB"], cats: ["IC", "S"], stops: [["Mitte", 46.81, 8.225], ["Bern", 46.949, 7.439], ["Chur", 46.853, 9.529]], geo: {},
+    trips: [["sj:1", "713", "1", 0, 0, "Chur", 1, now - 30, [1, 0, 5, 90, 2, 60, 0], "t1"], ["sj:2", "19527", "5", 1, 0, "Chur", 1, now - 10, [1, 2, 60, 0], "t2"], ["sj:3", "19529", "5", 1, 0, "Bern", 1, now - 10, [2, 1, 60, 0], "t3"]] };
+  log.trainRt = { at: 1, v: "1", t: [[day.replace(/-/g, ""), "sj:1", "t1", 0, [1, 420]], [day.replace(/-/g, ""), "sj:3", "t3", 1, []]] };
+  await page.goto(BASE + "#/karte"); await page.click('[data-s="zuege"]');
+  await page.waitForFunction(() => /^2 Züge unterwegs$/.test(document.querySelector("#msum").textContent)); // der ausgefallene fehlt
+  const box = await page.locator("#map").boundingBox(); await page.waitForTimeout(300);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForSelector(".mapinfo");
+  await page.waitForTimeout(2300);
+  const t = (await page.textContent(".mapinfo")).replace(/\s+/g, " ");
+  ok(/IC1 · Zug 713/.test(t) && /Bern → Chur/.test(t) && /\+7 Min\./.test(t) && /SBB/.test(t), "Infokarte: " + t); await shot(page, "11c-karte-zuege");
+  await page.click('[data-k="late"]'); eq(await page.textContent("#msum"), "1 von 2 Züge unterwegs");
+  eq(await page.locator(".ztip").count(), 0, "Schilder erst nahe"); for (let i = 0; i < 6; i++) { await page.click(".leaflet-control-zoom-in"); await page.waitForTimeout(350); }
+  await page.waitForSelector(".ztip"); eq(await page.textContent(".ztip"), "IC1"); await shot(page, "11d-karte-zuege-nah");
+  await page.click('[data-k="regio"]'); await page.waitForSelector(".mapinfo", { state: "detached" });
+  await page.click('[data-s="meine"]'); eq(await page.locator("[data-k]").count(), 0); ok(!/unterwegs/.test(await page.textContent("#msum")), "Zurück zu Meine");
+  eq(log.trainHits.length, 1, "höchstens eine Abfrage pro Minute");
+  log.trainRt = null; await page.reload(); await page.goto(BASE + "#/karte/zuege"); await page.waitForFunction(() => /3 Züge unterwegs · nur Fahrplan, ohne Echtzeit/.test(document.querySelector("#msum")?.textContent));
+  log.trains = null; await page.reload(); await page.waitForFunction(() => /konnten nicht geladen werden/.test(document.querySelector("#msum")?.textContent));
+  await ctx.close();
+});
 await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf mich, Alles zeigen, Höhe bis zur Leiste", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
@@ -2446,7 +2473,7 @@ await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt
   const head = (await page.textContent(".t-head")).replace(/\s+/g, " ");
   eq(head.split("9 P").length - 1, 1, "Punkte einmal: " + head); ok(head.includes("33 km · +4' Verspätung"), head);
   const y = await page.evaluate(() => [...document.querySelectorAll(".t-acts button")].map((b) => Math.round(b.getBoundingClientRect().top))); eq(y.length, 4); eq(new Set(y).size, 1, "eine Zeile");
-  eq(await page.getAttribute("[data-like]", "aria-pressed"), "false"); await page.click("[data-like]"); await page.waitForSelector("[data-like].on[aria-pressed=true]"); eq(log.posts.filter((p) => p[0].startsWith("like")).map((p) => p[0]), ["like-POST"], "nicht gleich zurückgenommen");
+  eq(await page.getAttribute("[data-like]", "aria-pressed"), "false"); await page.click("[data-like]"); await page.waitForSelector("[data-like].on[aria-pressed=true]"); await tick(300); eq(log.posts.filter((p) => p[0].startsWith("like")).map((p) => p[0]), ["like-POST"], "nicht gleich zurückgenommen");
   ok(!(await page.isVisible(".tl")), "lange Liste zu"); await page.click(".t-stops summary"); ok(await page.isVisible(".tl"), "aufklappen");
   await page.evaluate(async () => (await import(location.origin + "/js/store.js")).emit()); ok(await page.isVisible(".tl"), "bleibt offen");
   await page.locator(".t-info").scrollIntoViewIfNeeded(); await shot(page, "81-fahrt-unten"); eq(log.errors, []); await ctx.close();
