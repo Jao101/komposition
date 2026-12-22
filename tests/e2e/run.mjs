@@ -1210,6 +1210,27 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrten bei Träwelling öffentlich machen: Vorschau, private nur auf Wunsch, Fehler gemeldet", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const put = [], vis = { 1: 0, 2: 2, 3: 2, 4: 3, 5: 4 };
+  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,PUT", "content-type": "application/json" }, body: JSON.stringify(b) });
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, id = +p.split("/").at(-1);
+    if (q.method() === "OPTIONS") return J(r, {}, 204);
+    if (p === "/api/v1/auth/user") return J(r, { data: { defaultStatusVisibility: 2 } });
+    if (p === "/api/v1/user/testperson/statuses") return J(r, { data: Object.keys(vis).map((k) => ({ id: +k, visibility: vis[k], checkin: { origin: { station: { name: "A" + k }, departurePlanned: "2026-12-01T10:00:00Z" }, destination: { station: { name: "B" + k } } } })), links: { next: null } });
+    if (q.method() === "PUT") { put.push([id, JSON.parse(q.postData())]); if (id !== 5) vis[id] = 0; return J(r, { data: { id, visibility: vis[id] } }); } // 5: gesperrt, bleibt wie es ist
+    return J(r, { message: "?" }, 404);
+  });
+  await page.goto(BASE + "#/einstellungen"); await page.click("[data-tovis]"); await page.click("[data-tvcheck]"); await page.waitForSelector("[data-tvgo]"); await shot(page, "p2-trwl-sichtbar");
+  ok((await page.textContent("[data-tvgo]")).startsWith("3 Fahrten"), "ohne private"); eq(put, [], "vor dem Bestätigen nichts"); eq(await page.locator("#tv-default").count(), 1);
+  await page.check("#tv-priv"); ok((await page.textContent("[data-tvgo]")).startsWith("4 Fahrten"), "mit privaten"); await page.uncheck("#tv-priv");
+  await page.click("[data-tvgo]"); await page.evaluate(() => (location.hash = "#/einstellungen")); await page.waitForSelector("[data-tovis]"); await page.click("[data-tovis]"); // weg und zurück
+  await page.waitForSelector("h3:text-is('Fertig')");
+  eq(put, [2, 3, 5].map((i) => [i, { visibility: 0 }])); const t = await page.textContent(".set"); ok(t.includes("2 von 3 sind jetzt öffentlich") && t.includes("1 nicht geklappt") && t.includes("A5 → B5"), t);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Träwelling reparieren: Check-in mit falschem Bahnhof löschen und richtig neu senden", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });

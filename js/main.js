@@ -25,6 +25,7 @@ import { moveView } from "./views/move.js";
 import { finishConnect } from "./traewelling.js";
 import { fillImported } from "./maps.js";
 import { pushView } from "./views/push.js";
+import { trwlVisView } from "./views/trwlvis.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 // Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
@@ -57,6 +58,7 @@ const ROUTES = [
   [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
   [/^#\/umzug(?:\/(viaduct|traewelling))?$/, "einst", (m) => moveView(m[1] === "viaduct" ? "via" : m[1] ? "trwl" : "")],
   [/^#\/zu-traewelling$/, "einst", () => pushView()],
+  [/^#\/traewelling-sichtbar$/, "einst", () => trwlVisView()],
   [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
 ];
 let current = null, cleanup = null;
