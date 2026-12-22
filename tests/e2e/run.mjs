@@ -83,6 +83,11 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
+    if (p === "/rest/v1/rpc/set_trip_tickets") { // wie in der Datenbank: nur Billett und Klasse ändern
+      const b = JSON.parse(req.postData()); log.posts.push(["tickets", b]);
+      log.trips.filter((t) => b.p_ids.includes(t.id)).forEach((t) => { const d = { ...(t.details || {}) }; delete d.ticket; if (b.p_ticket) d.ticket = b.p_ticket; if (b.p_class !== null) { delete d.class; if (b.p_class) d.class = b.p_class; } t.details = d; t.updated_at = new Date().toISOString(); });
+      return json(route, b.p_ids.length);
+    }
     if (p === "/rest/v1/trips") {
       if (m === "GET") { // eq.-Filter der Abfrage beachten (z. B. Doppelt-Prüfung der Warteschlange)
         let rows = log.trips;
@@ -1514,7 +1519,7 @@ await test("Alte Fahrt bearbeiten: fehlende Felder, unbekannte Angaben bleiben, 
   eq(await page.inputValue(".sheet [name=via]"), "Pfäffikon SZ", "alte Via-Liste (nur Namen)");
   await page.selectOption(".sheet #fl-ser", { label: "Traverso (RABe 526.1)" }); await page.click(".sheet [data-fl='526 105']");
   eq(await page.inputValue(".sheet [name=nr]"), "526 105"); eq(await page.inputValue(".sheet [name=typ]"), "Traverso", "Typ folgt der Wahl");
-  await page.fill(".sheet [name=ticket]", ""); await page.fill(".sheet [name=note]", "nachgetragen");
+  await page.selectOption(".sheet [data-tk]", ""); await page.fill(".sheet [name=note]", "nachgetragen");
   await page.click(".sheet button:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
   const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
   eq(patch.vehicle_numbers, ["526 105"]); eq(patch.vehicle_type, "Traverso"); eq(patch.note, "nachgetragen"); eq(patch.delay_min, 0);
@@ -2526,6 +2531,25 @@ await test("Ich: Meine Abos und Wert der Fahrten, Preis auf der Fahrt-Seite", as
   await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-fare] .li"); const f = (await page.textContent("[data-fare]")).replace(/\s+/g, " "); ok(f.includes("CHF 50.00") && f.includes("im Abo"), f); await shot(page, "85-fahrt-preis");
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".p-head"); eq(await page.locator(".p-worth, .pl-abo").count(), 0, "bei anderen nicht");
   await ctx.close();
+});
+
+await test("Billett auswählen: bei einer Fahrt, für viele auf einmal, im Check-in-Feld «Anderes»", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const R = (id, on, details = {}) => mk({ id, category: "S", train: "S 5", from_station: "Rapperswil", to_station: "Bern", stops: [], traveled_on: on, dep: on + "T08:00:00Z", arr: on + "T09:00:00Z", details });
+  log.trips.splice(0, log.trips.length, R(90, "2026-12-01"), R(91, "2026-12-02", { fz: { a: 1 } }), R(92, "2026-12-03", { ticket: "Halbtax" }), mk({ id: 93, user_id: FRIEND, rider: "Mia", details: { ticket: "Halbtax" } }));
+  await page.goto(BASE + "#/ich"); await page.evaluate(() => localStorage.setItem("komp-fares", JSON.stringify({ "rapperswil>bern:rail": { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() } })));
+  await page.goto(BASE + "#/fahrt/90"); await page.reload(); await page.waitForSelector("[data-ticket]"); ok((await page.textContent(".t-fare")).includes("Nicht angegeben"));
+  await page.click("[data-ticket]"); await page.waitForSelector(".sheet [data-tk]"); ok(!(await page.isVisible(".sheet [name=ticket]")), "Textfeld nur bei Anderes"); eq(await page.locator(".sheet-x svg").count(), 1, "Kreuz als Symbol"); ok(await page.evaluate(() => { const b = document.querySelector(".sheet"); return b.scrollWidth <= b.clientWidth; }), "Fenster zu breit"); await tick(400); await shot(page, "86-billett");
+  await page.selectOption(".sheet [data-tk]", "Einzelbillett"); await page.selectOption(".sheet [name=class]", "1. Klasse"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  eq(log.posts.find((p) => p[0] === "tickets")[1], { p_ids: [90], p_ticket: "Einzelbillett", p_class: "1. Klasse" });
+  await page.waitForFunction(() => /Billett ohne Halbtax/.test(document.querySelector(".t-fare").textContent)); const f = await page.textContent(".t-fare"); ok(f.split("CHF 88.00").length === 3, f); await shot(page, "86-fahrt-billett");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-manytickets]"); await page.click("[data-manytickets]"); eq(await page.textContent("[data-tkgo]"), "Für 1 Fahrt setzen");
+  await page.uncheck(".sheet [name=only]"); eq(await page.textContent("[data-tkgo]"), "Für 3 Fahrten setzen"); await page.fill("#tk-from", "2026-12-02"); eq(await page.textContent("[data-tkgo]"), "Für 2 Fahrten setzen"); await shot(page, "86-viele");
+  await page.click("[data-tkgo]"); await page.waitForFunction(() => !document.querySelector(".sheet")); const b = log.posts.filter((p) => p[0] === "tickets").at(-1)[1]; eq([b.p_ids.sort(), b.p_ticket, b.p_class], [[91, 92], "GA", null]);
+  await page.waitForFunction(() => /GA2 Fahrten/.test(document.querySelector(".p-by")?.textContent || "")); eq(await page.textContent(".p-chf"), "CHF 100"); await shot(page, "86-ich-billette"); await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
+  eq(log.trips.find((t) => t.id === 91).details, { fz: { a: 1 }, ticket: "GA" }, "andere Angaben bleiben");
+  await page.goto(BASE + "#/fahrt/91"); await page.click("[data-ticket]"); await page.selectOption(".sheet [data-tk]", "*"); await page.fill(".sheet [name=ticket]", "Interrail"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => /Interrail/.test(document.querySelector(".t-fare")?.textContent || "") && !document.querySelector(".sheet")); ok((await page.textContent(".t-fare")).includes("Preis eintragen"));
+  await page.goto(BASE + "#/fahrt/93"); await page.waitForSelector(".t-head"); eq(await page.locator("[data-ticket]").count(), 0, "fremde Fahrt"); eq(log.errors, []); await ctx.close();
 });
 
 await browser.close(); server.close();

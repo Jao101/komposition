@@ -6,6 +6,10 @@ import { localInput } from "./lib/format.js";
 import { entryOf, unitKey, inSwiss } from "./lib/worth.js";
 
 const KEY = "komp-fares", DAY = 864e5;
+const MAX = 300, QUOTA = "komp-fares-day"; // höchstens so viele neue Strecken pro Tag und Gerät: Das Kontingent gilt für alle Apps zusammen
+const today = () => new Date().toISOString().slice(0, 10);
+const used = () => { const [d, n] = (localStorage.getItem(QUOTA) || "").split("|"); return d === today() ? +n || 0 : 0; };
+export const quotaSpent = () => used() >= MAX;
 let mem = null;
 const all = () => { if (!mem) try { mem = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { mem = {}; } return mem; };
 /** Eintrag, null (kein Preis) oder undefined (nicht bekannt oder veraltet) */
@@ -43,7 +47,9 @@ export async function fillPrices(todo, onStep, alive, pause = 900) {
   try {
     while (alive()) {
       const u = todo().find((x) => !failed.has(unitKey(x))); if (!u) return true;
+      if (quotaSpent()) return true;
       if (!document.hidden) {
+        try { localStorage.setItem(QUOTA, `${today()}|${used() + 1}`); } catch { /* privat */ }
         try { await unitPrice(u); bad = 0; } catch { failed.add(unitKey(u)); if (++bad >= 3) return false; }
         if (alive()) onStep();
       }

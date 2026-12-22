@@ -20,8 +20,10 @@ import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
 import { unitPrice, known } from "../worth.js";
 import { costOf, unitKey } from "../lib/worth.js";
+import { ticketField, editTicket } from "../ticketpick.js";
+import { ticketOf, ticketName, ticketKind } from "../lib/tickets.js";
 import { myAbos } from "../fares.js";
-import { hasAbo, chf } from "../lib/fares.js";
+import { hasAbo, aboText, chf } from "../lib/fares.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -36,9 +38,11 @@ export function tripView(id) {
   };
   // Eigene Fahrt: Was kostet sie als Einzelbillett, was mit den eigenen Abos? Wird nach dem Zeichnen geholt.
   const fareBox = () => {
-    const x = t(), e = x && x.user_id === S.me.id && known(unitKey([x])); if (!e) return "";
-    const a = myAbos(), c = costOf(e, [x], a);
-    return html`<div class="card list"><div class="li"><span class="mu" style="flex:none">Billett ohne Abo</span><b class="val">${chf(c.full)}</b></div>${hasAbo(a) && c.pay < c.full ? html`<div class="li"><span class="mu" style="flex:none">Mit deinem Abo</span><b class="val">${c.pay ? chf(c.pay) : "im Abo"}</b></div>` : ""}</div>`;
+    const x = t(); if (!x || x.user_id !== S.me.id) return "";
+    const e = known(unitKey([x])), a = myAbos(), tk = ticketOf(x), c = e ? costOf(e, [x], a) : null, li = (k, v) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`;
+    const paid = x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
+    return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
+      ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}</div>`;
   };
   const calcFare = async (main) => {
     const x = t(); if (!x || x.user_id !== S.me.id) return;
@@ -54,7 +58,7 @@ export function tripView(id) {
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
     const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Anlass", ev.name]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket)], d.checked && ["Kontrolle", "Ticket kontrolliert"], ev && ["Anlass", ev.name]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
@@ -112,6 +116,7 @@ export function tripView(id) {
         const b = e.target.closest("button"); if (!b) return; const x = t();
         if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
         else if (b.dataset.share !== undefined) { b.disabled = true; try { await shareTrip(x, lineOf(x)); } finally { b.disabled = false; } }
+        else if (b.dataset.ticket !== undefined) editTicket(x);
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
@@ -159,7 +164,7 @@ function edit(t) {
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
-    <label class="f">Ticket</label><input name="ticket" maxlength="60" value="${d.ticket || ""}">
+    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "")}
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
     <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${viaNames.join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
