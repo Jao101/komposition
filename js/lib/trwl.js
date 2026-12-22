@@ -117,19 +117,49 @@ export async function fetchStatuses(username, { fetch: f = fetch, onStep = () =>
 
 // ---- Gleichzeitig bei Träwelling einchecken ----
 const normLine = (s) => String(s || "").toUpperCase().replace(/\s+/g, "");
+const bareNr = (s) => String(s ?? "").trim().replace(/^0+(?=\d)/, "");
+/** Echte Zugnummer einer Fahrt: aus der Fahrplan-ID («ch:1:sjyid:100001:19569-001» → «19569»), sonst train ab drei Ziffern (kürzer ist es die Linie). */
+export function journeyNo(row) {
+  const m = String(row.details?.ojp?.j || "").match(/^ch:1:sjyid:\d+:(\d+)(?:-\d+)?$/);
+  if (m) return bareNr(m[1]);
+  return /^\d{3,}$/.test(String(row.train || "").trim()) ? bareNr(row.train) : "";
+}
 /**
- * Den Zug der Fahrt in der Träwelling-Abfahrtstafel finden: gleiche geplante Abfahrt (±1 Min.),
- * bei mehreren die mit gleicher Linie oder Zugnummer. Sicher oder gar nicht (null).
+ * Mögliche Züge der Fahrt in der Träwelling-Abfahrtstafel, der beste zuerst: gleiche geplante Abfahrt (±1 Min.),
+ * dann gleiche Zugnummer, sonst gleiche Linie, sonst der einzige zu dieser Zeit.
+ * Die Linie zählt bei Zügen nur mit Gattung («S5»): sonst wäre die S 5 auch das Tram 5.
  */
-export function matchDeparture(D, row) {
+export function departuresFor(D, row) {
   const dep = Date.parse(row.dep);
   const C = (D || []).filter((d) => !d.cancelled && Math.abs(Date.parse(d.plannedWhen || d.when) - dep) <= 60e3);
-  const want = [normLine(`${row.category || ""}${row.details?.line || ""}`), normLine(row.details?.line), normLine(row.train)].filter(Boolean);
-  const hit = (d) => want.includes(normLine(d.line?.name)) || (row.train && String(d.line?.fahrtNr || "") === String(row.train));
-  const L = C.filter(hit);
-  if (L.length === 1) return L[0];
-  if (!L.length && C.length === 1) return C[0];
-  return null;
+  const no = journeyNo(row), byNo = no ? C.filter((d) => bareNr(d.line?.fahrtNr) === no) : [];
+  if (byNo.length) return byNo;
+  const cat = normLine(row.category), L = [row.details?.line, row.train].map(normLine).filter(Boolean);
+  const local = !cat || ["bus", "tram", "subway", "ferry"].includes(trwlCategory(row));
+  const want = L.flatMap((l) => [cat + l, ...(local || /^[A-Z]/.test(l) ? [l] : [])]);
+  const byLine = C.filter((d) => want.includes(normLine(d.line?.name)));
+  return byLine.length ? byLine : C.length === 1 ? C : [];
+}
+/** Der eine sichere Zug oder null. */
+export const matchDeparture = (D, row) => { const L = departuresFor(D, row); return L.length === 1 ? L[0] : null; };
+
+/**
+ * Ein- und Ausstieg auf dem Träwelling-Zug finden. Träwelling nimmt nur genau seine eigenen Halte und Planzeiten an,
+ * darum kommen sie von dort. null: Der Zug fährt nicht passend (z. B. Gegenrichtung).
+ * @returns { from: { id }, to: { id }, departure, arrival } oder null
+ */
+export function legOnTrip(stopovers, row) {
+  const S = stopovers || [], A = row.stops?.[0], B = row.stops?.at(-1), dep = Date.parse(row.dep), arr = Date.parse(row.arr);
+  const here = (x, s, name) => {
+    const la = x.latitude ?? x.station?.latitude, lo = x.longitude ?? x.station?.longitude;
+    return Array.isArray(s?.c) && s.c[0] != null && la != null && lo != null ? kmBetween(s.c, [la, lo]) <= 1.2 : sameStation(s?.n || name, x.station?.name);
+  };
+  const off = (t, want) => (t && want ? Math.abs(Date.parse(t) - want) : Infinity);
+  const i = S.findIndex((x) => x.station?.id && off(x.departurePlanned, dep) <= 60e3 && here(x, A, row.from_station));
+  if (i < 0) return null;
+  const E = S.slice(i + 1).filter((x) => x.station?.id && off(x.arrivalPlanned, arr) <= 3 * 60e3 && here(x, B, row.to_station))
+    .sort((x, y) => off(x.arrivalPlanned, arr) - off(y.arrivalPlanned, arr));
+  return E.length ? { from: S[i].station, to: E[0].station, departure: S[i].departurePlanned, arrival: E[0].arrivalPlanned } : null;
 }
 
 /** Anfrage für POST /trains/checkin. Private Fahrten bleiben bei Träwelling privat (3), sonst öffentlich (0). */
