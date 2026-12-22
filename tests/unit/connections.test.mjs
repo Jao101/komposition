@@ -22,6 +22,21 @@ test("Grosser Bahnhof: Züge kurz vor und nach der Ankunft verdrängen die errei
   const r = connectionsAt(board, { arr: T, now: T - 20 * 6e4, usual: ["Rapperswil SG"] }); assert.deepEqual(r.map((c) => [c.j.name, c.state, c.fav]), [["S 15", "knapp", "Rapperswil SG"], ["S 14", "ok", ""]]); assert.equal(new Set(r.map((c) => c.key)).size, 2);
 });
 
+import { needMin, needTrip, samePerron } from "../../js/lib/connections.js";
+import { readFileSync } from "node:fs";
+test("Umsteigezeit nach Bahnhof und Gleis (echte Tabelle)", () => {
+  const um = JSON.parse(readFileSync("data/umsteig.json", "utf8")), z = "Zürich HB";
+  assert.equal(needMin(um, z), 7); assert.equal(needMin(um, z, "33", "7"), 7); assert.equal(needMin(um, z, "33", "34"), 2); assert.equal(needMin(um, z, "41/42", "42"), 2); assert.equal(needMin(um, z, "5A-C", "4"), 2);
+  assert.equal(needMin(um, "Winterthur", "3", "4"), 3); assert.equal(needMin(um, "Bern"), 6); assert.equal(needMin(um, "Bubikon", "2", "3"), 2);
+  assert.equal(needMin(um, "Lausanne", "1", "7"), 5, "unglaubwürdige Gruppe zählt nicht"); assert.equal(needMin(um, "Irgendwo"), 5); assert.equal(needMin(null, z, "33", "7"), 5);
+  assert.equal(samePerron(um, z, "", "7"), false);
+  assert.equal(needTrip(um, { to_station: "Rüti ZH, Bahnhof" }, { from_station: "Rüti ZH" }, "2", "2"), 5, "Bus → Bahnhof: Fussweg, Gleise nicht vergleichen");
+  const b = (name, m, platform) => ({ ...j(name, m), stop: { departure: at(m), delay: 0, platform } });
+  const r = connectionsAt([b("S 1", 3, "7"), b("S 2", 3, "34"), b("S 3", 4, "7"), b("S 4", 7, "7")], { arr: T, now: T, data: um, station: z, track: "33" });
+  assert.deepEqual(r.map((c) => [c.j.name, c.state, c.same]), [["S 2", "ok", true], ["S 3", "knapp", false], ["S 4", "ok", false]]);
+  assert.equal(connStatus(6, 9, 7), "knapp"); assert.equal(connStatus(4, 4, 7), "ok"); assert.equal(connStatus(2, 9, 7), "knapp"); assert.equal(connStatus(1, 9, 7), "weg");
+});
+
 import { nextTrip, connStatus } from "../../js/lib/connections.js";
 test("Folgefahrt finden und Zustand", () => {
   const t = { id: 1, user_id: "u", to_station: "Zürich HB", arr: at(30) };

@@ -1,4 +1,4 @@
-import { connStatus } from "./connections.js";
+import { connStatus, needTrip } from "./connections.js";
 
 // Was hat sich an einer laufenden Fahrt geändert? Reine Funktion (getestet in tests/unit/livewatch.test.mjs).
 // trip = { from_station, to_station, stops: [{ n }], dep, arr }, live = Antwort von parseTripLive, prev = letzter Zustand (oder null).
@@ -53,16 +53,18 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
 /**
  * Gewählter Anschluss: t = Zubringer, n = eingecheckte Folgefahrt, ae = echte Ankunft von t, de = echte Abfahrt von n (ms),
  * plB = Ankunftsgleis von t, plA = Abfahrtsgleis von n, prev = letzter Anschluss-Zustand, alts = Alternativen als Text (nur bei «weg» gebraucht).
+ * um = Umsteigezeiten (data/umsteig.json der App), ohne sie gelten 5 Min.
  * Meldet nur, wenn sich der Zustand ändert (ok → knapp → weg, oder wieder sicher).
  */
-/** @param {{ t: any, n: any, ae: number, de: number, plA?: string | null, plB?: string | null, prev?: any, alts?: string[], now?: number }} o */
-export function connWatch({ t, n, ae, de, plA, plB, prev, alts = [], now = Date.now() }) {
+/** @param {{ t: any, n: any, ae: number, de: number, plA?: string | null, plB?: string | null, prev?: any, um?: any, alts?: string[], now?: number }} o */
+export function connWatch({ t, n, ae, de, plA, plB, prev, um = null, alts = [], now = Date.now() }) {
+  const need = needTrip(um, t, n, plB, plA);
   const plan = Math.floor((Date.parse(n.dep) - Date.parse(t.arr)) / MIN), buf = Math.floor((de - ae) / MIN);
-  const s = connStatus(buf, Number.isFinite(plan) ? plan : 5), msgs = [];
+  const s = connStatus(buf, Number.isFinite(plan) ? plan : 5, need), msgs = [];
   const label = `${lineText(n)} nach ${n.to_station}`.trim(), at = n.from_station;
   const gl = plB && plA ? ` (Gleis ${plB} → ${plA})` : plA ? ` (ab Gleis ${plA})` : "";
   if (now < ae && s !== (prev?.s ?? "ok")) {
-    if (s === "knapp") msgs.push({ kind: "conn", title: `Anschluss knapp: ${label}`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}.` });
+    if (s === "knapp") msgs.push({ kind: "conn", title: `Anschluss knapp: ${label}`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}${need > buf ? `, üblich sind ${need}` : ""}.` });
     if (s === "weg") msgs.push({ kind: "conn", title: `Anschluss weg: ${label}`, body: alts.length ? `Alternative ab ${at}: ${alts.join(" · ")}` : `Prüfe die nächsten Abfahrten in ${at}.` });
     if (s === "ok") msgs.push({ kind: "conn", title: `Anschluss wieder sicher: ${label}`, body: `${buf} Min. zum Umsteigen in ${at}${gl}.` });
   }

@@ -618,17 +618,18 @@ await test("Live: Anschlüsse am Ziel mit echter Ankunft, Tippen checkt ein (Ums
   const row = (name, cat, num, to, m, delay = 0) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "7", delay, prognosis: {} },
     passList: [{ station: { name: "Zürich HB" }, arrival: null, departure: isoS(m), delay, platform: "7" }, { station: { name: to }, arrival: isoS(m + 50), departure: null, delay: 0, platform: null }] });
   log.trips.push(mk({ id: 22, traveled_on: "2026-12-01", from_station: "Zürich HB", to_station: "Chur" }));
-  log.ojp = { stationboard: [...[24, 24, 25, 25, 25, 26, 26].map((m, i) => row("IC " + (60 + i), "IC", String(60 + i), "Verpasst " + i, m)), row("S 7", "S", "7", "Winterthur", 25), row("IR 36", "IR", "36", "Basel SBB", 27, 1), row("IC 5", "IC", "5", "Lausanne", 35), ...Array.from({ length: 9 }, (_, i) => row("S " + (20 + i), "S", String(20 + i), "Ort " + i, 28)), row("IC 3", "IC", "3", "Chur", 29), ...[40, 42, 44, 46].map((m, i) => row("RE " + (80 + i), "RE", String(80 + i), "Später " + i, m))] };
+  log.ojp = { stationboard: [...[24, 24, 25, 25, 25, 26, 26].map((m, i) => row("IC " + (60 + i), "IC", String(60 + i), "Verpasst " + i, m)), row("S 7", "S", "7", "Winterthur", 25), row("IR 36", "IR", "36", "Basel SBB", 30, 1), row("IC 5", "IC", "5", "Lausanne", 35), ...Array.from({ length: 9 }, (_, i) => row("S " + (20 + i), "S", String(20 + i), "Ort " + i, 30)), row("IC 3", "IC", "3", "Chur", 31), Object.assign(row("S 99", "S", "99", "Nebenan", 28), { stop: { departure: isoS(28), platform: "1", delay: 0, prognosis: {} } }), row("S 98", "S", "98", "Zuweit", 28), ...[40, 42, 44, 46].map((m, i) => row("RE " + (80 + i), "RE", String(80 + i), "Später " + i, m))] };
   await page.goto(BASE + "#/live/21"); await page.waitForSelector("[data-tab='conn']", { timeout: 8000 });
   ok(!(await page.$(".lv-conn")) && await page.$(".lv-tabs .on[data-tab='stops']"), "unterwegs (Ankunft in über 15 Min.): Reiter Halte");
   await page.click("[data-tab='conn']");
   await page.waitForFunction(() => !document.querySelector(".lv-conn")?.textContent.includes("Wird geladen"), null, { timeout: 8000 });
   await page.waitForSelector(".lv-conn [data-cn]");
   const txt = (await page.textContent(".lv-conn")).replace(/\s+/g, " ");
+  ok(txt.includes("dauert hier etwa 7 Min., am gleichen Perron 2") && /Nebenan\s*Gleis 1 · \d Min\. Zeit · gleicher Perron/.test(txt) && !txt.includes("Zuweit"), "nach Gleis: " + txt);
   ok(!txt.includes("Winterthur") && !txt.includes("Verpasst") && !/\bweg\b/.test(txt) && /Deine Strecken.*Chur.*Weitere/.test(txt) && txt.includes("knapp") && txt.includes("erreichbar"), "Anschlüsse: " + txt);
-  eq(await page.locator(".lv-conn .cn-ok").count(), 3, "drei sichere sichtbar"); ok(txt.includes("Lausanne") && !txt.includes("Später 3")); await shot(page, "47-live-anschluesse"); await page.click("[data-cnall]"); eq(await page.locator(".lv-conn .cn-ok").count(), 5); ok(!(await page.$("[data-cnall]")));
+  eq(await page.locator(".lv-conn .cn-ok").count(), 3, "drei sichere sichtbar"); ok(txt.includes("Lausanne") && !txt.includes("Später 3")); await shot(page, "47-live-anschluesse"); await page.click("[data-cnall]"); eq(await page.locator(".lv-conn .cn-ok").count(), 6); ok(!(await page.$("[data-cnall]")));
   await page.waitForTimeout(300);
-  await page.click(".lv-conn .cn-ok");
+  await page.click(".lv-conn .cn-ok:has-text('Lausanne')");
   await page.waitForSelector("[data-x]", { timeout: 8000 });
   await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/live/")); // Anschluss fährt in 35 Min.: gleich auf die Live-Seite

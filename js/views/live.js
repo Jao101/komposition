@@ -9,7 +9,8 @@ import { hm, arrTz, localInput, lineNo } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
-import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
+import { connectionsAt, CONN_TEXT, nextTrip, connStatus, needMin, needTrip } from "../lib/connections.js";
+import { umData, umLoad } from "../umsteig.js";
 import { lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locshare.js";
@@ -69,29 +70,29 @@ export function liveView(id) {
     return true;
   }
   // Gewählter Anschluss (eingecheckte Folgefahrt) mit echter Umsteigezeit
-  const myConn = (x, arr) => {
+  const myConn = (x, arr, track) => {
     const n = nextTrip(x, S.trips); if (!n?.dep) return null;
     const r0 = liveStops[n.id]?.[0], d = Math.max(0, r0?.d ?? 0), dep = Date.parse(n.dep) + d * 6e4;
-    const plan = Math.floor((Date.parse(n.dep) - Date.parse(x.arr)) / 6e4), buf = Math.floor((dep - arr) / 6e4);
-    return { n, d, dep, buf, pl: r0?.pl || null, plChg: r0?.pl && r0?.plPlan && r0.pl !== r0.plPlan ? r0.plPlan : null, s: liveInfo[n.id]?.cancelled ? "weg" : connStatus(buf, Number.isFinite(plan) ? plan : 5), cancelled: !!liveInfo[n.id]?.cancelled };
+    const plan = Math.floor((Date.parse(n.dep) - Date.parse(x.arr)) / 6e4), buf = Math.floor((dep - arr) / 6e4), need = needTrip(umData(), x, n, track, r0?.pl);
+    return { n, d, dep, buf, need, pl: r0?.pl || null, plChg: r0?.pl && r0?.plPlan && r0.pl !== r0.plPlan ? r0.plPlan : null, s: liveInfo[n.id]?.cancelled ? "weg" : connStatus(buf, Number.isFinite(plan) ? plan : 5, need), cancelled: !!liveInfo[n.id]?.cancelled };
   };
   const myConnCard = (x, c) => html`<a class="card lv-conn lv-my cn-${c.s}" href="#/fahrt/${c.n.id}"><h3>Dein Anschluss</h3>
-    <div class="row" style="gap:10px">${lineBadge(c.n)}<div class="grow ell"><b>nach ${c.n.to_station}</b><div class="mu">${c.pl ? html`Gleis ${c.pl}${c.plChg ? html` <s>${c.plChg}</s>` : ""} · ` : ""}${c.cancelled ? "fällt aus" : c.buf < 0 ? "fährt vor deiner Ankunft" : `${c.buf} Min. zum Umsteigen`}</div></div>
+    <div class="row" style="gap:10px">${lineBadge(c.n)}<div class="grow ell"><b>nach ${c.n.to_station}</b><div class="mu">${c.pl ? html`Gleis ${c.pl}${c.plChg ? html` <s>${c.plChg}</s>` : ""} · ` : ""}${c.cancelled ? "fällt aus" : c.buf < 0 ? "fährt vor deiner Ankunft" : `${c.buf} Min. zum Umsteigen${c.s !== "ok" ? `, üblich sind ${c.need}` : ""}`}</div></div>
     <div class="right"><b>${hm(c.dep, arrTz(x))}</b>${c.d > 0 ? html` <span class="bad">+${c.d}'</span>` : ""}<div class="cn-tag">${c.s === "ok" ? "sicher" : CONN_TEXT[c.s]}</div></div></div></a>`;
   // Anschlüsse am Ziel: { sum, body } oder null
-  const connInfo = (x, arr, now) => {
+  const connInfo = (x, arr, now, track) => {
     if (!conn.board) return conn.st === null && conn.at ? null : { sum: html`<span class="mu">Wird geladen…</span>`, body: html`<div class="mu">Wird geladen…</div>` };
     const usual = count(S.trips.filter((o) => o.user_id === x.user_id && o.id !== x.id && o.from_station === x.to_station && o.to_station !== x.from_station).map((o) => o.to_station)).map(([n]) => n).slice(0, 5);
-    const L = connectionsAt(conn.board, { arr, train: x.train, now, usual }), z = arrTz(x);
+    const L = connectionsAt(conn.board, { arr, train: x.train, now, usual, data: umData(), station: x.to_station, track }), z = arrTz(x);
     if (!L.length) return null;
     const favs = L.filter((c) => c.fav).slice(0, 3), others = L.filter((c) => !favs.includes(c)), safe = others.map((c, i) => (c.state === "ok" ? i + 1 : 0)).filter(Boolean),
       shown = connAll ? others : others.slice(0, Math.max(8, safe[2] || safe.at(-1) || 0)); // mindestens 8, und so weit, dass drei sicher erreichbare dabei sind
     const good = L.filter((c) => c.state === "ok"), nx = favs.find((c) => c.state === "ok") || good[0];
     const row = (c) => html`<button class="li tap cn-${c.state}" data-cn="${c.key}">
-      ${lineBadge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" })}<div class="grow ell"><b>${c.j.to}</b><div class="mu ell">Gleis ${c.j.stop.platform || "–"} · ${c.buf} Min. Zeit${c.fav && c.fav !== c.j.to ? ` · hält in ${c.fav}` : ""}</div></div>
+      ${lineBadge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" })}<div class="grow ell"><b>${c.j.to}</b><div class="mu ell">Gleis ${c.j.stop.platform || "–"} · ${c.buf} Min. Zeit${c.same ? " · gleicher Perron" : ""}${c.fav && c.fav !== c.j.to ? ` · hält in ${c.fav}` : ""}</div></div>
       <div class="right"><b>${hm(c.j.stop.departure, z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`;
     const sum = nx ? html`${good.length} erreichbar · <span class="mu">${nx.j.to} ${hm(nx.j.stop.departure, z)}</span>` : html`<span class="bad">keiner sicher erreichbar</span>`;
-    return { sum, body: html`<div class="mu" style="margin-bottom:4px">Ab ${x.to_station}, mit mindestens 2 Min. zum Umsteigen</div>${favs.length ? html`<div class="sec">Deine Strecken</div><div class="list">${favs.map(row)}</div>${shown.length ? html`<div class="sec">Weitere</div>` : ""}` : ""}<div class="list">${shown.map(row)}</div>
+    return { sum, body: html`<div class="mu" style="margin-bottom:4px">Ab ${x.to_station}. Umsteigen dauert hier etwa ${needMin(umData(), x.to_station)} Min.${needMin(umData(), x.to_station) > 2 ? ", am gleichen Perron 2" : ""}.</div>${favs.length ? html`<div class="sec">Deine Strecken</div><div class="list">${favs.map(row)}</div>${shown.length ? html`<div class="sec">Weitere</div>` : ""}` : ""}<div class="list">${shown.map(row)}</div>
       ${others.length > shown.length ? html`<button class="btn q sm" data-cnall>${others.length - shown.length} weitere anzeigen</button>` : ""}
       <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div>` };
   };
@@ -148,7 +149,11 @@ export function liveView(id) {
       <div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen · Wagen antippen für Details</div>`;
     return { sum, body };
   };
-  const connList = () => { const x = t(); return x && conn.board ? connectionsAt(conn.board, { arr: progressOf(x, Date.now(), gpsOf(x)).eta.at(-1), train: x.train }) : []; };
+  const connList = () => { // gleiche Rechnung wie in connInfo
+    const x = t(); if (!x || !conn.board) return [];
+    const p = progressOf(x, Date.now(), gpsOf(x));
+    return connectionsAt(conn.board, { arr: p.eta.at(-1), train: x.train, data: umData(), station: x.to_station, track: p.platforms.at(-1) });
+  };
   const t = () => tripById(id);
   const gpsOf = (x) => {
     const r = (x.user_id === S.me.id && ownPos()?.trip_id === x.id && ownPos()) || locs.find((l) => l.trip_id === x.id);
@@ -223,8 +228,8 @@ export function liveView(id) {
       .filter((m, i, a) => m.t && a.findIndex((o) => o.t === m.t) === i);
     const bigM = M.filter((m) => !m.lift);
     const F = p.status !== "arrived" ? fzInfo(x, p) : null;
-    const c = own && p.status !== "arrived" ? myConn(x, arr) : null, near = arr - now < 90 * 6e4;
-    const I = own && p.status !== "arrived" && near && (!c || c.s !== "ok") ? connInfo(x, arr, now) : null;
+    const c = own && p.status !== "arrived" ? myConn(x, arr, p.platforms[last]) : null, near = arr - now < 90 * 6e4;
+    const I = own && p.status !== "arrived" && near && (!c || c.s !== "ok") ? connInfo(x, arr, now, p.platforms[last]) : null;
     // Kurz vor dem Ziel: wo sind Treppe und Lift am Ankunftsgleis?
     const dTrack = F ? fzTrack(x, last) || p.platforms[last] : p.platforms[last], dAcc = phase === "soon" && S0[last] ? accessAt(accData(), S0[last], dTrack) : null;
     const hints = [
@@ -346,6 +351,7 @@ export function liveView(id) {
         refreshDelay(x, paint0, 3e4); saveRealDelay(x);
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
         loadFz(x).then((ch) => ch && !stop && paint0());
+        umLoad().then((ch) => ch && !stop && paint0());
         accLoad().then((ch) => ch && !stop && paint0());
         const nx = x.user_id === S.me.id && nextTrip(x, S.trips); if (nx) refreshDelay(nx, paint0, 3e4); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then((ch) => ch && !stop && paint0());
