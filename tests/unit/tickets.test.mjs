@@ -9,7 +9,7 @@ const T = (ticket, o = {}) => ({ id: ++n, from_station: "A", to_station: "B", de
 const E = { f: [20, 10, 34, 17], ids: [1, 2], m: 0 }, GA = cleanAbos({ ga: true }), NO = cleanAbos(null);
 
 test("Billett-Art, auch für frei getippte Texte", () => {
-  assert.deepEqual(TICKETS.map(([k]) => ticketKind(k)), ["", "ga", "half", "full", "free", "free", "free", "own", "own", "free"]);
+  assert.deepEqual(TICKETS.map(([k]) => ticketKind(k)), ["", "ga", "ga", "half", "full", "free", "free", "free", "own", "own", "free"]);
   assert.deepEqual(["GA 2. Klasse", "GA FVP", "Baden-Württemberg-Ticket", "Halbtax", "Spartageskarte Halbtax", "Einzelbillett"].map(ticketKind), ["ga", "ga", "own", "half", "own", "full"]);
   assert.equal(ticketName("Halbtax"), "Billett mit Halbtax"); assert.equal(ticketName("Interrail"), "Interrail");
 });
@@ -17,7 +17,10 @@ test("Billett der Fahrt zählt vor den Abos, eigener Preis vor allem", () => {
   const pay = (t, a) => costOf(E, [t], a).pay;
   assert.equal(pay(T(""), GA), 0); assert.equal(pay(T("Halbtax"), GA), 10); assert.equal(pay(T("Einzelbillett"), GA), 20); assert.equal(pay(T("GA"), NO), 0);
   assert.equal(pay(T("Sparbillett"), GA), null); assert.equal(pay(T("Sparbillett", { price: 7.4 }), GA), 7.4); assert.equal(pay(T("", { price: 3 }), GA), 3);
-  assert.equal(costOf({ ...E, m: 1 }, [T("GA")], NO).pay, 10); assert.equal(costOf(E, [T("GA", { details: { ticket: "GA", class: "1. Klasse" } })], NO).full, 34); assert.equal(klOf(T(""), cleanAbos({ kl: "1" })), "1");
+  assert.equal(costOf({ ...E, m: 1 }, [T("GA")], NO).pay, 10); const one = (ticket, a) => { const c = costOf(E, [T("", { details: { ticket, class: "1. Klasse" } })], a); return [c.full, c.pay, c.up]; };
+  assert.deepEqual(one("GA", NO), [34, 7, true], "Klassenwechsel: (34 − 20) / 2"); assert.deepEqual(one("GA 1. Klasse", NO), [34, 0, false]); assert.deepEqual(one("GA", cleanAbos({ ga: true, kl: "1" })), [34, 0, false]);
+  assert.deepEqual(one("", GA), [34, 7, true], "ohne Billett, GA 2. Klasse im Profil"); assert.deepEqual(one("Strecken-Abo", NO), [34, 14, true]); assert.deepEqual(one("Gratis", NO), [34, 0, false]);
+  assert.equal(costOf({ ...E, f: [3, 2.4, 5, 4] }, [T("", { details: { ticket: "GA", class: "1. Klasse" } })], NO).pay, 2, "mindestens CHF 2"); assert.equal(klOf(T(""), cleanAbos({ kl: "1" })), "1");
 });
 test("Summe: Tageskarte einmal pro Tag bezahlt, fehlende Preise gezählt, nach Billett", () => {
   const L = [T("Tageskarte", { price: 25 }), T("Tageskarte", { dep: "2026-12-01T12:00:00+01:00" }), T("Tageskarte", { traveled_on: "2026-12-02", dep: "2026-12-02T12:00:00+01:00" }), T("GA", { dep: "2026-12-03T12:00:00+01:00" })];

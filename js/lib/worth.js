@@ -2,7 +2,7 @@
 // Fahrten mit direktem Umstieg zählen als ein Billett (sonst wäre die Summe zu hoch). Geholt werden die Preise in js/worth.js.
 import { modeOf } from "./modes.js";
 import { atNight } from "./fares.js";
-import { ticketOf, ticketKind, klOf } from "./tickets.js";
+import { ticketOf, ticketKind, klOf, aboKl, isGratis } from "./tickets.js";
 
 const nn = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const inBox = (c) => c && c[0] > 45.8 && c[0] < 47.83 && c[1] > 5.9 && c[1] < 10.55;
@@ -10,6 +10,7 @@ const ends = (t) => { const L = (t.stops || []).filter((s) => s.c); return [L[0]
 /** Nur Fahrten innerhalb der Schweiz (grob) haben einen Preis. Ohne Koordinaten: versuchen. */
 export const inSwiss = (t) => { const [a, b] = ends(t); return !!t.from_station && !!t.to_station && t.from_station !== t.to_station && (!a || inBox(a)) && (!b || inBox(b)); };
 
+const UP_MIN = 2; // Klassenwechsel gibt es laut SBB ab CHF 2
 const legKey = (t) => `${nn(t.from_station)}>${nn(t.to_station)}:${modeOf(t.category)}`;
 /** Gleiche Strecke mit dem gleichen Verkehrsmittel kostet gleich viel. */
 export const unitKey = (L) => L.map(legKey).join("|");
@@ -35,15 +36,19 @@ export function entryOf(answer, sections) {
 
 /** Kosten eines Billetts: { full: ohne Abo, half: mit Halbtax, pay: wirklich bezahlt; null = Preis muss man selbst eintragen }.
  *  Das Billett der Fahrt zählt vor den Abos aus dem Profil, ein selbst eingetragener Preis vor allem anderen.
+ *  Abo der 2. Klasse, aber 1. Klasse gefahren: Es kostet den Klassenwechsel (up), also die Differenz der beiden Klassen, mit GA oder Halbtax zum halben Preis.
  *  Teilweise gedeckte Strecken zählen als nicht gedeckt (lieber zu wenig gespart als zu viel). */
 export function costOf(e, unit, abos) {
   const one = klOf(unit[0], abos) === "1" && e.f[2] > 0 && e.f[2] <= 2.5 * e.f[0] ? 2 : 0, full = e.f[one], half = e.f[one + 1] || full;
-  const kind = ticketKind(ticketOf(unit[0])), P = unit.map((t) => t.price).filter((p) => p != null), r = (pay) => ({ full, half, pay });
+  const kind = ticketKind(ticketOf(unit[0])), P = unit.map((t) => t.price).filter((p) => p != null), r = (pay, up = false) => ({ full, half, pay, up });
+  const covered = (red, kl) => (one && kl !== "1" ? r(Math.max(UP_MIN, Math.round((red ? half - (e.f[1] || e.f[0]) : full - e.f[0]) * 100) / 100), true) : r(0));
   if (P.length) return r(P.reduce((a, b) => a + b, 0));
-  if (kind) return r(kind === "ga" ? (e.m ? half : 0) : kind === "half" ? half : kind === "full" ? full : kind === "free" ? 0 : null);
+  if (kind === "ga" && !e.m) return covered(true, aboKl(ticketOf(unit[0]), abos));
+  if (kind === "free") return isGratis(ticketOf(unit[0])) ? r(0) : covered(abos.ga || abos.ht, abos.kl);
+  if (kind) return r(kind === "ga" || kind === "half" ? half : kind === "full" ? full : null);
   const ids = new Set(abos.routes.flatMap((x) => x.ids.map(Number)));
   const free = !e.m && (abos.ga || (abos.night && !one && unit.every((t) => t.dep && atNight(t.dep)))) || (ids.size > 0 && e.ids.length > 1 && e.ids.every((i) => ids.has(i)));
-  return r(free ? 0 : abos.ga || abos.ht ? half : full);
+  return free ? covered(abos.ga || abos.ht, abos.kl) : r(abos.ga || abos.ht ? half : full);
 }
 
 /** get(key): Eintrag, null (kein Preis) oder undefined (noch nicht geholt).
