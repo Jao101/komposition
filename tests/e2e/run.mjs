@@ -297,7 +297,7 @@ await test("Zusammen unterwegs: Hinweis im Feed und auf der Fahrt, nur bei gleic
   ok(main.includes("Zusammen unterwegs") && main.includes("gemeinsam Zürich HB → Sargans"), "Teilstück fehlt: " + main.slice(0, 500));
   ok(!main.includes("Tom"), "Tom auf der Fahrt sichtbar");
   ok(await page.locator("a[href='#/fahrt/5']").count() >= 1, "Link zur Fahrt von Mia fehlt");
-  await shot(page, "40-zusammen");
+  await shot(page, "40-zusammen"); ok(await page.evaluate(() => [...document.querySelectorAll("main .card")].every((c) => c.getBoundingClientRect().right <= innerWidth)), "Karte ragt über den Rand");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2090,7 +2090,7 @@ await test("Störungen: Seite mit Suche und Liften, Feed-Hinweis, Tafel-Banner, 
   await page.fill("#sxq", "Genève"); await page.waitForTimeout(200);
   eq(await page.locator(".stack > .sx-card").count(), 1, "Suche");
   await shot(page, "sx-seite");
-  await page.goto(BASE); await page.waitForSelector(".sx-link, .sx-feed");
+  await page.goto(BASE); await page.waitForSelector(".sxblock .f-row");
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]");
   await page.waitForSelector("a.sx-here", { timeout: 8000 });
   ok((await page.textContent("a.sx-here")).includes("Unterbruch Hochdorf - Rapperswil SG"), "Banner auf Tafel");
@@ -2424,6 +2424,13 @@ await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft lösc
   // App war bei der Ankunft zu: beim nächsten Öffnen wird der Punkt gelöscht
   Object.assign(log.trips[0], { arr: iso(-1), updated_at: new Date(Date.now() + 5e3).toISOString() }); log.trips[0].stops[1].t = iso(-1); const n = log.posts.length; await page.goto(BASE + "#/"); await page.reload(); await page.waitForSelector(".trip"); await tick(1500);
   ok(log.posts.slice(n).some((p) => p[0] === "live-DELETE"), "Punkt bleibt liegen"); await ctx.close();
+});
+
+await test("Feed: Hinweise nur schmale Zeilen, erste Fahrt weit oben", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForSelector(".sxblock .f-row"); await tick(400);
+  const r = await page.evaluate(() => ({ top: document.querySelector(".trip").getBoundingClientRect().top, rows: [...document.querySelectorAll(".f-top .f-row")].map((e) => e.offsetHeight) }));
+  ok(r.rows.length && r.rows.every((h) => h <= 48), "Zeilen: " + r.rows); ok(r.top < 265, "erste Fahrt erst bei " + r.top); await shot(page, "80-feed-schlank");
+  await page.click("[data-scope=meine]"); eq(await page.getAttribute("[data-scope=meine]", "aria-pressed"), "true"); eq(log.errors, []); await ctx.close();
 });
 
 await browser.close(); server.close();
