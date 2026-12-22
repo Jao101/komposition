@@ -128,7 +128,7 @@ export function liveView(id) {
     const info = stripSummary(L);
     // Aufbau wie beim Einchecken: Halt wählen, gross dein Wagen, Warnungen nur wenn nötig, Kurzinfo pro Sektor, Zugteile, Leiste, Legende
     const body = html`
-      ${avail.length > 1 ? html`<div class="pf-stops">${avail.map((a) => html`<button class="chip ${a.i === si ? "on" : ""}" data-fzs="${a.i}" aria-pressed="${a.i === si}">${chipName(a)}</button>`)}</div>` : html`<div class="mu">${chipName({ i: si, n: stop.n })}</div>`}
+      ${avail.length > 1 ? html`<div class="pf-stops">${avail.map((a) => html`<button class="chip ${a.i === si ? "on" : ""}" data-fzs="${a.i}" aria-pressed="${String(a.i === si)}">${chipName(a)}</button>`)}</div>` : html`<div class="mu">${chipName({ i: si, n: stop.n })}</div>`}
       ${mine ? html`<div class="lv-fzbig">${myName(mine)} · <b>Sektor ${mySec(mine)}</b>${track ? html` <span class="mu">· Gleis ${track}</span>` : ""}</div>`
         : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}</div>` : track ? html`<div class="mu">Gleis ${track}</div>` : ""}
       ${mine && mine.reaches === false ? html`<div class="pf-warn">Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
@@ -234,12 +234,12 @@ export function liveView(id) {
     const auto = phase === "before" && F ? "fz" : phase === "soon" && (c || I) ? "conn" : "stops";
     const cur = T.some(([k]) => k === tab) ? tab : auto;
     shownTab = cur;
-    const tabs = html`<div class="seg lv-tabs" role="tablist">${T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${k === cur}" data-tab="${k}">${l}</button>`)}</div>`;
+    const tabs = html`<div class="seg lv-tabs" role="tablist">${T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${String(k === cur)}" data-tab="${k}">${l}</button>`)}</div>`;
 
     // Halte: vorbeigefahrene bis auf den letzten einklappen
     const nPast = p.status === "running" && p.next >= 3 ? p.next - 1 : 0, hidePast = nPast > 0 && !pastOpen; // erst ab zwei früheren Halten
     const stopsSum = p.status === "arrived" || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt";
-    const rows = () => html`<div class="mu lv-psum">${stopsSum}</div>${nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${!hidePast}">${hidePast ? (nPast === 1 ? "1 früheren Halt anzeigen" : `${nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${S0.map((s, i) => {
+    const rows = () => html`<div class="mu lv-psum">${stopsSum}</div>${nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!hidePast)}">${hidePast ? (nPast === 1 ? "1 früheren Halt anzeigen" : `${nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${S0.map((s, i) => {
       const passed = p.status === "arrived" || (!before && i < p.next), here = !before && p.status !== "arrived" && i === p.next;
       const plan = i === 0 && x.dep ? +new Date(x.dep) : i === last && x.arr ? +new Date(x.arr) : s.t ? +new Date(s.t) : NaN, d = Number.isFinite(plan) ? Math.round((p.eta[i] - plan) / 6e4) : 0;
       return html`${here ? html`<div class="lv-here">▶ ${p.src === "gps" ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${passed ? "done" : ""} ${here ? "cur" : ""}"${hidePast && i < nPast ? " hidden" : ""}>

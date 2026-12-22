@@ -45,7 +45,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 main{padding:4px 14px}
 .stack>*+*{margin-top:12px}
 .card{background:var(--card);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);border:1px solid var(--ln)}
-.card>h3,.set-part>h3,.sec{font-size:13px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+.card>h3,.t-stops h3,.set-part>h3,.sec{font-size:13px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
 .sec{margin:20px 2px 8px}
 .mu{color:var(--mu);font-size:13px}
 .row{display:flex;align-items:center;gap:10px}
@@ -264,7 +264,7 @@ body.has-band #toast{bottom:calc(var(--nav) + 58px + env(safe-area-inset-bottom)
 
 /* Fahrt-Seite: Handy untereinander (Kopf, Karte, Rest) */
 .tripgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.tripgrid>*{min-width:0}
-.t-acts{flex-wrap:wrap;gap:6px;margin-top:12px}.t-acts .btn{margin:0}
+.t-acts{margin:6px -8px -8px}.t-acts>button{padding:8px 10px;font-weight:600}
 .p-grid{display:flex;flex-direction:column;gap:12px}
 .p-who{display:flex;align-items:center;gap:14px}.p-who .av.lg{margin:0}.p-who h2{margin:0}
 .p-bio{margin:10px 0 0}
@@ -689,3 +689,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .f-scope{display:flex;gap:18px;margin:-6px 2px 4px}.f-scope button{min-height:var(--tap);min-width:var(--tap);padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--mu);cursor:pointer}
 .f-scope button.on{color:var(--tx);font-weight:700;box-shadow:inset 0 -2px 0 var(--ac)}
 .t-foot{display:flex;align-items:center;gap:8px;margin:4px 0 -8px}.t-foot .tags{flex:1;min-width:0;margin:0}.t-foot .acts{flex:none;margin:0 -10px 0 0;gap:0}.t-foot .acts>*{padding:8px 10px}
+.t-meta{margin-top:8px}.t-head .nz-new{background:none;border-radius:0;border-top:1px solid var(--ln);padding:10px 0 0}
+.t-info .val.tags{margin:0 0 0 auto;justify-content:flex-end;gap:0 14px}.t-info .tag{background:none;padding:0}.t-info .li:has(.tags){padding-top:2px;padding-bottom:2px}
+.t-stops summary{display:flex;align-items:center;min-height:var(--tap);margin:-10px 0;cursor:pointer;list-style:none}.t-stops summary::-webkit-details-marker{display:none}.t-stops summary h3{flex:1;margin:0}
+.t-stops summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--mu);border-width:0 2px 2px 0;rotate:45deg}.t-stops[open] summary::after{rotate:225deg}.t-stops[open] .tl{margin-top:12px}

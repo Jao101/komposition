@@ -13,7 +13,7 @@ import { fillImported } from "../maps.js";
 const NAME = { trwl: "Träwelling", via: "Viaduct" };
 let st = { src: "trwl", phase: "start", user: "", fresh: [], skipped: 0, n: 0, err: "", keepVis: true, pub: false, done: 0, of: 0 };
 
-const tabs = () => html`<div class="seg" role="tablist">${Object.entries(NAME).map(([k, l]) => html`<button class="${st.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${st.src === k}">Von ${l}</button>`)}</div>`;
+const tabs = () => html`<div class="seg" role="tablist">${Object.entries(NAME).map(([k, l]) => html`<button class="${st.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${String(st.src === k)}">Von ${l}</button>`)}</div>`;
 const errLine = () => (st.err ? html`<p class="bad" role="alert" style="margin:10px 0 0">${st.err}</p>` : "");
 
 function introTrwl() {

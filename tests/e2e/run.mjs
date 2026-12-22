@@ -2433,6 +2433,20 @@ await test("Feed: Hinweise nur schmale Zeilen, erste Fahrt weit oben", async () 
   await page.click("[data-scope=meine]"); eq(await page.getAttribute("[data-scope=meine]", "aria-pressed"), "true"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt mir» sichtbar, lange Halteliste zu", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  const at = (i) => `2026-11-20T08:${String(10 + i * 4)}:00Z`;
+  log.trips.push(mk({ id: 90, km: 33, points: 9, delay_min: 4, traveled_on: "2026-11-20", dep: at(0), arr: at(11), vehicle_numbers: ["502 015"], vehicle_type: "FV-Dosto", stops: Array.from({ length: 12 }, (_, i) => st("Halt " + (i + 1), 47.2 + i / 100, 8.8 - i / 50, at(i))) }));
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector(".t-acts"); await tick(500); await shot(page, "81-fahrt-schlank");
+  const head = (await page.textContent(".t-head")).replace(/\s+/g, " ");
+  eq(head.split("9 P").length - 1, 1, "Punkte einmal: " + head); ok(head.includes("33 km · +4' Verspätung"), head);
+  const y = await page.evaluate(() => [...document.querySelectorAll(".t-acts button")].map((b) => Math.round(b.getBoundingClientRect().top))); eq(y.length, 4); eq(new Set(y).size, 1, "eine Zeile");
+  eq(await page.getAttribute("[data-like]", "aria-pressed"), "false"); await page.click("[data-like]"); await page.waitForSelector("[data-like].on[aria-pressed=true]"); eq(log.posts.filter((p) => p[0].startsWith("like")).map((p) => p[0]), ["like-POST"], "nicht gleich zurückgenommen");
+  ok(!(await page.isVisible(".tl")), "lange Liste zu"); await page.click(".t-stops summary"); ok(await page.isVisible(".tl"), "aufklappen");
+  await page.evaluate(async () => (await import(location.origin + "/js/store.js")).emit()); ok(await page.isVisible(".tl"), "bleibt offen");
+  await page.locator(".t-info").scrollIntoViewIfNeeded(); await shot(page, "81-fahrt-unten"); eq(log.errors, []); await ctx.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

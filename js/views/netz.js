@@ -19,7 +19,7 @@ export function netzView(who) {
   let map = null, lines = [], st = null, sel = "", stop = false, run = 0;
   const name = () => S.trips.find((t) => t.user_id === uid)?.rider || "Unbekannt";
 
-  const row = (c) => html`<button class="nz-k ${sel === c.k ? "on" : ""}" data-k="${c.k}" aria-pressed="${sel === c.k}">
+  const row = (c) => html`<button class="nz-k ${sel === c.k ? "on" : ""}" data-k="${c.k}" aria-pressed="${String(sel === c.k)}">
     <span class="row"><b class="grow ell">${c.name}${c.full ? " ✓" : ""}</b><b>${pct(c.part)}</b></span>
     <span class="pbar" aria-hidden="true"><i style="width:${(c.part * 100).toFixed(1)}%"></i></span>
     <span class="mu">${c.full ? `Komplett · ${km(c.km)}` : `${km(c.done)} von ${km(c.km)} · noch ${leftKm(Math.min(c.open, Math.round(c.km)))}`}</span></button>`;

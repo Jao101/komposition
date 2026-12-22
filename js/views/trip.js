@@ -5,7 +5,7 @@ import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, 
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText, icon } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
-import { bindCards, toggleLike } from "./cards.js";
+import { bindCards } from "./cards.js";
 import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
 import { pathKm } from "../lib/geo.js";
@@ -24,7 +24,7 @@ export function tripView(id) {
   // Sammelalbum: neue Baureihe oder neue Nummern mit dieser Fahrt
   const albumBox = (x) => newInAlbum(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.card.key}"><span class="grow"><b>${n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`}</b>${n.have ? html`<span class="mu">${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt</span>` : ""}</span><span class="chev">›</span></a>`);
   // «Schweiz freifahren»: neue km dieser Fahrt, wird nach dem Zeichnen gerechnet
-  let found = null;
+  let found = null, stopsOpen = false; // lange Halteliste: auf- oder zugeklappt lassen, wenn neu gezeichnet wird
   const newBox = () => (found && found.km >= 0.05 ? html`<a class="nz-new" href="#/netz${t()?.user_id === S.me.id ? "" : "/" + t()?.user_id}"><span class="grow"><b>+${num(found.km, found.km < 10 ? 1 : 0)} km neu entdeckt</b>${found.cantons.length ? html`<span class="mu">${found.cantons.join(", ")} komplett</span>` : ""}</span><span class="chev">›</span></a>` : "");
   const calcNew = async (main) => {
     try { found = await newOn(t()); } catch { return; }
@@ -36,7 +36,7 @@ export function tripView(id) {
     const own = x.user_id === S.me.id, d = x.details || {}, min = minutes(x);
     const L = S.likes.filter((l) => l.trip_id === x.id), C = S.comments.filter((c) => c.trip_id === x.id), liked = L.some((l) => l.user_id === S.me.id);
     const mates = ridesWith(x, S.trips);
-    const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.id !== x.id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
+    const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
     const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
     const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], d.ticket && ["Ticket", d.ticket], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && x.price != null && ["Preis", "CHF " + x.price.toFixed(2)], ev && ["Anlass", ev.name]].filter(Boolean);
@@ -46,18 +46,18 @@ export function tripView(id) {
       <div class="card t-head"><div class="row"><a href="#/profil/${x.user_id}" class="row grow">${avatar(x.rider, "", x.user_id)}<div><b>${x.rider}</b><div class="mu">${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}</div></div></a>${x.points ? html`<span class="tag pt" title="Punkte">${x.points} P.</span>` : ""}</div>
         <div class="row" style="margin-top:12px">${lineBadge(x)}<h2 class="grow" style="font-size:20px">${x.from_station} → ${x.to_station}</h2></div>
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
-        <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${num(x.km)}</b><span>km</span></div><div class="kpi"><b class="${x.delay_min ? "bad" : ""}">${x.delay_min ? `+${x.delay_min}'` : "0'"}</b><span>Verspätung</span></div><div class="kpi"><b>${x.points}</b><span>Punkte</span></div></div>${own ? albumBox(x) : ""}<div data-new>${newBox()}</div>
-        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="row t-acts"><button class="btn s sm" data-like="${x.id}">${icon.heart}Gefällt mir · ${L.length}</button><button class="btn s sm" data-tocom aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</button>${own ? html`<button class="btn s sm" data-edit>Bearbeiten</button>` : ""}<button class="btn s sm" data-share>Teilen</button></div></div>
+        <div class="mu t-meta">${[x.km ? `${num(x.km)} km` : "", x.delay_min ? html`<b class="bad">+${x.delay_min}' Verspätung</b>` : x.dep && x.arr && +new Date(x.arr) < Date.now() ? "pünktlich" : ""].filter(Boolean).map((v, i) => html`${i ? " · " : ""}${v}`)}</div>
+        ${own ? albumBox(x) : ""}<div data-new>${newBox()}</div>
+        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="acts t-acts"><button data-like="${x.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button><button data-tocom aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</button><span class="grow"></span>${own ? html`<button data-edit>Bearbeiten</button>` : ""}<button data-share>Teilen</button></div></div>
       ${mates.length ? html`<div class="card"><h3>Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
       <div class="t-rest stack">
       ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
-      ${x.vehicle_numbers.length ? html`<div class="card"><h3>Fahrzeug${x.vehicle_numbers.length > 1 ? "e" : ""}${vtype(x) ? " · " + vtype(x) : ""}</h3><div class="tags" style="margin-top:0">${vehicleLinks(x.vehicle_numbers)}</div>${same.length ? html`<div class="mu" style="margin-top:8px">${uniq(same.map((o) => o.rider)).join(", ")} ${same.length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}</div>` : ""}
       ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
-      ${rows.length ? html`<div class="card list">${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
-      ${stops.length > 2 ? html`<div class="card"><h3>Halte</h3><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</div>` : ""}
-      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : html`<div class="mu">Noch keine Kommentare.</div>`}
+      ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
+      ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
+      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
         <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
       ${own ? html`<button class="btn q" data-del>Fahrt löschen</button>` : ""}
     </div></div>`;
@@ -84,17 +84,17 @@ export function tripView(id) {
       const x = t(); if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); // Fahrt kann erst nach dem Laden da sein (Seite direkt geöffnet)
     },
     mount(main) {
+      main.addEventListener("toggle", (e) => { if (e.target.matches?.(".t-stops")) stopsOpen = e.target.open; }, true);
       drawMap(main);
       const x = t();
       if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main);
       if (location.hash.endsWith("#k")) main.querySelector("#k")?.scrollIntoView();
       let ed = null; try { ed = sessionStorage.getItem("komp-edit"); sessionStorage.removeItem("komp-edit"); } catch { /* privat */ }
       if (x && ed && +ed === x.id && x.user_id === S.me.id) { edit(x); const to = document.querySelector(".sheet [name=to]"); to?.focus(); to?.select(); } // «Weitergefahren?»: gleich das Ziel ändern
-      bindCards(main);
+      bindCards(main); // auch «Gefällt mir»
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const x = t();
-        if (b.dataset.like) toggleLike(x.id);
-        else if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
+        if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
         else if (b.dataset.share !== undefined) { b.disabled = true; try { await shareTrip(x, lineOf(x)); } finally { b.disabled = false; } }
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }

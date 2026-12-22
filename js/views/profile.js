@@ -100,7 +100,7 @@ function rank(key, title, list, link) {
   if (!list.length) return "";
   const all = allRows.has(key), max = list[0][1];
   return html`<div class="card" data-rank="${key}"><h3>${title}</h3>${(all ? list : list.slice(0, 5)).map(([k, v]) => html`<div class="p-rk"><div class="row"><span class="grow ell">${link ? html`<a href="${link(k)}">${k}</a>` : k}</span><b>${plural(v, "Fahrt", "Fahrten")}</b></div><div class="meter"><i style="width:${Math.round(v / max * 100)}%"></i></div></div>`)}
-    ${list.length > 5 ? html`<button class="lnk p-all" data-allk="${key}" aria-expanded="${all}">${all ? "Weniger zeigen" : `Alle ${list.length} zeigen`}</button>` : ""}</div>`;
+    ${list.length > 5 ? html`<button class="lnk p-all" data-allk="${key}" aria-expanded="${String(all)}">${all ? "Weniger zeigen" : `Alle ${list.length} zeigen`}</button>` : ""}</div>`;
 }
 
 function statistics(s, isMe) {
@@ -124,7 +124,7 @@ export function profileView(uid, isMe) {
     const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
-      <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${ptab === k}">${l}</button>`)}</div>
+      <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>
       ${s.n ? body : html`<div class="card">${emptyBox("In diesem Jahr keine Fahrten.")}</div>`}</div>
     </div>`;
   };
