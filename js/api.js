@@ -158,6 +158,8 @@ async function fn(name, params) {
   if (!session) throw new Error("nicht angemeldet");
   return getJSON(`${SB_URL}/functions/v1/${name}?` + new URLSearchParams(params), { headers: { Authorization: "Bearer " + session.access_token } });
 }
+/** Verspätungen aller Züge der Schweiz (Karte «Züge») */
+export const trainDelays = () => fn("trains", {});
 export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)

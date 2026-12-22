@@ -10,18 +10,20 @@ import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
 import { hm, arrTz } from "../lib/format.js";
 import { toast, icon as icons } from "../ui.js";
+import { trainLayer, KINDS } from "../trainlayer.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
 const liveTrips = (now = Date.now()) => S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
 
-let scope = "meine", year = "";
+let scope = "meine", year = "", kind = "";
 
 export function mapView(pre) {
-  if (pre === "live") scope = "live";
-  let map, layer;
-  const trips = () => (scope === "live" ? liveTrips() : (scope === "meine" ? mine() : S.trips).filter((t) => !year || t.traveled_on.startsWith(year)));
-  const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button></div></div>
-    ${scope !== "live" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
+  if (pre) scope = pre;
+  let map, layer, zug = null; // zug: Karte «Züge» (alle Züge der Schweiz)
+  const trips = () => (scope === "zuege" ? [] : scope === "live" ? liveTrips() : (scope === "meine" ? mine() : S.trips).filter((t) => !year || t.traveled_on.startsWith(year)));
+  const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button><button class="${scope === "zuege" ? "on" : ""}" data-s="zuege">Züge</button></div></div>
+    ${scope === "zuege" ? html`<div class="chips scroll" style="margin-bottom:10px">${KINDS.map(([k, n]) => html`<button class="chip ${kind === k ? "on" : ""}" data-k="${k}">${n}</button>`)}</div>` : ""}
+    ${scope !== "live" && scope !== "zuege" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
     ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><b class="grow">Schweiz freifahren</b><span class="chev">›</span></a>` : ""}`;
 
   let fit = true, liveLayer, locs = [], locsAt = 0, meDot = null;
@@ -46,6 +48,7 @@ export function mapView(pre) {
   // Punkte der laufenden Fahrten (in jeder Ansicht). → Positionen
   function drawLive() {
     liveLayer.clearLayers();
+    if (scope === "zuege") return []; // eigene Ebene, siehe trainlayer.js
     const now = Date.now(), out = [], items = [];
     // Eigene Fahrt läuft und «Unterwegs» ist offen: Bildschirm anlassen
     keepAwake(scope === "live" && liveTrips(now).some((t) => t.user_id === S.me.id));
@@ -113,6 +116,13 @@ export function mapView(pre) {
   function draw(main) {
     if (!map) return;
     layer.clearLayers();
+    if (scope === "zuege") {
+      drawLive(); keepAwake(false);
+      if (fit) map.fitBounds([[45.8, 5.95], [47.82, 10.5]], { animate: false });
+      fit = false; zug ||= trainLayer(map, (t) => { const el = main.querySelector("#msum"); if (el && el.textContent !== t) el.textContent = t; }, kind);
+      return;
+    }
+    zug?.stop(); zug = null;
     const T = trips(), seen = {};
     let km = 0;
     T.forEach((t) => {
@@ -134,7 +144,8 @@ export function mapView(pre) {
   const legend = () => html`<details class="minfo"><summary aria-label="Legende">ⓘ</summary><ul class="mu">
     <li>Zug unterwegs: Ort geschätzt aus Fahrplan und Verspätung</li><li>Person mit geteiltem GPS-Standort</li>
     <li><i class="lg-dot"></i> Bahnhof, je grösser, desto öfter</li><li><i class="lg-line"></i> eigene Strecke (Farbe je Verkehrsmittel), <i class="lg-line o"></i> andere</li>
-    <li>Zahl am Punkt: mehrere im gleichen Zug oder am gleichen Ort</li></ul></details>`;
+    <li>Zahl am Punkt: mehrere im gleichen Zug oder am gleichen Ort</li>
+    <li>Züge: <i class="zdot ok"></i> unter 3 Min., <i class="zdot mid"></i> 3 bis 5, <i class="zdot bad"></i> ab 6 Min. zu spät, <i class="zdot"></i> keine Echtzeit. Ort berechnet, kein GPS. Daten: opentransportdata.swiss, BAV</li></ul></details>`;
   const shell = () => html`<div id="mctl">${controls()}</div><div class="row msumrow"><div class="mu grow" id="msum"></div>${legend()}</div>
     <div class="mapwrap"><div id="map" class="map full"></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">Alles zeigen</button></div></div>`;
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
@@ -162,7 +173,9 @@ export function mapView(pre) {
         const b = e.target.closest("button"); if (!b) return;
         if (b.dataset.me !== undefined) return map && toMe();
         if (b.dataset.all !== undefined) return map && showAll(main);
-        if (b.dataset.s) scope = b.dataset.s; else if (b.dataset.y !== undefined) year = b.dataset.y; else return;
+        if (b.dataset.s) scope = b.dataset.s; else if (b.dataset.y !== undefined) year = b.dataset.y;
+        else if (b.dataset.k !== undefined) { kind = b.dataset.k; main.querySelectorAll("[data-k]").forEach((x) => x.classList.toggle("on", x === b)); return zug?.kind(kind); }
+        else return;
         fit = true; main.querySelector("#mctl").innerHTML = String(controls()); map?.closePopup(); draw(main); fitHeight(main);
       });
       const onResize = () => fitHeight(main); addEventListener("resize", onResize);
@@ -185,7 +198,7 @@ export function mapView(pre) {
       const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!stop && map) drawLive(); }); };
       const offRt = subscribeLive((r) => { locs = [...locs.filter((x) => x.user_id !== r.user_id), r]; redraw(); },
         (uid) => { if (uid) { locs = locs.filter((x) => x.user_id !== uid); redraw(); } });
-      return () => { stop = true; removeEventListener("resize", onResize); keepAwake(false); clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); map?.remove(); map = null; };
+      return () => { stop = true; removeEventListener("resize", onResize); keepAwake(false); clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); zug?.stop(); zug = null; map?.remove(); map = null; };
     },
   };
 }
