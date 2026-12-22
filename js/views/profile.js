@@ -3,7 +3,7 @@ import { html, count } from "../lib/util.js";
 import { summarize, years, badges, punctuality, DELAY_LIMITS, calendar, CAL_METRICS, lineKey } from "../lib/stats.js";
 import { num, zurichDate, dateDe } from "../lib/format.js";
 import { avatar, bars, emptyBox, icon } from "../ui.js";
-import { profileOf, editProfile } from "../profiles.js";
+import { profileOf, editProfile, inviteFriend } from "../profiles.js";
 import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall } from "../install.js";
@@ -25,14 +25,14 @@ function calendarCard(T, year) {
     <div class="cal" style="--n:${N}" role="img" aria-label="Aktivität pro Tag">${c.weeks.map((w) => w.map((d) => d ? html`<i class="l${d.level}" title="${d.date}: ${UNIT[m](d.v)}"></i>` : html`<b></b>`))}</div>
     <div class="mu" style="margin-top:8px">${c.active} aktive Tage · ${UNIT[m](c.total)}</div></div>`;
 }
-const nf = (v) => String(v).replace(".", ",");
+const nf = (v) => String(v); // Schweizer Schreibweise: Punkt
 function punctualityCard(T) {
   const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
   return html`<div class="card"><div class="row" style="flex-wrap:wrap;gap:4px 8px"><h3 style="white-space:nowrap;flex:1 0 auto">Pünktlichkeit</h3><span class="row" style="gap:6px;flex:none"><label class="mu" for="plim">Verspätet ab</label><select id="plim" data-plim style="width:auto">${DELAY_LIMITS.map((m) => html`<option value="${m}" ${m === limit() ? "selected" : ""}>${m} Min.</option>`)}</select></span></div>
-    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} Fahrten pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>📡 ${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
+    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} ${p.n === 1 ? "Fahrt" : "Fahrten"} pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>📡 ${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
     ${p.buckets.map((b) => html`<div style="margin:8px 0"><div class="row"><span class="grow">${b.label}</span><b>${b.value}</b></div><div class="meter"><i style="width:${Math.round(b.value / max * 100)}%"></i></div></div>`)}
-    ${p.lines.length ? html`<h3 style="margin-top:14px">Nach Linie</h3>${p.lines.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} Fahrten · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}
-    ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} Fahrten · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
+    ${p.lines.length ? html`<h3 style="margin-top:14px">Nach Linie</h3>${p.lines.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}
+    ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
 }
 
 let ptab = "ueb", lastUid = "";
@@ -41,10 +41,10 @@ const PTABS = [["ueb", "Übersicht"], ["stat", "Statistik"], ["fahrten", "Fahrte
 function head(uid, isMe, name, T, s) {
   return html`<div class="card p-head">
     <div class="p-who">${avatar(name, "lg", uid)}<div class="grow"><h2>${name}</h2>
-      <div class="mu">${isMe ? "Das bist du" : `${T.length} öffentliche Fahrten`}${S.followsOk && isMe ? ` · ${followerCount()} Follower · folgt ${followingCount()}` : ""}</div></div></div>
+      <div class="mu">${isMe ? "Das bist du" : `${T.length} ${T.length === 1 ? "öffentliche Fahrt" : "öffentliche Fahrten"}`}${S.followsOk && isMe ? ` · ${followerCount()} Follower · folgt ${followingCount()}` : ""}</div></div></div>
     ${profileOf(uid)?.bio ? html`<p class="p-bio">${profileOf(uid).bio}</p>` : ""}
     ${s.n ? html`<div class="p-big"><div><b>${num(s.km)}</b><span>km</span></div><div><b>${s.n}</b><span>Fahrten</span></div><div><b>${s.points}</b><span>Punkte</span></div></div>` : ""}
-    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">↗ Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}</div>`;
+    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">↗ Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}${isMe ? html`<button class="btn s sm" data-invitef style="margin-left:6px">👥 Einladen</button>` : ""}</div>`;
 }
 
 // Zahl mit richtiger Einzahl/Mehrzahl: «1 Fahrt», «3 Fahrten»
@@ -148,10 +148,11 @@ export function profileView(uid, isMe) {
       main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
         if (e.target.closest("[data-editprofile]")) return editProfile();
+        if (e.target.closest("[data-invitef]")) return inviteFriend();
         if (e.target.closest("[data-install]")) return promptInstall();
         if (e.target.closest("[data-shareprofile]")) {
           const T = visibleTo(uid), st = summarize(T, ""), who = isMe ? S.name : T[0]?.rider || "Profil";
-          return navigator.share({ title: `${who} auf Komposition`, text: `${who}: ${num(st.km)} km in ${st.n} Fahrten`, url: location.origin + location.pathname + "#/profil/" + uid }).catch(() => {});
+          return navigator.share({ title: `${who} auf Komposition`, text: `${who}: ${num(st.km)} km in ${st.n} ${st.n === 1 ? "Fahrt" : "Fahrten"}`, url: location.origin + location.pathname + "#/profil/" + uid }).catch(() => {});
         }
         if (e.target.closest("[data-late]")) sessionStorage.setItem("komposition-open-late", "1");
         const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow);

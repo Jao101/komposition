@@ -1,7 +1,7 @@
 import { sb, storedUser } from "./api.js";
 import { S, load, cached, on, flushQueue, emit, mine, pending, clearDevice } from "./store.js";
-import { html, str } from "./lib/util.js";
-import { icon, toast, resetLayers, lineBadge } from "./ui.js";
+import { html, str, deErr } from "./lib/util.js";
+import { icon, toast, resetLayers, lineBadge, tieLabels } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
@@ -150,11 +150,14 @@ export function route() {
   for (const [re, tab, make] of ROUTES) {
     const m = h.match(re);
     if (!m) continue;
-    const ktab = navState(h, tab);
+    const ktab = navState(h, tab), moved = curHash && curHash !== h;
     curHash = h;
     current = make(m);
     renderTabs(ktab);
     root.innerHTML = str(frame(current));
+    // Vorlesehilfen: neue Seite ansagen (Titel und Fokus auf die Überschrift)
+    const h1 = root.querySelector("header.top h1"); document.title = h1.textContent.trim() ? `${h1.textContent.trim()} · Komposition` : "Komposition";
+    if (moved) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     cleanup = current.mount?.(root.querySelector("main")) || null;
     hydrateAvatars(root);
     paintBand();
@@ -184,7 +187,7 @@ on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(cur
 window.addEventListener("hashchange", () => { resetLayers(); route(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
-new MutationObserver(() => tips(root)).observe(root, { childList: true, subtree: true });
+new MutationObserver(() => { tips(root); tieLabels(root); }).observe(root, { childList: true, subtree: true });
 
 // Tasten (PC): N = neuer Check-in, / = Bahnhof suchen. Nicht beim Tippen in Feldern und nicht in Dialogen.
 document.addEventListener("keydown", (e) => {
@@ -213,6 +216,7 @@ function landing(form) {
       ${invite ? html`<p class="land-inv">🎉 Du bist eingeladen</p>` : ""}
       <h1>Jede Fahrt festhalten.</h1>
       <p class="land-lead">Zug, Tram, Bus und Schiff: in Sekunden einchecken, live mitfahren und am Ende des Jahres sehen, wie weit du gekommen bist.</p>
+      <p class="mu" style="margin:0">Einchecken heisst hier: deine Fahrt aufschreiben. Ein Billett brauchst du trotzdem.</p>
       <a class="btn" href="#login-card" data-tologin>${invite ? "Jetzt mitmachen" : "Anmelden"}</a>
       <div class="land-demo" aria-hidden="true">
         <div class="ld-row"><span class="ld-badge">S 7</span><b>Rapperswil → Zürich HB</b></div>
@@ -257,22 +261,29 @@ function authView(kind) {
     document.getElementById("again").onclick = async (e) => { e.target.disabled = true; const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); show(data?.session || null); };
     return;
   }
-  if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Bitte lass dir einen Einladungslink schicken.</p><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); return; }
+  if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Füge deinen Einladungslink ein. Hast du keinen, frag jemanden, der schon dabei ist.</p><form id="code"><label class="f" for="inv">Einladungslink</label><input id="inv" required autocomplete="off" placeholder="https://…?einladung=…"><button class="btn" style="margin:14px 0 10px">Weiter</button></form><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); 
+    document.getElementById("code").onsubmit = (e) => { e.preventDefault(); const v = document.getElementById("inv").value.trim(); invite = /[?&]einladung=([^&#\s]+)/.exec(v)?.[1] || v; try { invite = decodeURIComponent(invite); localStorage.setItem("einladung", invite); } catch { /* privat */ } authView("join"); };
+    return; }
+  // Mit Einladung ist «Konto erstellen» der Hauptknopf (auch für Enter); wer schon ein Konto hat, wechselt mit dem Link
+  const up = !!invite && kind !== "have";
   root.innerHTML = str(landing(html`<form id="login"><label class="f" for="email">E-Mail</label><input id="email" type="email" autocomplete="username" required>
-    <label class="f" for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password">
-    <button class="btn" value="in" style="margin-top:14px">Anmelden</button>
-    ${invite ? html`<button class="btn s" value="up">Neues Konto erstellen</button>` : ""}
-    <button class="btn g" value="link">Login-Link per Mail</button></form>`));
+    <label class="f" for="pw">Passwort${up ? " (mindestens 8 Zeichen)" : ""}</label><input id="pw" type="password" autocomplete="${up ? "new-password" : "current-password"}">
+    <p class="form-msg" id="lmsg" role="alert" hidden></p>
+    <button class="btn" value="${up ? "up" : "in"}" style="margin-top:14px">${up ? "Konto erstellen" : "Anmelden"}</button>
+    ${invite ? html`<button class="btn g" type="button" id="swap">${up ? "Ich habe schon ein Konto" : "Neues Konto erstellen"}</button>` : ""}
+    <button class="btn g" value="link">${up ? "Ohne Passwort: Link per Mail" : "Passwort vergessen? Login-Link per Mail"}</button></form>`));
+  const say = (t, good) => { const m = document.getElementById("lmsg"); m.hidden = false; m.classList.toggle("good", !!good); m.textContent = deErr(t); };
+  document.getElementById("swap")?.addEventListener("click", () => { const v = document.getElementById("email").value; authView(up ? "have" : "login"); document.getElementById("email").value = v; document.getElementById("login-card").scrollIntoView(); });
   root.querySelectorAll("[data-tologin]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.getElementById("login-card").scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("email").focus({ preventScroll: true }), 400); }));
   document.getElementById("login").onsubmit = async (e) => {
     e.preventDefault();
-    const k = e.submitter?.value || "in", email = document.getElementById("email").value, password = document.getElementById("pw").value;
+    const k = e.submitter?.value || (up ? "up" : "in"), email = document.getElementById("email").value, password = document.getElementById("pw").value;
     const back = location.origin + location.pathname + (invite ? "?einladung=" + encodeURIComponent(invite) : "");
-    if (k === "link") { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: back } }); return toast(error ? error.message : "Schau in deine Mails und tippe auf den Link."); }
-    if (password.length < 8) return toast("Bitte ein Passwort mit mindestens 8 Zeichen eingeben.");
+    if (k === "link") { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: back, shouldCreateUser: !!invite } }); return error ? say(error) : say("Schau in deine Mails und tippe auf den Link.", true); }
+    if (password.length < 8) return say("Bitte ein Passwort mit mindestens 8 Zeichen eingeben.");
     const { data, error } = k === "up" ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: back } }) : await sb.auth.signInWithPassword({ email, password });
-    if (error) return toast(error.message);
-    if (k === "up" && !data.session) toast("Bitte bestätige zuerst deine E-Mail.");
+    if (error) return say(error);
+    if (k === "up" && !data.session) say("Fast fertig: Bestätige deine E-Mail mit dem Link in deinem Postfach.", true);
   };
 }
 

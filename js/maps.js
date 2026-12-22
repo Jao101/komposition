@@ -13,7 +13,11 @@ export function leaflet() {
     const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/leaflet.css";
     document.head.insertBefore(css, document.querySelector('link[href="css/app.css"]')); // vor app.css, damit unsere Anpassungen gelten
     const js = document.createElement("script"); js.src = "vendor/leaflet.js";
-    js.onload = () => ok(); js.onerror = () => { leafletP = null; js.remove(); fail(new Error("Karte konnte nicht geladen werden")); };
+    js.onload = () => {
+      // Leaflet 1.9 zoomt nach remove() noch fertig und stolpert dann über die fehlende Karte: Zoom vorher beenden
+      const rm = L.Map.prototype.remove; L.Map.prototype.remove = function () { this._animatingZoom = false; return rm.call(this); };
+      ok();
+    }; js.onerror = () => { leafletP = null; js.remove(); fail(new Error("Karte konnte nicht geladen werden")); };
     document.head.append(js);
   }));
 }
