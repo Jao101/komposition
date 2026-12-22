@@ -150,3 +150,11 @@ export async function pushTrip(t, cache, tries = 3) {
     return { ok: false, why: e.status === 409 ? "there" : e.message === "abgemeldet" ? "logout" : "error", msg: e.message };
   }
 }
+
+/** Gibt es den Check-in dort nicht mehr (gelöscht)? Ohne Anmeldung gefragt; nicht öffentliche melden 403 und gelten als da. */
+const goneIds = new Map();
+export async function statusGone(id) {
+  if (!goneIds.has(id)) try { goneIds.set(id, (await fetch(`${TRWL}/status/${id}`, { headers: { Accept: "application/json" } })).status === 404); } catch { return false; }
+  return goneIds.get(id);
+}
+export const knownGone = (id) => goneIds.get(id) === true;

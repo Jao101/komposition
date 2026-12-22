@@ -236,6 +236,20 @@ await test("Fahrt-Detail: Karte, Halte, Kommentar senden", async () => {
   await shot(page, "03-trip"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt-Detail: Link zu Träwelling, nur bei verknüpften eigenen Fahrten und nicht, wenn dort gelöscht", async () => {
+  const { ctx, page, log } = await setup(browser); let st = 200;
+  await page.route("https://traewelling.de/**", (r) => r.fulfill({ status: st, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: "{}" }));
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-com]"); eq(await page.locator("[data-trwllink]").count(), 0, "nicht verknüpft");
+  const i = log.trips.findIndex((t) => t.id === 2), put = (o) => { log.trips[i] = { ...log.trips[i], ...o }; };
+  put({ details: { ...log.trips[i].details, trwl: 777 } });
+  await page.reload(); await page.waitForSelector("[data-trwllink]");
+  eq(await page.getAttribute("[data-trwllink]", "href"), "https://traewelling.de/status/777"); eq(await page.getAttribute("[data-trwllink]", "target"), "_blank");
+  await page.locator("[data-trwllink]").scrollIntoViewIfNeeded(); await shot(page, "03-trip-traewelling");
+  st = 404; await page.reload(); await page.waitForSelector("[data-com]"); await page.waitForSelector("[data-trwllink]", { state: "detached" });
+  st = 200; put({ user_id: log.trips.find((t) => t.user_id !== ME).user_id }); await page.reload(); await page.waitForSelector("[data-com]"); await page.waitForSelector("[data-trwllink]", { state: "detached" }); ok(!(await page.textContent("main")).includes("Fahrt löschen"), "fremde Fahrt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafen Wien, mit echtem Laufweg", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
