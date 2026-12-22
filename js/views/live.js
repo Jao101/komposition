@@ -10,7 +10,7 @@ import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
 import { connectionsAt, CONN_TEXT, nextTrip, connStatus } from "../lib/connections.js";
-import { lineBadge, emptyBox } from "../ui.js";
+import { lineBadge, emptyBox, ic, icon } from "../ui.js";
 import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "../live.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
@@ -123,7 +123,7 @@ export function liveView(id) {
     const chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n);
     const where = si === 0 ? "beim Einstieg" : si === last ? "am Ziel" : `in ${stop.n}`;
     const myName = (c) => (c.nr ? `Wagen ${c.nr}` : `${c.pos}. Fahrzeug`), mySec = (c) => sectorSpan([c]) || "?";
-    const sum = mine ? html`${mine.reaches === false && si < last ? "⚠ " : ""}${myName(mine)} · <b>Sektor ${mySec(mine)}</b> <span class="mu">${where}</span>`
+    const sum = mine ? html`${mine.reaches === false && si < last ? ic("warn") : ""}${myName(mine)} · <b>Sektor ${mySec(mine)}</b> <span class="mu">${where}</span>`
       : first.length ? html`1. Klasse: Sektor ${sectorSpan(first)} <span class="mu">${where}</span>` : html`<span class="mu">${where}</span>`;
     const info = stripSummary(L);
     // Aufbau wie beim Einchecken: Halt wählen, gross dein Wagen, Warnungen nur wenn nötig, Kurzinfo pro Sektor, Zugteile, Leiste, Legende
@@ -131,7 +131,7 @@ export function liveView(id) {
       ${avail.length > 1 ? html`<div class="pf-stops">${avail.map((a) => html`<button class="chip ${a.i === si ? "on" : ""}" data-fzs="${a.i}" aria-pressed="${a.i === si}">${chipName(a)}</button>`)}</div>` : html`<div class="mu">${chipName({ i: si, n: stop.n })}</div>`}
       ${mine ? html`<div class="lv-fzbig">${myName(mine)} · <b>Sektor ${mySec(mine)}</b>${track ? html` <span class="mu">· Gleis ${track}</span>` : ""}</div>`
         : x.details?.wagon ? html`<div class="mu">Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}</div>` : track ? html`<div class="mu">Gleis ${track}</div>` : ""}
-      ${mine && mine.reaches === false ? html`<div class="pf-warn">⚠ Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
+      ${mine && mine.reaches === false ? html`<div class="pf-warn">Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.</div>`
         : !mine && short ? html`<div class="pf-warn">Nicht alle Wagen fahren bis ${dest.n}: Sektor <b>${sectorSpan(reach)}</b> nehmen.</div>` : ""}
       ${off.length ? html`<div class="pf-warn">Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen</div>` : ""}
       ${accBlock(stop, track || p.platforms?.[si], L, mine)}
@@ -175,7 +175,7 @@ export function liveView(id) {
       in: p.status === "arrived" ? "" : countdown(nEta, now),
       km: `${p.status === "running" ? p.km.toFixed(1) : Math.round(p.km)} von ${Math.round(p.total)} km`,
       left: p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", ""),
-      fresh: v != null ? `🚄 ${v} km/h` : "",
+      fresh: v != null ? `${v} km/h` : "",
       stale: staleOf(x, p, now),
       bar: `${(p.f * 100).toFixed(1)}%`, key: `${p.status}|${p.next}|${p.src}|${S0.length}|${phaseOf(p, arr, now)}`,
     };
@@ -184,7 +184,7 @@ export function liveView(id) {
   // Liefert die Teile der Seite: { top, mid, rest, foot }. Jeder Teil wird nur neu aufgebaut, wenn er sich ändert; die Karte bleibt stehen.
   function body() {
     const x = t(), now = Date.now();
-    if (!x) return { top: html`<div class="card">${emptyBox("🚆", "Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, mid: "", rest: "", foot: "" };
+    if (!x) return { top: html`<div class="card">${emptyBox("Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, mid: "", rest: "", foot: "" };
     const S0 = x.stops || [], gps = gpsOf(x), p = progressOf(x, now, gps), arr = p.eta.at(-1), last = S0.length - 1;
     const dArr = Math.round((arr - +new Date(x.arr)) / 6e4) || 0, z = (i) => S0[i]?.z || (i === last ? arrTz(x) : undefined);
     const before = p.status === "before", nI = before ? 0 : p.next, ns = S0[nI], tI = target(p), nEta = p.eta[tI], nPl = p.platforms[tI], nChg = nPl && p.platformPlan[tI] && p.platformPlan[tI] !== nPl;
@@ -200,17 +200,17 @@ export function liveView(id) {
       ? html`<div class="lv-next"><div class="lv-sm">Angekommen</div><div class="lv-name">${x.to_station}</div><div>${hm(arr, arrTz(x))}</div></div>`
       : html`<div class="lv-next"><div class="lv-sm">${before ? `Abfahrt ab ${S0[0]?.n || x.from_station}` : "Nächster Halt"}</div>
           <div class="lv-name ${gone ? "gone" : ""}">${before ? hm(nEta, z(0)) : ns?.n || x.to_station}</div>
-          ${gone ? html`<div class="lv-alert">⚠ Zug hält nicht in ${ns?.n}</div>` : ""}
+          ${gone ? html`<div class="lv-alert">Zug hält nicht in ${ns?.n}</div>` : ""}
           <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap;margin-top:${gone ? 8 : 0}px">${gone && tI !== nI ? html`<span>Danach <b>${S0[tI].n}</b></span>` : ""}${!before && Number.isFinite(nEta) && (!gone || tI !== nI) ? html`<span>${hm(nEta, z(tI))}</span>` : ""}<b data-dyn="in">${D.in}</b>${nPl && (!gone || tI !== nI) ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[tI]}</s>` : ""}</span>` : ""}</div></div>`;
     const top = html`${head}${big}
       <div class="lv-prog"><i id="lvbar" style="width:${D.bar}"></i></div>
-      <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${p.src === "gps" ? "📍 Position aus GPS" : "🕒 geschätzt aus Fahrplan"}</span></div>
+      <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${p.src === "gps" ? "Position aus GPS" : "geschätzt aus Fahrplan"}</span></div>
       <div class="lv-dest">${p.status === "arrived" ? html`Angekommen ${hm(arr, arrTz(x))} ${late}` : html`Ziel <b>${x.to_station}</b> ${hm(arr, arrTz(x))} ${late} · noch <b data-dyn="left">${D.left}</b>`}</div>
-      ${mates.length ? html`<div class="lv-sm lv-mates">🤝 mit ${mates.join(", ")}</div>` : ""}
+      ${mates.length ? html`<div class="lv-sm lv-mates">mit ${mates.join(", ")}</div>` : ""}
       <div class="lv-sm lv-fresh"><span data-dyn="fresh">${D.fresh}</span><span class="lv-stale" data-dyn="stale">${D.stale}</span></div></div>`;
 
     // Darunter nur, was jetzt wichtig ist; alles andere in Reitern
-    const banners = html`${p.info?.cancelled ? html`<div class="banner bad">⚠ Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
+    const banners = html`${p.info?.cancelled ? html`<div class="banner bad">Dieser Zug fällt aus. Prüfe deine Verbindung.</div>` : ""}
       ${!running && p.status !== "arrived" && !before ? html`<div class="banner warn">Diese Fahrt läuft gerade nicht.</div>` : ""}`;
     // Meldungen zum Zug (Fahrplandienst) und Störungen auf der Strecke (SIRI-SX), ohne Doppelte, ohne Lifte unterwegs
     const sxs = p.status !== "arrived" ? sxForTrip(sxNow(Math.max(Date.now(), Date.parse(x.dep) || 0)), x, lineNo(x)) : [];
@@ -223,9 +223,9 @@ export function liveView(id) {
     // Kurz vor dem Ziel: wo sind Treppe und Lift am Ankunftsgleis?
     const dTrack = F ? fzTrack(x, last) || p.platforms[last] : p.platforms[last], dAcc = phase === "soon" && S0[last] ? accessAt(accData(), S0[last], dTrack) : null;
     const hints = [
-      c && c.s !== "ok" ? html`<button class="lv-hint ${c.s}" data-tab="conn"><span>⚠</span><span class="grow">Anschluss nach ${c.n.to_station}: <b>${c.cancelled ? "fällt aus" : CONN_TEXT[c.s]}</b>${c.buf >= 0 && !c.cancelled ? ` (${c.buf} Min.)` : ""}</span><span class="mu">›</span></button>` : "",
-      dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span>🚶</span><span class="grow">Am Ziel, Gleis ${dTrack}: <b>${accShort(dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
-      bigM.length ? html`<button class="lv-hint" data-tab="msg"><span>⚠</span><span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
+      c && c.s !== "ok" ? html`<button class="lv-hint ${c.s}" data-tab="conn">${ic("warn")}<span class="grow">Anschluss nach ${c.n.to_station}: <b>${c.cancelled ? "fällt aus" : CONN_TEXT[c.s]}</b>${c.buf >= 0 && !c.cancelled ? ` (${c.buf} Min.)` : ""}</span><span class="mu">›</span></button>` : "",
+      dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span class="grow">Am Ziel, Gleis ${dTrack}: <b>${accShort(dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
+      bigM.length ? html`<button class="lv-hint" data-tab="msg">${ic("warn")}<span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
     ].filter(Boolean);
     const mid = html`${banners}${hints}`;
 
@@ -249,7 +249,7 @@ export function liveView(id) {
     const pane = cur === "stops" ? html`<div class="card lv-pane lv-halte">${rows()}</div>`
       : cur === "fz" ? html`<div class="card lv-pane lv-fz"><div class="lv-psum">${F.sum}</div>${F.body}</div>`
         : cur === "conn" ? html`<div class="stack lv-conn">${c ? myConnCard(x, c) : ""}${I ? html`<div class="card lv-pane lv-alt"><h3>${c ? "Alternativen" : "Anschlüsse"}</h3>${I.body}</div>` : ""}</div>`
-          : cur === "msg" ? html`<div class="card lv-pane lv-msg">${M.map((m) => html`<div class="lv-m1"><b>${m.lift ? "♿ " : ""}${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>`
+          : cur === "msg" ? html`<div class="card lv-pane lv-msg">${M.map((m) => html`<div class="lv-m1"><b>${m.lift ? ic("lift") : ""}${m.t}</b>${m.d ? html`<div class="mu">${m.d}</div>` : ""}</div>`)}${sxs.length ? html`<a class="mu" href="#/stoerungen" style="display:block;margin-top:8px;font-size:13px">Alle Störungen ›</a>` : ""}</div>`
             : "";
     const rest = html`${tabs}${pane}`;
 
@@ -272,10 +272,10 @@ export function liveView(id) {
       if (line.length > 1) L.polyline(line, { color: m.color, weight: 4, opacity: .8, dashArray: m.dash }).addTo(layer);
       (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.n)).addTo(layer));
     }
-    if (p.point && !trainM) trainM = L.marker(p.point, { icon: L.divIcon({ className: "livepin" + own, html: `<span>${m.icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(map);
+    if (p.point && !trainM) trainM = L.marker(p.point, { icon: L.divIcon({ className: "livepin" + own, html: `<span>${icon[m.icon]}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(map);
     else if (p.point) glide(trainM, p.point);
     else if (trainM) { trainM.remove(); trainM = null; }
-    if (gps && !gpsM) gpsM = L.marker([gps.lat, gps.lon], { icon: L.divIcon({ className: "personpin" + own, html: "<span>🧍</span>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: "Standort", zIndexOffset: 500 }).addTo(map);
+    if (gps && !gpsM) gpsM = L.marker([gps.lat, gps.lon], { icon: L.divIcon({ className: "personpin" + own, html: `<span>${icon.user}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), title: "Standort", zIndexOffset: 500 }).addTo(map);
     else if (gps) glide(gpsM, [gps.lat, gps.lon]);
     else if (gpsM) { gpsM.remove(); gpsM = null; }
     // Karte folgt dem Zug; zu Beginn ganze Strecke zeigen
@@ -328,7 +328,7 @@ export function liveView(id) {
         const now = Date.now(), p = progressOf(x, now, gpsOf(x)), D = dyn(x, p, now);
         if (lastKey && D.key !== lastKey) { lastKey = D.key; return paint(m); } // neuer Halt, angekommen …: ganz neu
         lastKey = D.key;
-        D.src = p.src === "gps" ? "📍 GPS" : "🕒 geschätzt";
+        D.src = p.src === "gps" ? "GPS" : "geschätzt";
         m.querySelectorAll("[data-dyn]").forEach((el) => { const v = D[el.dataset.dyn]; if (v != null && el.textContent !== v) el.textContent = v; });
         const bar = m.querySelector("#lvbar"); if (bar && bar.style.width !== D.bar) bar.style.width = D.bar;
         const c = m.querySelector("#lvclock"); if (c) { const v = clock(); if (c.textContent !== v) c.textContent = v; }

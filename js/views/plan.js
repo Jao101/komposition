@@ -17,7 +17,7 @@ const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(now) ? "h
 export function planCard(now = Date.now()) {
   const a = activePlan(myPlans(), now); if (!a) return "";
   const { plan, i, leg, soon } = a, n = plan.legs.length, dep = ms(leg.dep);
-  return html`<div class="card pl-next"><div class="row mu" style="font-size:13px"><span class="grow">🗓 Deine Reise nach <b>${plan.to_station}</b></span>${n > 1 ? html`<span>Zug ${i + 1} von ${n}</span>` : ""}</div>
+  return html`<div class="card pl-next"><div class="row mu" style="font-size:13px"><span class="grow">Deine Reise nach <b>${plan.to_station}</b></span>${n > 1 ? html`<span>Zug ${i + 1} von ${n}</span>` : ""}</div>
     <div class="row" style="margin-top:6px">${lineBadge(leg)}<div class="grow ell"><b>${hm(dep)} ab ${leg.from.n}</b>${leg.pl ? html` <span class="mu">· Gleis ${leg.pl}</span>` : ""}
       <div class="mu ell">nach ${leg.to.n} · an ${hm(ms(leg.arr))}</div></div></div>
     ${soon ? html`<a class="btn" style="margin-top:10px;width:100%" href="#/checkin/${encodeURIComponent(leg.from.n)}" data-plck="${plan.id}:${i}">Einchecken</a>`
@@ -70,7 +70,7 @@ export function planView() {
         <div class="seg" role="group" aria-label="Zeit ist"><button class="${q.arr ? "" : "on"}" data-plarr="0">Ab</button><button class="${q.arr ? "on" : ""}" data-plarr="1">An</button></div></div>
       <button class="btn" data-plsearch style="width:100%;margin-top:12px" ${q.busy ? "disabled" : ""}>${q.busy ? "Sucht …" : "Verbindungen suchen"}</button>
       <p class="mu" style="font-size:12px;margin:8px 0 0">Speichere deine Reise. Kurz vor der Abfahrt checkst du im Feed mit einem Tipp ein.</p></div>
-    ${q.err ? html`<div class="card">${emptyBox("🤷", q.err)}</div>` : ""}
+    ${q.err ? html`<div class="card">${emptyBox(q.err)}</div>` : ""}
     ${q.res ? html`<div class="sec">Verbindungen</div><div class="card list pl-res">${q.res.map(result)}</div>` : ""}
     ${saved()}</div>`;
 
@@ -113,7 +113,7 @@ export function planView() {
         else if (d.plsave) {
           const p = planFrom(q.res?.[+d.plsave]); if (!p) return;
           b.disabled = true;
-          try { await savePlan(p); q.res = null; q.open = -1; draw(); toast("Reise gespeichert ✓"); }
+          try { await savePlan(p); q.res = null; q.open = -1; draw(); toast("Reise gespeichert"); }
           catch (err) { b.disabled = false; toast("Nicht gespeichert: " + (err.message || "Fehler")); }
         } else if (d.pldel) {
           if (!confirm("Diese Reise löschen?")) return;

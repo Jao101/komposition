@@ -14,7 +14,7 @@ test("toICS: Termin mit Zeiten in UTC, CRLF, Escaping", () => {
   assert.match(u, /DTSTART:20261218T080200Z/);
   assert.match(u, /DTEND:20261218T092800Z/);
   assert.match(u, /UID:fahrt-7@komposition/);
-  assert.match(u, /SUMMARY:🚆 IC 5 Zürich HB → Bern/);
+  assert.match(u, /SUMMARY:IC 5 Zürich HB → Bern/);
   assert.match(u, /Mit Kaffee\\, gut\\; sehr/);
   assert.match(u, /RABe 511/);
 });

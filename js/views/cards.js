@@ -3,7 +3,7 @@ import { S, emit, load } from "../store.js";
 import { html } from "../lib/util.js";
 import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num, depTz, arrTz } from "../lib/format.js";
-import { avatar, lineBadge, vehicleLinks, vtype, toast } from "../ui.js";
+import { avatar, lineBadge, vehicleLinks, vtype, toast, icon } from "../ui.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 
@@ -16,11 +16,11 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
   const names = [who, ...others.map((o) => o.rider || "?")], late0 = (o) => (o.delay_min > 0 ? ` +${o.delay_min}'` : "");
   // Graue Zeile: Datum, Zeit, Betreiber, Fahrzeugtyp. Höchstens 3 Tags: km, Fahrzeug, Anlass bzw. Hashtag.
   // Die Verspätung steht nur einmal: «+5'» neben der Ankunft (ohne Zeiten als Status-Badge).
-  const op = t.operator ? t.operator.replace(/-.*/, "") : "", grey = [showUser && dateShort(t.traveled_on), ago(t.created_at), t.is_private && "🔒", op, vtype(t)].filter(Boolean).join(" · ");
+  const op = t.operator ? t.operator.replace(/-.*/, "") : "", grey = [showUser && dateShort(t.traveled_on), ago(t.created_at), t.is_private && "privat", op, vtype(t)].filter(Boolean).join(" · ");
   const late = t.delay_min > 0 ? html`<span class="st bad">+${t.delay_min}'</span>` : "", hasTimes = t.dep && t.arr;
   const nrs = t.vehicle_numbers || [];
-  const tags = [t.km ? html`<span class="tag">📏 ${num(t.km)} km</span>` : "", nrs.length ? html`${vehicleLinks(nrs.slice(0, 1))}${nrs.length > 1 ? html`<span class="tag">+${nrs.length - 1}</span>` : ""}` : "",
-    ev ? html`<span class="tag">📅 ${ev.name}</span>` : "", ...tagsOf(t).map((g) => html`<span class="tag">#${g}</span>`)].filter(Boolean).slice(0, 3);
+  const tags = [t.km ? html`<span class="tag">${num(t.km)} km</span>` : "", nrs.length ? html`${vehicleLinks(nrs.slice(0, 1))}${nrs.length > 1 ? html`<span class="tag">+${nrs.length - 1}</span>` : ""}` : "",
+    ev ? html`<span class="tag">${ev.name}</span>` : "", ...tagsOf(t).map((g) => html`<span class="tag">#${g}</span>`)].filter(Boolean).slice(0, 3);
   if (!hasTimes && late) tags.push(late);
   return html`<article class="card trip">
     <a href="#/fahrt/${t.id}" style="display:block">
@@ -32,10 +32,10 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
     </a>
     ${tags.length ? html`<div class="tags">${tags}</div>` : ""}
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}
-    ${mates.length ? html`<div class="mu together">🤝 mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
-    ${others.length ? html`<div class="mu together">🤝 ${others.map((o, i) => html`${i ? ", " : ""}<a href="#/fahrt/${o.id}" class="u">${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${late0(o)}</a>`)} im selben ${vehicleWord(t)}</div>` : ""}
-    <div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${liked}" aria-label="Gefällt mir, ${L.length}">${liked ? "♥" : "♡"} ${L.length}</button>
-      <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">💬 ${C.length}</a></div>
+    ${mates.length ? html`<div class="mu together">mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
+    ${others.length ? html`<div class="mu together">mit ${others.map((o, i) => html`${i ? ", " : ""}<a href="#/fahrt/${o.id}" class="u">${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${late0(o)}</a>`)} im selben ${vehicleWord(t)}</div>` : ""}
+    <div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${liked}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button>
+      <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</a></div>
   </article>`;
 }
 

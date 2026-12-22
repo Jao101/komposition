@@ -12,7 +12,7 @@ export async function inviteFriend() {
   const s = sheet(html`<h3>Kollegen einladen</h3><p class="mu">Dieser Link gilt 7 Tage und für eine Person.</p><input readonly value="${url}" aria-label="Einladungslink">
     ${navigator.share ? html`<button class="btn" data-ishare style="margin-top:14px">Link teilen</button>` : ""}<button class="btn ${navigator.share ? "s" : ""}" data-icopy style="margin-top:10px">Link kopieren</button>`);
   s.el.querySelector("[data-ishare]")?.addEventListener("click", () => navigator.share({ title: "Komposition", text: "Komm zu Komposition: Zugfahrten einchecken und sammeln.", url }).catch(() => {}));
-  s.el.querySelector("[data-icopy]").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link kopiert ✓"); } catch { s.el.querySelector("input").select(); toast("Link markiert. Bitte von Hand kopieren."); } };
+  s.el.querySelector("[data-icopy]").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link kopiert"); } catch { s.el.querySelector("input").select(); toast("Link markiert. Bitte von Hand kopieren."); } };
 }
 export const profileOf = (uid) => S.profiles?.find((p) => p.user_id === uid) || null;
 
@@ -63,7 +63,7 @@ export function editProfile(onDone) {
   const save = async (patch) => {
     const { error } = await sb.from("profiles").upsert({ user_id: S.me.id, bio: mine?.bio || "", avatar_path: mine?.avatar_path || null, ...patch });
     if (error) { toast(error.message); return false; }
-    await loadProfiles(); emit(); s.close(); onDone?.(); toast("Gespeichert ✓");
+    await loadProfiles(); emit(); s.close(); onDone?.(); toast("Gespeichert");
     return true;
   };
   const btn = form.querySelector(".btn:not(.s)");

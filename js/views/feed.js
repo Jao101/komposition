@@ -3,7 +3,7 @@ import { netRanking } from "../netz.js";
 import { sb } from "../api.js";
 import { S, load, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
-import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge, icon } from "../ui.js";
+import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge, icon, ic } from "../ui.js";
 import { dateDe, hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
@@ -41,9 +41,9 @@ function alertLine(p, sx = []) {
   const i = p.status === "before" ? 0 : p.next, chg = p.platforms[i] && p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i];
   const M = [...new Set([...(p.info?.situations || []).map((m) => m.summary), ...sx.map((x) => x.title)].filter(Boolean))];
   const a = [p.info?.cancelled && "Zug fällt aus", p.gone[i] && "Nächster Halt fällt aus", chg && `Gleisänderung: neu Gleis ${p.platforms[i]}`, M.length && (M.length > 1 ? `${M[0]} und ${M.length - 1} weitere` : M[0])].filter(Boolean);
-  return a.length ? html`<div class="bad" style="font-weight:600;margin-top:4px">⚠ ${a.join(" · ")}</div>` : "";
+  return a.length ? html`<div class="bad" style="font-weight:600;margin-top:4px">${a.join(" · ")}</div>` : "";
 }
-const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">📍 GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">🕒 Fahrplan</span>`);
+const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">Fahrplan</span>`);
 
 // Störungen: auf der eigenen laufenden Fahrt und an eigenen Bahnhöfen gross, sonst nur ein Link zur Störungsseite
 function sxBlock() {
@@ -52,7 +52,7 @@ function sxBlock() {
   const top = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
   const n = L.filter((x) => !x.resolved && !x.lift).length;
   if (!top.length) return html`<div class="sxblock"><a class="sx-link" href="#/stoerungen">${icon.warn}<span class="grow">Störungen im öV</span><span class="mu">${n} aktuell ›</span></a></div>`;
-  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>⚠ Störungen an deinen Bahnhöfen</h3>
+  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>Störungen an deinen Bahnhöfen</h3>
     ${top.slice(0, 2).map((x) => html`<div class="sx-f1"><b>${x.title}</b><div class="mu ell">${[x.operator, x.duration || x.consequence].filter(Boolean).join(" · ")}</div></div>`)}
     <div class="mu" style="margin-top:6px">${top.length > 2 ? `${top.length - 2} weitere · ` : ""}Alle Störungen ›</div></a></div>`;
 }
@@ -71,7 +71,7 @@ function liveBlock() {
 function otherRow(g, now) {
   const t = g[0], p = progressOf(t, now, gpsOf(t)), d = Math.round((p.eta.at(-1) - +new Date(t.arr)) / 6e4) || 0;
   return html`<a class="li tap uw" href="#/fahrt/${t.id}">${g.length > 1 ? html`<span class="av-stack">${g.slice(0, 3).map((o) => avatar(o.rider, "", o.user_id))}</span>` : avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
-    <div class="row" style="gap:6px"><b class="ell grow">${g.map((o) => o.rider).join(" · ")}</b>${p.src === "gps" ? html`<span title="GPS-Standort">📍</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
+    <div class="row" style="gap:6px"><b class="ell grow">${g.map((o) => o.rider).join(" · ")}</b>${p.src === "gps" ? html`<span title="GPS-Standort">${ic("pin")}</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
     <div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div>
     <div class="prog sm"><i style="width:${Math.round(p.f * 100)}%"></i></div>
     <div class="mu ell" style="font-size:13px">${stateText(t, p, now, true)} · an ${hm(p.eta.at(-1), arrTz(t))}</div></div></a>`;
@@ -85,7 +85,7 @@ function liveCard(t, now, g = [t]) {
     <div>${stateText(t, p, now)}</div>
     ${alertLine(p, sx)}
     <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d)}</span><span>Live-Anzeige ›</span></div>
-    ${mates.length ? html`<div class="mu" style="margin-top:6px">🤝 du und ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
+    ${mates.length ? html`<div class="mu" style="margin-top:6px">du und ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
 
 function feedList() {
@@ -94,12 +94,12 @@ function feedList() {
   if (scope === "folge" && S.followsOk) { const f = followingIds(); T = T.filter((t) => t.user_id === S.me.id || f.has(t.user_id)); }
   if (eventFilter) T = T.filter((t) => t.event_id === eventFilter);
   const ev = eventFilter && S.events.find((e) => e.id === eventFilter);
-  return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">📅 ${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
+  return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
     <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="chip ${scope === "folge" ? "on" : ""}" data-scope="folge">Folge ich</button>` : ""}</div>
-    ${scope === "folge" && S.loaded && !followingIds().size ? html`<div class="card" style="margin-bottom:12px">${emptyBox("👥", html`<b class="e-t">Du folgst noch niemandem</b>Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.<br><a class="btn sm" style="margin-top:14px" href="#/rangliste">Zur Rangliste</a>`)}</div>` : ""}
+    ${scope === "folge" && S.loaded && !followingIds().size ? html`<div class="card" style="margin-bottom:12px">${emptyBox(html`<b class="e-t">Du folgst noch niemandem</b>Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.<br><a class="btn sm" style="margin-top:14px" href="#/rangliste">Zur Rangliste</a>`)}</div>` : ""}
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
       T.length ? feedCards(T) :
-        html`<div class="card">${emptyBox("🚆", html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><button class="btn s sm" style="margin-top:10px" data-invitef>👥 Kollegen einladen</button><br><a class="mu" style="display:inline-block;margin-top:12px;text-decoration:underline" href="#/umzug">Fahrten von Träwelling oder Viaduct übernehmen</a>`)}</div>`}`;
+        html`<div class="card">${emptyBox(html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><button class="btn s sm" style="margin-top:10px" data-invitef>Kollegen einladen</button><br><a class="mu" style="display:inline-block;margin-top:12px;text-decoration:underline" href="#/umzug">Fahrten von Träwelling oder Viaduct übernehmen</a>`)}</div>`}`;
 }
 
 // Im Dezember und Januar: Hinweis auf den eigenen Jahresrückblick (wegklickbar)
@@ -107,7 +107,7 @@ const RVNO = "komposition-rv-no-";
 function reviewBanner() {
   const y = reviewYear();
   if (!y || !S.loaded || localStorage.getItem(RVNO + y) || !mine().some((t) => t.traveled_on.startsWith(y))) return "";
-  return html`<div class="card rv-banner"><a class="row tap" href="#/rueckblick/${y}"><span class="p-ic" aria-hidden="true">🎉</span><div class="grow"><b>Dein Jahr ${y} auf Schienen</b><div class="mu">Jahresrückblick ansehen</div></div></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">✕</button></div>`;
+  return html`<div class="card rv-banner"><a class="row tap" href="#/rueckblick/${y}"><div class="grow"><b>Dein Jahr ${y} auf Schienen</b><div class="mu">Jahresrückblick ansehen</div></div></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">${icon.x}</button></div>`;
 }
 
 // Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
@@ -128,8 +128,8 @@ function ranking(days) {
 // Rangliste «Schweiz»: Anteil am Bahnnetz, wird beim Öffnen gerechnet (nur öffentliche Fahrten)
 let netR = null;
 function netList() {
-  if (netR === "err") return html`<div class="card">${emptyBox("📡", "Das Bahnnetz konnte nicht geladen werden.")}</div>`;
-  return html`<div class="card list">${!netR ? html`<div class="li mu">Wird berechnet …</div>` : netR.length ? netR.map((x, i) => html`<a class="li tap" href="#/netz/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${num(x.km)} km${x.full ? ` · ${x.full} ${x.full === 1 ? "Kanton" : "Kantone"} komplett` : ""}</div></div><b>${pct(x.part, 1)}</b></div><div class="meter"><i style="width:${(x.part * 100).toFixed(1)}%;background:#0f9d8a"></i></div></a>`) : emptyBox("🏁", "Noch keine öffentlichen Zugfahrten in der Schweiz.")}</div>
+  if (netR === "err") return html`<div class="card">${emptyBox("Das Bahnnetz konnte nicht geladen werden.")}</div>`;
+  return html`<div class="card list">${!netR ? html`<div class="li mu">Wird berechnet …</div>` : netR.length ? netR.map((x, i) => html`<a class="li tap" href="#/netz/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-weight:700;color:var(--mu)">${i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${num(x.km)} km${x.full ? ` · ${x.full} ${x.full === 1 ? "Kanton" : "Kantone"} komplett` : ""}</div></div><b>${pct(x.part, 1)}</b></div><div class="meter"><i style="width:${(x.part * 100).toFixed(1)}%;background:#0f9d8a"></i></div></a>`) : emptyBox("Noch keine öffentlichen Zugfahrten in der Schweiz.")}</div>
     <p class="mu">Wer hat am meisten vom Schweizer Bahnnetz gefahren? Hier zählen nur öffentliche Fahrten. <a href="#/netz">Deine Karte →</a></p>`;
 }
 
@@ -138,15 +138,15 @@ function rankList() {
   if (period === "netz") return html`${seg}${netList()}`;
   const R = ranking(period), top = R[0]?.p || 1;
   return html`${seg}
-    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-size:20px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} ${x.n === 1 ? "Fahrt" : "Fahrten"} · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("🏁", "Noch keine Fahrten in diesem Zeitraum.")}</div>
+    <div class="card list">${R.length ? R.map((x, i) => html`<a class="li tap" href="#/profil/${x.id}" style="display:block"><div class="row"><span style="width:28px;font-weight:700;color:var(--mu)">${i + 1 + "."}</span>${avatar(x.r, "", x.id)}<div class="grow"><b>${x.r}</b><div class="mu">${x.n} ${x.n === 1 ? "Fahrt" : "Fahrten"} · ${num(x.km)} km</div></div><b>${x.p} P.</b></div><div class="meter"><i style="width:${Math.round(x.p / top * 100)}%"></i></div></a>`) : emptyBox("Noch keine Fahrten in diesem Zeitraum.")}</div>
     <p class="mu">Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 
 function eventList() {
   return html`<div class="card list">${S.events.length ? S.events.map((x) => {
     const T = S.trips.filter((t) => t.event_id === x.id);
-    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"}${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">✕</span>` : ""}</button>`;
-  }) : emptyBox("📅", "Noch keine Anlässe.")}</div>
+    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"}${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">${icon.x}</span>` : ""}</button>`;
+  }) : emptyBox("Noch keine Anlässe.")}</div>
   <button class="btn" data-newev style="margin-top:12px">Neuer Anlass</button>`;
 }
 
@@ -156,7 +156,7 @@ function sideBlock() {
   const R = ranking(30).slice(0, 5);
   return html`${liveBlock()}
     <div class="card"><h3>Meine letzten 7 Tage</h3><div class="kpis"><div class="kpi"><b>${wk.length}</b><span>Fahrten</span></div><div class="kpi"><b>${num(wk.reduce((n, t) => n + t.km, 0))}</b><span>km</span></div><div class="kpi"><b>${wk.reduce((n, t) => n + (t.points || 0), 0)}</b><span>Punkte</span></div></div></div>
-    <div class="card"><h3>Rangliste · 30 Tage</h3>${R.length ? R.map((x, i) => html`<a class="rank" href="#/profil/${x.id}"><span style="width:24px">${["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${avatar(x.r, "", x.id)}<b class="grow ell">${x.r}</b><b>${x.p} P.</b></a>`) : html`<div class="mu">Noch keine Fahrten.</div>`}<a class="mu" href="#/rangliste">Ganze Rangliste →</a></div>`;
+    <div class="card"><h3>Rangliste · 30 Tage</h3>${R.length ? R.map((x, i) => html`<a class="rank" href="#/profil/${x.id}"><span style="width:24px">${i + 1 + "."}</span>${avatar(x.r, "", x.id)}<b class="grow ell">${x.r}</b><b>${x.p} P.</b></a>`) : html`<div class="mu">Noch keine Fahrten.</div>`}<a class="mu" href="#/rangliste">Ganze Rangliste →</a></div>`;
 }
 
 const TAB_HASH = { feed: "#/", rang: "#/rangliste", ev: "#/events" };

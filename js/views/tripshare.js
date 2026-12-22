@@ -15,8 +15,7 @@ export function fitText(x, s, max, size, weight = 800) {
 export function tripImage(t, line, base) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d"), T = cardText(t, base);
-  const g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, "#10213f"); g.addColorStop(1, "#0d4a4a");
-  x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = "#1b2a4a"; x.fillRect(0, 0, 1080, 1350);
   // Kopf
   x.fillStyle = "rgba(255,255,255,.7)"; x.font = `600 36px ${F}`;
   x.fillText([dateDe(t.traveled_on || t.dep), t.dep ? hm(t.dep) : "", t.rider].filter(Boolean).join(" · "), 80, 120);
@@ -36,7 +35,7 @@ export function tripImage(t, line, base) {
   // Kennzahlen
   let sx = 80; const sy = 1080;
   for (const [k, v] of T.stats) { x.fillStyle = "rgba(255,255,255,.6)"; x.font = `500 32px ${F}`; x.fillText(k, sx, sy); x.fillStyle = "#fff"; x.font = `700 48px ${F}`; x.fillText(v, sx, sy + 58); sx += Math.max(260, x.measureText(v).width + 60); }
-  if (T.veh) { x.fillStyle = "rgba(255,255,255,.85)"; x.fillText(fitText(x, "🚆 " + T.veh, 920, 40, 600), 80, 1210); }
+  if (T.veh) { x.fillStyle = "rgba(255,255,255,.85)"; x.fillText(fitText(x, "" + T.veh, 920, 40, 600), 80, 1210); }
   x.fillStyle = "rgba(255,255,255,.7)"; x.font = `700 36px ${F}`; x.fillText("Komposition", 80, 1290);
   return { T, blob: new Promise((res) => c.toBlob(res, "image/png")) };
 }
@@ -60,8 +59,8 @@ export async function shareTrip(t, line) {
 /** «Schweiz freifahren» als Bild: Bahnnetz, gefahrene Strecken, Prozent. st: Stand nur aus öffentlichen Fahrten. */
 export async function shareNet(st, name, uid) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
-  const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, "#10213f"); g.addColorStop(1, "#0d4a4a");
-  x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+  const x = c.getContext("2d");
+  x.fillStyle = "#1b2a4a"; x.fillRect(0, 0, 1080, 1350);
   const text = (s, px, y, size, w, col) => { x.fillStyle = col; x.fillText(fitText(x, s, 1000 - px, size, w), px, y); };
   text(name, 80, 120, 40, 600, "rgba(255,255,255,.75)");
   text(pct(st.part, 1), 80, 290, 170, 800, "#fff");

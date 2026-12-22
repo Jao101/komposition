@@ -9,7 +9,7 @@ import { clusterNear } from "../lib/livepos.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
 import { keepAwake } from "../wakelock.js";
 import { hm, arrTz } from "../lib/format.js";
-import { toast } from "../ui.js";
+import { toast, icon as icons } from "../ui.js";
 
 // Laufende Fahrten: eigene immer, fremde nur wenn nicht privat
 const liveTrips = (now = Date.now()) => S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
@@ -22,7 +22,7 @@ export function mapView(pre) {
   const trips = () => (scope === "live" ? liveTrips() : (scope === "meine" ? mine() : S.trips).filter((t) => !year || t.traveled_on.startsWith(year)));
   const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button></div></div>
     ${scope !== "live" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
-    ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><span aria-hidden="true">🇨🇭</span><b class="grow">Schweiz freifahren</b><span class="chev">›</span></a>` : ""}`;
+    ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><b class="grow">Schweiz freifahren</b><span class="chev">›</span></a>` : ""}`;
 
   let fit = true, liveLayer, locs = [], locsAt = 0, meDot = null;
   // Infokarte: erstes Tippen zeigt Name, Zug, Strecke und Ankunft, erst der Knopf öffnet die Fahrt.
@@ -61,7 +61,7 @@ export function mapView(pre) {
     for (const g of clusterNear(items)) {
       const T = g.items.map((i) => i.t), own = T.some((t) => t.user_id === S.me.id), n = T.length;
       const pos = n === 1 ? g.items[0].p : map.layerPointToLatLng(g.xy);
-      const icon = L.divIcon({ className: "livepin" + (own ? " own" : ""), html: `<span>${infoOf(T[0]).icon}</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [30, 30], iconAnchor: [15, 15] });
+      const icon = L.divIcon({ className: "livepin" + (own ? " own" : ""), html: `<span>${icons[infoOf(T[0]).icon]}</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [30, 30], iconAnchor: [15, 15] });
       const key = "t" + T.map((t) => t.id).sort().join(","), content = infoHtml(T.map((t) => [t]));
       L.marker(pos, { icon, title: n > 1 ? `${n} unterwegs: ${T.map((t) => t.rider).join(", ")}` : `${T[0].rider} unterwegs`, keyboard: true }).addTo(liveLayer)
         .on("click", () => info(key, pos, content));
@@ -80,8 +80,8 @@ export function mapView(pre) {
     for (const g of clusterNear(P, 22)) {
       const n = g.items.length, own = g.items.some((i) => i.t.user_id === S.me.id);
       const pos = n === 1 ? g.items[0].p : map.layerPointToLatLng(g.xy);
-      const icon = L.divIcon({ className: "personpin" + (own ? " own" : ""), html: `<span>🧍</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [26, 26], iconAnchor: [13, 13] });
-      const key = "p" + g.items.map((i) => i.t.id).sort().join(","), content = infoHtml(g.items.map(({ t, r }) => [t, `<br>📍 GPS ${ago(r)}${r.acc ? ` · ±${r.acc} m` : ""}`]));
+      const icon = L.divIcon({ className: "personpin" + (own ? " own" : ""), html: `<span>${icons.user}</span>${n > 1 ? `<i class="livecount">${n}</i>` : ""}`, iconSize: [26, 26], iconAnchor: [13, 13] });
+      const key = "p" + g.items.map((i) => i.t.id).sort().join(","), content = infoHtml(g.items.map(({ t, r }) => [t, `<br>GPS ${ago(r)}${r.acc ? ` · ±${r.acc} m` : ""}`]));
       L.marker(pos, { icon, title: `Standort von ${g.items.map((i) => i.t.rider).join(", ")}`, keyboard: true, zIndexOffset: 500 }).addTo(liveLayer)
         .on("click", () => info(key, pos, content));
       keys.add(key); follow(key, pos, content);
@@ -132,11 +132,11 @@ export function mapView(pre) {
   }
   // Legende als kleines ⓘ, damit die Karte Platz hat
   const legend = () => html`<details class="minfo"><summary aria-label="Legende">ⓘ</summary><ul class="mu">
-    <li>🚆 Zug unterwegs: Ort geschätzt aus Fahrplan und Verspätung</li><li>🧍 Person mit geteiltem GPS-Standort</li>
+    <li>Zug unterwegs: Ort geschätzt aus Fahrplan und Verspätung</li><li>Person mit geteiltem GPS-Standort</li>
     <li><i class="lg-dot"></i> Bahnhof, je grösser, desto öfter</li><li><i class="lg-line"></i> eigene Strecke (Farbe je Verkehrsmittel), <i class="lg-line o"></i> andere</li>
     <li>Zahl am Punkt: mehrere im gleichen Zug oder am gleichen Ort</li></ul></details>`;
   const shell = () => html`<div id="mctl">${controls()}</div><div class="row msumrow"><div class="mu grow" id="msum"></div>${legend()}</div>
-    <div class="mapwrap"><div id="map" class="map full"></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">◎ Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">⤢ Alles zeigen</button></div></div>`;
+    <div class="mapwrap"><div id="map" class="map full"></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">Alles zeigen</button></div></div>`;
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
   function fitHeight(main) {
     const el = main.querySelector("#map"); if (!el) return;

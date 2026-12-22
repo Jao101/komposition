@@ -19,4 +19,4 @@ export async function promptInstall() {
   return r?.outcome === "accepted";
 }
 
-export const installCard = () => canInstall() ? html`<div class="card install"><div class="row"><span style="font-size:26px" aria-hidden="true">📲</span><div class="grow"><b>Komposition als App installieren</b><div class="mu">Eigenes Symbol auf dem Startbildschirm, startet schneller, ohne Browserleiste.</div></div></div><button class="btn" data-install style="margin-top:10px">Installieren</button></div>` : "";
+export const installCard = () => canInstall() ? html`<div class="card install"><div class="row"><div class="grow"><b>Komposition als App installieren</b><div class="mu">Eigenes Symbol auf dem Startbildschirm, startet schneller, ohne Browserleiste.</div></div></div><button class="btn" data-install style="margin-top:10px">Installieren</button></div>` : "";

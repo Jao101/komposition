@@ -28,7 +28,7 @@ import { pushView } from "./views/push.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 // Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
-finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${r.user ? " als @" + r.user : ""} ✓` : "Verbindung mit Träwelling hat nicht geklappt."); if (S.name) route(); } });
+finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${r.user ? " als @" + r.user : ""}` : "Verbindung mit Träwelling hat nicht geklappt."); if (S.name) route(); } });
 
 // ---- Einladung merken ----
 let invite = new URLSearchParams(location.search).get("einladung");
@@ -202,18 +202,18 @@ document.addEventListener("keydown", (e) => {
 
 // ---- Startseite für Neue (nicht angemeldet): was die App kann, Umzug, Anmeldung ----
 const FEATS = [
-  ["📍", "Einchecken ab Standort", "Die App zeigt alle Abfahrten in deiner Nähe oder erkennt den Zug, in dem du schon sitzt."],
-  ["🛰️", "Live unterwegs", "Nächster Halt, Gleis, Verspätung und Anschlüsse, auf Wunsch auch als Mitteilung."],
-  ["🧩", "Wagenreihung", "In welchem Sektor dein Wagen hält und welches Fahrzeug du erwischt hast."],
-  ["🗺️", "Deine Karte", "Jede Strecke auf der Karte, dazu Bahnhöfe, Fahrzeuge und Abzeichen."],
-  ["📊", "Statistik & Rückblick", "Kilometer, Pünktlichkeit, Lieblingsstrecke und dein Jahr zum Teilen."],
-  ["👥", "Mit Kollegen", "Feed, Rangliste und sehen, wer im selben Zug sitzt."],
+  ["Einchecken ab Standort", "Die App zeigt alle Abfahrten in deiner Nähe oder erkennt den Zug, in dem du schon sitzt."],
+  ["Live unterwegs", "Nächster Halt, Gleis, Verspätung und Anschlüsse, auf Wunsch auch als Mitteilung."],
+  ["Wagenreihung", "In welchem Sektor dein Wagen hält und welches Fahrzeug du erwischt hast."],
+  ["Deine Karte", "Jede Strecke auf der Karte, dazu Bahnhöfe, Fahrzeuge und Abzeichen."],
+  ["Statistik & Rückblick", "Kilometer, Pünktlichkeit, Lieblingsstrecke und dein Jahr zum Teilen."],
+  ["Mit Kollegen", "Feed, Rangliste und sehen, wer im selben Zug sitzt."],
 ];
 function landing(form) {
   return html`<div class="land">
     <header class="land-top"><span class="logo">K</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
     <section class="land-hero">
-      ${invite ? html`<p class="land-inv">🎉 Du bist eingeladen</p>` : ""}
+      ${invite ? html`<p class="land-inv">Du bist eingeladen</p>` : ""}
       <h1>Jede Fahrt festhalten.</h1>
       <p class="land-lead">Zug, Tram, Bus und Schiff: in Sekunden einchecken, live mitfahren und am Ende des Jahres sehen, wie weit du gekommen bist.</p>
       <p class="mu" style="margin:0">Einchecken heisst hier: deine Fahrt aufschreiben. Ein Billett brauchst du trotzdem.</p>
@@ -222,10 +222,10 @@ function landing(form) {
         <div class="ld-row"><span class="ld-badge">S 7</span><b>Rapperswil → Zürich HB</b></div>
         <div class="ld-mu">Nächster Halt <b>Meilen</b> · 17:42 · Gleis 2</div>
         <div class="ld-prog"><i></i></div>
-        <div class="ld-row ld-mu"><span>🚆 RABe 514 041</span><span class="grow"></span><span class="ld-late">+2'</span></div>
+        <div class="ld-row ld-mu"><span>RABe 514 041</span><span class="grow"></span><span class="ld-late">+2'</span></div>
       </div>
     </section>
-    <section class="land-feat">${FEATS.map(([i, t, d]) => html`<div class="lf"><span aria-hidden="true">${i}</span><b>${t}</b><p>${d}</p></div>`)}</section>
+    <section class="land-feat">${FEATS.map(([t, d]) => html`<div class="lf"><b>${t}</b><p>${d}</p></div>`)}</section>
     <section class="land-move card">
       <h2>Schon bei Träwelling oder Viaduct?</h2>
       <ul><li><b>Deine Fahrten kommen mit:</b> Träwelling über deinen Namen, Viaduct über die CSV-Datei. Doppelte werden übersprungen.</li>
@@ -245,7 +245,7 @@ let uid = null;
 function authView(kind) {
   tabs.hidden = true; band.hidden = true; document.body.classList.remove("has-band");
   if (kind === "join") {
-    root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Du bist eingeladen 🎉</h2>
+    root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Du bist eingeladen </h2>
       <form id="join"><label class="f" for="jname">Dein Vorname (für Feed und Rangliste)</label><input id="jname" maxlength="40" required autocomplete="given-name">
       <button class="btn" style="margin-top:14px">Beitreten</button></form></div>`);
     document.getElementById("join").onsubmit = async (e) => {
@@ -326,7 +326,7 @@ async function show(session) {
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
-  if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet ✓" : `${n} vorgemerkte Check-ins gesendet ✓`);
+  if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet" : `${n} vorgemerkte Check-ins gesendet`);
   paintPending();
   return n;
 }

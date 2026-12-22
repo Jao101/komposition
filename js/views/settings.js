@@ -19,13 +19,13 @@ import { pushSupported, pushPermission, pushState, enablePush, disablePush, setP
 
 function trwlCard() {
   const a = trwlAccount();
-  const move = html`<a class="li tap mv-cta" href="#/umzug/traewelling"><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Träwelling übernehmen</b><div class="mu">${a ? "Alle, auch private" : "Alle öffentlichen, ohne Verbindung"}</div></div><span class="chev">›</span></a>`;
+  const move = html`<a class="li tap mv-cta" href="#/umzug/traewelling"><div class="grow"><b>Fahrten von Träwelling übernehmen</b><div class="mu">${a ? "Alle, auch private" : "Alle öffentlichen, ohne Verbindung"}</div></div><span class="chev">›</span></a>`;
   if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling, und du kannst alle Fahrten übernehmen. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie.</p>
     <button class="btn" data-trwlcon>Mit Träwelling verbinden</button><div class="list" style="margin-top:10px">${move}</div>`;
   return html`<p style="margin:0 0 8px">✓ Verbunden${a.user ? html` als <b>@${a.user}</b>` : ""}</p>
     <label class="chk set-chk"><input type="checkbox" id="trwlmirror" ${mirrorOn() ? "checked" : ""}>Neue Check-ins auch bei Träwelling</label>
     <p class="mu set-lead">Die App sucht dort denselben Zug. Private Fahrten bleiben auch dort privat.</p>
-    <div class="list">${move}<a class="li tap" href="#/zu-traewelling" data-topush><span class="p-ic" aria-hidden="true">📤</span><div class="grow"><b>Alle Fahrten zu Träwelling senden</b><div class="mu">Was dort fehlt, wird nachgetragen</div></div><span class="chev">›</span></a></div>
+    <div class="list">${move}<a class="li tap" href="#/zu-traewelling" data-topush><div class="grow"><b>Alle Fahrten zu Träwelling senden</b><div class="mu">Was dort fehlt, wird nachgetragen</div></div><span class="chev">›</span></a></div>
     <button class="btn g sm" data-trwloff style="margin-top:8px">Trennen</button>
     <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">Trennen löscht den Zugang auf diesem Gerät. Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
 }
@@ -54,7 +54,7 @@ export function settingsView() {
     <div class="card" id="trwlcard">${trwlCard()}</div>
 
     <h2 class="sec">Meine Daten</h2>
-    <a class="card tap mv-cta" href="#/umzug/viaduct" data-viaduct><span class="p-ic" aria-hidden="true">🚚</span><div class="grow"><b>Fahrten von Viaduct übernehmen</b><div class="mu">Mit der CSV-Datei aus Viaduct, ohne Spalten zuordnen</div></div><span class="chev">›</span></a>
+    <a class="card tap mv-cta" href="#/umzug/viaduct" data-viaduct><div class="grow"><b>Fahrten von Viaduct übernehmen</b><div class="mu">Mit der CSV-Datei aus Viaduct, ohne Spalten zuordnen</div></div><span class="chev">›</span></a>
     <div class="card"><h3>Exportieren</h3><div class="set-btns"><button class="btn s sm" data-export>Als CSV</button><button class="btn s sm" data-gpx>Als GPX (Karten-Apps)</button></div>
       <p class="mu set-lead" style="margin-top:12px">Als Kalender: jede Fahrt wird ein Termin (Google, Apple, Outlook).</p><div class="row"><select id="ics-year" class="grow" aria-label="Zeitraum für Kalender"><option value="">Alle Fahrten</option>${years(mine()).map((y) => html`<option>${y}</option>`)}</select><button class="btn s sm" data-ics>Als Kalender (.ics)</button></div>
       <div class="set-part"><h3>Importieren</h3><p class="mu set-lead">CSV aus Excel, dem eigenen Export oder anderen Apps. Für Viaduct gibt es oben einen eigenen Weg. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
@@ -163,7 +163,7 @@ export function settingsView() {
         else if (d.ftest !== undefined) formTest(main, b);
         else if (d.ftraw) { try { await navigator.clipboard.writeText(JSON.stringify(ftRaw[d.ftraw], null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
       });
-      main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert ✓"); };
+      main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert"); };
       // Eigener Knopf statt des Browser-Dateifelds (sonst englisch beschriftet): Enter und Leertaste öffnen die Auswahl
       main.querySelector("#filebtn").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); main.querySelector("#file").click(); } };
       main.querySelector("#file").onchange = async (e) => {
@@ -215,7 +215,7 @@ async function formTest(main, btn) {
     out.innerHTML = "";
     for (const j of list) {
       const no = realNo(j), r = await formationTest({ evu, date: zurichDate(j.stop.departure), train: no }).catch((e) => ({ ok: false, msg: e.message }));
-      const res = r.ok ? (r.units.length ? "✅ " + r.units.join(", ") : r.coaches ? `✅ nur Wagen (${r.coaches})` : "⚪ keine Fahrzeuge in der Antwort") : `❌ ${r.status || ""} ${r.msg || ""}`;
+      const res = r.ok ? (r.units.length ? r.units.join(", ") : r.coaches ? `nur Wagen (${r.coaches})` : "keine Fahrzeuge in der Antwort") : `Fehler: ${r.status || ""} ${r.msg || ""}`;
       out.insertAdjacentHTML("beforeend", String(html`<div class="li" style="padding:6px 0"><div class="grow"><b>${j.name || j.category} · Zug ${no}</b> → ${j.to}<div class="mu">${res}</div></div>${r.raw ? html`<button type="button" class="btn g s" data-ftraw="${no}">Rohdaten</button>` : ""}</div>`));
       if (r.raw) ftRaw[no] = r.raw;
     }

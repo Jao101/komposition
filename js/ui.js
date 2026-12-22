@@ -4,6 +4,19 @@ import { typeFor, typeOf } from "./lib/types.js";
 
 const svg = (d, extra = "") => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`);
 export const icon = {
+  x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  check: svg('<path d="m5 12 5 5 9-10"/>'),
+  pin: svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  tool: svg('<path d="M14.5 6.5a4 4 0 0 1 5-3.5l-2.5 2.5 1.5 1.5L21 4.5a4 4 0 0 1-5.5 5L7 18a2 2 0 0 1-3-3l8.5-8.5z"/>'),
+  lift: svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 10 3-3 3 3M9 14l3 3 3-3"/>'),
+  route: svg('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/>'),
+  ticket: svg('<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M14 7v10"/>'),
+  moon: svg('<path d="M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
+  book: svg('<path d="M5 4h13v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM4 18a2 2 0 0 1 2-2h12"/>'),
+  bus: svg('<rect x="4" y="4" width="16" height="14" rx="2"/><path d="M4 12h16M7 18v2M17 18v2"/>'),
+  ship: svg('<path d="M4 13h16l-2 6H6zM7 13V8h10v5M12 8V4"/>'),
+  cable: svg('<path d="M3 6l18-3M12 5v4"/><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M5 14h14"/>'),
   feed: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
   map: svg('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
@@ -20,7 +33,7 @@ export const icon = {
   chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
 };
 
-export const avatar = (name, cls = "", uid = "") => html`<span class="av ${cls}" ${uid ? raw(`data-uid="${esc(uid)}"`) : ""} style="background:hsl(${hue(name)} 55% 42%)">${initials(name)}</span>`;
+export const avatar = (name, cls = "", uid = "") => html`<span class="av ${cls}" ${uid ? raw(`data-uid="${esc(uid)}"`) : ""} style="background:hsl(${hue(name)} 28% 42%)">${initials(name)}</span>`;
 
 export function lineBadge(t) {
   return html`<span class="ln ${lineKind(t.category)}">${lineLabel(t) || "Zug"}</span>`;
@@ -32,10 +45,12 @@ export const delayText = (d) => d > 0 ? html`<span class="${d >= 5 ? "bad" : "wa
 export const vtype = (t) => t.vehicle_type || typeFor(t.vehicle_numbers || [], t.operator);
 
 export function vehicleLinks(nums) {
-  return nums.map((n) => /^\d{3} \d{3}$/.test(n) ? html`<a class="tag" href="#/fahrzeug/${encodeURIComponent(n)}">🚆 ${n}</a>` : html`<span class="tag">🚆 ${n}</span>`);
+  return nums.map((n) => /^\d{3} \d{3}$/.test(n) ? html`<a class="tag" href="#/fahrzeug/${encodeURIComponent(n)}">${n}</a>` : html`<span class="tag">${n}</span>`);
 }
 
-export const emptyBox = (emoji, text) => html`<div class="empty"><b>${emoji}</b>${text}</div>`;
+export const emptyBox = (text) => html`<div class="empty">${text}</div>`;
+/** Kleines Symbol im Text (nur wo es etwas bedeutet). */
+export const ic = (k) => html`<span class="i" aria-hidden="true">${icon[k]}</span>`;
 
 // ---- Toast / Sheet ----
 let tt;
@@ -88,7 +103,7 @@ export function sheet(content, { onClose } = {}) {
   bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${str(content)}</div>`;
   const box = bg.firstChild, h = box.querySelector("h2,h3");
   if (h) { h.id ||= "lf" + ++fid; box.setAttribute("aria-labelledby", h.id); }
-  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", '<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">✕</button>');
+  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", '<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>');
   tieLabels(box);
   let open = true, dirty = false, layer;
   const shut = () => { if (!open) return false; open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };
