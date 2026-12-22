@@ -3,7 +3,7 @@
 import { mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { hm, zurichDate, dateShort } from "../lib/format.js";
-import { emptyBox } from "../ui.js";
+import { emptyBox, icon } from "../ui.js";
 import { sxAtStop, frequentStops } from "../lib/sx.js";
 import { sxList, sxLoad, sxReady, sxPlanList, sxPlanReady } from "../sx.js";
 
@@ -28,7 +28,7 @@ export function sxCard(x, { open = false } = {}) {
   const meta = [x.operator, x.causeText, x.resolved ? "aufgehoben" : until].filter(Boolean).join(" · ");
   const more = [x.consequence, x.reason, x.advice, x.duration, !x.consequence && x.text].filter(Boolean);
   return html`<div class="card sx-card ${x.resolved ? "sx-done" : ""} ${x.lift ? "sx-lift" : ""}">
-    <div class="row" style="align-items:flex-start;gap:10px"><span class="sx-ic" aria-hidden="true">${x.lift ? "♿" : x.resolved ? "✓" : x.planned ? "🚧" : "⚠"}</span>
+    <div class="row" style="align-items:flex-start;gap:10px"><span class="sx-ic" aria-hidden="true">${icon[x.lift ? "lift" : x.resolved ? "check" : x.planned ? "tool" : "warn"]}</span>
       <div class="grow"><b>${x.title}</b><div class="mu" style="font-size:13px">${meta}</div>
         ${x.lines.length ? html`<div class="chips" style="margin-top:6px">${x.lines.slice(0, 8).map((l) => html`<span class="chip sm">Linie ${l}</span>`)}</div>` : ""}
         ${names.length ? html`<div class="mu sx-stops">${names.slice(0, 6).join(", ")}${names.length > 6 ? ` und ${names.length - 6} weitere` : ""}</div>` : ""}
@@ -52,7 +52,7 @@ export function sxView() {
         rest.length || lifts.length ? html`<div class="stack">${rest.slice(0, max).map((x) => sxCard(x))}
           ${rest.length > max ? html`<p class="mu" style="margin:4px">und ${rest.length - max} weitere. Suche nach Bahnhof oder Linie.</p>` : ""}
           ${lifts.length ? html`<details class="card sx-lifts"><summary><b>Lifte ausser Betrieb</b> <span class="mu">· ${lifts.length}</span></summary><div class="stack" style="margin-top:8px">${lifts.map((x) => sxCard(x))}</div></details>` : ""}</div>` :
-        html`<div class="card">${emptyBox("✅", tab === "meine" && !q ? html`Keine Störungen an deinen Bahnhöfen.${my.length ? html`<div class="mu" style="margin-top:6px">${my.slice(0, 6).join(", ")}</div>` : ""}` : "Keine Störungen gefunden.")}</div>`}
+        html`<div class="card">${emptyBox(tab === "meine" && !q ? html`Keine Störungen an deinen Bahnhöfen.${my.length ? html`<div class="mu" style="margin-top:6px">${my.slice(0, 6).join(", ")}</div>` : ""}` : "Keine Störungen gefunden.")}</div>`}
       <p class="mu" style="font-size:12px;margin:12px 4px">«Aktuell»: ungeplante Störungen, jede Minute neu. «Geplant»: Baustellen, Bahnersatz und Fahrplanänderungen der nächsten 3 Tage, stündlich neu. «Meine»: an Bahnhöfen, wo du mindestens zweimal ein- oder ausgestiegen bist. Quelle: <a href="https://opentransportdata.swiss" target="_blank" rel="noopener">opentransportdata.swiss</a> (Ereignisdaten öV).</p>`;
   };
   return {

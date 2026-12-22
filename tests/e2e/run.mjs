@@ -519,7 +519,7 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   ok(!top.includes("vor ") && !top.includes("veraltet"), "Datenalter nur bei alten Daten: " + top);
   eq(await page.locator("#lvmid .card", { hasText: "Ankunft Zürich HB" }).count(), 0, "Karte «Ankunft / Noch» fällt weg");
   ok(await page.isVisible("#lvtop a[href='#/fahrt/21']"), "Fahrt-Details im Display");
-  ok((await page.textContent("#lvtop")).includes("🤝 mit Mia"), "Mitfahrende im Display");
+  ok((await page.textContent("#lvtop")).includes("mit Mia"), "Mitfahrende im Display");
   await page.click("[data-tab='map']"); await page.waitForSelector("#lvmap .livepin");
   await page.waitForTimeout(400); await shot(page, "45-live-seite");
   eq(log.errors, []); await ctx.close();
@@ -827,7 +827,7 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   await p2.waitForTimeout(300); await shot(p2, "55-live-kurz-vor-ziel-dunkel");
   // Zugänge am Ziel: Hinweis oben, antippen → Reiter Wagen mit Lift und Treppe beim eigenen Wagen
   await p2.waitForSelector(".lv-hint.acc");
-  eq((await p2.textContent(".lv-hint.acc")).replace(/\s+/g, " ").trim(), "🚶Am Ziel, Gleis 7: Lift B · Rolltreppe D · Treppe B›");
+  eq((await p2.textContent(".lv-hint.acc")).replace(/\s+/g, " ").trim(), "Am Ziel, Gleis 7: Lift B · Rolltreppe D · Treppe B›");
   await p2.click(".lv-hint.acc"); await p2.waitForSelector(".lv-fz .lv-acc");
   acc = (await p2.textContent(".lv-fz .lv-acc")).replace(/\s+/g, " ");
   ok(acc.includes("Gleis 7 in Zürich HB") && acc.includes("Lift Sektor B · Wagen 7 ✓ bei deinem Wagen") && acc.includes("Rolltreppe Sektor D") && !acc.includes("Sektor D · Wagen"), "Zugänge Ziel: " + acc);
@@ -982,7 +982,7 @@ await test("Fahrzeugsuche testen (Einstellungen): zeigt Antwort pro Zug", async 
   await page.waitForFunction(() => document.querySelector("#ft-out")?.textContent.includes("Zug "), null, { timeout: 8000 });
   await page.waitForTimeout(500);
   const txt = (await page.textContent("#ft-out")).replace(/\s+/g, " ");
-  ok(txt.includes("✅ 502 015, 502 004") && txt.includes("Zug 18566"), "Ergebnis fehlt: " + txt.slice(0, 300));
+  ok(txt.includes("502 015, 502 004") && txt.includes("Zug 18566"), "Ergebnis fehlt: " + txt.slice(0, 300));
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2112,7 +2112,7 @@ await test("Geplante Störungen: Tab «Geplant» mit Zeiten, Live-Meldung zur Ba
   ok(/Geplant \(6\)/.test(txt), "Anzahl: " + txt.slice(0, 200));
   ok(txt.includes("Beschränkter Platz für Reisegepäck") && txt.includes("weitere Male"), "mehrere Zeiten: " + txt.slice(0, 600));
   ok(txt.includes("bis auf Weiteres") || txt.includes("bis "), "Dauer fehlt");
-  ok(txt.includes("🚧"), "Baustellen-Zeichen");
+  ok((await page.locator(".sx-ic svg").count()) > 0, "Baustellen-Zeichen");
   await shot(page, "sxp-geplant");
   await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name");
   await page.waitForFunction(() => document.querySelector("#lvmid .lv-hint")?.textContent.includes("Unterbruch Sonceboz-Sombeval - Moutier"), null, { timeout: 8000 });

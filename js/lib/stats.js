@@ -63,17 +63,17 @@ export function badges(trips, netz = null, album = null) {
   const top = s.vehicles[0]?.[1] || 0;
   const part = netz?.part || 0, p100 = Math.floor(part * 100 + 1e-9), full = netz?.full || 0;
   return [
-    ["🎫", "Erste Fahrt", s.n >= 1, s.n, 1], ["🔟", "10 Fahrten", s.n >= 10, s.n, 10], ["💯", "100 Fahrten", s.n >= 100, s.n, 100],
-    ["🛤️", "1000 km", s.km >= 1000, Math.round(s.km), 1000], ["🌍", "10 000 km", s.km >= 10000, Math.round(s.km), 10000],
-    ["🚆", "25 Fahrzeuge", s.vehicles.length >= 25, s.vehicles.length, 25], ["🔁", "Stammfahrzeug (5×)", top >= 5, top, 5],
-    ["🏙️", "50 Bahnhöfe", s.stations.length >= 50, s.stations.length, 50],
-    ["🐌", "60 Min. Verspätung", trips.some((t) => t.delay_min >= 60)],
-    ["🌙", "Nachteule (nach 23 Uhr)", trips.some((t) => hour(t) >= 23)],
-    ["🌅", "Frühzug (vor 6 Uhr)", trips.some((t) => { const h = hour(t); return h >= 0 && h < 6; })],
-    ["🔥", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
-    ["🥉", "10 % der Schweiz", part >= 0.1, p100, 10], ["🥈", "25 % der Schweiz", part >= 0.25, p100, 25], ["🥇", "50 % der Schweiz", part >= 0.5, p100, 50],
-    ["🏔️", "Kanton komplett", full >= 1, full, 1],
-    ["🚄", "10 Baureihen", (album?.owned || 0) >= 10, album?.owned || 0, 10], ["📖", "Baureihe komplett", (album?.full || 0) >= 1, album?.full || 0, 1],
+    ["ticket", "Erste Fahrt", s.n >= 1, s.n, 1], ["ticket", "10 Fahrten", s.n >= 10, s.n, 10], ["ticket", "100 Fahrten", s.n >= 100, s.n, 100],
+    ["route", "1000 km", s.km >= 1000, Math.round(s.km), 1000], ["route", "10 000 km", s.km >= 10000, Math.round(s.km), 10000],
+    ["train", "25 Fahrzeuge", s.vehicles.length >= 25, s.vehicles.length, 25], ["train", "Stammfahrzeug (5×)", top >= 5, top, 5],
+    ["pin", "50 Bahnhöfe", s.stations.length >= 50, s.stations.length, 50],
+    ["clock", "60 Min. Verspätung", trips.some((t) => t.delay_min >= 60)],
+    ["moon", "Nachteule (nach 23 Uhr)", trips.some((t) => hour(t) >= 23)],
+    ["sun", "Frühzug (vor 6 Uhr)", trips.some((t) => { const h = hour(t); return h >= 0 && h < 6; })],
+    ["cal", "5 Tage in Folge", s.streak >= 5, s.streak, 5],
+    ["map", "10 % der Schweiz", part >= 0.1, p100, 10], ["map", "25 % der Schweiz", part >= 0.25, p100, 25], ["map", "50 % der Schweiz", part >= 0.5, p100, 50],
+    ["map", "Kanton komplett", full >= 1, full, 1],
+    ["book", "10 Baureihen", (album?.owned || 0) >= 10, album?.owned || 0, 10], ["book", "Baureihe komplett", (album?.full || 0) >= 1, album?.full || 0, 1],
   ].map(([icon, name, ok, have, need]) => ({ icon, name, ok, ...(need ? { have: Math.min(have, need), need } : {}) }));
 }
 

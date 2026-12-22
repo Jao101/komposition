@@ -35,7 +35,7 @@ export function toICS(trips, now = new Date()) {
     L.push("BEGIN:VEVENT", `UID:fahrt-${t.id}@komposition`, `DTSTAMP:${stamp}`);
     if (t.dep && t.arr && +new Date(t.arr) > +new Date(t.dep)) L.push(`DTSTART:${utc(t.dep)}`, `DTEND:${utc(t.arr)}`);
     else L.push(`DTSTART;VALUE=DATE:${day(t.traveled_on)}`, `DTEND;VALUE=DATE:${nextDay(t.traveled_on)}`);
-    L.push(`SUMMARY:${escTxt(`${m.icon} ${line ? line + " " : ""}${t.from_station} → ${t.to_station}`)}`);
+    L.push(`SUMMARY:${escTxt(`${line ? line + " " : ""}${t.from_station} → ${t.to_station}`)}`);
     if (t.from_station) L.push(`LOCATION:${escTxt(t.from_station)}`);
     if (desc) L.push(`DESCRIPTION:${escTxt(desc)}`);
     L.push("TRANSP:TRANSPARENT", "END:VEVENT");

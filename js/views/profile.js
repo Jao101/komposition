@@ -2,7 +2,7 @@ import { S, visibleTo } from "../store.js";
 import { html, count } from "../lib/util.js";
 import { summarize, years, badges, punctuality, DELAY_LIMITS, calendar, CAL_METRICS, lineKey } from "../lib/stats.js";
 import { num, zurichDate, dateDe } from "../lib/format.js";
-import { avatar, bars, emptyBox, icon } from "../ui.js";
+import { avatar, bars, emptyBox, icon, ic } from "../ui.js";
 import { profileOf, editProfile, inviteFriend } from "../profiles.js";
 import { following, toggleFollow, followerCount, followingCount } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
@@ -29,7 +29,7 @@ const nf = (v) => String(v); // Schweizer Schreibweise: Punkt
 function punctualityCard(T) {
   const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
   return html`<div class="card"><div class="row" style="flex-wrap:wrap;gap:4px 8px"><h3 style="white-space:nowrap;flex:1 0 auto">Pünktlichkeit</h3><span class="row" style="gap:6px;flex:none"><label class="mu" for="plim">Verspätet ab</label><select id="plim" data-plim style="width:auto">${DELAY_LIMITS.map((m) => html`<option value="${m}" ${m === limit() ? "selected" : ""}>${m} Min.</option>`)}</select></span></div>
-    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} ${p.n === 1 ? "Fahrt" : "Fahrten"} pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>📡 ${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
+    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} ${p.n === 1 ? "Fahrt" : "Fahrten"} pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
     ${p.buckets.map((b) => html`<div style="margin:8px 0"><div class="row"><span class="grow">${b.label}</span><b>${b.value}</b></div><div class="meter"><i style="width:${Math.round(b.value / max * 100)}%"></i></div></div>`)}
     ${p.lines.length ? html`<h3 style="margin-top:14px">Nach Linie</h3>${p.lines.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}
     ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
@@ -44,7 +44,7 @@ function head(uid, isMe, name, T, s) {
       <div class="mu">${isMe ? "Das bist du" : `${T.length} ${T.length === 1 ? "öffentliche Fahrt" : "öffentliche Fahrten"}`}${S.followsOk && isMe ? ` · ${followerCount()} Follower · folgt ${followingCount()}` : ""}</div></div></div>
     ${profileOf(uid)?.bio ? html`<p class="p-bio">${profileOf(uid).bio}</p>` : ""}
     ${s.n ? html`<div class="p-big"><div><b>${num(s.km)}</b><span>km</span></div><div><b>${s.n}</b><span>Fahrten</span></div><div><b>${s.points}</b><span>Punkte</span></div></div>` : ""}
-    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">↗ Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}${isMe ? html`<button class="btn s sm" data-invitef style="margin-left:6px">👥 Einladen</button>` : ""}</div>`;
+    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}${isMe ? html`<button class="btn s sm" data-invitef style="margin-left:6px">Einladen</button>` : ""}</div>`;
 }
 
 // Zahl mit richtiger Einzahl/Mehrzahl: «1 Fahrt», «3 Fahrten»
@@ -67,29 +67,29 @@ function nextGoal(b) {
   return b.filter((x) => !x.ok && x.need).sort((p, q) => q.have / q.need - p.have / p.need)[0] || null;
 }
 
-const badge = (x) => html`<div class="badge ${x.ok ? "" : "off"}" title="${x.ok ? "Erreicht" : x.need ? `${x.have} von ${x.need}` : "Noch nicht erreicht"}"><b>${x.icon}</b>${x.name}</div>`;
+const badge = (x) => html`<div class="badge ${x.ok ? "" : "off"}" title="${x.ok ? "Erreicht" : x.need ? `${x.have} von ${x.need}` : "Noch nicht erreicht"}">${icon[x.icon]}${x.name}</div>`;
 
 // Jahresrückblick: gewähltes Jahr, sonst im Dezember/Januar das passende Jahr
 function reviewCard(uid, isMe, T) {
   const y = year || reviewYear();
   if (!y || !T.some((t) => t.traveled_on.startsWith(y))) return "";
-  return html`<a class="card tap rv-cta" href="#/rueckblick/${y}${isMe ? "" : "/" + uid}"><span class="p-ic" aria-hidden="true">🎉</span><div class="grow"><b>${isMe ? "Dein" : "Das"} Jahr ${y}</b><div class="mu">Jahresrückblick ansehen</div></div><span class="chev">›</span></a>`;
+  return html`<a class="li tap rv-cta" href="#/rueckblick/${y}${isMe ? "" : "/" + uid}"><div class="grow"><b>${isMe ? "Dein" : "Das"} Jahr ${y}</b><div class="mu">Jahresrückblick ansehen</div></div><span class="chev">›</span></a>`;
 }
 
 // «Schweiz freifahren»: Prozentzahl vom letzten Öffnen der Seite (das Netz wird hier nicht extra geladen)
 function netzCard(uid, isMe) {
   const p = lastStand(uid)?.part;
-  return html`<a class="card tap rv-cta nz-cta" href="#/netz${isMe ? "" : "/" + uid}"><span class="p-ic" aria-hidden="true">🇨🇭</span><div class="grow"><b>Schweiz freifahren</b><div class="mu">${p != null ? `${pct(p, 1)} vom Bahnnetz gefahren` : isMe ? "Wie viel vom Bahnnetz bist du schon gefahren?" : "Gefahrene Strecken im Bahnnetz"}</div></div><span class="chev">›</span></a>`;
+  return html`<a class="li tap nz-cta" href="#/netz${isMe ? "" : "/" + uid}"><div class="grow"><b>Schweiz freifahren</b><div class="mu">${p != null ? `${pct(p, 1)} vom Bahnnetz gefahren` : isMe ? "Wie viel vom Bahnnetz bist du schon gefahren?" : "Gefahrene Strecken im Bahnnetz"}</div></div><span class="chev">›</span></a>`;
 }
 
 function overview(s, b, rv = "") {
   const got = b.filter((x) => x.ok), open = b.filter((x) => !x.ok), next = nextGoal(b), L = s.longest, W = s.worstDelay;
   return html`${rv}${L ? html`<div class="card list">
-      <a class="li tap p-hl" href="#/fahrt/${L.id}"><span class="p-ic" aria-hidden="true">🏆</span><div class="grow"><div class="mu">Längste Fahrt</div><b>${L.from_station} → ${L.to_station}</b><div class="mu">${num(L.km)} km · ${dateDe(L.traveled_on)}</div></div><span class="chev">›</span></a>
-      ${W?.delay_min ? html`<a class="li tap p-hl" href="#/fahrt/${W.id}"><span class="p-ic" aria-hidden="true">🐌</span><div class="grow"><div class="mu">Grösste Verspätung</div><b>+${W.delay_min}'</b><div class="mu">${W.from_station} → ${W.to_station} · ${dateDe(W.traveled_on)}</div></div><span class="chev">›</span></a>` : ""}</div>` : ""}
+      <a class="li tap p-hl" href="#/fahrt/${L.id}"><div class="grow"><div class="mu">Längste Fahrt</div><b>${L.from_station} → ${L.to_station}</b><div class="mu">${num(L.km)} km · ${dateDe(L.traveled_on)}</div></div><span class="chev">›</span></a>
+      ${W?.delay_min ? html`<a class="li tap p-hl" href="#/fahrt/${W.id}"><div class="grow"><div class="mu">Grösste Verspätung</div><b>+${W.delay_min}'</b><div class="mu">${W.from_station} → ${W.to_station} · ${dateDe(W.traveled_on)}</div></div><span class="chev">›</span></a>` : ""}</div>` : ""}
     <div class="card"><h3>Abzeichen · ${got.length} von ${b.length}</h3>
       ${got.length ? html`<div class="badges">${got.map(badge)}</div>` : html`<p class="mu" style="margin:0">Noch keine Abzeichen.</p>`}
-      ${next ? html`<div class="p-next"><div class="mu">Nächstes Ziel</div><div class="row"><span class="p-ic" aria-hidden="true">${next.icon}</span><b class="grow">${next.name}</b><span class="mu">${num(next.have)}/${num(next.need)}</span></div><div class="pbar" role="img" aria-label="${next.have} von ${next.need}"><i style="width:${Math.round(next.have / next.need * 100)}%"></i></div></div>` : ""}
+      ${next ? html`<div class="p-next"><div class="mu">Nächstes Ziel</div><div class="row">${ic(next.icon)}<b class="grow">${next.name}</b><span class="mu">${num(next.have)}/${num(next.need)}</span></div><div class="pbar" role="img" aria-label="${next.have} von ${next.need}"><i style="width:${Math.round(next.have / next.need * 100)}%"></i></div></div>` : ""}
       ${open.length ? html`<details class="more" data-sec="badges" ${isOpen("badges", false) ? "open" : ""}><summary>Alle Abzeichen</summary><div class="badges">${open.map(badge)}</div></details>` : ""}</div>
     <div class="row sec"><span class="grow">Letzte Fahrten</span>${s.trips.length > 3 ? html`<button class="lnk" data-ptab="fahrten">Alle ${s.trips.length} →</button>` : ""}</div>
     ${s.trips.slice(0, 3).map((t) => tripCard(t, { showUser: false }))}`;
@@ -110,7 +110,7 @@ function statistics(s, isMe) {
     ${section("rang", "Ranglisten", html`${rank("fz", "Fahrzeuge", s.vehicles, (k) => "#/fahrzeug/" + encodeURIComponent(k))}${rank("typ", "Fahrzeugtypen", s.types)}${rank("str", "Strecken", s.routes)}${rank("bhf", "Bahnhöfe", s.stations)}${rank("evu", "Betreiber", count(s.trips.map((t) => String(t.operator || "").replace(/-.*/, "")).filter(Boolean)))}${rank("lin", "Linien", count(s.trips.map(lineKey).filter(Boolean)))}`, false)}`;
 }
 
-const emptyMe = () => html`<div class="card">${emptyBox("🚆", html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling oder Viaduct? Fahrten übernehmen</a>`)}</div>`;
+const emptyMe = () => html`<div class="card">${emptyBox(html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling oder Viaduct? Fahrten übernehmen</a>`)}</div>`;
 
 export function profileView(uid, isMe) {
   if (uid !== lastUid) { ptab = "ueb"; lastUid = uid; }
@@ -120,12 +120,12 @@ export function profileView(uid, isMe) {
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
     const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
-    if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("🚆", "Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}`);
+    if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${ptab === k}">${l}</button>`)}</div>
-      ${s.n ? body : html`<div class="card">${emptyBox("📅", "In diesem Jahr keine Fahrten.")}</div>`}</div>
+      ${s.n ? body : html`<div class="card">${emptyBox("In diesem Jahr keine Fahrten.")}</div>`}</div>
     </div>`;
   };
   let shownT = 30;

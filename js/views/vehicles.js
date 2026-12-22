@@ -31,7 +31,7 @@ export function fleetView() {
         <div class="mu">${num(A.nrs)} ${A.nrs === 1 ? "Fahrzeug" : "verschiedene Fahrzeuge"}${A.full ? ` · ${A.full} ${A.full === 1 ? "Baureihe" : "Baureihen"} komplett` : ""}</div></div>
       <div class="chips" style="margin:12px 0">${[["alle", "Alle"], ["hab", `Gesammelt (${A.owned})`], ["fehlt", `Fehlt noch (${A.cards.length - A.owned})`]].map(([k, l]) => html`<button class="chip ${show === k ? "on" : ""}" data-show="${k}" aria-pressed="${show === k}">${l}</button>`)}</div>
       ${V.length > 12 ? html`<input type="search" id="al-q" placeholder="Bahn oder Fahrzeug suchen" aria-label="Im Sammelalbum suchen" autocomplete="off" style="margin-bottom:12px"><p class="mu" data-al-none hidden>Nichts gefunden.</p>` : ""}
-      ${V.length ? opsOf(V).map((op) => { const all = A.cards.filter((x) => x.op === op); return html`<section data-al-op><h3 class="fleet-op">${bahnName(op)} · ${all.filter((x) => x.owned).length} von ${all.length}</h3><div class="al-g">${V.filter((x) => x.op === op).map(card)}</div></section>`; }) : html`<div class="card">${show === "hab" ? emptyBox("📖", "Noch keine Baureihe gesammelt. Sobald beim Check-in ein Fahrzeug erkannt wird, landet es hier.") : emptyBox("🏆", "Alle Baureihen gesammelt!")}</div>`}
+      ${V.length ? opsOf(V).map((op) => { const all = A.cards.filter((x) => x.op === op); return html`<section data-al-op><h3 class="fleet-op">${bahnName(op)} · ${all.filter((x) => x.owned).length} von ${all.length}</h3><div class="al-g">${V.filter((x) => x.op === op).map(card)}</div></section>`; }) : html`<div class="card">${show === "hab" ? emptyBox("Noch keine Baureihe gesammelt. Sobald beim Check-in ein Fahrzeug erkannt wird, landet es hier.") : emptyBox("Alle Baureihen gesammelt!")}</div>`}
       <p class="mu" style="font-size:13px;margin:4px 4px 16px">Trams, Schiffe und Standseilbahnen fehlen noch. Nur Fahrzeuge, die noch fahren (Stand Dez. 2026). Nummern von den Bahnen selbst, aus Wikipedia und von juergs.ch, keine amtliche Liste: Einzelne Angaben können veraltet sein. Fahrten mit ausgemusterten Zügen bleiben in deiner Liste, zählen hier aber nicht. RBS, AB und die Seilbahn von Hand erfassen (z. B. «Walzer 1003»). VZO-Busse: Modelle und Bestand laut <a href="https://www.vzo.ch/fahrzeugparkt" target="_blank" rel="noopener">vzo.ch</a>, die Wagennummern trägst du selbst ein.</p>`;
   };
   const page = () => {
@@ -39,7 +39,7 @@ export function fleetView() {
     const L = Object.entries(m).filter(([k]) => (k + " " + typeOf(k, m[k].op)).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b[1].n - a[1].n || b[1].last.localeCompare(a[1].last));
     return html`<div class="seg" style="margin-bottom:12px">${[["meine", `Meine (${keys.length})`], ["album", "Sammelalbum"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div>
     ${tab === "meine" ? html`<div class="search" style="margin-bottom:12px"><input id="vq" type="search" enterkeyhint="search" autocorrect="off" spellcheck="false" placeholder="Fahrzeug oder Typ suchen" value="${q}"></div>
-      ${L.length ? html`<div class="card list">${L.map(([k, x]) => html`<a class="li tap" href="#/fahrzeug/${encodeURIComponent(k)}"><span class="ln">${k}</span><div class="grow"><b>${label(k, x.op, "Typ unbekannt")}</b><div class="mu">zuletzt ${dateDe(x.last)} · ${num(x.km)} km</div></div><b class="right">${trips(x.n)}</b></a>`)}</div>` : html`<div class="card">${(keys.length ? emptyBox("🔍", "Nichts gefunden.") : emptyBox("🚆", html`Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`))}</div>`}` :
+      ${L.length ? html`<div class="card list">${L.map(([k, x]) => html`<a class="li tap" href="#/fahrzeug/${encodeURIComponent(k)}"><span class="ln">${k}</span><div class="grow"><b>${label(k, x.op, "Typ unbekannt")}</b><div class="mu">zuletzt ${dateDe(x.last)} · ${num(x.km)} km</div></div><b class="right">${trips(x.n)}</b></a>`)}</div>` : html`<div class="card">${(keys.length ? emptyBox("Nichts gefunden.") : emptyBox(html`Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`))}</div>`}` :
       album()}`;
   };
   return {
@@ -59,7 +59,7 @@ export function fleetView() {
 export function albumView(key) {
   const page = () => {
     const x = albumOf(mine()).cards.find((c) => c.key === key);
-    if (!x) return html`<div class="card">${emptyBox("📖", "Diese Baureihe gibt es im Album nicht.")}</div>`;
+    if (!x) return html`<div class="card">${emptyBox("Diese Baureihe gibt es im Album nicht.")}</div>`;
     const bus = x.kind === "bus", list = bus || x.open ? [...x.got].sort((a, b) => a.split(" ").pop() - b.split(" ").pop()) : x.nrs, miss = x.total - x.got.size;
     return html`<div class="stack">
       <div class="card al-d ${x.owned ? "on" : ""}" style="--c:${colorOf(x.op)}"><span class="al-art">${raw(artOf(x))}</span><h2>${x.name}</h2><div class="mu">${[bahnName(x.op), x.sub].filter(Boolean).join(" · ")}</div>
