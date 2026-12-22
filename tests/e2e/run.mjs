@@ -250,6 +250,21 @@ await test("Fahrt-Detail: Link zu Träwelling, nur bei verknüpften eigenen Fahr
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrt-Detail: fehlende Verknüpfung mit Träwelling wird beim Öffnen gefunden und gespeichert", async () => {
+  const { ctx, page, log } = await setup(browser); let lists = 0; const t2 = log.trips.find((t) => t.id === 2);
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" };
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+    const list = q.url().includes("/statuses"); if (list) lists++;
+    return r.fulfill({ status: 200, headers: h, body: JSON.stringify(list ? { data: [{ id: 4321, checkin: { origin: { station: { name: t2.from_station }, departurePlanned: t2.dep }, destination: { station: { name: t2.to_station } } } }], links: { next: null } } : {}) });
+  });
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-trwllink]");
+  eq(await page.getAttribute("[data-trwllink]", "href"), "https://traewelling.de/status/4321");
+  const P = log.posts.filter((p) => p[0] === "trips-patch"); eq([P.length, lists], [1, 1]); eq(P[0][1], { details: { ...t2.details, trwl: 4321 } }, "nur die Nummer kommt dazu");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Ziel ändern: auch bei Träwelling, sonst sagt es die App", async () => {
   const { ctx, page, log } = await setup(browser); const put = [];
   await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
@@ -1205,7 +1220,7 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
   const real = tw.checkins.find((c) => c.tripId === "real-563"); ok(real, "echter Zug gefunden"); eq(real.lineName, "IC 3");
   eq(tw.created.length, own.length - 2, "Rest als eigene Fahrt");
   ok(tw.created.every((b) => b.originId && b.destinationId && b.category && b.lineName), "eigene Fahrt vollständig");
-  eq(log.posts.filter((p) => p[0] === "trips-patch").length, own.length - 1, "Träwelling-IDs gespeichert");
+  eq(log.posts.filter((p) => p[0] === "trips-patch").length, own.length, "Träwelling-IDs gespeichert, auch für die schon vorhandene");
   ok((await page.textContent(".set")).includes("Zug gefunden"));
   eq(log.errors, []); await ctx.close();
 });

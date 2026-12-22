@@ -27,6 +27,7 @@ import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
 import { statusUrl } from "../lib/trwl.js";
+import { linkMissing } from "../trwllink.js";
 import { statusGone, knownGone, trwlLinked, deleteStatus, syncDestination, syncText } from "../traewelling.js";
 
 export function tripView(id) {
@@ -61,7 +62,7 @@ export function tripView(id) {
     return u ? html`<div class="card list"><a class="li tap" href="${u}" target="_blank" rel="noopener" data-trwllink><b class="grow">Bei Träwelling ansehen</b><span class="chev">›</span></a></div>` : "";
   };
   const checkTrwl = async (main) => {
-    const x = t(); if (!x || x.user_id !== S.me.id || !statusUrl(x) || !(await statusGone(x.details.trwl))) return;
+    const x = t(); if (!x || x.user_id !== S.me.id || !(statusUrl(x) ? await statusGone(x.details.trwl) : await linkMissing(x.id))) return;
     const el = main.isConnected && main.querySelector("[data-trwl]"); if (el) el.innerHTML = String(trwlBox());
   };
   const page = () => {

@@ -183,7 +183,7 @@ export const syncText = (r) => ({ ok: "Ziel auch bei Träwelling geändert", nos
 
 // ---- Sichtbarkeit bei Träwelling ----
 /** Alle eigenen Status ohne Linien. */
-export const statusList = async (onStep) => (await fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep, polylines: false })).map(([s]) => s);
+export const statusList = async (onStep, o) => (await fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep, polylines: false, ...o })).map(([s]) => s);
 /** Standard-Sichtbarkeit des Kontos dort (0 = öffentlich); null wenn unbekannt. */
 export const defaultVisibility = async () => (await api("/auth/user"))?.data?.defaultStatusVisibility ?? null;
 /** Einen eigenen Check-in dort öffentlich machen. → "ok" | "logout" | "error" (z. B. von der Moderation gesperrt) */
