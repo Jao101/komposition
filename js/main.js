@@ -143,6 +143,11 @@ function navState(h, tab) {
   return ktab;
 }
 
+// Neue Seite: oben beginnen. Zurück (oder vorwärts): dort weiter, wo man war.
+try { history.scrollRestoration = "manual"; } catch { /* */ }
+const scrollPos = new Map(); // Seite -> Stelle
+const jump = (y) => window.scrollTo({ top: y, behavior: "instant" }); // ohne weiches Gleiten (CSS)
+
 export function route() {
   if (!S.name) return;
   cleanup?.(); cleanup = null; current = null;
@@ -150,7 +155,9 @@ export function route() {
   for (const [re, tab, make] of ROUTES) {
     const m = h.match(re);
     if (!m) continue;
-    const ktab = navState(h, tab), moved = curHash && curHash !== h;
+    const y0 = scrollY, moved = curHash && curHash !== h, again = moved && history.state?.kh === h;
+    if (moved) scrollPos.set(curHash, y0);
+    const ktab = navState(h, tab);
     curHash = h;
     current = make(m);
     renderTabs(ktab);
@@ -158,10 +165,13 @@ export function route() {
     // Vorlesehilfen: neue Seite ansagen (Titel und Fokus auf die Überschrift)
     const h1 = root.querySelector("header.top h1"); document.title = h1.textContent.trim() ? `${h1.textContent.trim()} · Komposition` : "Komposition";
     if (moved) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
+    if (moved) jump(0);
     cleanup = current.mount?.(root.querySelector("main")) || null;
     hydrateAvatars(root);
     paintBand();
-    window.scrollTo(0, current.keepScroll ? scrollY : 0);
+    if (again) jump(scrollPos.get(h) || 0);
+    else if (!current.keepScroll) jump(0);
+    else if (!moved) jump(y0);
     return;
   }
   location.hash = "#/";
@@ -183,7 +193,7 @@ root.addEventListener("click", (e) => {
 });
 
 let wasOffline = S.offline;
-on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); window.scrollTo(0, y); hydrateAvatars(root); } });
+on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", () => { resetLayers(); route(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });

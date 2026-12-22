@@ -2454,6 +2454,15 @@ await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wisc
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Sammelalbum: Letzte Chance mit Liste, Einzelseite und Quelle", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-last");
+  eq(await page.locator(".al-last .li:visible").count(), 3); await shot(page, "83-letzte-chance"); await page.click(".al-last summary"); ok(await page.locator(".al-last .li:visible").count() > 8, "weitere fehlen"); await shot(page, "83-letzte-chance-alle");
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
+  const sec = page.locator(".al-last .li", { hasText: "Seconda" }); await sec.scrollIntoViewIfNeeded(); await tick(100); const y = await page.evaluate(() => scrollY); ok(y > 50, "nicht gescrollt"); await sec.click(); await page.waitForSelector(".al-lc"); eq(await page.evaluate(() => scrollY), 0, "neue Seite oben");
+  await page.click("[data-back]"); await page.waitForSelector(".al-last"); ok(await page.evaluate(() => scrollY) > 50, "zurück an die alte Stelle"); ok(await page.locator(".al-last details[open]").count(), "Liste bleibt offen"); await page.locator(".al-last .li", { hasText: "Seconda" }).click(); await page.waitForSelector(".al-lc"); const d = await page.textContent(".al-lc"); ok(/S8 Bern–Bätterkinden/.test(d) && /Quelle: rbs\.ch/.test(d), d); await shot(page, "83-letzte-chance-karte");
+  await page.goto(BASE + "#/album/sbb-giruno-rabe-501"); await page.waitForSelector(".al-d"); eq(await page.locator(".al-lc").count(), 0); eq(log.errors, []); await ctx.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
