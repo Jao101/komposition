@@ -247,13 +247,34 @@ export function lineNameOf(t) {
   if (n) return /^\d+$/.test(n) && c ? `${c} ${n}` : n;
   return c || "Fahrt";
 }
-/** Anfrage für POST /trips (eigene Fahrt bei Träwelling). */
-export function manualTripBody(t, from, to) {
+/**
+ * Zwischenhalte einer Fahrt für eine eigene Fahrt bei Träwelling: Dort entsteht die Linie nur aus den Halten.
+ * Jeder Halt braucht eine Zeit; fehlt sie, wird sie nach der Strecke zwischen den bekannten Zeiten verteilt.
+ * @returns [{ n, c, t }] mit streng steigenden Zeiten (ms) zwischen Abfahrt und Ankunft
+ */
+export function midStops(t) {
+  const a = Date.parse(t.dep), z = Math.max(Date.parse(t.arr), a + 6e4), S = (t.stops || []).filter((s, i, A) => Array.isArray(s?.c) && s.c[0] != null && (s.n || !i || i === A.length - 1));
+  if (!a || !z || S.length < 3 || z - a < S.length * 1000) return [];
+  const T = S.map((s, i) => { const x = i === 0 ? a : i === S.length - 1 ? z : Date.parse(s.t); return x >= a && x <= z ? x : null; }), D = [0];
+  for (let i = 1; i < S.length; i++) D[i] = D[i - 1] + kmBetween(S[i - 1].c, S[i].c);
+  for (let i = 1, p = 0; i < S.length; i++) {
+    if (T[i] == null) continue;
+    for (let k = p + 1; k < i; k++) T[k] = T[p] + (T[i] - T[p]) * (D[i] > D[p] ? (D[k] - D[p]) / (D[i] - D[p]) : (k - p) / (i - p));
+    p = i;
+  }
+  for (let i = 1; i < S.length - 1; i++) T[i] = Math.max(Math.round(T[i] / 1000) * 1000, T[i - 1] + 1000);
+  for (let i = S.length - 2; i > 0; i--) T[i] = Math.min(T[i], T[i + 1] - 1000);
+  return S.slice(1, -1).map((s, i) => ({ n: s.n, c: s.c, t: T[i + 1] }));
+}
+
+/** Anfrage für POST /trips (eigene Fahrt bei Träwelling). mids: [{ id, t }] Zwischenhalte mit Träwelling-Nummer. */
+export function manualTripBody(t, from, to, mids = []) {
   const n = String(t.train || "").trim();
   return {
     category: trwlCategory(t), lineName: lineNameOf(t), ...(/^\d{1,9}$/.test(n) ? { journeyNumber: +n } : {}),
     originId: from.id, originDeparturePlanned: new Date(t.dep).toISOString(),
     destinationId: to.id, destinationArrivalPlanned: new Date(Math.max(Date.parse(t.arr), Date.parse(t.dep) + 6e4)).toISOString(),
+    ...(mids.length ? { stopovers: mids.map((m) => ({ stationId: m.id, arrival: new Date(m.t).toISOString(), departure: new Date(m.t).toISOString() })) } : {}),
   };
 }
 

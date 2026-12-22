@@ -1,6 +1,6 @@
 // Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
-import { TRWL, departuresFor, legOnTrip, newDestination, statusUrl, trwlCheckinBody, manualTripBody, fetchStatuses, sameStation } from "./lib/trwl.js";
+import { TRWL, departuresFor, legOnTrip, newDestination, statusUrl, trwlCheckinBody, manualTripBody, midStops, kmBetween, fetchStatuses, sameStation } from "./lib/trwl.js";
 
 const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
 const SITE = "https://traewelling.de";
@@ -111,6 +111,17 @@ export async function stationFor(stop, cache = new Map()) {
   return s;
 }
 
+/** Zwischenhalte mit ihrer Träwelling-Nummer. Halte, die dort weiter als 800 m weg liegen oder fehlen, fallen weg. */
+async function midStations(t, from, to, cache) {
+  const out = [], seen = new Set([from.id, to.id]);
+  for (const m of midStops(t).slice(0, 60)) {
+    const s = await stationFor(m, cache);
+    if (!s?.id || seen.has(s.id) || s.latitude == null || kmBetween(m.c, [+s.latitude, +s.longitude]) > 0.8) continue;
+    seen.add(s.id); out.push({ id: s.id, t: m.t });
+  }
+  return out;
+}
+
 /** Züge zur Abfahrt der Fahrt; findet sich am Halt keiner, auch an den Halten bis 300 m daneben (Bahnhof und Bushof sind dort getrennt). */
 async function realTrains(t, from) {
   const when = encodeURIComponent(new Date(Date.parse(t.dep) - 5 * 6e4).toISOString());
@@ -123,7 +134,7 @@ async function realTrains(t, from) {
 
 /**
  * Eine gespeicherte Fahrt bei Träwelling einchecken: erst den echten Zug suchen, sonst dort eine eigene Fahrt anlegen.
- * @returns { ok: true, id, how: "zug" | "eigen" } oder { ok: false, why: "there" | "nostation" | "logout" | "error", msg }
+ * @returns { ok: true, id, how: "zug" | "eigen", note } (note: warum es kein echter Zug wurde) oder { ok: false, why: "there" | "nostation" | "logout" | "error", msg }
  */
 export async function pushTrip(t, cache, tries = 3) {
   const stop = (e) => e.status === 409 || e.status === 429 || e.message === "abgemeldet"; // hilft auch mit einer eigenen Fahrt nicht
@@ -131,23 +142,26 @@ export async function pushTrip(t, cache, tries = 3) {
     const from = await stationFor(t.stops?.[0], cache); let to = null;
     if (!from || !t.dep) return { ok: false, why: "nostation" };
     const checkin = async (d, a, b, arrival) => (await api("/trains/checkin", { method: "POST", body: { ...trwlCheckinBody(t, d, a, b), arrival: arrival || new Date(t.arr).toISOString() } }))?.data?.status?.id || null;
-    let D = [];
-    try { D = await realTrains(t, from); } catch (e) { if (stop(e)) throw e; } // Abfahrten nicht verfügbar: eigene Fahrt
+    let D = [], note = "kein Zug zur Abfahrtszeit";
+    try { D = await realTrains(t, from); } catch (e) { if (stop(e)) throw e; note = "Abfahrten: " + e.message; } // Abfahrten nicht verfügbar: eigene Fahrt
     for (const d of D) {
       try {
         let S = null;
-        try { S = (await api(`/trains/trip?hafasTripId=${encodeURIComponent(d.tripId)}&lineName=${encodeURIComponent(d.line?.name || "")}`))?.data?.stopovers; } catch (e) { if (stop(e)) throw e; }
+        note = "keine Halte zum Zug";
+        try { S = (await api(`/trains/trip?hafasTripId=${encodeURIComponent(d.tripId)}&lineName=${encodeURIComponent(d.line?.name || "")}`))?.data?.stopovers; } catch (e) { if (stop(e)) throw e; note = "Halte: " + e.message; }
         if (S?.length) {
-          const leg = legOnTrip(S, t);
+          const leg = legOnTrip(S, t); note = "Halte oder Zeiten passen nicht";
           if (leg) return { ok: true, id: await checkin({ ...d, plannedWhen: leg.departure }, leg.from, leg.to, leg.arrival), how: "zug" };
         } else if (D.length === 1 && (to = await stationFor(t.stops?.at(-1), cache))) return { ok: true, id: await checkin(d, from, to), how: "zug" }; // Halte nicht verfügbar
-      } catch (e) { if (stop(e)) throw e; } // Ziel nicht auf dem Zug o. ä.: nächster Zug, sonst eigene Fahrt
+      } catch (e) { if (stop(e)) throw e; note = "Einchecken: " + e.message; } // Ziel nicht auf dem Zug o. ä.: nächster Zug, sonst eigene Fahrt
     }
     to ||= await stationFor(t.stops?.at(-1), cache);
     if (!to || !t.arr) return { ok: false, why: "nostation" };
-    const m = (await api("/trips", { method: "POST", body: manualTripBody(t, from, to) }))?.data;
+    const mids = await midStations(t, from, to, cache), create = async (M) => (await api("/trips", { method: "POST", body: manualTripBody(t, from, to, M) }))?.data;
+    let m;
+    try { m = await create(mids); } catch (e) { if (stop(e) || !mids.length) throw e; m = await create([]); } // Zwischenhalte abgelehnt: ohne
     if (!m?.tripId) return { ok: false, why: "error", msg: "Fahrt nicht angelegt" };
-    return { ok: true, id: await checkin({ tripId: m.tripId, line: { name: m.lineName }, plannedWhen: new Date(t.dep).toISOString() }, from, to), how: "eigen" };
+    return { ok: true, id: await checkin({ tripId: m.tripId, line: { name: m.lineName }, plannedWhen: new Date(t.dep).toISOString() }, from, to), how: "eigen", note: String(note).slice(0, 120) };
   } catch (e) {
     if (e.status === 429 && tries > 0) { await new Promise((r) => setTimeout(r, 20e3)); return pushTrip(t, cache, tries - 1); }
     return { ok: false, why: e.status === 409 ? "there" : e.message === "abgemeldet" ? "logout" : "error", msg: e.message };

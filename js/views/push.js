@@ -98,7 +98,7 @@ export function pushView() {
           const r = await pushTrip(t, cache);
           if (r.ok) {
             st.res[r.how]++;
-            if (r.id) await sb.from("trips").update({ details: { ...(t.details || {}), trwl: r.id } }).eq("id", t.id);
+            if (r.id) await sb.from("trips").update({ details: { ...(t.details || {}), trwl: r.id, ...(r.note ? { trwlwhy: r.note } : {}) } }).eq("id", t.id);
           } else if (r.why === "there") st.res.there++;
           else { st.res.fail++; st.res.errs.push({ t, ...r }); }
           draw(); await sleep(300);
