@@ -32,6 +32,12 @@ test("Gleisänderung, Ausfall und «gleich da» je einmal", () => {
 });
 
 import { connWatch } from "../../supabase/functions/live-push/watch.js";
+test("Anschluss-Wächter: Umsteigezeit des Bahnhofs zählt", () => {
+  const um = { min: { 7: "zurichhb" }, perron: { zurichhb: "33/34" } }, t = { arr: at(30), to_station: "Zürich HB" }, n = { id: 9, dep: at(40), category: "IR", train: "36", to_station: "Basel SBB", from_station: "Zürich HB" };
+  const o = { t, n, um, ae: T + 34 * 6e4, de: T + 40 * 6e4, now: T + 6e5 };
+  const r = connWatch({ ...o, plB: "33", plA: "7" }); assert.equal(r.conn.s, "knapp"); assert.match(r.msgs[0].body, /Noch 6 Min\..*üblich sind 7/);
+  assert.equal(connWatch({ ...o, plB: "33", plA: "34" }).conn.s, "ok"); assert.equal(connWatch({ ...o, um: null, plB: "33", plA: "7" }).conn.s, "ok");
+});
 test("Anschluss-Wächter: knapp, weg mit Alternative, wieder sicher", () => {
   const t = { arr: at(30) }, n = { id: 9, dep: at(34), category: "IR", train: "36", to_station: "Basel SBB", from_station: "Zürich HB" };
   const ms = (m) => T + m * 6e4;

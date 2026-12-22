@@ -55,6 +55,9 @@ Deno.serve(async () => {
     }
     cache.set(t.id, live); return live;
   };
+  // Umsteigezeiten pro Bahnhof aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
+  let umP: Promise<unknown> | null = null;
+  const umOf = () => umP ??= fetch('https://jao101.github.io/komposition/data/umsteig.json', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // Alternativen, wenn der Anschluss weg ist: nächste Abfahrten ab dem Umsteigehalt, die am Ziel der Folgefahrt halten
   const altsFor = async (stop: string, ae: number, n: { to_station: string; details?: { ojp?: { j?: string } } }) => {
     try {
@@ -84,7 +87,7 @@ Deno.serve(async () => {
       if (ln) {
         const sn = liveEvents(n, ln, null, now).state;
         const pc = (prev as { conn?: { s: string; id: number } } | undefined)?.conn;
-        const base = { t, n, ae: state.ae, de: sn.de, plA: sn.plA, plB: state.plB, prev: pc?.id === n.id ? pc : null, now };
+        const base = { t, n, ae: state.ae, de: sn.de, plA: sn.plA, plB: state.plB, prev: pc?.id === n.id ? pc : null, um: await umOf(), now };
         let cw = connWatch(base);
         if (cw.msgs.length && cw.conn.s === 'weg' && sn.refA) cw = connWatch({ ...base, alts: await altsFor(sn.refA, state.ae, n) });
         (state as Record<string, unknown>).conn = cw.conn;
