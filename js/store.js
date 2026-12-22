@@ -6,7 +6,7 @@ import { notify } from "./push.js";
 import { kvGet, kvSet, kvDel } from "./lib/kv.js";
 
 const listeners = new Set();
-export const S = { plans: [], plansOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
+export const S = { plans: [], plansOk: false, passes: [], passesOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
 export const on = (f) => (listeners.add(f), () => listeners.delete(f));
 export const emit = () => listeners.forEach((f) => f());
 
@@ -66,6 +66,7 @@ async function doLoad() {
       import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { S.profilesOk = false; }),
       import("./follows.js").then((m) => m.loadFollows()).catch(() => { S.followsOk = false; }),
       import("./plans.js").then((m) => m.loadPlans(true)).catch(() => { /* Reisen sind optional */ }),
+      import("./passes.js").then((m) => m.loadPasses()).catch(() => { /* Pässe sind optional */ }),
     ]);
     side.catch(() => {}); // wird unten abgewartet
     // Schon geladen (oder aus dem Offline-Speicher): nur Fahrten, die seit dem letzten Mal geändert wurden, und die Liste der IDs
@@ -89,7 +90,7 @@ async function doLoad() {
     const [likes, comments, events, prices] = await side;
     if (gone()) return;
     // Nur neu zeichnen und speichern, wenn sich etwas geändert hat (die App gleicht alle 2 Minuten ab)
-    const now = JSON.stringify([me, likes, comments, events, prices, S.profiles, S.follows, S.plans]);
+    const now = JSON.stringify([me, likes, comments, events, prices, S.profiles, S.follows, S.plans, S.passes]);
     if (!fresh && now === sig && S.loaded && !S.offline) return;
     sig = now;
     S.syncAt = lastStamp(trips);
