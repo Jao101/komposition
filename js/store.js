@@ -1,4 +1,4 @@
-import { sb } from "./api.js";
+import { sb, hasSession } from "./api.js";
 import { OLD_STATIONS, pathKm } from "./lib/geo.js";
 import { byTime } from "./lib/stats.js";
 import { lastStamp, since, mergeTrips, packTrips, unpackTrips } from "./lib/sync.js";
@@ -44,9 +44,18 @@ async function fetchAllTrips(cols = "*", more = (q) => q) {
 }
 
 // Fahrten nach Fahrzeit (wann gefahren, nicht wann erfasst), siehe byTime
-export async function load() {
-  if (!S.me) return;
+// Immer nur ein Lauf: Wer während eines Laufs lädt, bekommt danach einen frischen (sonst überschreibt eine alte Antwort die neue)
+let loading = null, queued = null;
+export function load() {
+  if (loading) return (queued ||= loading.catch(() => {}).then(() => { queued = null; return load(); }));
+  return (loading = doLoad().finally(() => (loading = null)));
+}
+async function doLoad() {
+  const me = S.me?.id, gone = () => S.me?.id !== me; // inzwischen abgemeldet: nichts mehr übernehmen
+  if (!me) return;
   try {
+    if (!(await hasSession(6e4))) throw new Error("network: Anmeldung nicht erneuert");
+    if (gone()) return;
     // Schon geladen (oder aus dem Offline-Speicher): nur Fahrten, die seit dem letzten Mal geändert wurden, und die Liste der IDs
     const inc = S.syncAt && S.trips.length;
     const [trips, b, c, d, pr] = await Promise.all([
@@ -56,16 +65,19 @@ export async function load() {
     ]);
     const e = b.error || c.error || d.error || pr.error;
     if (e) throw e;
+    if (gone()) return;
     S.syncAt = lastStamp(trips);
     S.trips = byTime(prepare(trips, pr.data)); S.likes = b.data; S.comments = c.data; S.events = d.data;
     S.loaded = true; S.offline = false;
     try { const { loadProfiles } = await import("./profiles.js"); await loadProfiles(); } catch { S.profilesOk = false; }
     try { const { loadFollows } = await import("./follows.js"); await loadFollows(); } catch { S.followsOk = false; }
     try { const { loadPlans } = await import("./plans.js"); await loadPlans(); } catch { /* Reisen sind optional */ }
+    if (gone()) return;
     // Offline-Speicher (Linien kompakt). Zu gross: ohne Linien und ohne Stand, dann lädt der nächste Start wieder alles
     const base = { uid: S.me.id, likes: S.likes, comments: S.comments, events: S.events };
     if (!jset(CACHE, { ...base, trips: packTrips(S.trips), syncAt: S.syncAt })) jset(CACHE, { ...base, trips: S.trips.map(({ route, ...t }) => t), syncAt: null });
   } catch (err) {
+    if (gone()) return;
     const c = jget(CACHE, null);
     if (c && c.uid === S.me.id && !S.loaded) { Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, events: c.events, loaded: true }); }
     S.offline = !navigator.onLine || /fetch|network/i.test(String(err?.message));
@@ -81,32 +93,50 @@ export function cached() {
 
 // ---- Check-ins ohne Netz werden vorgemerkt ----
 export const pending = () => jget(QUEUE, []).filter((q) => q.uid === S.me?.id);
-const isNetErr = (e) => !navigator.onLine || /failed to fetch|network|load failed/i.test(String(e?.message || e));
+const isNetErr = (e) => !navigator.onLine || /failed to fetch|network|load failed|abort|time.?out|timed out/i.test(`${e?.name || ""} ${e?.message || e}`);
+
+// Fahrt speichern. client_id macht jeden Check-in eindeutig: Kam ein früherer Versuch schon an, liefert das diese Fahrt statt einer zweiten.
+async function saveRow(row, ms) {
+  const r = await sb.from("trips").insert(row).select("id,points").abortSignal(AbortSignal.timeout(ms));
+  if (r.error?.code !== "23505" || !row.client_id) return r;
+  return sb.from("trips").select("id,points").eq("user_id", S.me.id).eq("client_id", row.client_id).abortSignal(AbortSignal.timeout(ms));
+}
+// Neue Fahrt sofort anzeigen, auch wenn das Neuladen danach nicht klappt
+function addLocal(row, id, points, price) {
+  if (tripById(id)) return;
+  const now = new Date().toISOString();
+  S.trips = byTime([...prepare([{ vehicle_type: "", delay_min: 0, created_at: now, updated_at: now, ...row, id, points, user_id: S.me.id }], price !== "" && price != null ? [{ trip_id: id, price }] : []), ...S.trips]);
+}
 
 export async function insertTrip(row, price) {
+  row = { client_id: newId(), ...row };
   try {
-    const { data, error } = await sb.from("trips").insert(row).select("id,points");
+    if (!navigator.onLine || !(await hasSession())) throw new Error("network");
+    const { data, error } = await saveRow(row, 1e4);
     if (error) throw error;
+    if (!data?.[0]) throw new Error("network: keine Antwort");
     let priceError = null;
     if (price !== "" && price != null && data?.[0]) {
       const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +price });
       priceError = r.error?.message || null;
     }
     if (!row.is_private) notify("checkin", data[0].id); // Mitteilung an Follower (die Edge-Funktion prüft alles)
+    addLocal(row, data[0].id, data[0].points, priceError ? "" : price);
     return { id: data[0].id, points: data[0].points, priceError };
   } catch (e) {
-    if (!isNetErr(e)) throw e;
-    // Der Insert kann trotz Netzfehler angekommen sein; flushQueue prüft vor dem Senden, ob die Fahrt schon existiert.
+    if (isFinalErr(e) || e instanceof TypeError && !isNetErr(e)) throw e;
+    // Der Insert kann trotz Netzfehler angekommen sein: client_id verhindert dann eine zweite Fahrt.
     const ok = jset(QUEUE, [...jget(QUEUE, []), { id: newId(), uid: S.me.id, row, price, at: Date.now() }]);
     if (!ok) throw new Error("Speicher voll: Check-in konnte nicht vorgemerkt werden.");
     return { queued: true };
   }
 }
 
-const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+export const newId = () => crypto.randomUUID();
 const qkey = (q) => q.id || `${q.uid}|${q.at}`;
-// DB-Fehler mit SQL-Code (RLS, Check-Constraint …) sind endgültig; alles andere (Gateway, Timeout) wird später nochmals versucht.
-const isFinalErr = (e) => !!e?.code && !isNetErr(e);
+// DB-Fehler mit SQL-Code (RLS, Check-Constraint …) sind endgültig. Später nochmals versucht wird bei allem, was vorübergeht:
+// Gateway und Timeout (kein Code), Verbindung (08), überlastet (53), abgebrochen (57), Sperren (40, 55), abgelaufene Anmeldung (PGRST30x), PostgREST ohne Datenbank (PGRST00x)
+const isFinalErr = (e) => !!e?.code && !isNetErr(e) && !/^(08|40|53|55|57|PGRST0|PGRST30)/.test(String(e.code));
 
 let flushing = null;
 export function flushQueue() {
@@ -127,7 +157,7 @@ async function alreadySaved(q) {
   // Von Hand erfasste Fahrten haben keine Abfahrtszeit: nicht prüfen, sonst würde eine zweite gleiche Strecke am Tag verschluckt.
   // Dann lieber eine seltene Doppelfahrt (lässt sich löschen) als eine verlorene.
   if (!r.dep) return false;
-  const { data, error } = await sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station).eq("dep", r.dep).limit(1);
+  const { data, error } = await sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station).eq("dep", r.dep).limit(1).abortSignal(AbortSignal.timeout(2e4));
   if (error) throw error;
   return !!data?.length;
 }
@@ -135,6 +165,7 @@ async function alreadySaved(q) {
 async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
   if (!jget(QUEUE, []).some((q) => q.uid === S.me.id)) return 0;
+  if (!(await hasSession()) || !S.me) return 0; // Anmeldung noch nicht erneuert: später
   if (!takeLock()) return 0;
   const done = new Set(), failed = [], retryPrice = [];
   let n = 0;
@@ -145,8 +176,8 @@ async function doFlush() {
         if (q.priceFor) { // nur noch der Preis einer schon gespeicherten Fahrt
           const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
           if (error) throw error;
-        } else if (!(await alreadySaved(q).catch(() => false))) {
-          const { data, error } = await sb.from("trips").insert(q.row).select("id");
+        } else if (!(await alreadySaved(q))) { // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
+          const { data, error } = await saveRow(q.row, 2e4);
           if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           if (error) throw error;
           n++;
@@ -168,7 +199,7 @@ async function doFlush() {
     if (failed.length) jset(FAILED, [...jget(FAILED, []), ...failed]);
     freeLock();
   }
-  if (n) await load();
+  if (n) await load().catch(() => {}); // gesendet ist gesendet, auch wenn das Neuladen scheitert
   return n;
 }
 export const failedCheckins = () => jget(FAILED, []).filter((q) => q.uid === S.me?.id);
@@ -177,5 +208,9 @@ export function retryFailed() {
   const mineF = failedCheckins();
   jset(QUEUE, [...jget(QUEUE, []), ...mineF.map(({ error, ...q }) => q)]);
   jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit();
+}
+/** Beim Abmelden: alles Persönliche von diesem Gerät löschen. Einzig ein «Standort nicht teilen» bleibt stehen. */
+export function clearDevice() {
+  try { for (const k of Object.keys(localStorage)) if (/^komp/.test(k) && k !== "komp-loc") localStorage.removeItem(k); sessionStorage.clear(); } catch { /* privat */ }
 }
 export function clearFailed() { jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit(); }

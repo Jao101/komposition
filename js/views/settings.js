@@ -1,6 +1,6 @@
 import { tagsOf } from "../lib/tags.js";
-import { sb } from "../api.js";
-import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed } from "../store.js";
+import { sb, dropSession } from "../api.js";
+import { S, mine, load, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
 import { html } from "../lib/util.js";
 import { toGPX } from "../lib/gpx.js";
 import { toICS } from "../lib/ics.js";
@@ -12,7 +12,7 @@ import { evuOf, realNo } from "../lib/types.js";
 import { zurichDate } from "../lib/format.js";
 import { pathKm } from "../lib/geo.js";
 import { sleep } from "../lib/util.js";
-import { toast } from "../ui.js";
+import { toast, confirmSheet } from "../ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, disconnect } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey, generateVapid } from "../push.js";
@@ -118,7 +118,16 @@ export function settingsView() {
         if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen"); }
         if (d.trwloff !== undefined) { disconnect(); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
         if (d.opendev !== undefined) { const dev = main.querySelector("#dev"); dev.open = true; dev.scrollIntoView({ block: "start" }); }
-        else if (d.out !== undefined) { await disablePush().catch(() => {}); sb.auth.signOut(); }
+        else if (d.out !== undefined) {
+          const n = pending().length + failedCheckins().length;
+          if (n && !(await confirmSheet("Trotzdem abmelden?", `${n === 1 ? "1 Check-in ist" : n + " Check-ins sind"} noch nicht gesendet und ${n === 1 ? "geht" : "gehen"} beim Abmelden verloren.`, "Abmelden"))) return;
+          b.disabled = true;
+          const wait = new Promise((r) => setTimeout(r, 5000)); // ohne Netz nicht hängen bleiben
+          await Promise.race([disablePush().catch(() => {}), wait]);
+          const r = await Promise.race([sb.auth.signOut().catch((error) => ({ error })), wait.then(() => ({ error: true }))]);
+          S.me = null; clearDevice(); dropSession();
+          location.hash = "#/"; if (r.error) location.reload(); // Server nicht erreicht: hier trotzdem abgemeldet
+        }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.vapid !== undefined) {
           const k = await generateVapid();

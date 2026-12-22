@@ -1,5 +1,5 @@
-import { sb } from "./api.js";
-import { S, load, cached, on, flushQueue, emit, mine } from "./store.js";
+import { sb, storedUser } from "./api.js";
+import { S, load, cached, on, flushQueue, emit, mine, pending, clearDevice } from "./store.js";
 import { html, str } from "./lib/util.js";
 import { icon, toast, resetLayers, lineBadge } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
@@ -109,7 +109,16 @@ export function bandText(t, now = Date.now()) {
   const ns = S0[p.next];
   return ns ? `${ns.n} ${inMin(p.eta[p.next], now)}` : "Unterwegs";
 }
+// Hinweis, solange Check-ins auf Netz warten
+const pend = document.createElement("a"); pend.className = "banner warn pend"; pend.href = "#/einstellungen";
+function paintPending() {
+  const n = S.name ? pending().length : 0, top = root.querySelector("header.top");
+  if (!n || !top) return pend.remove();
+  pend.textContent = n === 1 ? "1 Check-in wartet auf Netz und wird automatisch gesendet." : `${n} Check-ins warten auf Netz und werden automatisch gesendet.`;
+  if (top.nextElementSibling !== pend) top.after(pend);
+}
 function paintBand() {
+  paintPending();
   const t = liveTrip(), on = !!t && !!S.name && !BAND_OFF.includes(curTab) && !/^#\/(live|checkin)/.test(curHash);
   const was = !band.hidden;
   document.body.classList.toggle("has-band", on);
@@ -243,6 +252,11 @@ function authView(kind) {
     };
     return;
   }
+  if (kind === "retry") {
+    root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Keine Verbindung</h2><p class="mu">Du bist angemeldet, aber der Server antwortet gerade nicht. Versuch es gleich nochmals.</p><button class="btn" id="again">Nochmals versuchen</button></div>`);
+    document.getElementById("again").onclick = async (e) => { e.target.disabled = true; const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); show(data?.session || null); };
+    return;
+  }
   if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Bitte lass dir einen Einladungslink schicken.</p><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); return; }
   root.innerHTML = str(landing(html`<form id="login"><label class="f" for="email">E-Mail</label><input id="email" type="email" autocomplete="username" required>
     <label class="f" for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password">
@@ -262,29 +276,59 @@ function authView(kind) {
   };
 }
 
+// Name und Nutzer merken: Damit startet die App sofort mit dem gespeicherten Stand, auch ohne Netz oder bei einem Serverfehler
+const NAME = "komposition-name", UID = "komposition-uid";
+const lget = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+function knownName(id) {
+  let who = lget(UID);
+  if (!who) { try { who = JSON.parse(lget("komposition-cache-v2"))?.uid; } catch { /* leer */ } } // vor dieser Version gab es nur den Datenstand
+  return who === id ? lget(NAME) : "";
+}
+function begin(u, name) { // App mit dem gespeicherten Stand zeigen
+  Object.assign(S, { me: u, name, trips: [], syncAt: null, loaded: false });
+  cached(); route();
+}
 async function show(session) {
   const u = session?.user || null;
-  if (u && u.id === uid && S.name) return;
-  S.me = u; uid = u?.id || null; S.name = ""; S.trips = []; S.syncAt = null; S.loaded = false;
-  if (!u) { authView("login"); return; }
-  const { data, error } = await sb.from("members").select("display_name").maybeSingle();
-  S.name = data?.display_name || "";
-  if (!S.name && error && !navigator.onLine) { S.name = localStorage.getItem("komposition-name") || ""; }
-  if (S.name) { try { localStorage.setItem("komposition-name", S.name); } catch { /* */ } }
-  if (!S.name) return authView(invite ? "join" : "pending");
+  if (!u && storedUser()) { if (!S.name) authView("retry"); return; } // Anmeldung ist noch da, liess sich nur nicht erneuern (kein Netz)
+  if (!u) { uid = null; Object.assign(S, { me: null, name: "", trips: [], syncAt: null, loaded: false }); authView("login"); return; }
+  if (u.id === uid) { S.me = u; return; } // Supabase meldet dieselbe Anmeldung mehrmals
+  uid = u.id;
+  const known = knownName(u.id);
+  if (lget(UID) && lget(UID) !== u.id) clearDevice(); // andere Person an diesem Gerät: nichts vom letzten Konto übernehmen
+  if (S.me?.id === u.id && S.name) S.me = u; else if (known) begin(u, known); else Object.assign(S, { me: u, name: "" });
+  let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
+  if (uid !== u.id) return;
+  if (r.error) { if (!S.name) { uid = null; return authView("retry"); } } // Serverfehler heisst nicht «kein Mitglied»
+  else if (!r.data?.display_name) { S.name = ""; try { localStorage.removeItem(NAME); } catch { /* */ } return authView(invite ? "join" : "pending"); }
+  else {
+    try { localStorage.setItem(NAME, r.data.display_name); localStorage.setItem(UID, u.id); } catch { /* privat */ }
+    if (S.name) S.name = r.data.display_name; else begin(u, r.data.display_name);
+  }
   if (invite) forgetInvite();
-  cached(); route();
-  try { await flushQueue(); await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
+  try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
   startLocShare(); startExitWatch();
   setTimeout(() => fillImported().catch(() => {}), 4000);
 }
+// Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
+async function sendPending() {
+  const n = await flushQueue().catch(() => 0);
+  if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet ✓" : `${n} vorgemerkte Check-ins gesendet ✓`);
+  paintPending();
+  return n;
+}
+{ const u = storedUser(), n = u && knownName(u.id); if (n) begin(u, n); } // nicht auf Supabase warten
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 
 // ---- Hintergrund ----
-const reload = () => { if (S.name && !document.hidden && !document.querySelector(".sheet-bg") && !current?.busy?.()) load().catch(() => {}); };
+const reload = async () => {
+  if (!S.name || document.hidden) return;
+  if (await sendPending()) return; // hat schon neu geladen
+  if (S.name && !document.hidden && !document.querySelector(".sheet-bg") && !current?.busy?.()) load().catch(() => {});
+};
 setInterval(reload, 120000);
 document.addEventListener("visibilitychange", reload);
-window.addEventListener("online", async () => { S.offline = false; try { await flushQueue(); } catch { /* load() meldet sich selbst */ } reload(); emit(); });
+window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

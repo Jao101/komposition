@@ -2207,6 +2207,116 @@ await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async 
   const fv = [...new Set(bad)]; ok(!fv.length, "ragt über den Rand:\n" + fv.slice(0, 40).join("\n")); await ctx.close();
 });
 
+// ---------- Schlechtes Netz, Start, Abmelden (Prüfung Dezember 2026) ----------
+const SBX = "https://yxqvgmqafgfdzpvdlvhe.supabase.co", tick = (ms) => new Promise((r) => setTimeout(r, ms));
+const jsonX = (r, b, s = 200) => r.fulfill({ status: s, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(b) });
+const toConfirm = async (page, i = 1) => { // Check-in bis «Bestätigen»
+  await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-j]"); await page.locator("[data-j]:not(.gone)").nth(i).click();
+  await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]"); await tick(500);
+};
+const queued = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]").length);
+
+await test("Start: alles nur einmal laden", async () => {
+  const { ctx, page } = await setup(browser); const n = {};
+  page.on("request", (r) => { const u = new URL(r.url()); if (r.method() === "GET" && u.pathname.startsWith("/rest/v1/")) n[u.pathname.slice(9)] = (n[u.pathname.slice(9)] || 0) + 1; });
+  await page.goto(BASE); await page.waitForSelector(".trip"); await tick(1500);
+  eq([n.members, n.trips, n.likes, n.profiles], [1, 1, 1, 1], "Abfragen"); await ctx.close();
+});
+
+await test("Start: Serverfehler ist kein «nicht freigeschaltet»", async () => {
+  const { ctx, page } = await setup(browser); await page.route(SBX + "/rest/v1/members**", (r) => jsonX(r, { message: "x" }, 503));
+  await page.goto(BASE); await page.waitForSelector("#again"); // zum ersten Mal auf diesem Gerät
+  ok(!(await page.innerText("#root")).includes("freigeschaltet"), "falsche Meldung");
+  await page.unroute(SBX + "/rest/v1/members**"); await page.click("#again"); await page.waitForSelector(".trip");
+  await page.route(SBX + "/rest/v1/**", (r) => jsonX(r, { message: "x" }, 503));
+  await page.reload(); await page.waitForSelector(".trip"); await tick(800);
+  eq(await page.locator(".trip").count(), 4, "gespeicherter Stand"); await ctx.close();
+});
+
+await test("Start: abgelaufene Anmeldung ohne Netz zeigt sofort den gespeicherten Stand", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE); await page.waitForSelector(".trip"); await tick(500);
+  await page.evaluate(() => { const k = "sb-yxqvgmqafgfdzpvdlvhe-auth-token", s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 600; localStorage.setItem(k, JSON.stringify(s)); });
+  await page.route(SBX + "/**", (r) => r.abort("internetdisconnected"));
+  await page.reload(); await page.waitForSelector(".trip", { timeout: 3000 });
+  await tick(12000); eq(await page.locator(".trip").count(), 4, "Fahrten bleiben"); ok(!(await page.locator("#login").count()), "Anmeldeseite"); await ctx.close();
+});
+
+await test("Check-in: hängendes Senden speichert nur einmal", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); let n = 0;
+  await page.route(SBX + "/rest/v1/trips**", async (r) => { if (r.request().method() === "POST") { n++; await tick(2500); } return r.fallback(); });
+  await toConfirm(page); await page.click("[data-send]"); await tick(200);
+  eq(await page.innerText("[data-send]"), "Wird gesendet …");
+  await page.evaluate(() => (location.hash = "#/")); await tick(200); await page.evaluate(() => (location.hash = "#/checkin")); await tick(400);
+  eq(await page.locator("[data-send]:enabled").count(), 0, "Knopf wieder aktiv"); await tick(3500);
+  eq(n, 1, "Einfügungen"); ok(/^[0-9a-f-]{36}$/.test(log.posts.find((p) => p[0] === "trips")[1].client_id), "Kennung fehlt"); await ctx.close();
+});
+
+await test("Check-in: gleicher Zug nochmals fragt nach", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const n = () => log.posts.filter((p) => p[0] === "trips").length;
+  await toConfirm(page); await page.click("[data-send]"); await page.waitForFunction(() => /#\/(live|fahrt)/.test(location.hash));
+  await page.evaluate(() => (location.hash = "#/")); await tick(200); await toConfirm(page); await page.click("[data-send]"); await page.waitForSelector(".sheet [data-n]");
+  await page.click(".sheet [data-n]"); await tick(400); eq(n(), 1, "ohne Rückfrage gespeichert");
+  await page.click("[data-send]"); await page.click(".sheet [data-y]"); await tick(1000); eq(n(), 2, "bewusst nochmals"); await ctx.close();
+});
+
+await test("Warteschlange: Antwort verloren gibt keine zweite Fahrt, Senden ohne Online-Ereignis", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const seen = [];
+  await page.route(SBX + "/rest/v1/trips**", async (r) => {
+    const q = r.request(), u = new URL(q.url());
+    if (q.method() === "POST") { const id = JSON.parse(q.postData()).client_id; if (seen.includes(id)) return jsonX(r, { code: "23505", message: "duplicate key" }, 409); seen.push(id); return r.abort("connectionreset"); } // angekommen, Antwort verloren
+    if (q.method() === "GET" && u.searchParams.get("client_id")) return jsonX(r, [{ id: 900, points: 5 }]);
+    return r.fallback();
+  });
+  await toConfirm(page); await page.click("[data-send]"); await page.waitForSelector(".banner.pend"); eq(await queued(page), 1);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForFunction(() => localStorage.getItem("komposition-queue-v1") === "[]"); await tick(300);
+  eq(seen.length, 1, "Fahrten"); eq(await page.locator(".banner.pend").count(), 0, "Hinweis weg"); eq(await page.evaluate(() => localStorage.getItem("komposition-queue-failed-v1")), null); await ctx.close();
+});
+
+await test("Warteschlange: gescheiterte Doppelt-Prüfung sendet nicht", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); log.failNet = true;
+  await toConfirm(page); await page.click("[data-send]"); await page.waitForSelector(".banner.pend"); log.failNet = false;
+  const f = (r) => (r.request().method() === "GET" && new URL(r.request().url()).searchParams.get("dep") ? jsonX(r, { message: "x" }, 500) : r.fallback());
+  await page.route(SBX + "/rest/v1/trips**", f); const n = () => log.posts.filter((p) => p[0] === "trips").length, before = n();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(1200); eq([n(), await queued(page)], [before, 1], "zu früh gesendet");
+  await page.unroute(SBX + "/rest/v1/trips**", f); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(1200); eq([n(), await queued(page)], [before + 1, 0]); await ctx.close();
+});
+
+await test("Check-in: Neuladen scheitert nach dem Speichern", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); await toConfirm(page);
+  await page.route(SBX + "/rest/v1/likes**", (r) => jsonX(r, { code: "57014", message: "canceling statement due to statement timeout" }, 500));
+  await page.click("[data-send]"); await page.waitForFunction(() => /#\/(live|fahrt)\/\d+/.test(location.hash)); await tick(800);
+  ok((await page.textContent("#toast")).includes("Eingecheckt"), "Meldung"); ok((await page.innerText("main")).includes("Rapperswil"), "Fahrt nicht da"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in: späte Fahrzeug-Antwort landet nicht beim nächsten Zug", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); let k = 0;
+  await page.route(SBX + "/functions/v1/formation**", async (r) => { const first = ++k === 1; if (first) await tick(2500); return jsonX(r, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: first ? "948505020152" : "948505110420" }] } }] }).catch(() => {}); });
+  await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-j]"); await page.locator("[data-j]:not(.gone)").nth(0).click(); await page.waitForSelector("[data-x]"); await tick(200);
+  await page.evaluate(() => (location.hash = "#/")); await tick(200); await toConfirm(page); await tick(3000);
+  await page.click("[data-send]"); await tick(800); eq(log.posts.find((p) => p[0] === "trips")[1].vehicle_numbers, ["511 042"]); await ctx.close();
+});
+
+await test("Karten: Haltenamen werden nie als HTML ausgeführt", async () => {
+  const { ctx, page, log } = await setup(browser, { viewport: { width: 1200, height: 800 } }); const n = Date.now(), iso = (x) => new Date(x).toISOString();
+  log.trips.unshift(mk({ id: 78, from_station: "Bern", to_station: "Olten", dep: iso(n - 6e5), arr: iso(n + 18e5), stops: ["A", "B", "C"].map((x, i) => st(x + '<i class="probe">x</i>', 46.95 + i * 0.1, 7.44 + i * 0.1, iso(n - 6e5 + i * 12e5))) }));
+  for (const h of ["#/fahrt/78", "#/karte"]) {
+    await page.goto(BASE + h); await page.waitForSelector("path.leaflet-interactive"); await tick(800);
+    const r = await page.evaluate(() => { let tips = 0, bad = 0; document.querySelectorAll("path.leaflet-interactive").forEach((p) => { p.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); if (document.querySelector(".leaflet-tooltip")) tips++; if (document.querySelector(".probe")) bad++; p.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); }); return { tips, bad }; });
+    ok(r.tips > 0, h + ": kein Tooltip geprüft"); eq(r.bad, 0, h);
+  }
+  for (const f of ["trip", "live", "map", "netz"]) for (const m of fs.readFileSync(path.join(ROOT, `js/views/${f}.js`), "utf8").matchAll(/bindTooltip\((.{4})/g)) eq(m[1], "esc(", f + ".js: Tooltip ohne Schutz");
+  await ctx.close();
+});
+
+await test("Abmelden löscht Persönliches vom Gerät und warnt vor Ungesendetem", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE); await page.waitForSelector(".trip"); await tick(500);
+  await page.evaluate((me) => { localStorage.setItem("komposition-trwl", '{"access":"test","exp":4e12}'); localStorage.setItem("komp-loc", "0"); localStorage.setItem("komposition-queue-failed-v1", JSON.stringify([{ id: "a", uid: me, row: { from_station: "A", to_station: "B" }, error: "x" }])); }, ME);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-out]"); await page.click("[data-out]"); await page.click(".sheet [data-n]"); await tick(300);
+  ok(await page.locator("[data-out]").count(), "trotz Abbrechen abgemeldet");
+  await page.click("[data-out]"); await page.click(".sheet [data-y]"); await page.waitForSelector("#login"); await tick(500);
+  eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => !/^sb-/.test(k))), ["komp-loc"], "bleibt liegen"); await ctx.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
