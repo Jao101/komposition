@@ -250,6 +250,28 @@ await test("Fahrt-Detail: Link zu Träwelling, nur bei verknüpften eigenen Fahr
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Ziel ändern: auch bei Träwelling, sonst sagt es die App", async () => {
+  const { ctx, page, log } = await setup(browser); const put = [];
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  const i = log.trips.findIndex((t) => t.id === 2), t2 = log.trips[i] = { ...log.trips[i], details: { ...log.trips[i].details, trwl: 777 } };
+  const S = t2.stops.map((s, k) => ({ id: 70 + k, station: { id: 7 + k, name: s.n }, latitude: s.c?.[0], longitude: s.c?.[1], arrivalPlanned: k ? `2026-11-30T1${k}:00:00Z` : null, departurePlanned: "2026-11-30T10:00:00Z" }));
+  let stops = S;
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,PUT", "content-type": "application/json" };
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+    if (q.method() === "PUT") put.push([p, JSON.parse(q.postData())]);
+    return r.fulfill({ status: 200, headers: h, body: JSON.stringify({ data: p.endsWith("/trains/trip") ? { stopovers: stops } : { checkin: { hafasId: "trip-1", lineName: "IC 3", origin: S[0], destination: S.at(-1) } } }) });
+  });
+  const change = async () => { await page.click("[data-edit]"); await page.fill(".sheet [name=to]", "Sargans"); await page.click(".sheet form > .btn"); };
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-trwllink]"); await change();
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("auch bei Träwelling geändert"));
+  eq(put, [["/api/v1/status/777", { destinationId: 8, destinationArrivalPlanned: "2026-11-30T11:00:00Z" }]]);
+  stops = [S[0], S.at(-1)]; await change(); // Mock ändert die Fahrt nicht: nochmals dasselbe, aber ohne Halt dort
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("bleibt das alte Ziel")); eq(put.length, 1);
+  await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "x"); await page.click(".sheet form > .btn"); await page.waitForTimeout(500); eq(put.length, 1, "nur bei neuem Ziel");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Fahrt löschen: auch bei Träwelling, nur hier oder gar nicht; Fehler dort löscht nichts", async () => {
   const { ctx, page, log } = await setup(browser); const tw = { del: [], code: 200 };
   await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));

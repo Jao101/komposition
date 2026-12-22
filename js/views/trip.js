@@ -27,7 +27,7 @@ import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
 import { statusUrl } from "../lib/trwl.js";
-import { statusGone, knownGone, trwlLinked, deleteStatus } from "../traewelling.js";
+import { statusGone, knownGone, trwlLinked, deleteStatus, syncDestination, syncText } from "../traewelling.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -263,5 +263,6 @@ function edit(t) {
     const r = v("price") === String(t.price ?? "") ? {} : v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);
     s.close(); toast("Gespeichert"); if (newRoute) retryRoute(t.id); await load();
+    if (upd.to_station && upd.to_station !== t.to_station) { const m = syncText(await syncDestination({ ...t, ...upd, details: det })); if (m) toast(m); }
   };
 }

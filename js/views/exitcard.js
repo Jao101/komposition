@@ -2,6 +2,7 @@
 import { html } from "../lib/util.js";
 import { toast } from "../ui.js";
 import { mine } from "../store.js";
+import { syncDestination, syncText } from "../traewelling.js";
 import { exitHint, dismissExit, applyEarlyExit, watchTrip } from "../checkout.js";
 
 /** Karte zur Fahrt t (oder zur gerade beobachteten eigenen Fahrt); "" wenn es nichts zu fragen gibt. */
@@ -22,6 +23,7 @@ document.addEventListener("click", async (e) => {
   if (!ok) return;
   const [id, i] = ok.dataset.exitok.split(":").map(Number), t = mine().find((x) => x.id === id); if (!t) return;
   ok.disabled = true;
-  try { const n = t.stops[i].n; await applyEarlyExit(t, i); toast(`Angepasst: Ausstieg ${n}`); }
+  try { const n = t.stops[i].n; await applyEarlyExit(t, i); toast(`Angepasst: Ausstieg ${n}`);
+    const now = mine().find((x) => x.id === id); if (now) syncDestination(now).then((r) => syncText(r) && toast(syncText(r))); }
   catch (er) { ok.disabled = false; toast(er?.message || "Anpassen ging nicht."); }
 });
