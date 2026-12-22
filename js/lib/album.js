@@ -5,15 +5,16 @@ import { FLEET, fleetNumbers, fleetGroupOf, busOf } from "./types.js";
 const slug = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 // Bild der Karte: Doppelstock, Schnellzug, Lok, Bus, Seilbahn, sonst Triebzug
-const KIND = { 511: "dosto", 512: "dosto", 502: "dosto", 514: "dosto", 515: "dosto", 501: "fast", 503: "fast", 500: "fast", 460: "loco", 465: "loco", 450: "loco", 456: "loco", "Ge 4/4 II": "loco", "Ge 4/4 III": "loco" };
+const KIND = { 511: "dosto", 512: "dosto", 502: "dosto", 514: "dosto", 515: "dosto", 501: "fast", 503: "fast", 500: "fast", 460: "loco", 465: "loco", 450: "loco", 456: "loco", 420: "loco", 101: "loco", "Ge 4/4 II": "loco", "Ge 4/4 III": "loco" };
 // Andere Schreibweisen, wie sie in Fahrten vorkommen (Fahrzeugtyp ohne Nummer)
 const ALIAS = { 502: ["Twindexx", "Bombardier Twindexx Swiss Express", "Dosto"], 503: ["ETR 610"], 512: ["KISS"], 460: ["Re 460"], 465: ["Re 465"], 450: ["Re 450", "DPZ"], 500: ["RABDe 500"] };
 
 /** Alle Karten: { i, key, name, sub, op, kind, series, total, nrs } */
 export const CARDS = FLEET.map((f, i) => {
   const [, name, sub = ""] = /^(.*?)(?: \((.*)\))?$/.exec(f[0]), nrs = fleetNumbers(f);
-  return { i, key: slug(`${f[3]} ${f[0]}`), name, sub, op: f[3], kind: !f[2] ? "bus" : /seilbahn/i.test(f[0]) ? "cable" : KIND[f[1]] || "unit", series: f[1], total: f[2] ? nrs.length : f[4] || 0, nrs };
+  return { i, key: slug(`${f[3]} ${f[0]}`), name, sub, op: f[3], kind: !f[2] ? "bus" : /seilbahn/i.test(f[0]) ? "cable" : KIND[f[1]] || (/^\S+ (Ge|GDe|HGe|He(\(m\))?|H) \d/.test(f[1]) ? "loco" : "unit"), series: f[1], open: f[4] === "offen", total: f[4] === "offen" ? 0 : f[2] ? nrs.length : f[4] || 0, nrs };
 });
+const OPS = [...new Set(CARDS.map((c) => c.op))].join("|");
 const byNr = new Map(CARDS.flatMap((c) => c.nrs.map((n) => [n, c])));
 const names = CARDS.map((c) => new Set([c.name, c.sub, `${c.name} ${c.sub}`, ...(ALIAS[c.series] || [])].map(plain).filter((x) => x.length > 2)));
 
@@ -27,7 +28,7 @@ export function cardOfNr(n) {
 export function cardOfType(text, op) {
   const g = fleetGroupOf(op), t = String(text || "").trim();
   if (!t || (op && !g)) return null; // fremde Bahn: ein «ETR 500» ist kein ICN
-  const p = plain(t.replace(/^(SBB|BLS|SOB|SZU|RhB|RBS|AB|zb|TPF|Thurbo)\s+/i, "")), m = /^(?:.*\b(?:RABe|RABDe|RBDe|ABeh|ABe|Re|Be)\s*)?(\d{3})(?:\.(\d))?$/i.exec(t);
+  const p = plain(t.replace(new RegExp(`^(${OPS})\\s+`, "i"), "")), m = /^(?:.*\b(?:RABe|RABDe|RBDe|ABeh|ABe|Re|Be)\s*)?(\d{3})(?:\.(\d))?$/i.exec(t);
   const one = (L) => { const own = g ? L.filter((c) => c.op === g) : L; return own.length === 1 ? own[0] : null; };
   if (m) { const L = CARDS.filter((c) => c.series === +m[1]), s = m[2] !== undefined && L.filter((c) => c.sub.endsWith(`${m[1]}.${m[2]}`)); const hit = one(s && s.length ? s : L); if (hit) return hit; }
   return one(CARDS.filter((c) => names[c.i].has(p)));
@@ -48,7 +49,7 @@ export function albumOf(trips) {
     const x = cards[c.i]; nrs.forEach((n) => x.got.add(n)); x.rides++; x.km += +t.km || 0;
     if (!x.first || t.traveled_on < x.first.traveled_on || (t.traveled_on === x.first.traveled_on && t.id < x.first.id)) x.first = t;
   }
-  for (const x of cards) { x.owned = x.rides > 0; x.full = !!x.nrs.length && x.got.size >= x.total; }
+  for (const x of cards) { x.owned = x.rides > 0; x.full = !x.open && !!x.nrs.length && x.got.size >= x.total; }
   return { cards, owned: cards.filter((x) => x.owned).length, full: cards.filter((x) => x.full).length, nrs: cards.reduce((n, x) => n + x.got.size, 0) };
 }
 
@@ -67,7 +68,8 @@ export function newInAlbum(trips, id) {
 
 // Eigene, einfache Zeichnungen (kein Nachbau der echten Lackierungen). Farbe je Bahn.
 const COLOR = { SBB: "#d9485f", BLS: "#5a9e3d", SOB: "#c98a1b", SZU: "#3f7fc1", RhB: "#b23a48", AB: "#c2563a", RBS: "#d9742b", Thurbo: "#2f9aa8", zb: "#7a5cc0", TPF: "#4a6fb5", VZO: "#3d8f7a" };
-export const colorOf = (op) => COLOR[op] || "#64748b";
+const MORE = ["#b5533c", "#3f7fc1", "#4b8f4e", "#a8792a", "#7a5cc0", "#2f8f9a", "#b04a7a", "#5b6fb8"];
+export const colorOf = (op) => COLOR[op] || MORE[[...op].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) % MORE.length];
 const win = (x, y, n, w = 9, h = 7, gap = 4) => Array.from({ length: n }, (_, k) => `<rect x="${x + k * (w + gap)}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`).join("");
 const wheels = (...X) => X.map((x) => `<circle cx="${x}" cy="47" r="3.6"/>`).join("");
 const ART = {
@@ -83,3 +85,7 @@ export function artOf(c) {
   const [body, windows, w] = ART[c.kind] || ART.unit;
   return `<svg viewBox="0 0 120 54" aria-hidden="true" style="color:${colorOf(c.op)}"><g fill="currentColor">${body}</g><g fill="#fff" fill-opacity=".85">${windows}</g><g fill="#334155">${w}</g></svg>`;
 }
+
+// Ausgeschriebene Namen für die Überschriften der kleineren Bahnen
+const LANG = { zb: "Zentralbahn", AB: "Appenzeller Bahnen", MGB: "Matterhorn Gotthard Bahn", MOB: "Montreux–Oberland Bernois", MVR: "Montreux–Vevey–Riviera", TPC: "Chablais", TPF: "Freiburg", TMR: "Martigny", MBC: "Morges–Bière–Cossonay", NStCM: "Nyon–St-Cergue", LEB: "Lausanne–Echallens–Bercher", travys: "Yverdon–Ste-Croix", transN: "Neuenburg", CJ: "Jurabahnen", ASm: "Aare Seeland mobil", AVA: "Aargau Verkehr", FB: "Forchbahn", WB: "Waldenburgerbahn", FLP: "Lugano–Ponte Tresa", FART: "Centovallibahn", BOB: "Berner Oberland-Bahn", WAB: "Wengernalpbahn", JB: "Jungfraubahn", BLM: "Lauterbrunnen–Mürren", SPB: "Schynige Platte-Bahn", GGB: "Gornergratbahn", PB: "Pilatusbahn", RB: "Rigi Bahnen", MG: "Monte Generoso", BRB: "Brienz Rothorn Bahn" };
+export const bahnName = (op) => (LANG[op] ? `${op} (${LANG[op]})` : op);

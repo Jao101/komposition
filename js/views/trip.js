@@ -22,7 +22,7 @@ import { shareTrip } from "./tripshare.js";
 export function tripView(id) {
   const t = () => tripById(id);
   // Sammelalbum: neue Baureihe oder neue Nummern mit dieser Fahrt
-  const albumBox = (x) => newInAlbum(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.card.key}"><span aria-hidden="true">📖</span><span class="grow"><b>${n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`}</b>${n.have ? html`<span class="mu">${n.have} von ${n.card.total} gesammelt</span>` : ""}</span><span class="chev">›</span></a>`);
+  const albumBox = (x) => newInAlbum(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.card.key}"><span aria-hidden="true">📖</span><span class="grow"><b>${n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`}</b>${n.have ? html`<span class="mu">${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt</span>` : ""}</span><span class="chev">›</span></a>`);
   // «Schweiz freifahren»: neue km dieser Fahrt, wird nach dem Zeichnen gerechnet
   let found = null;
   const newBox = () => (found && found.km >= 0.05 ? html`<a class="nz-new" href="#/netz${t()?.user_id === S.me.id ? "" : "/" + t()?.user_id}"><span aria-hidden="true">🧭</span><span class="grow"><b>+${num(found.km, found.km < 10 ? 1 : 0)} km neu entdeckt</b>${found.cantons.length ? html`<span class="mu">🎉 ${found.cantons.join(", ")} komplett</span>` : ""}</span><span class="chev">›</span></a>` : "");

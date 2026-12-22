@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CARDS, cardOfNr, cardOfType, albumOf, newInAlbum, artOf } from "../../js/lib/album.js";
 import { badges } from "../../js/lib/stats.js";
-import { fleetGroupOf, typeOf } from "../../js/lib/types.js";
+import { FLEET, busNr, fleetGroupOf, normNr, typeOf } from "../../js/lib/types.js";
 
 const name = (c) => c && `${c.op} ${c.name}`;
 test("Karten: eindeutige Schlüssel, keine Nummer doppelt, jede mit Zeichnung", () => {
   assert.equal(new Set(CARDS.map((c) => c.key)).size, CARDS.length);
   const all = CARDS.flatMap((c) => c.nrs); assert.equal(new Set(all).size, all.length);
-  for (const c of CARDS) { assert.ok(c.total > 0, c.key); assert.match(c.key, /^[a-z0-9-]+$/); assert.match(artOf(c), /^<svg.*<\/svg>$/); }
+  for (const c of CARDS) { assert.ok(c.open ? c.total === 0 : c.total > 0, c.key); assert.match(c.key, /^[a-z0-9-]+$/); assert.match(artOf(c), /^<svg.*<\/svg>$/); }
 });
 test("Karte zur Nummer", () => {
   assert.equal(name(cardOfNr("511 003")), "SBB KISS"); assert.equal(name(cardOfNr("526 786")), "Thurbo GTW"); assert.equal(name(cardOfNr("526 005")), "SOB FLIRT"); assert.equal(name(cardOfNr("526 110")), "SOB Traverso");
@@ -36,4 +36,23 @@ test("Album: Nummern einmal, Fahrten, erste Fahrt", () => {
 test("Neu im Album: Baureihe, neue Nummer, nichts Neues", () => {
   const n = (id) => newInAlbum(L, id).map((x) => [x.card.name, x.isNew, x.nrs, x.have]);
   assert.deepEqual(n(1), [["KISS", true, ["511 003"], 1]]); assert.deepEqual(n(2), []); assert.deepEqual(n(3), [["KISS", false, ["511 004"], 2]]); assert.deepEqual(n(4), [["Giruno", true, ["501 002"], 1]]); assert.deepEqual(n(9), []);
+});
+test("Privatbahnen: Hausnummer nur mit passender Bahn, Doppelnummern als ein Zug", () => {
+  const N = (n, op) => normNr(n, op), C = (n, op) => name(cardOfNr(normNr(n, op)));
+  assert.equal(N("304", "MGB"), "MGB ABeh 8/12 304"); assert.equal(typeOf("MGB ABeh 8/12 304"), "Orion"); assert.equal(C("Komet 2024", "Matterhorn Gotthard Bahn"), "MGB Komet");
+  assert.equal(N("402", "NStCM"), "NStCM ABe 4/8 401"); assert.equal(N("ABe 4/8 401", "NStCM"), "NStCM ABe 4/8 401"); assert.equal(C("61", "Forchbahn"), "FB Be 4/6"); assert.equal(C("9303", "Montreux-Oberland Bernois"), "MOB ABe 4/4");
+  assert.equal(C("Polaris 3091", ""), null); assert.equal(C("GGB Polaris 3091", ""), "GGB Polaris"); assert.equal(C("533 705", "RegionAlps"), "RegionAlps FLIRT Evo"); assert.equal(C("560 236", "TPF"), "TPF Domino");
+  // Trams anderer Betriebe mit gleicher Bezeichnung bleiben, wie sie sind
+  assert.equal(N("Be 4/6 61", "VBZ"), "Be 4/6 61"); assert.equal(N("Be 4/6 61", ""), "Be 4/6 61"); assert.equal(N("104", "BLT"), "104"); assert.equal(N("ABe 4/4 III 52", "RhB"), "ABe 4/4 III 52");
+  // jede Nummer im Album bleibt beim Vereinheitlichen gleich und hat einen Typ
+  for (const c of CARDS) for (const n of c.nrs) { assert.equal(normNr(n, c.op), n); assert.ok(typeOf(n, c.op), n); }
+});
+test("FLIRT Evo wird noch geliefert: keine Gesamtzahl, nie komplett", () => {
+  const x = albumOf([t(1, { vehicle_numbers: ["533 501"] })]).cards.find((c) => c.owned); assert.equal(name(x), "Thurbo FLIRT Evo"); assert.equal(x.open, true); assert.equal(x.full, false);
+});
+test("FLIRT Evo: Nummer eintippen, nur im Bereich der Bahn", () => {
+  const f = FLEET.find((x) => x[1] === 533 && x[3] === "Thurbo"); assert.equal(busNr(f, "501"), "533 501"); assert.equal(busNr(f, "12"), ""); assert.equal(busNr(FLEET.find((x) => x[1] === 533 && x[3] === "SBB"), "12"), "533 012"); assert.equal(busNr(FLEET[0], "3"), "");
+});
+test("Bahn aus dem Betreiber: Kürzel und ganze Namen", () => {
+  for (const [op, g] of [["Montreux-Berner Oberland-Bahn", "MOB"], ["Berner Oberland-Bahnen", "BOB"], ["Transports publics neuchâtelois", "transN"], ["Transports publics fribourgeois", "TPF"], ["TMR", "TMR"], ["RegionAlps", "RegionAlps"], ["ASm", "ASm"], ["THURBO", "Thurbo"], ["ZB", "zb"], ["SBB", "SBB"], ["VBZ", ""], ["Basler Verkehrsbetriebe", ""], ["Südbadenbus", ""], ["DB Regio AG, Regio Südwest", ""], ["SNCF", ""]]) assert.equal(fleetGroupOf(op), g, op);
 });

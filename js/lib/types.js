@@ -14,7 +14,7 @@ export function typeOf(n, op) {
   const bus = busOf(n);
   if (bus) return bus[2];
   const own = LOCAL.find(([, , , name]) => n.startsWith(name + " ") && /^\d+$/.test(n.slice(name.length + 1)));
-  if (own) return own[4] || own[3];
+  if (own) return own[4] || own[7] || own[3];
   const loc = n.match(/^(Ge 4\/4 I{1,3}|Ge 6\/6 II|ABe 4\/4 III|ABe 4\/16|ABe 8\/12)( Capricorn| Allegra)? \d+$/);
   if (loc) return (loc[2] || "").trim() || loc[1];
   const m = n.match(/^(?:([A-Z]{1,3}) )?(\d{3,4}) (\d{3})$/);
@@ -65,8 +65,10 @@ export const normNr = (s, op) => {
   const bus = BUSES.find(([b, k]) => nameKey(m[1]) === nameKey(k) || nameKey(m[1]) === nameKey(b + k)); // «Citaro G 114» beim Betreiber VZO -> «VZO Citaro G 114»
   if (bus && (nameKey(m[1]).startsWith(nameKey(bus[0])) || fleetGroupOf(op) === bus[0])) return `${bus[0]} ${bus[1]} ${+m[2]}`;
   const p = nameKey(m[1]), n = +m[2], bahn = localOp(op);
-  const hit = LOCAL.filter(([, a, b, name, nick, b2]) => n >= a && n <= b && (p ? (nameKey(name).includes(p) || nameKey(nick) === p) && (!bahn || !b2 || b2 === bahn) : b2 && b2 === bahn));
-  return hit.length === 1 ? `${hit[0][3]} ${n}` : s;
+  const hit = LOCAL.filter(([, a, b, name, nick, b2, , typ]) => n >= a && n <= b && (p ? (nameKey(name).includes(p) || nameKey(nick) === p || (typ && nameKey(b2 + nick) === p)) && (!bahn || !b2 || b2 === bahn) : b2 && b2 === bahn));
+  // Privatbahnen: nur mit passender Bahn (Betreiber oder im Text), damit ein Tram «Be 4/6 61» keine Forchbahn wird
+  const own = hit.filter((h) => !h[7] || !p || ((b2) => (bahn === b2 || p.startsWith(nameKey(b2))) && [h[7], b2 + h[7], h[4], b2 + h[4]].some((x) => x && nameKey(x) === p))(h[5]));
+  return own.length === 1 ? `${own[0][3]} ${own[0][6] && n % 2 === 0 ? n - 1 : n}` : s;
 };
 
 const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
@@ -74,26 +76,62 @@ export const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.
 
 // Triebfahrzeug nach Schweizer Bezeichnung: Grossbuchstaben + e/m/h (Ge, ABe, BDe, Gem); Wagen sind A, B, WR, Bt …
 const MOTOR = /^[A-Z]{1,4}(e|em|eh|m|h)$/;
+// Privatbahnen mit eigenen Hausnummern: [Bahn, Typ, Übername, Bereiche, "paar"?]. Name eines Fahrzeugs: «MGB ABeh 8/12 304».
+// «paar»: Züge aus zwei Triebwagen mit Doppelnummer (401/402), gezählt wird die ungerade. Quelle: Wikipedia (Dez. 2026), keine amtliche Liste.
+const PRIVAT = [
+  ["MGB", "ABeh 8/12", "Orion", [[301, 337]]], ["MGB", "ABDeh 4/10", "Komet", [[2011, 2014]]], ["MGB", "ABDeh 4/8", "Komet", [[2021, 2028]]], ["MGB", "BDSeh 4/8", "Zermatt Shuttle", [[2051, 2054]]], ["MGB", "HGe 4/4 II", "", [[1, 5], [101, 103], [106, 108]]],
+  ["MOB", "ABe 4/4", "", [[9301, 9306]]], ["MOB", "Be 4/4", "", [[5001, 5004], [9201, 9206]]], ["MOB", "Ge 4/4", "", [[8001, 8002], [8004, 8004]]], ["MOB", "GDe 4/4", "", [[6001, 6006]]],
+  ["MVR", "ABeh 2/6", "", [[7501, 7508]]], ["MVR", "Bhe 4/8", "", [[301, 305]]],
+  ["TPC", "Beh 2/6", "", [[541, 547]]], ["TPC", "ABe 4/8", "", [[471, 473]]], ["TPC", "Beh 4/8", "", [[91, 93], [591, 592]]], ["TPC", "BDe 4/4", "", [[401, 404]]], ["TPC", "BDeh 4/4", "", [[81, 83], [301, 302], [311, 313], [501, 503]]],
+  ["TPF", "ABe 2/4 + Be 2/4", "", [[101, 110]]], ["TPF", "Be 4/4", "", [[121, 124]]],
+  ["TMR", "Beh 4/8", "", [[71, 72], [91, 97]]], ["TMR", "BDeh 4/8", "", [[21, 22]]],
+  ["MBC", "Be 4/4", "", [[31, 38]], "paar"], ["MBC", "Ge 4/4", "", [[21, 22]]],
+  ["NStCM", "ABe 4/8", "", [[401, 420]], "paar"], ["LEB", "RBe 4/8", "", [[41, 50]]], ["LEB", "Be 4/8", "", [[61, 66], [71, 74]]],
+  ["travys", "Be 4/4", "", [[3001, 3006]], "paar"], ["travys", "Be 2/6", "GTW", [[2000, 2001]]],
+  ["transN", "ABe 4/8", "", [[9, 10]]], ["transN", "BDe 4/4", "", [[6, 8]]], ["transN", "Be 4/8", "Littorail", [[31, 35]]],
+  ["CJ", "ABe 4/12", "", [[671, 675]]], ["CJ", "ABe 4/8", "", [[676, 676]]], ["CJ", "ABe 2/6", "GTW", [[631, 634]]], ["CJ", "BDe 4/4 II", "", [[611, 614]]], ["CJ", "Be 4/4", "", [[651, 651]]],
+  ["ASm", "Be 4/8", "Star", [[110, 115]]], ["ASm", "Be 2/6", "GTW", [[501, 507], [509, 513]]],
+  ["AVA", "ABe 4/12", "Saphir", [[70, 74]]], ["AVA", "ABe 4/8", "Saphir II", [[41, 45]]], ["AVA", "ABe 4/8 WSB", "", [[28, 39]]], ["AVA", "ABe 4/8 BDB", "Diamant", [[5001, 5014]]], ["AVA", "Be 6/8", "Limmattalbahn", [[8001, 8008]]],
+  ["AB", "ABe 4/8", "Frauenfeld–Wil", [[7001, 7005]]], ["AB", "BDeh 3/6", "Rorschach–Heiden", [[25, 25]]], ["AB", "ABDeh 2/4", "Rorschach–Heiden", [[23, 24]]], ["AB", "BDeh 1/2", "Rheineck–Walzenhausen", [[1, 1]]],
+  ["FB", "Be 4/6", "", [[61, 73]]], ["FB", "Be 4/4", "", [[51, 58]]], ["FB", "Be 8/8", "", [[21, 32]], "paar"],
+  ["WB", "Be 6/8", "Tramlink", [[101, 110]]], ["FLP", "Be 6/8", "Tramlink", [[51, 59]]], ["FART", "ABe 8/16 und 6/12", "Centovalli", [[1101, 1108]]],
+  ["BOB", "ABeh 4/8", "", [[331, 345]]], ["BOB", "ABDeh 8/8", "", [[321, 326]]],
+  ["WAB", "Bhe 4/8", "", [[141, 150]]], ["WAB", "BDhe 4/8", "", [[131, 134]]], ["WAB", "He(m) 4/4", "", [[41, 43]]], ["JB", "Bhe 4/8", "", [[221, 224]]], ["JB", "BDhe 4/8", "", [[211, 218]]],
+  ["BLM", "Be 4/6", "", [[101, 103]]], ["SPB", "He 2/2", "", [[11, 14], [16, 16], [18, 20], [61, 63]]],
+  ["GGB", "Bhe 4/6 II", "Polaris", [[3091, 3095]]], ["GGB", "Bhe 4/6", "", [[3081, 3084]]], ["GGB", "Bhe 4/8", "", [[3051, 3054]]], ["GGB", "Bhe 4/4", "", [[3061, 3062]]],
+  ["PB", "Bhe 2/2", "", [[41, 48]]], ["RB", "Bhe 4/6", "", [[41, 46]]], ["RB", "BDhe 4/4", "", [[15, 15], [21, 22]]], ["MG", "Bhe 4/8", "", [[11, 14]]],
+  ["BRB", "H 2/3", "Dampflok", [[2, 2], [5, 7], [12, 12], [14, 16]]], ["Dolderbahn", "Bhe 1/2", "", [[1, 2]]],
+];
+// Zeilen für LOCAL: [Typ der Formation, von, bis, Name, Übername, Bahn, "paar"?, Typ]
+const PRIV_ROWS = PRIVAT.flatMap(([bahn, typ, nick, R, pair]) => R.map(([a, b]) => [null, a, b, `${bahn} ${typ}`, nick, bahn, pair, typ]));
 // Schmalspur und Seilbahn nach Hausnummer: [Typ der Formation oder null, von, bis, Name, Kurzname, Bahn].
 // RhB: allgemein bekannte Bereiche, Triebzüge haben 5-stellige Wagennummern (31065 = Wagen 0 von Zug 3165); Typ des Endwagens egal.
 // Mit «Bahn» gilt ein Bereich nur, wenn der Betreiber bekannt ist (gleiche Nummern gibt es bei mehreren Bahnen).
 // Quellen der Bereiche: Wikipedia (Dez. 2026), keine amtliche Liste.
 const LOCAL = [
-  ["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 652, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3166, "ABe 4/16 Capricorn", "Capricorn"],
+  ["Ge", 601, 610, "Ge 4/4 I"], ["Ge", 611, 633, "Ge 4/4 II"], ["Ge", 641, 653, "Ge 4/4 III"], [null, 3101, 3105, "ABe 4/16"], [null, 3111, 3172, "ABe 4/16 Capricorn", "Capricorn"],
   [null, 3501, 3515, "ABe 8/12 Allegra", "Allegra"], ["Ge", 701, 707, "Ge 6/6 II"], ["ABe", 51, 56, "ABe 4/4 III"],
   [null, 1001, 1005, "ABe 4/12 Walzer", "Walzer", "AB"], [null, 4001, 4011, "ABe 8/12 Tango", "Tango", "AB"],
   [null, 1, 16, "Be 4/10 Worbla", "Worbla", "RBS"], [null, 21, 34, "RABe 4/12 NExT", "NExT", "RBS"], [null, 62, 72, "Be 4/12 Seconda", "Seconda", "RBS"],
   [null, 1, 2, "Felseneggbahn Kabine", "Luftseilbahn Adliswil–Felsenegg", "SZU"],
+  ...PRIV_ROWS,
 ];
 /** Fahrzeug mit Namen und Hausnummer aus dem Flottenalbum («ABe 4/12 Walzer 1003», «VZO Citaro G 114»), zählt wie eine Nummer «511 069». */
 export const namedUnit = (n) => !!busOf(n) || LOCAL.some(([, , , name]) => String(n).startsWith(name + " ") && /^\d+$/.test(String(n).slice(name.length + 1)));
-/** Bahn für die Hausnummern (RBS und AB sind nicht im Formationsdienst, darum eigene Erkennung). */
-export const localOp = (op = "") => { const o = String(op).toUpperCase(); return /RBS|BERN–SOLOTHURN|BERN-SOLOTHURN/.test(o) ? "RBS" : /^AB\b|APPENZELL/.test(o) ? "AB" : /SZU|SIHLTAL|FELSENEGG/.test(o) ? "SZU" : /RHB|RHÄTISCH/.test(o) ? "RhB" : ""; };
+/** Bahn für die Hausnummern (die meisten sind nicht im Formationsdienst, darum eigene Erkennung aus Kürzel oder Name). */
+const BAHNEN = [
+  ["RBS", /RBS|BERN[–-]SOLOTHURN/], ["AB", /^AB\b|APPENZELL/], ["SZU", /SZU|SIHLTAL|FELSENEGG/], ["RhB", /RHB|RHÄTISCH/],
+  ["MGB", /^MGB|MATTERHORN.GOTTHARD/], ["MVR", /^MVR|MONTREUX.VEVEY/], ["MOB", /^MOB\b|^GPX\b|MONTREUX[ -](BERNER )?OBERLAND/], ["TPC", /^TPC\b|PUBLICS DU CHABLAIS/], ["TPF", /^TPF\b|FRIBOURGEOIS|FREIBURGISCHE VERK/],
+  ["RegionAlps", /REGION ?ALPS/], ["TMR", /^TMR\b|TRANSPORTS DE MARTIGNY/], ["MBC", /^MBC\b|MORGES.BI[ÈE]RE/], ["NStCM", /^NSTCM|NYON.S(AIN)?T.C/], ["LEB", /^LEB\b|LAUSANNE.[ÉE]CHALLENS/], ["travys", /^TRAVYS|YVERDON.LES.BAINS.S/], ["transN", /^TRANSN|^TRN\b|NEUCH[ÂA]TELOIS/],
+  ["CJ", /^CJ\b|CHEMINS DE FER DU JURA/], ["ASm", /^ASM\b|AARE SEELAND/], ["AVA", /^AVA\b|^WSB\b|^BDWM|AARGAU VERKEHR/], ["FB", /^FB\b|FORCHBAHN/], ["WB", /^WB\b|WALDENBURG/], ["FLP", /^FLP\b|FERROVIE LUGANESI/], ["FART", /^FART\b|AUTOLINEE REGIONALI TICINESI/],
+  ["BOB", /^BOB\b|BERNER OBERLAND-BAHN/], ["WAB", /^WAB\b|WENGERNALP/], ["JB", /^JB\b|^JUNGFRAUBAHN/], ["BLM", /^BLM\b|LAUTERBRUNNEN.MÜRREN/], ["SPB", /^SPB\b|SCHYNIGE/], ["GGB", /^GGB\b|GORNERGRAT/], ["PB", /^PILATUS/], ["RB", /^RIGI/], ["MG", /MONTE GENEROSO/], ["BRB", /^BRB\b|BRIENZ.ROTHORN/], ["Dolderbahn", /DOLDER/],
+];
+export const localOp = (op = "") => { const o = String(op || "").toUpperCase(); return BAHNEN.find(([, re]) => re.test(o))?.[0] || ""; };
 export function localName(type, nr, op) {
   nr = String(nr);
   const n = nr.length === 5 ? +(nr.slice(0, 2) + nr.slice(3)) : +nr, bahn = localOp(op);
   const hit = LOCAL.find(([t, a, b, , , b2]) => (t === null || t === type) && n >= a && n <= b && (!b2 || b2 === bahn));
-  return `${hit ? hit[3] : type} ${n}`;
+  return `${hit ? hit[3] : type} ${hit?.[6] && n % 2 === 0 ? n - 1 : n}`;
 }
 
 /**
@@ -177,7 +215,9 @@ export const BUSES = [
 /** «VZO Citaro G 114» -> Eintrag aus BUSES, sonst null. Längster Kurzname zuerst (Citaro G vor Citaro). */
 export const busOf = (n) => { const m = /^(\S+) (.+) (\d{1,4})$/.exec(String(n).trim()); return m ? BUSES.find(([b, k]) => b === m[1] && k === m[2]) || null : null; };
 /** Bus-Nummer aus Modell (Index in FLEET) und eingetippter Wagennummer. */
-export const busNr = (f, nr) => { const k = String(nr || "").replace(/\D/g, ""); return f && !f[2] && k ? `${f[1]} ${+k}` : ""; };
+export const busNr = (f, nr) => { const k = String(nr || "").replace(/\D/g, ""); if (!f || !k) return "";
+  if (f[4] === "offen") return f[2].some(([a, b]) => +k >= a && +k <= b) ? `${f[1]} ${String(+k).padStart(3, "0")}` : ""; // neue Züge: Nummer eintippen, im Bereich der Bahn
+  return f[2] ? "" : `${f[1]} ${+k}`; };
 
 /**
  * Flottenalbum: [Name, Baureihe (Zahl = Normalspur «SSS NNN», Text = Name + Hausnummer), Nummernbereiche, Bahn].
@@ -195,26 +235,36 @@ export const FLEET = [
   ["FLIRT (RABe 522)", 522, [[201, 232]], "SBB"],
   ["FLIRT (RABe 523)", 523, [[1, 73], [101, 114], [501, 511]], "SBB"],
   ["FLIRT TILO (RABe 524)", 524, [[1, 19], [101, 117], [301, 305]], "SBB"],
-  ["Domino (RBDe 560)", 560, [[201, 273], [275, 275], [277, 293], [295, 303], [401, 416]], "SBB"],
+  ["Domino (RBDe 560)", 560, [[201, 234], [244, 244], [246, 246], [248, 273], [275, 275], [277, 293], [295, 303]], "SBB"],
+  ["FLIRT Evo (RABe 531)", 531, [[1, 299]], "SBB", "offen"],
+  ["FLIRT Evo (RABe 532)", 532, [[1, 299]], "SBB", "offen"],
+  ["FLIRT Evo (RABe 533)", 533, [[1, 299]], "SBB", "offen"],
   ["GTW Seetal (RABe 520)", 520, [[0, 16]], "SBB"],
   ["Lok 2000 (Re 460)", 460, [[0, 118]], "SBB"],
   ["S-Bahn Zürich (Re 450)", 450, [[0, 24], [26, 66], [68, 69], [71, 114]], "SBB"],
+  ["LION (Re 420)", 420, [[201, 230]], "SBB"],
   ["MIKA (RABe 528)", 528, [[101, 139], [201, 228]], "BLS"],
   ["MUTZ (RABe 515)", 515, [[1, 39]], "BLS"],
   ["NINA (RABe 525)", 525, [[1, 30], [32, 38]], "BLS"],
   ["Lötschberger (RABe 535)", 535, [[101, 125]], "BLS"],
+  ["NPZ (RBDe 565)", 565, [[721, 742]], "BLS"],
+  ["NPZ (RBDe 566)", 566, [[230, 242]], "BLS"],
   ["Lok 2000 (Re 465)", 465, [[1, 18]], "BLS"],
   ["GTW (RABe 526)", 526, [[260, 265], [280, 286], [701, 708], [719, 805]], "Thurbo"],
+  ["FLIRT Evo (RABe 531)", 531, [[401, 499]], "Thurbo", "offen"],
+  ["FLIRT Evo (RABe 533)", 533, [[301, 399], [501, 599]], "Thurbo", "offen"],
   ["FLIRT (RABe 526.0)", 526, [[1, 13], [41, 63]], "SOB"],
   ["Traverso (RABe 526.1)", 526, [[101, 130]], "SOB"],
+  ["NPZ (RBDe 561)", 561, [[81, 84], [174, 174]], "SOB"],
   ["Be 552 (Uetlibergbahn)", 552, [[511, 516], [571, 575]], "SZU"],
-  ["Re 456 (S4)", 456, [[91, 92], [101, 106]], "SZU"],
+  ["Re 456 (S4)", 456, [[542, 547]], "SZU"],
   ["Luftseilbahn Adliswil–Felsenegg", "Felseneggbahn Kabine", [[1, 2]], "SZU"],
   ["Allegra (ABe 8/12)", "ABe 8/12 Allegra", [[3501, 3515]], "RhB"],
   ["Allegra (ABe 4/16)", "ABe 4/16", [[3101, 3105]], "RhB"],
-  ["Capricorn (ABe 4/16)", "ABe 4/16 Capricorn", [[3111, 3166]], "RhB"],
+  ["Capricorn (ABe 4/16)", "ABe 4/16 Capricorn", [[3111, 3172]], "RhB"],
   ["Ge 4/4 II", "Ge 4/4 II", [[611, 633]], "RhB"],
-  ["Ge 4/4 III", "Ge 4/4 III", [[641, 652]], "RhB"],
+  ["Ge 4/4 III", "Ge 4/4 III", [[641, 653]], "RhB"],
+  ["ABe 4/4 III", "ABe 4/4 III", [[51, 56]], "RhB"],
   ["Walzer (ABe 4/12)", "ABe 4/12 Walzer", [[1001, 1005]], "AB"],
   ["Tango (ABe 8/12)", "ABe 8/12 Tango", [[4001, 4011]], "AB"],
   ["Worbla (Be 4/10)", "Be 4/10 Worbla", [[1, 16]], "RBS"],
@@ -223,16 +273,26 @@ export const FLEET = [
   ["Adler (ABeh 150)", 150, [[1, 4]], "zb"],
   ["Fink (ABeh 160)", 160, [[1, 6]], "zb"],
   ["Fink (ABeh 161)", 161, [[11, 15]], "zb"],
+  ["Fink (ABeh 162)", 162, [[21, 30]], "zb"],
+  ["HGe 4/4 II (HGe 101)", 101, [[961, 968]], "zb"],
   ["Spatz (ABe 130)", 130, [[1, 10]], "zb"],
   ["FLIRT (RABe 527)", 527, [[191, 198]], "TPF"],
+  ["Domino (RBDe 560)", 560, [[235, 243], [245, 245], [247, 247]], "TPF"],
+  ["NPZ (RBDe 567)", 567, [[171, 173]], "TPF"],
+  ["FLIRT Evo (RABe 533)", 533, [[701, 724]], "RegionAlps"],
+  ["Domino (RBDe 560)", 560, [[401, 416]], "RegionAlps"],
+  ["NINA (RABe 525)", 525, [[39, 41]], "RegionAlps"],
+  ["FLIRT (RABe 527)", 527, [[331, 333]], "transN"],
+  ["FLIRT (RABe 523)", 523, [[74, 77]], "transN"],
+  ...PRIVAT.map(([bahn, typ, nick, R, pair]) => [nick ? `${nick} (${typ})` : typ, `${bahn} ${typ}`, R, bahn, pair]),
   // Busse ohne Nummernliste: Nummer von Hand, das Modell steht in der Nummer («VZO Citaro G 114»). 5. Feld: Bestand
   ...BUSES.map(([bahn, short, , label, total]) => [label, `${bahn} ${short}`, null, bahn, total]),
 ];
-export const fleetNumbers = ([, s, ranges]) => !ranges ? [] :
-  ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
+export const fleetNumbers = ([, s, ranges, , pair]) => !ranges ? [] :
+  ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => i).filter((i) => pair !== "paar" || i % 2 === 0).map((i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
 /** Bahn im Flottenalbum zum Betreiber («SBB», «AB» …), leer = unbekannt. */
-export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || (/SCHWEIZERISCHE BUNDESBAHNEN/i.test(op) ? "SBB" : /FRIBOURGEOIS|FREIBURGISCHE VERK/i.test(op) ? "TPF" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB", THURBO: "Thurbo", ZB: "zb", TPF: "TPF" }[e] || ""; };
+export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || (/SCHWEIZERISCHE BUNDESBAHNEN/i.test(op) ? "SBB" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB", THURBO: "Thurbo", ZB: "zb", TPF: "TPF" }[e] || ""; };
 
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
@@ -240,7 +300,7 @@ export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.te
 export const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/) || String(j.name || "").match(/\d{3,}/); return m ? String(+m[0]) : ""; };
 
 /** Betreiber zur Auswahl (Vorschläge beim Bearbeiten). Freier Text bleibt möglich. */
-export const OPERATOR_NAMES = ["SBB", "BLS", "SOB", "Thurbo", "RhB", "zb", "MGB", "SZU", "MBC", "TPF", "TRN", "TPC", "AB", "BOB", "RBS", "FART", "ASM", "VZO", "PostAuto", "VBZ", "Bernmobil", "tl", "TPG", "VBL", "VBSG", "BVB", "SGV", "ZSG", "ÖBB", "DB", "SNCF", "Trenitalia", "Flixtrain", "Westbahn"];
+export const OPERATOR_NAMES = ["SBB", "BLS", "SOB", "Thurbo", "RhB", "zb", "MGB", "MOB", "SZU", "MBC", "TPF", "transN", "TPC", "TMR", "RegionAlps", "AB", "BOB", "RBS", "FART", "ASm", "AVA", "MVR", "LEB", "NStCM", "travys", "CJ", "FB", "WB", "FLP", "WAB", "JB", "BLM", "SPB", "GGB", "Pilatusbahn", "Rigi Bahnen", "Dolderbahn", "VZO", "PostAuto", "VBZ", "Bernmobil", "tl", "TPG", "VBL", "VBSG", "BVB", "SGV", "ZSG", "ÖBB", "DB", "SNCF", "Trenitalia", "Flixtrain", "Westbahn"];
 /** Vorschlagsliste: bekannte Betreiber plus eigene frühere Einträge, ohne Doppel (Gross/klein egal). */
 export function operatorChoices(used = []) {
   const seen = new Set(), out = [];
