@@ -143,6 +143,27 @@ export function departuresFor(D, row) {
 /** Der eine sichere Zug oder null. */
 export const matchDeparture = (D, row) => { const L = departuresFor(D, row); return L.length === 1 ? L[0] : null; };
 
+const off = (t, want) => (t && want ? Math.abs(Date.parse(t) - want) : Infinity);
+/** Ist der Träwelling-Halt x der Halt s der App? Nach Koordinaten, sonst nach Namen. */
+const here = (x, s, name) => {
+  const la = x.latitude ?? x.station?.latitude, lo = x.longitude ?? x.station?.longitude;
+  return Array.isArray(s?.c) && s.c[0] != null && la != null && lo != null ? kmBetween(s.c, [la, lo]) <= 1.2 : sameStation(s?.n || name, x.station?.name);
+};
+const km = (x, s) => (Array.isArray(s?.c) && x.latitude != null ? kmBetween(s.c, [x.latitude, x.longitude]) : 0);
+/**
+ * Neues Ziel einer schon eingecheckten Fahrt auf ihrem Träwelling-Zug: der passende Halt nach dem dortigen Einstieg.
+ * @param checkin status.checkin (origin, destination)
+ * @returns { same: true } (schon so), { id, arrival } oder null (Zug hält dort nicht)
+ */
+export function newDestination(stopovers, checkin, row) {
+  const S = stopovers || [], o = checkin?.origin, cur = checkin?.destination, B = row.stops?.at(-1);
+  if (cur && here(cur, B, row.to_station)) return { same: true };
+  const i = S.findIndex((x) => x.id != null && o?.id != null ? x.id === o.id : x.station?.id === o?.station?.id && off(x.departurePlanned, Date.parse(o?.departurePlanned)) < 60e3);
+  if (i < 0) return null;
+  const E = S.slice(i + 1).filter((x) => x.station?.id && x.arrivalPlanned && !x.cancelled && here(x, B, row.to_station)).sort((x, y) => km(x, B) - km(y, B));
+  return E.length ? { id: E[0].station.id, arrival: E[0].arrivalPlanned } : null;
+}
+
 /**
  * Ein- und Ausstieg auf dem Träwelling-Zug finden. Träwelling nimmt nur genau seine eigenen Halte und Planzeiten an,
  * darum kommen sie von dort. null: Der Zug fährt nicht passend (z. B. Gegenrichtung).
@@ -150,11 +171,6 @@ export const matchDeparture = (D, row) => { const L = departuresFor(D, row); ret
  */
 export function legOnTrip(stopovers, row) {
   const S = stopovers || [], A = row.stops?.[0], B = row.stops?.at(-1), dep = Date.parse(row.dep), arr = Date.parse(row.arr);
-  const here = (x, s, name) => {
-    const la = x.latitude ?? x.station?.latitude, lo = x.longitude ?? x.station?.longitude;
-    return Array.isArray(s?.c) && s.c[0] != null && la != null && lo != null ? kmBetween(s.c, [la, lo]) <= 1.2 : sameStation(s?.n || name, x.station?.name);
-  };
-  const off = (t, want) => (t && want ? Math.abs(Date.parse(t) - want) : Infinity);
   const i = S.findIndex((x) => x.station?.id && off(x.departurePlanned, dep) <= 60e3 && here(x, A, row.from_station));
   if (i < 0) return null;
   const E = S.slice(i + 1).filter((x) => x.station?.id && off(x.arrivalPlanned, arr) <= 3 * 60e3 && here(x, B, row.to_station))

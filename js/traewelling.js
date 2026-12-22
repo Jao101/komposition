@@ -1,6 +1,6 @@
 // Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
-import { TRWL, departuresFor, legOnTrip, trwlCheckinBody, manualTripBody, fetchStatuses, sameStation } from "./lib/trwl.js";
+import { TRWL, departuresFor, legOnTrip, newDestination, statusUrl, trwlCheckinBody, manualTripBody, fetchStatuses, sameStation } from "./lib/trwl.js";
 
 const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
 const SITE = "https://traewelling.de";
@@ -161,3 +161,22 @@ export async function statusGone(id) {
   return goneIds.get(id);
 }
 export const knownGone = (id) => goneIds.get(id) === true;
+
+/**
+ * Geändertes Ziel einer verknüpften Fahrt auch bei Träwelling setzen (t: Fahrt mit den neuen Halten).
+ * Das geht dort nur auf demselben Zug; der Einstieg lässt sich nicht ändern.
+ * @returns "ok" | "same" | "none" (nicht verknüpft oder dort gelöscht) | "nostop" | "logout" | "error"
+ */
+export async function syncDestination(t) {
+  if (!trwlLinked() || !statusUrl(t) || knownGone(t.details.trwl)) return "none";
+  try {
+    const c = (await api(`/status/${t.details.trwl}`))?.data?.checkin; if (!c) return "error";
+    if (newDestination([], c, t)?.same) return "same";
+    const trip = (await api(`/trains/trip?hafasTripId=${encodeURIComponent(c.hafasId)}&lineName=${encodeURIComponent(c.lineName || "")}`))?.data;
+    const d = newDestination(trip?.stopovers, c, t); if (!d) return "nostop";
+    await api(`/status/${t.details.trwl}`, { method: "PUT", body: { destinationId: d.id, destinationArrivalPlanned: d.arrival } });
+    return "ok";
+  } catch (e) { return e.status === 404 ? "none" : e.message === "abgemeldet" ? "logout" : "error"; }
+}
+/** Kurze Meldung zum Ergebnis, "" wenn es nichts zu sagen gibt. */
+export const syncText = (r) => ({ ok: "Ziel auch bei Träwelling geändert", nostop: "Gespeichert. Bei Träwelling bleibt das alte Ziel: Die Fahrt hat dort keinen Halt an diesem Ort.", logout: "Gespeichert. Für Träwelling bitte in den Einstellungen neu verbinden.", error: "Gespeichert. Bei Träwelling hat das Ändern nicht geklappt." }[r] || "");

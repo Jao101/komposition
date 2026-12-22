@@ -199,3 +199,16 @@ test("Ein- und Ausstieg vom Träwelling-Zug nehmen, Gegenrichtung passt nicht", 
   assert.equal(legOnTrip(S.slice(0, 2), row), null);
   assert.equal(legOnTrip([], row), null);
 });
+
+import { newDestination } from "../../js/lib/trwl.js";
+
+test("Ziel ändern: Halt auf demselben Träwelling-Zug nach dem Einstieg", () => {
+  const h = (id, name, la, lo, a, d) => ({ id: id * 10, station: { id, name, latitude: la, longitude: lo }, latitude: la, longitude: lo, arrivalPlanned: a, departurePlanned: d });
+  const S = [h(9, "Zürich Stadelhofen", 47.3667, 8.5487, null, "2026-12-22T17:00:00Z"), h(1, "Zürich HB", 47.379, 8.539, "2026-12-22T17:08:00Z", "2026-12-22T17:09:00Z"), h(2, "Uster", 47.351, 8.718, "2026-12-22T17:23:00Z", "2026-12-22T17:24:00Z"), h(3, "Bubikon", 47.27, 8.824, "2026-12-22T17:35:00Z", null)];
+  const c = { origin: S[1], destination: S[3] }, to = (n, la, lo) => ({ to_station: n, stops: [{ n: "Zürich HB", c: [47.379, 8.539] }, { n, ...(la ? { c: [la, lo] } : {}) }] });
+  assert.deepEqual(newDestination(S, c, to("Uster", 47.3511, 8.7181)), { id: 2, arrival: "2026-12-22T17:23:00Z" });
+  assert.deepEqual(newDestination(S, c, to("Uster")), { id: 2, arrival: "2026-12-22T17:23:00Z" }, "ohne Koordinate nach Name");
+  assert.deepEqual(newDestination(S, c, to("Bubikon", 47.27, 8.824)), { same: true });
+  assert.equal(newDestination(S, c, to("Zürich Stadelhofen", 47.3667, 8.5487)), null, "vor dem Einstieg");
+  assert.equal(newDestination(S, c, to("Chur", 46.853, 9.529)), null, "hält dort nicht");
+});
