@@ -11,6 +11,11 @@ import { reviewYear } from "../lib/review.js";
 import { albumOf } from "../lib/album.js";
 import { pct } from "../lib/netz.js";
 import { lastStand, standOf } from "../netz.js";
+import { myAbos } from "../fares.js";
+import { hasAbo } from "../lib/fares.js";
+import { worthOf, francs } from "../lib/worth.js";
+import { known, fillPrices, retryFailed } from "../worth.js";
+import { aboCard, bindAbos } from "../abocard.js";
 
 let year = "";
 const LIM = "komposition-delay-limit";
@@ -112,6 +117,23 @@ function statistics(s, isMe) {
 
 const emptyMe = () => html`<div class="card">${emptyBox(html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling oder Viaduct? Fahrten übernehmen</a>`)}</div>`;
 
+// ---------- Wert der Fahrten: Was hätten sie ohne Abo gekostet? ----------
+let worthOn = false, worthState = ""; // worthOn: ohne Abo erst auf Tipp rechnen; worthState: "" | "run" | "err"
+const aboName = (a) => (a.ga ? "Dein GA hat" : a.ht && !a.night && !a.routes.length ? "Dein Halbtax hat" : a.night && !a.ht && !a.routes.length ? "Dein GA Night hat" : a.routes.length === 1 && !a.ht && !a.night ? "Dein Strecken-Abo hat" : "Deine Abos haben");
+function worthBox(T) {
+  const a = myAbos(), abo = hasAbo(a), w = worthOf(T, a, known), when = year ? ` ${year}` : "";
+  if (!T.length) return "";
+  if (!abo && !worthOn && !w.trips) return html`<div class="card p-worth" data-worth><b>Was hätten deine Fahrten gekostet?</b><p class="mu">Rechnet den Preis aller deiner Fahrten als Einzelbillette aus.</p><button class="btn s sm" data-worthgo>Ausrechnen</button></div>`;
+  const left = w.todo.length, saved = w.full - w.pay;
+  return html`<div class="card p-worth" data-worth>
+    ${w.trips ? html`<div class="mu">${abo ? `${aboName(a)} dir${when}${left ? " bisher" : ""} gespart` : `Deine Fahrten${when} als Einzelbillette`}</div><div class="p-chf">CHF ${francs(abo ? saved : w.full)}</div>
+      <p class="mu">${abo ? `Ohne Abo: CHF ${francs(w.full)}${w.pay ? ` · mit Abo bezahlt: CHF ${francs(w.pay)}` : ""}` : `Mit Halbtax: CHF ${francs(w.half)}`}</p>` : html`<b>Preise deiner Fahrten</b>`}
+    <p class="mu">${w.trips} von ${w.total} Fahrten gerechnet${left ? "" : w.none ? ` · ${w.none} ohne Preis (zum Beispiel Ausland)` : ""}</p>
+    ${left ? (worthState === "run" ? html`<div class="pbar" role="img" aria-label="${w.trips} von ${w.total}"><i style="width:${Math.round((w.trips + w.none) / w.total * 100)}%"></i></div><p class="mu">Wird ausgerechnet. Du kannst die App normal weiter benützen, auf anderen Seiten macht es Pause.</p>`
+      : html`<p class="mu">${worthState === "err" ? "Der Preis-Dienst antwortet gerade nicht. " : ""}${left} ${left === 1 ? "Strecke fehlt" : "Strecken fehlen"} noch.</p><button class="btn s sm" data-worthgo>Weiter rechnen</button>`) : ""}
+    <details class="more" data-sec="worth" ${isOpen("worth", false) ? "open" : ""}><summary>So wird gerechnet</summary><p class="mu">Heutige Preise für eine erwachsene Person, ${a.kl}. Klasse. Direkte Umstiege zählen als ein Billett. Es zählen die Abos, die jetzt eingetragen sind. Nicht berücksichtigt: Kaufpreis des Abos, Tageskarten und Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.</p></details></div>`;
+}
+
 export function profileView(uid, isMe) {
   if (uid !== lastUid) { ptab = "ueb"; lastUid = uid; }
   const page = () => {
@@ -121,7 +143,7 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`${isMe ? html`${aboCard()}${worthBox(s.trips)}` : ""}<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}</div>`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>
@@ -137,17 +159,31 @@ export function profileView(uid, isMe) {
     if (main.isConnected && !gone && JSON.stringify(lastStand(uid)) !== old) redraw(main);
   }
   let gone = false;
+  let mineRuns = false;
+  // Fehlende Preise holen, solange die Seite offen ist; nur die Karte neu zeichnen
+  async function worth(main) {
+    if (!isMe || gone || mineRuns || !(hasAbo(myAbos()) || worthOn)) return;
+    if (worthState === "run") return void setTimeout(() => worth(main), 1500); // eine frühere Seite hört gerade erst auf
+    const list = () => summarize(visibleTo(uid), year).trips, todo = () => worthOf(list(), myAbos(), known).todo;
+    if (!todo().length) return;
+    const show = () => { const el = main.querySelector("[data-worth]"); if (el) el.outerHTML = String(worthBox(list())); };
+    worthState = "run"; mineRuns = true; show();
+    const ok = await fillPrices(todo, show, () => !gone && main.isConnected);
+    mineRuns = false; worthState = ok || gone ? "" : "err"; if (!gone) show();
+  }
   return {
     back: isMe ? null : "#/", title: isMe ? "Ich" : "Profil", keepScroll: true, html: page,
     action: isMe ? html`<a class="ib" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen">${icon.gear}</a>` : "",
-    refresh(main) { redraw(main); netz(main); },
+    refresh(main) { if (!main.querySelector(".pl-raf input:focus")) redraw(main); netz(main); worth(main); },
     mount(main) {
-      netz(main);
+      netz(main); worth(main);
+      bindAbos(main, () => { redraw(main); worth(main); });
       bindCards(main);
       // «toggle» steigt nicht auf: in der Erfassungsphase mithören
       main.addEventListener("toggle", (e) => { const d = e.target; if (d.matches?.("details[data-sec]")) secOpen.set(d.dataset.sec, d.open); }, true);
       main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
+        if (e.target.closest("[data-worthgo]")) { worthOn = true; retryFailed(); return worth(main); }
         if (e.target.closest("[data-editprofile]")) return editProfile();
         if (e.target.closest("[data-invitef]")) return inviteFriend();
         if (e.target.closest("[data-install]")) return promptInstall();
@@ -159,7 +195,7 @@ export function profileView(uid, isMe) {
         const fb = e.target.closest("[data-follow]"); if (fb) return toggleFollow(fb.dataset.follow);
         if (e.target.closest("[data-moret]")) { shownT += 50; const y = scrollY; redraw(main); window.scrollTo(0, y); return; }
         const t = e.target.closest("[data-ptab]"); if (t) { ptab = t.dataset.ptab; redraw(main); main.querySelector(".p-main")?.scrollIntoView({ block: "nearest" }); return; }
-        const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; redraw(main); return; }
+        const b = e.target.closest("[data-y]"); if (b) { year = b.dataset.y; redraw(main); worth(main); return; }
         const r = e.target.closest("[data-allk]"); if (r) { const k = r.dataset.allk; allRows.has(k) ? allRows.delete(k) : allRows.add(k); redraw(main); main.querySelector(`[data-allk="${k}"]`)?.focus({ preventScroll: true }); }
       });
       return () => { gone = true; };

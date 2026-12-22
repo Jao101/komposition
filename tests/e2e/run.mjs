@@ -2510,6 +2510,24 @@ await test("Reise: Preise mit Halbtax, GA, Strecken-Abo und ohne Preis", async (
   eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
 });
 
+await test("Ich: Meine Abos und Wert der Fahrten, Preis auf der Fahrt-Seite", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.noFare = false;
+  const R = (id, o) => mk({ id, category: "S", train: "S 5", from_station: "Rapperswil", to_station: "Bern", stops: [], traveled_on: today, ...o }); // ohne Koordinaten: nur der Name zählt
+  log.trips.splice(0, log.trips.length, R(90, {}), R(91, { from_station: "Wien", to_station: "Linz", stops: [st("Wien", 48.2, 16.4), st("Linz", 48.3, 14.3)] }));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-worth"); eq((log.fare || []).length, 0, "ohne Abo nichts von selbst holen");
+  ok((await page.textContent(".p-worth")).includes("Was hätten deine Fahrten gekostet"));
+  // aufgezeichnete Verbindung Rapperswil → Bern hat Umstiege: keine direkte, also kein Preis
+  await page.click("[data-worthgo]"); await page.waitForFunction(() => /0 von 2 Fahrten gerechnet · 2 ohne Preis/.test(document.querySelector(".p-worth").textContent));
+  await page.evaluate(() => localStorage.setItem("komp-fares", JSON.stringify({ "rapperswil>bern:rail": { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() } })));
+  await page.reload(); await page.waitForSelector(".p-chf"); eq(await page.textContent(".p-chf"), "CHF 50"); ok((await page.textContent(".p-worth")).includes("Mit Halbtax: CHF 25"));
+  await page.click(".pl-abo summary"); await page.check("[data-abo='ht']"); ok(/Dein Halbtax hat dir gespart/.test(await page.textContent(".p-worth")) && (await page.textContent(".p-chf")) === "CHF 25", "Halbtax");
+  await page.check("[data-abo='ga']"); eq(await page.textContent(".p-chf"), "CHF 50"); ok(/Dein GA hat dir gespart/.test(await page.textContent(".p-worth"))); ok(await page.evaluate(() => document.querySelector(".pl-abo").open), "Karte bleibt offen");
+  await page.click(".pl-abo summary"); await shot(page, "85-ich-abos"); await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-fare] .li"); const f = (await page.textContent("[data-fare]")).replace(/\s+/g, " "); ok(f.includes("CHF 50.00") && f.includes("im Abo"), f); await shot(page, "85-fahrt-preis");
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".p-head"); eq(await page.locator(".p-worth, .pl-abo").count(), 0, "bei anderen nicht");
+  await ctx.close();
+});
+
 await browser.close(); server.close();
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

@@ -6,8 +6,9 @@ import { hm, dateShort, localInput, localDate, zurichDate, duration } from "../l
 import { lineBadge, emptyBox, toast } from "../ui.js";
 import { searchStations, connections } from "../api.js";
 import { connInfo, planFrom, activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
-import { hasAbo, aboText, chf } from "../lib/fares.js";
-import { myAbos, saveAbos, routeAbo, priceFor } from "../fares.js";
+import { chf } from "../lib/fares.js";
+import { myAbos, priceFor } from "../fares.js";
+import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans, savePlan, deletePlan } from "../plans.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
@@ -36,7 +37,7 @@ document.addEventListener("click", (e) => {
 
 // ---------- Seite ----------
 
-const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], abo: false, aboBusy: false };
+const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [] };
 
 export function planView() {
   const legRow = (l) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell"><b>${hm(ms(l.dep))}</b> ${l.from.n}${l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
@@ -51,14 +52,6 @@ export function planView() {
   };
   // Preis: undefined = wird geholt, null = unbekannt
   function priceText(k) { const p = q.price[k]; return p === undefined ? "" : p === null ? html`<span class="mu">Preis unbekannt</span>` : p.all ? "im Abo" : `${p.max ? "höchstens " : p.part ? "Rest " : ""}${chf(p.chf)}`; }
-  const aboCard = () => { const a = myAbos();
-    return html`<details class="card pl-abo" ${q.abo ? "open" : ""}><summary><span class="grow"><b>Meine Abos</b><span class="mu">${hasAbo(a) ? aboText(a) : "Kein Abo"} · ${a.kl}. Klasse</span></span><span class="lk">Ändern</span></summary>
-      <div class="seg" role="group" aria-label="Klasse">${["2", "1"].map((k) => html`<button class="${a.kl === k ? "on" : ""}" data-kl="${k}" aria-pressed="${String(a.kl === k)}">${k}. Klasse</button>`)}</div>
-      ${[["ga", "GA", "auch GA FVP"], ["ht", "Halbtax", ""], ["night", "GA Night", "19 bis 5 Uhr, am Wochenende bis 7 Uhr, 2. Klasse"]].map(([k, l, t]) => html`<label class="chk set-chk"><input type="checkbox" data-abo="${k}" ${a[k] ? "checked" : ""}><span>${l}${t ? html`<span class="mu">${t}</span>` : ""}</span></label>`)}
-      <h3>Strecken-Abo</h3>
-      ${a.routes.map((r, i) => html`<div class="row pl-ra"><span class="grow">${r.from} – ${r.to}${r.via ? ` über ${r.via}` : ""}<span class="mu">${r.ids.length} Halte</span></span><button class="btn q sm" data-radel="${i}" aria-label="Strecke ${r.from} bis ${r.to} löschen">Löschen</button></div>`)}
-      <div class="pl-raf"><input id="rafrom" list="plst" aria-label="Strecken-Abo von" placeholder="Von" autocomplete="off"><input id="rato" list="plst" aria-label="Strecken-Abo nach" placeholder="Nach" autocomplete="off"><input id="ravia" list="plst" aria-label="Strecken-Abo über (freiwillig)" placeholder="Über (freiwillig)" autocomplete="off"><button class="btn s sm" data-raadd ${q.aboBusy ? "disabled" : ""}>${q.aboBusy ? "Sucht …" : "Hinzufügen"}</button></div>
-      <p class="mu pl-note">Bleibt nur auf diesem Gerät. Verbund-Abos mit Zonen (zum Beispiel ZVV) kennt die App noch nicht.</p></details>`; };
   const saved = () => {
     const L = upcoming(myPlans());
     if (!L.length) return "";
@@ -107,17 +100,7 @@ export function planView() {
         const next = async () => { while (i < R.length) { const k = i++, p = await priceFor(R[k], abos).catch(() => null); if (mineRun !== run || q.res !== R) return; q.price[k] = p; const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${priceText(k)}`); } };
         next(); next();
       }
-      const setAbo = (f) => { take(); const a = myAbos(); f(a); saveAbos(a); q.abo = true; prices(); draw(); };
-      async function addRoute() {
-        const n = ["rafrom", "rato", "ravia"].map(val); if (!n[0] || !n[1]) { toast("Von und Nach ausfüllen."); return; }
-        take(); q.aboBusy = true; const btn = main.querySelector("[data-raadd]"); btn.disabled = true; btn.textContent = "Sucht …"; let r = null, err = "Keine Verbindung für diese Strecke gefunden.";
-        try { const [a, b, v] = await Promise.all(n.map(async (x) => (x ? (await searchStations(x))[0] : null))); if (!a || !b || (n[2] && !v)) err = "Bahnhof nicht gefunden."; else r = await routeAbo(a, b, v); }
-        catch { err = "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals."; }
-        q.aboBusy = false;
-        if (r) setAbo((a) => a.routes.push(r)); else { btn.disabled = false; btn.textContent = "Hinzufügen"; toast(err); }
-      }
-      main.addEventListener("toggle", (e) => { if (e.target.classList?.contains("pl-abo")) q.abo = e.target.open; }, true);
-      main.addEventListener("change", (e) => { const k = e.target.dataset?.abo; if (k) setAbo((a) => { a[k] = e.target.checked; }); });
+      bindAbos(main, () => { take(); prices(); draw(); });
       async function search() {
         take();
         if (!q.from || !q.to) { toast("Von und Nach ausfüllen."); return; }
@@ -138,9 +121,6 @@ export function planView() {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
         if (d.plsearch !== undefined) search();
-        else if (d.kl) setAbo((a) => { a.kl = d.kl; });
-        else if (d.radel) setAbo((a) => a.routes.splice(+d.radel, 1));
-        else if (d.raadd !== undefined) addRoute();
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }
         else if (d.plst) { take(); if (!q.from) q.from = d.plst; else q.to = d.plst; draw(); }
@@ -155,7 +135,7 @@ export function planView() {
           try { await deletePlan(+d.pldel); draw(); } catch (err) { toast("Nicht gelöscht: " + (err.message || "Fehler")); }
         }
       });
-      main.addEventListener("input", (e) => { if (/^(pfrom|pto|rafrom|rato|ravia)$/.test(e.target.id)) fill(e.target.value.trim()); });
+      main.addEventListener("input", (e) => { if (/^(pfrom|pto)$/.test(e.target.id)) fill(e.target.value.trim()); });
       main.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^ra/.test(e.target.id)) { e.preventDefault(); addRoute(); return; } if (e.key === "Enter" && (e.target.id === "pto" || e.target.id === "pfrom")) { e.preventDefault(); if (e.target.id === "pfrom") main.querySelector("#pto")?.focus(); else search(); } });
     },
   };
