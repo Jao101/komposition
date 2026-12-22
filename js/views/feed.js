@@ -45,16 +45,14 @@ function alertLine(p, sx = []) {
 }
 const srcTag = (p) => (p.src === "gps" ? html`<span class="tag" title="Position aus GPS">GPS</span>` : html`<span class="tag" title="Position geschätzt aus Fahrplan und Verspätung">Fahrplan</span>`);
 
-// Störungen: auf der eigenen laufenden Fahrt und an eigenen Bahnhöfen gross, sonst nur ein Link zur Störungsseite
+// Störungen: eine Zeile. An eigenen Bahnhöfen mit Titel, sonst nur die Anzahl
 function sxBlock() {
   if (!sxReady()) return html`<div class="sxblock"></div>`;
   const L = sxList(), my = frequentStops(mine(), 2).slice(0, 20);
   const top = L.filter((x) => !x.lift && !x.resolved && my.some((n) => sxAtStop([x], { n }).length));
   const n = L.filter((x) => !x.resolved && !x.lift).length;
-  if (!top.length) return html`<div class="sxblock"><a class="sx-link" href="#/stoerungen">${icon.warn}<span class="grow">Störungen im öV</span><span class="mu">${n} aktuell ›</span></a></div>`;
-  return html`<div class="sxblock"><a class="card sx-feed tap" href="#/stoerungen"><h3>Störungen an deinen Bahnhöfen</h3>
-    ${top.slice(0, 2).map((x) => html`<div class="sx-f1"><b>${x.title}</b><div class="mu ell">${[x.operator, x.duration || x.consequence].filter(Boolean).join(" · ")}</div></div>`)}
-    <div class="mu" style="margin-top:6px">${top.length > 2 ? `${top.length - 2} weitere · ` : ""}Alle Störungen ›</div></a></div>`;
+  if (!top.length) return html`<div class="sxblock"><a class="f-row" href="#/stoerungen">${icon.warn}<span class="grow">Störungen im öV</span><span class="mu">${n} aktuell ›</span></a></div>`;
+  return html`<div class="sxblock"><a class="f-row sx-mine" href="#/stoerungen" title="Störungen an deinen Bahnhöfen">${icon.warn}<b class="grow ell">${top[0].title}</b><span class="mu">${top.length > 1 ? `+${top.length - 1} ` : ""}›</span></a></div>`;
 }
 /** Störungen auf einer laufenden Fahrt (ohne Lifte), für die Live-Karte. */
 const sxOnTrip = (t) => (sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x) => !x.lift) : []);
@@ -95,7 +93,7 @@ function feedList() {
   if (eventFilter) T = T.filter((t) => t.event_id === eventFilter);
   const ev = eventFilter && S.events.find((e) => e.id === eventFilter);
   return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
-    <div class="chips" style="margin-bottom:12px"><button class="chip ${scope === "alle" ? "on" : ""}" data-scope="alle">Alle</button><button class="chip ${scope === "meine" ? "on" : ""}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="chip ${scope === "folge" ? "on" : ""}" data-scope="folge">Folge ich</button>` : ""}</div>
+    <div class="f-scope" role="group" aria-label="Welche Fahrten"><button class="${scope === "alle" ? "on" : ""}" aria-pressed="${scope === "alle"}" data-scope="alle">Alle</button><button class="${scope === "meine" ? "on" : ""}" aria-pressed="${scope === "meine"}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="${scope === "folge" ? "on" : ""}" aria-pressed="${scope === "folge"}" data-scope="folge">Folge ich</button>` : ""}</div>
     ${scope === "folge" && S.loaded && !followingIds().size ? html`<div class="card" style="margin-bottom:12px">${emptyBox(html`<b class="e-t">Du folgst noch niemandem</b>Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.<br><a class="btn sm" style="margin-top:14px" href="#/rangliste">Zur Rangliste</a>`)}</div>` : ""}
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
       T.length ? feedCards(T) :
@@ -107,7 +105,7 @@ const RVNO = "komposition-rv-no-";
 function reviewBanner() {
   const y = reviewYear();
   if (!y || !S.loaded || localStorage.getItem(RVNO + y) || !mine().some((t) => t.traveled_on.startsWith(y))) return "";
-  return html`<div class="card rv-banner"><a class="row tap" href="#/rueckblick/${y}"><div class="grow"><b>Dein Jahr ${y} auf Schienen</b><div class="mu">Jahresrückblick ansehen</div></div></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">${icon.x}</button></div>`;
+  return html`<div class="rv-banner"><a class="f-row" href="#/rueckblick/${y}">${icon.cal}<span class="grow">Dein Jahr ${y}</span></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">${icon.x}</button></div>`;
 }
 
 // Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
@@ -164,7 +162,7 @@ const TAB_HASH = { feed: "#/", rang: "#/rangliste", ev: "#/events" };
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${reviewBanner()}${sxBlock()}${feedList()}` : tab === "rang" ? rankList() : eventList();
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div><div class="card f-top">${sxBlock()}${reviewBanner()}</div><div>${feedList()}</div>` : tab === "rang" ? rankList() : eventList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   const calcNet = async (main) => {

@@ -263,7 +263,7 @@ body.has-band #toast{bottom:calc(var(--nav) + 58px + env(safe-area-inset-bottom)
 .cal-m{margin-top:10px;font-size:10px;color:var(--mu);line-height:1;gap:0}.cal-m span{white-space:nowrap;overflow:visible}
 
 /* Fahrt-Seite: Handy untereinander (Kopf, Karte, Rest) */
-.tripgrid{display:grid;gap:12px}
+.tripgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.tripgrid>*{min-width:0}
 .t-acts{flex-wrap:wrap;gap:6px;margin-top:12px}.t-acts .btn{margin:0}
 .p-grid{display:flex;flex-direction:column;gap:12px}
 .p-who{display:flex;align-items:center;gap:14px}.p-who .av.lg{margin:0}.p-who h2{margin:0}
@@ -547,9 +547,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .sx-stops{font-size:13px;margin-top:6px}
 .sx-more{margin-top:6px}.sx-more summary{font-size:13px;color:var(--mu);font-weight:500;padding:13px 0;margin:-6px 0}.sx-more p{margin:6px 0 0;font-size:14px}
 .chip.sm{padding:3px 9px;font-size:12px;min-height:0}
-.sx-link{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:var(--card);color:var(--tx);font-size:14px;font-weight:600}
-.sx-link svg{width:18px;height:18px;color:var(--warn)}
-.sx-feed{display:block;color:var(--tx);border-left:4px solid var(--warn)}.sx-feed h3{margin:0 0 4px}.sx-f1{margin-top:6px}
 .sx-here{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);color:var(--tx);font-size:14px}
 .sx-lifts summary{padding:2px 0;margin:0}
 /* Mehrere Personen im selben Fahrzeug: Avatare überlappen */
@@ -588,8 +585,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .ex-card{border:2px solid var(--info)}
 
 /* Jahresrückblick */
-.rv-cta,.rv-banner .row{display:flex;align-items:center;gap:12px}
-.rv-banner{display:flex;align-items:center;gap:8px}.rv-banner .row{flex:1;min-width:0}
+.rv-cta{display:flex;align-items:center;gap:12px}
 .rv{display:flex;flex-direction:column;gap:12px}
 .rv-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:var(--r);outline-offset:3px}
 .rv-track::-webkit-scrollbar{display:none}
@@ -686,3 +682,10 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .livepin svg{width:16px;height:16px;display:block;color:#0f172a}.personpin svg{width:15px;height:15px;display:block;color:#fff}
 /* Fahrt-Karte: Angaben als ruhiger Text statt als Pillen */
 .trip .tags{gap:0 14px;margin-top:6px}.trip .tag,.trip .tag.pt{background:none;padding:0;color:var(--mu);font-weight:500}.trip a.tag{padding:0}
+/* Feed oben: Hinweise als schmale Zeilen in einer Karte, Auswahl als ruhige Reiter: die Fahrten kommen zuerst */
+.f-top{padding:0 14px}.f-top:not(:has(a)){display:none}.f-row{display:flex;align-items:center;gap:10px;min-height:var(--tap);min-width:0;flex:1;font-size:14px;color:inherit;text-decoration:none}
+.f-row svg{width:17px;height:17px;flex:none;color:var(--mu)}.sx-mine svg{color:var(--warn)}.f-row .mu{white-space:nowrap}
+.rv-banner{display:flex;align-items:center}.rv-banner .x-btn{margin:0 -14px 0 0}.sxblock:has(a)+.rv-banner{border-top:1px solid var(--ln)}
+.f-scope{display:flex;gap:18px;margin:-6px 2px 4px}.f-scope button{min-height:var(--tap);min-width:var(--tap);padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--mu);cursor:pointer}
+.f-scope button.on{color:var(--tx);font-weight:700;box-shadow:inset 0 -2px 0 var(--ac)}
+.t-foot{display:flex;align-items:center;gap:8px;margin:4px 0 -8px}.t-foot .tags{flex:1;min-width:0;margin:0}.t-foot .acts{flex:none;margin:0 -10px 0 0;gap:0}.t-foot .acts>*{padding:8px 10px}
