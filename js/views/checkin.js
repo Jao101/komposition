@@ -2,7 +2,7 @@ import { searchStations, nearbyStations, stationboard, stopsOf, formation, sourc
 import { isTr, cutLine, TR_SOURCES, parseLine } from "../lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "../lib/detect.js";
 import { ROUTE_VERSION } from "../lib/linecalc.js";
-import { S, mine, insertTrip } from "../store.js";
+import { S, mine, insertTrip, load, emit, newId, pending } from "../store.js";
 import { buildDetails } from "../lib/tags.js";
 import { html, count, debounce, uniq } from "../lib/util.js";
 import { hm, zurichDate, zurichLocalInput, duration, num, localDate, localInput, shiftInput, arrTz } from "../lib/format.js";
@@ -13,7 +13,7 @@ import { sxAtStop, sxForJourney } from "../lib/sx.js";
 import { sxNow, sxLoad } from "../sx.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
-import { lineBadge, delayText, toast, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
+import { lineBadge, delayText, toast, confirmSheet, emptyBox, icon, pushLayer, dropLayer } from "../ui.js";
 import { boardRow, inMin, LOAD, nearGroup, mergeBoards } from "../lib/board.js";
 import { coachLayout, sectorOrder, sectorBand, trainParts, sectorSpan } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
@@ -31,7 +31,7 @@ const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz
 // whenOpen: Zeitwahl aufgeklappt · late: «Fahrt nachtragen» ausgefüllt · at: Stand der Tafel · nrOpen: «Nummer fehlt oder falsch?» offen
 const fresh = () => ({ mode: "all", group: [], boardSt: null, step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null,
   near: [], err: null, locating: false, auto: false, whenOpen: false, late: false, at: 0, nrOpen: null, ser: null, ride: null });
-let ck = fresh();
+let ck = fresh(), lookupSeq = 0; // lookupSeq: zählt über alle Check-ins, damit eine späte Fahrzeug-Antwort nie beim nächsten Zug landet
 const reset = () => (ck = fresh());
 // main: Inhalt der zuletzt geöffneten Check-in-Seite. Modulweit, damit späte Antworten (GPS, Tafel) einer früheren Seite dort zeichnen.
 let main = null;
@@ -283,7 +283,7 @@ export function checkinView(preStation, opts = {}) {
 
   // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
   async function startLookup(j) {
-    const no = realNo(j), date = zurichDate(j.stop.departure), seq = (ck.seq = (ck.seq || 0) + 1);
+    const no = realNo(j), date = zurichDate(j.stop.departure), seq = ++lookupSeq;
     const known = evuOf(j.operator); ck.evu = known || "SBBP";
     if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
     if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
@@ -295,13 +295,13 @@ export function checkinView(preStation, opts = {}) {
       let r = null, err = null;
       for (const evu of known ? [known] : ["SBBP", "BLSP", "SOB", "THURBO"]) {
         try { r = await formation({ evu, date, train: no }); err = null; } catch (e) { err = e; r = null; }
-        if (seq !== ck.seq) return;
+        if (seq !== lookupSeq) return;
         if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
       }
       if (!r && err) throw err;
       ck.raw = r.raw; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
       rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
-    } catch (e) { if (seq === ck.seq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
+    } catch (e) { if (seq === lookupSeq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
     if (ck.step === "confirm") fillVehicles();
     fillFz();
   }
@@ -323,7 +323,7 @@ export function checkinView(preStation, opts = {}) {
   // Unten im Daumenbereich angeheftet: Sichtbarkeit und Senden
   const sendBar = (label) => html`<div class="ck-gap"></div><div class="ck-send"><label class="ck-priv" for="d-priv"><span class="grow"><b>Nur für mich sichtbar</b><span class="mu">Nicht im Feed der anderen</span></span><input type="checkbox" id="d-priv" class="sw" role="switch"></label>
       ${!ck.manual && trwlLinked() ? html`<label class="ck-priv" for="d-trwl"><span class="grow"><b>Auch bei Träwelling</b><span class="mu">Gleicher Zug, gleiche Sichtbarkeit</span></span><input type="checkbox" id="d-trwl" class="sw" role="switch" ${mirrorOn() ? "checked" : ""}></label>` : ""}
-      <button class="btn" data-send>${label}</button></div>`;
+      <button class="btn" data-send ${ck.sending ? "disabled" : ""}>${ck.sending ? "Wird gesendet …" : label}</button></div>`;
   const extra = (ev) => html`<label class="f">Notiz</label><input id="d-note" maxlength="300" placeholder="Erlebnis, Sitzplatz …">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
     <label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
@@ -377,10 +377,15 @@ export function checkinView(preStation, opts = {}) {
   async function send(btn) {
     const g = (i) => el("#" + i)?.value?.trim() ?? "";
     const toTrwl = !ck.manual && !!el("#d-trwl")?.checked;
-    btn.disabled = true;
+    const my = ck, label = btn.textContent; // my: dieser Check-in, auch wenn man inzwischen woanders ist
+    if (my.sending) return;
+    const again = !my.manual && !my.cid && [...mine(), ...pending().map((q) => q.row || {})].some((t) => t.dep && Date.parse(t.dep) === Date.parse(my.j.stop.departure) && t.train === trainNo(my.j) && t.from_station === my.st.name);
+    if (again && !(await confirmSheet("Schon eingecheckt", "Diese Fahrt hast du schon erfasst.", "Nochmals einchecken"))) return;
+    my.sending = true; my.cid ||= newId(); btn.disabled = true; btn.textContent = "Wird gesendet …";
+    const here = () => ck === my && main.isConnected; // noch auf der Check-in-Seite?
     try {
       let row;
-      const common = { rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
+      const common = { client_id: my.cid, rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
         details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), tags: g("d-tags"), checked: !!el("#d-checked")?.checked }) };
       const nrs = g("nr").split(",").map((x) => normNr(x, g("mop") || ck.j?.operator)).filter(Boolean);
       if (ck.manual) {
@@ -412,16 +417,18 @@ export function checkinView(preStation, opts = {}) {
       if (toTrwl && r.id) toTraewelling(row, r.id); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
-      if (r.queued) { reset(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); location.hash = "#/"; return; }
+      if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) location.hash = "#/"; return; }
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
       else { toast(r.points ? `Eingecheckt ✓ · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert ✓"); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
       const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
-      reset(); const { load } = await import("../store.js"); await load();
+      const h = here(); if (ck === my) reset();
+      load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
+      if (!h) { emit(); return; }
       const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
       location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
     } catch (e) { toast(e.message || "Fehler beim Speichern"); }
-    finally { btn.disabled = false; }
+    finally { my.sending = false; const b = ck === my && el("[data-send]"); if (b) { b.disabled = false; b.textContent = label; } }
   }
 
   // ---------- Zeichnen ----------

@@ -4,7 +4,7 @@
 // Läuft flüssig: Uhr, Balken, Kilometer, Countdown und Karte jede Sekunde (Zug gleitet), eigenes GPS bei jedem Punkt,
 // Standorte der anderen in Echtzeit, Live-Daten (Verspätung, Gleis) alle 30 s. Bildschirm bleibt an.
 import { S, tripById } from "../store.js";
-import { html } from "../lib/util.js";
+import { html, esc } from "../lib/util.js";
 import { hm, arrTz, localInput, lineNo } from "../lib/format.js";
 import { searchStations, stationboard, formation } from "../api.js";
 import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../lib/coaches.js";
@@ -270,7 +270,7 @@ export function liveView(id) {
     if (key !== lineKey) {
       lineKey = key; layer.clearLayers();
       if (line.length > 1) L.polyline(line, { color: m.color, weight: 4, opacity: .8, dashArray: m.dash }).addTo(layer);
-      (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+      (x.stops || []).filter((s) => s.c).forEach((s) => L.circleMarker(s.c, { radius: 3.5, color: m.color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.n)).addTo(layer));
     }
     if (p.point && !trainM) trainM = L.marker(p.point, { icon: L.divIcon({ className: "livepin" + own, html: `<span>${m.icon}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Zug" }).addTo(map);
     else if (p.point) glide(trainM, p.point);

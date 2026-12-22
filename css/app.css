@@ -41,6 +41,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 .banner{margin:0 14px 8px;padding:9px 12px;border-radius:12px;background:var(--board);color:#fff;font-size:14px}
 .banner.warn{background:var(--warn-bg);color:var(--tx);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent)}
 .banner.warn::before{content:"⚠ "}
+.banner.pend{display:block;text-decoration:none}
 
 main{padding:4px 14px}
 .stack>*+*{margin-top:12px}

@@ -1,6 +1,6 @@
 import { sb, searchStations } from "../api.js";
 import { S, tripById, load, mine, flushQueue } from "../store.js";
-import { html, uniq } from "../lib/util.js";
+import { html, esc, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, arrTz } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
@@ -71,7 +71,7 @@ export function tripView(id) {
     if (map) layer.clearLayers(); else { map = makeMap(el); layer = L.layerGroup().addTo(map); }
     const line = lineOf(x), P = (x.stops || []).filter((s) => s.c), m = infoOf(x);
     if (line.length > 1) L.polyline(line, { color: m.color, weight: 5, opacity: .85, dashArray: m.dash }).addTo(layer);
-    P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: m.color, fillColor: i === 0 ? m.color : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(s.n).addTo(layer));
+    P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: m.color, fillColor: i === 0 ? m.color : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.n)).addTo(layer));
     if (line.length > 1) map.fitBounds(L.latLngBounds(line), { padding: [24, 24], animate: false }); else if (P[0]) map.setView(P[0].c, 11, { animate: false });
     else el.innerHTML = '<div class="empty">Keine Koordinaten.</div>';
   };
