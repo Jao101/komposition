@@ -180,3 +180,16 @@ export async function syncDestination(t) {
 }
 /** Kurze Meldung zum Ergebnis, "" wenn es nichts zu sagen gibt. */
 export const syncText = (r) => ({ ok: "Ziel auch bei Träwelling geändert", nostop: "Gespeichert. Bei Träwelling bleibt das alte Ziel: Die Fahrt hat dort keinen Halt an diesem Ort.", logout: "Gespeichert. Für Träwelling bitte in den Einstellungen neu verbinden.", error: "Gespeichert. Bei Träwelling hat das Ändern nicht geklappt." }[r] || "");
+
+// ---- Sichtbarkeit bei Träwelling ----
+/** Alle eigenen Status ohne Linien. */
+export const statusList = async (onStep) => (await fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep, polylines: false })).map(([s]) => s);
+/** Standard-Sichtbarkeit des Kontos dort (0 = öffentlich); null wenn unbekannt. */
+export const defaultVisibility = async () => (await api("/auth/user"))?.data?.defaultStatusVisibility ?? null;
+/** Einen eigenen Check-in dort öffentlich machen. → "ok" | "logout" | "error" (z. B. von der Moderation gesperrt) */
+export async function makePublic(id, tries = 3) {
+  try { return (await api(`/status/${id}`, { method: "PUT", body: { visibility: 0 } }))?.data?.visibility === 0 ? "ok" : "error"; } catch (e) {
+    if (e.status === 429 && tries > 0) { await new Promise((r) => setTimeout(r, 20e3)); return makePublic(id, tries - 1); }
+    return e.message === "abgemeldet" || e.message === "nicht verbunden" ? "logout" : "error";
+  }
+}

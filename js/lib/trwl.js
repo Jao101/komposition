@@ -91,7 +91,7 @@ export function onlyNew(rows, have) {
  * Alle öffentlich sichtbaren Status einer Person holen, Seite für Seite (15 pro Seite), dazu die Streckenlinien.
  * @param onStep (geladen, Seite) für die Fortschrittsanzeige
  */
-export async function fetchStatuses(username, { fetch: f = fetch, onStep = () => {}, pause = 250, maxPages = 400 } = {}) {
+export async function fetchStatuses(username, { fetch: f = fetch, onStep = () => {}, pause = 250, maxPages = 400, polylines = true } = {}) {
   const out = [];
   let url = `${TRWL}/user/${encodeURIComponent(username)}/statuses?page=1`;
   for (let page = 1; url && page <= maxPages; page++) {
@@ -102,7 +102,7 @@ export async function fetchStatuses(username, { fetch: f = fetch, onStep = () =>
     const j = await r.json(), S = j.data || [];
     if (S.length) {
       const lines = {};
-      try {
+      if (polylines) try {
         const p = await f(`${TRWL}/polyline/${S.map((s) => s.id).join(",")}`, { headers: { Accept: "application/json" } });
         if (p.ok) for (const ft of (await p.json()).data?.features || []) if (ft.properties?.statusId) lines[ft.properties.statusId] = ft.geometry?.coordinates;
       } catch { /* ohne Linie weiter */ }
@@ -282,3 +282,9 @@ export function wrongStations(trips, statuses, maxKm = 5) {
 
 /** Adresse des verknüpften Check-ins bei Träwelling, "" ohne gültige Nummer. */
 export const statusUrl = (t) => (/^\d+$/.test(String(t?.details?.trwl ?? "")) ? `https://traewelling.de/status/${t.details.trwl}` : "");
+
+/** Check-ins, die bei Träwelling nicht alle sehen: limited = nur Follower, Angemeldete oder Vertraute; priv = nur man selber. */
+export function hiddenStatuses(L) {
+  const H = (L || []).filter((s) => s?.id && s.visibility != null && !VIS_PUBLIC.has(s.visibility));
+  return { limited: H.filter((s) => s.visibility !== 3), priv: H.filter((s) => s.visibility === 3) };
+}

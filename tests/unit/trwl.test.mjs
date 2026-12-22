@@ -212,3 +212,10 @@ test("Ziel ändern: Halt auf demselben Träwelling-Zug nach dem Einstieg", () =>
   assert.equal(newDestination(S, c, to("Zürich Stadelhofen", 47.3667, 8.5487)), null, "vor dem Einstieg");
   assert.equal(newDestination(S, c, to("Chur", 46.853, 9.529)), null, "hält dort nicht");
 });
+
+import { hiddenStatuses } from "../../js/lib/trwl.js";
+
+test("Nicht öffentliche Check-ins: eingeschränkte und private getrennt", () => {
+  const h = hiddenStatuses([0, 1, 2, 3, 4, 5].map((visibility) => ({ id: 10 + visibility, visibility })).concat({ id: 99 }));
+  assert.deepEqual([h.limited.map((s) => s.id), h.priv.map((s) => s.id)], [[12, 14, 15], [13]]);
+});
