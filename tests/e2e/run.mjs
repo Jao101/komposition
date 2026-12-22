@@ -1316,6 +1316,9 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
   await page.click("[data-tab='album']"); const al = await page.textContent("main");
   for (const w of ["Giruno", "Traverso", "Astoro", "Walzer", "Tango", "Worbla", "NExT", "Seconda", "Felsenegg", "SZU"]) ok(al.includes(w), "Album ohne " + w);
   ok(/2\s*von \d+ Baureihen gesammelt/.test(await page.textContent(".al-top")), await page.textContent(".al-top")); await shot(page, "09b-album");
+  // Suche: nur die passende Bahn bleibt
+  await page.fill("#al-q", "matterhorn"); eq(await page.locator("[data-al-op]:visible").count(), 1); ok((await page.textContent("[data-al-op]:visible")).includes("Orion"), "Orion fehlt"); await shot(page, "09b-album-suche");
+  await page.fill("#al-q", "xyz"); ok(await page.isVisible("[data-al-none]"), "Hinweis fehlt"); await page.fill("#al-q", "");
   // Filter «Fehlt noch», dann eine Karte öffnen: alle Nummern, keine gefahren
   await page.click("[data-show='fehlt']"); eq(await page.locator(".al-c.on").count(), 0); await page.click("[data-show='hab']"); eq(await page.locator(".al-c").count(), 2);
   await page.locator(".al-c", { hasText: "FV-Dosto" }).click(); await page.waitForSelector(".al-t"); eq((await page.locator(".al-t .on").allTextContents()).sort(), ["004", "015"]); ok((await page.textContent(".al-d")).includes("2 von 62"), "FV-Dosto 2 von 62"); await shot(page, "09c-album-karte");

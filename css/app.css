@@ -685,3 +685,4 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .al-t .on{background:color-mix(in srgb,var(--c) 78%,#000)}
 .al-new{background:color-mix(in srgb,#7c3aed 13%,var(--card))}
 @media (min-width:1000px){.al-g{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
+.al-c[hidden],[data-al-op][hidden]{display:none}
