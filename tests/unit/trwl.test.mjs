@@ -229,3 +229,16 @@ test("planPush: gleiche Abfahrt ±2 Min. wird verknüpft, jede Nummer nur einmal
   assert.deepEqual([p.links.map((l) => [l.t.id, l.id]), p.there, p.send.length], [[[1, 70], [2, 72]], 3, 0]);
   assert.deepEqual(planPush([T[1]], S, Date.parse("2026-12-21T12:00:00Z"), [72]).links, [], "Nummer gehört schon zu einer anderen Fahrt");
 });
+
+import { midStops } from "../../js/lib/trwl.js";
+
+test("Zwischenhalte für eine eigene Fahrt: Zeiten bekannt, verteilt und streng steigend", () => {
+  const s = (n, la, t) => ({ n, c: [la, 8.5], ...(t ? { t } : {}) }), z = (m) => m.map((x) => [x.n, new Date(x.t).toISOString().slice(11, 19)]);
+  const T = { dep: "2026-12-22T10:00:00Z", arr: "2026-12-22T10:40:00Z" };
+  assert.deepEqual(z(midStops({ ...T, stops: [s("A", 47), s("B", 47.1), s("C", 47.2), s("D", 47.4)] })), [["B", "10:10:00"], ["C", "10:20:00"]], "nach Strecke verteilt");
+  assert.deepEqual(z(midStops({ ...T, stops: [s("A", 47), s("B", 47.1, "2026-12-22T10:05:00Z"), s("", 47.15), s("C", 47.2, "2026-12-22T10:05:00Z"), s("D", 47.4)] })), [["B", "10:05:00"], ["C", "10:05:01"]], "gleiche Minute, Wegpunkt ohne Namen fällt weg");
+  assert.deepEqual(z(midStops({ ...T, stops: [s("A", 47), s("B", 47.1, "2026-12-22T10:00:00Z"), s("C", 47.2, "2026-12-22T10:40:00Z"), s("D", 47.4)] })), [["B", "10:00:01"], ["C", "10:39:59"]]);
+  assert.deepEqual(midStops({ ...T, stops: [s("A", 47), s("D", 47.4)] }), []);
+  const b = manualTripBody({ ...T, category: "S", train: "4" }, { id: 1 }, { id: 2 }, [{ id: 3, t: Date.parse("2026-12-22T10:10:00Z") }]);
+  assert.deepEqual(b.stopovers, [{ stationId: 3, arrival: "2026-12-22T10:10:00.000Z", departure: "2026-12-22T10:10:00.000Z" }]);
+});

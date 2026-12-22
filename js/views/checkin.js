@@ -746,7 +746,7 @@ async function toTraewelling(row, id, back) {
   if (!m.id) return null;
   // Inzwischen kann die App oder der Server etwas ergänzt haben (Strecke, echte Ankunft): nur die Nummer dazuschreiben
   const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
-  const local = () => mine().find((t) => t.id === id), details = { ...(data?.details || local()?.details || row.details || {}), trwl: m.id };
+  const local = () => mine().find((t) => t.id === id), details = { ...(data?.details || local()?.details || row.details || {}), trwl: m.id, ...(m.note ? { trwlwhy: m.note } : {}) };
   const { error } = await sb.from("trips").update({ details }).eq("id", id);
   if (!error && local()) local().details = { ...local().details, trwl: m.id };
   return m.id;

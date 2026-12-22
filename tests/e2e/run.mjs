@@ -1246,6 +1246,28 @@ await test("Fahrten bei Träwelling öffentlich machen: Vorschau, private nur au
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Eigene Fahrt bei Träwelling: mit Zwischenhalten, abgelehnt ohne, Grund wird gemeldet", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const made = []; let refuse = false;
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), u = new URL(q.url()), p = u.pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" };
+    const J = (b, status = 200) => r.fulfill({ status, headers: h, body: JSON.stringify(b) });
+    if (q.method() === "OPTIONS") return J({}, 204);
+    const la = +u.searchParams.get("latitude");
+    if (p.endsWith("/nearby")) return J({ data: { id: Math.round(la * 100), name: { 4700: "Adorf", 4710: "Bedorf", 4720: "Cedorf", 4740: "Dedorf" }[Math.round(la * 100)], latitude: la === 47.2 ? 47.3 : la, longitude: 8.5 } }); // Cedorf liegt dort 11 km daneben
+    if (p.endsWith("/departures")) return J({ message: "weg" }, 502);
+    if (p.endsWith("/trips")) { const b = JSON.parse(q.postData()); made.push(b); return refuse && b.stopovers ? J({ message: "nein" }, 400) : J({ data: { tripId: "man-1", lineName: "S 4" } }, 201); }
+    return J({ data: { status: { id: 5 } } }, 201);
+  });
+  await page.goto(BASE + "#/einstellungen");
+  const push = () => page.evaluate(async () => (await import(location.origin + "/js/traewelling.js")).pushTrip({ category: "S", train: "4", dep: "2026-12-22T10:00:00Z", arr: "2026-12-22T10:40:00Z", from_station: "Adorf", to_station: "Dedorf",
+    stops: [["Adorf", 47], ["Bedorf", 47.1], ["Cedorf", 47.2], ["Dedorf", 47.4]].map(([n, la]) => ({ n, c: [la, 8.5] })) }, new Map()));
+  eq(await push(), { ok: true, id: 5, how: "eigen", note: "Abfahrten: weg" });
+  eq(made[0].stopovers, [{ stationId: 4710, arrival: "2026-12-22T10:10:00.000Z", departure: "2026-12-22T10:10:00.000Z" }], "falscher Halt fällt weg");
+  refuse = true; eq((await push()).ok, true); eq(made.slice(1).map((b) => !!b.stopovers), [true, false], "abgelehnt: ohne Zwischenhalte");
+  await page.waitForTimeout(100); await ctx.close();
+});
+
 await test("Träwelling reparieren: Check-in mit falschem Bahnhof löschen und richtig neu senden", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
