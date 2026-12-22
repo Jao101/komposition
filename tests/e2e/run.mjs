@@ -150,7 +150,8 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     }
     if (u.pathname.endsWith("/connections")) { // Verbindungen: aufgezeichnet (Rapperswil → Bern), erste Abfahrt in 20 Minuten
       (log.connHits ||= []).push(u.search);
-      const raw = JSON.stringify(FX("conn-rapperswil-bern.json")), d = Date.now() + 20 * 6e4 - Date.parse("2026-12-22T07:44:00+01:00");
+      const C = FX("conn-rapperswil-bern.json"); if (log.connMid) C.connections[0].sections[0].journey.passList.splice(1, 0, { station: { name: "Uster" }, arrival: "2026-12-22T08:05:00+0100", departure: "2026-12-22T08:06:00+0100" }); // echte Antworten haben Zwischenhalte
+      const raw = JSON.stringify(C), d = Date.now() + 20 * 6e4 - Date.parse("2026-12-22T07:44:00+01:00");
       const body = raw.replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d\d)(\d\d)"/g, (x, t, h, mi) => JSON.stringify(new Date(Date.parse(`${t}${h}:${mi}`) + d).toISOString()));
       return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body });
     }
@@ -2606,6 +2607,23 @@ await test("Billett im Ausland: beim Einchecken erfassen, danach automatisch vor
   await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-usepass]"); await page.locator("[data-usepass]").scrollIntoViewIfNeeded(); await shot(page, "88-fahrt"); await page.click("[data-usepass]"); await page.waitForFunction(() => /Kosten pro Fahrt.*EUR 29\.50/s.test(document.querySelector(".t-fare").textContent) && !document.querySelector("[data-usepass]"));
   await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-passfit]"); eq(await page.textContent("[data-passfit]"), "1 passende Fahrt ohne Billett"); await page.click("[data-passfit]"); ok((await page.textContent(".sheet")).includes("Konstanz → Singen")); ok(await page.isChecked(".sheet [name=t]")); await tick(400); await shot(page, "88-zuordnen"); await page.click(".sheet form > .btn");
   await page.waitForFunction(() => /EUR 14\.75 pro Fahrt/.test(document.querySelector(".p-pass").textContent)); eq(log.trips.map((t) => t.details.ticket || ""), ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", ""]); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(300); await shot(page, "88-ich");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("An- und Abfahrtszeit an jedem Halt: Einchecken, gespeichert, Fahrt-Seite, Live-Seite, Reisen", async () => {
+  const { ctx, page, log } = await setup(browser); const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 + m * 6e4).toISOString(), hm = (s) => page.evaluate((x) => new Date(x).toLocaleTimeString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }), s);
+  const p = (n, a, d, c) => ({ station: { name: n, coordinate: { type: "WGS84", x: c[0], y: c[1] } }, arrival: a, departure: d, delay: 0, platform: "1" });
+  const T = [at(5), at(15), at(18), at(30), at(31), at(45)];
+  log.ojp = { stationboard: [{ name: "IC 3", category: "IC", number: "3", operator: "11", to: "Chur", stop: { departure: T[0], platform: "8", delay: 0, prognosis: {} }, passList: [p("Rapperswil SG", null, T[0], [47.225, 8.817]), p("Ziegelbrücke", T[1], T[2], [47.137, 9.06]), p("Sargans", T[3], T[4], [47.045, 9.446]), p("Chur", T[5], null, [46.853, 9.529])] }] };
+  await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-j]"); await page.click("[data-j='0']"); await page.waitForSelector("[data-x]");
+  const rows = await page.locator("[data-x]").allTextContents(), z = await Promise.all(T.map(hm)); ok(rows[0].includes(`an${z[1]}ab${z[2]}`), rows.join("|")); ok(rows[1].includes(`an${z[3]}ab${z[4]}`)); ok(rows[2].includes(`an${z[5]}`) && !rows[2].includes("ab"), rows[2]); await shot(page, "89-ausstieg");
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
+  await page.click("[data-x]:last-of-type"); await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => /^#\/(live|fahrt)\//.test(location.hash));
+  const row = log.posts.find((q) => q[0] === "trips")[1]; eq(row.stops.map((s) => [s.t, s.ab || null]), [[T[0], null], [T[1], T[2]], [T[3], T[4]], [T[5], null]]);
+  log.trips.splice(0, log.trips.length, mk({ id: 95, category: "IC", train: "3", from_station: "Rapperswil SG", to_station: "Chur", dep: at(-12), arr: at(28), traveled_on: at(0).slice(0, 10), stops: [{ n: "Rapperswil SG", c: [47.225, 8.817], t: at(-12) }, { n: "Ziegelbrücke", c: [47.137, 9.06], t: at(-2), ab: at(3) }, { n: "Sargans", c: [47.045, 9.446], t: at(13), ab: at(14) }, { n: "Chur", c: [46.853, 9.529], t: at(28) }] }));
+  await page.goto(BASE + "#/fahrt/95"); await page.reload(); await page.waitForSelector(".tl .anab"); const tl = await page.locator(".tl .s").allTextContents(); ok(tl[0].endsWith(`ab${await hm(at(-12))}`) && tl[1].endsWith(`an${await hm(at(-2))}ab${await hm(at(3))}`) && tl[3].endsWith(`an${await hm(at(28))}`), tl.join("|")); await page.locator(".tl").scrollIntoViewIfNeeded(); await shot(page, "89-fahrt");
+  await page.goto(BASE + "#/live/95"); await page.waitForSelector(".lv-stops .anab"); if (await page.$("[data-past][aria-expanded=false]")) await page.click("[data-past]"); const lv = await page.locator(".lv-s").allTextContents(); ok(lv.some((x) => /an\d\d:\d\dab\d\d:\d\d/.test(x) && x.includes("Sargans")), lv.join("|")); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Live zu breit"); await page.locator(".lv-stops").scrollIntoViewIfNeeded(); await shot(page, "89-live");
+  log.connMid = true; await page.goto(BASE + "#/reise"); await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector("[data-plc]"); if (!(await page.$(".pl-legs"))) await page.click("[data-plc='0']"); await page.waitForSelector(".pl-mid"); await page.click(".pl-mid summary"); ok(/an\d\d:\d\dab\d\d:\d\d/.test(await page.textContent(".pl-mid")), await page.textContent(".pl-mid")); await page.locator(".pl-mid").first().scrollIntoViewIfNeeded(); await shot(page, "89-reise");
   eq(log.errors, []); await ctx.close();
 });
 

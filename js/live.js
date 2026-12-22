@@ -75,7 +75,7 @@ export async function refreshDelay(t, done, gap = 6e4) {
           from = k; const c = L.calls[k];
           // Ein-/Ausstieg: Abfahrt bzw. Ankunft zählt; dazwischen die Ankunft (wie die Fahrplanzeiten der Halte)
           const d = i === 0 ? late(c.dep, c.depEst) ?? late(c.arr, c.arrEst) : late(c.arr, c.arrEst) ?? late(c.dep, c.depEst);
-          return { d, pl: c.quay || null, plPlan: c.quayPlan || null, gone: !!c.notServiced, live: !!(c.arrEst || c.depEst) };
+          return { d, pl: c.quay || null, plPlan: c.quayPlan || null, gone: !!c.notServiced, live: !!(c.arrEst || c.depEst), ab: c.dep || null, dd: late(c.dep, c.depEst) };
         });
         liveInfo[t.id] = { cancelled: !!L.cancelled, situations: L.situations || [], src: "ojp", at: Date.now() };
         return apply(rows, rows.at(-1)?.d);
@@ -97,7 +97,7 @@ export async function refreshDelay(t, done, gap = 6e4) {
       const k = j.passList.findIndex((p, q) => q >= from && normName(p.station?.name) === normName(st.n));
       if (k < 0) return { d: null, pl: null };
       from = k; const p = j.passList[k];
-      return { d: num(p.delay), pl: p.platform || null };
+      return { d: num(p.delay), pl: p.platform || null, ab: p.departure || null };
     });
     const p = j.passList.find((p) => p.station?.name === t.to_station);
     apply(rows, num(p?.delay) ?? rows.at(-1)?.d ?? num(j.stop.delay));
@@ -110,12 +110,14 @@ const num = (v) => (v == null || v === "" || !Number.isFinite(+v) ? null : Math.
  * Verspätung pro Halt aus liveStops, sonst die am Ziel (bzw. beim Check-in erfasste).
  */
 export function progressOf(t, now = Date.now(), gps = null) {
-  const stops = t.stops || [], rows = liveStops[t.id];
+  const rows = liveStops[t.id], n = t.stops?.length || 0;
+  // Ältere Fahrten haben die Abfahrten der Zwischenhalte nicht gespeichert: aus den Live-Daten nehmen
+  const stops = (t.stops || []).map((s, i) => (i && i < n - 1 && s.t && !s.ab && rows?.[i]?.ab && Date.parse(rows[i].ab) >= Date.parse(s.t) ? { ...s, ab: rows[i].ab } : s));
   const delays = stops.map((_, i) => rows?.[i]?.d ?? null);
   if (!delays.some((d) => d != null)) delays[stops.length - 1] = delayOf(t);
   const line = t.route?.length > 1 ? t.route : stops.filter((s) => s.c).map((s) => s.c);
-  const r = liveProgress({ line, stops, delays, dep: t.dep, arr: t.arr, now, gps });
-  return { ...r, platforms: stops.map((_, i) => rows?.[i]?.pl || null), platformPlan: stops.map((_, i) => rows?.[i]?.plPlan || null),
+  const r = liveProgress({ line, stops, delays, depDelays: stops.map((_, i) => rows?.[i]?.dd ?? null), dep: t.dep, arr: t.arr, now, gps });
+  return { ...r, stops, platforms: stops.map((_, i) => rows?.[i]?.pl || null), platformPlan: stops.map((_, i) => rows?.[i]?.plPlan || null),
     gone: stops.map((_, i) => !!rows?.[i]?.gone), info: liveInfo[t.id] || null };
 }
 

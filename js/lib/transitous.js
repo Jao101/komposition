@@ -186,7 +186,7 @@ export function extendPassList(own, more) {
   // nur am letzten oder vorletzten eigenen Halt anknüpfen (sonst könnte ein anderer Zug mit gleicher Nummer passen)
   for (let k = own.length - 1; k >= Math.max(1, own.length - 2); k--) {
     const m = more.findIndex((x, i) => i > 0 && sameStop(x, own[k]));
-    if (m >= 0) return m < more.length - 1 ? [...own.slice(0, k + 1), ...more.slice(m + 1)] : own;
+    if (m >= 0) return m < more.length - 1 ? [...own.slice(0, k), own[k].departure ? own[k] : { ...own[k], departure: more[m].departure || null }, ...more.slice(m + 1)] : own; // am Grenzbahnhof fehlt die Abfahrt in den Schweizer Daten
   }
   return own;
 }
@@ -255,6 +255,7 @@ export function stopsLive(data, stops) {
     if (!s && st.n) s = all.find((x) => norm(cleanName(x.name)) === norm(st.n));
     if (!s) return { d: null, pl: null };
     const rt = L.realTime || s.realTime;
-    return { d: rt ? minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture) : null, pl: s.track || s.scheduledTrack || null };
+    return { d: rt ? minutesLate(s.arrival || s.departure, s.scheduledArrival || s.scheduledDeparture) : null, pl: s.track || s.scheduledTrack || null,
+      ab: s.scheduledDeparture || null, dd: rt && s.departure && s.scheduledDeparture ? minutesLate(s.departure, s.scheduledDeparture) : null };
   });
 }

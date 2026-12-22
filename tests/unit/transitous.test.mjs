@@ -153,3 +153,9 @@ test("delayAt: Live-Verspätung am Ausstieg aus Transitous", () => {
   assert.equal(delayAt(data, { n: "Bern" }), null);
   assert.equal(delayAt({ legs: [{ ...data.legs[0], realTime: false }] }, { n: "Wien Hauptbahnhof" }), null);
 });
+
+test("Halte mit Ankunft und Abfahrt; am Grenzbahnhof kommt die Abfahrt aus der Verlängerung", async () => {
+  const { stopsOf } = await import("../../js/lib/stops.js"), { extendPassList } = await import("../../js/lib/transitous.js"), p = (name, arrival, departure) => ({ station: { name, coordinate: null }, arrival, departure });
+  const L = extendPassList([p("Zürich", null, "2026-12-18T08:00:00Z"), p("Singen", "2026-12-18T09:00:00Z", null)], [p("Zürich", null, "2026-12-18T08:00:00Z"), p("Singen", "2026-12-18T09:00:00Z", "2026-12-18T09:05:00Z"), p("Stuttgart", "2026-12-18T11:00:00Z", null)]);
+  assert.deepEqual(stopsOf({ passList: L }, { name: "Zürich" }).map((s) => [s.n, s.t.slice(11, 16), s.ab?.slice(11, 16)]), [["Zürich", "08:00", undefined], ["Singen", "09:00", "09:05"], ["Stuttgart", "11:00", undefined]]);
+});

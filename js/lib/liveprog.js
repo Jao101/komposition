@@ -39,18 +39,23 @@ export function fillDelays(delays, n) {
 }
 
 /**
- * line: [[lat, lon]…] (Strecke oder Halte), stops: [{ n, c, t }] (t = Fahrplanzeit), delays: Minuten pro Halt (null = unbekannt),
+ * line: [[lat, lon]…] (Strecke oder Halte), stops: [{ n, c, t, ab }] (t = Ankunft, ab = Abfahrt laut Fahrplan), delays/depDelays: Minuten pro Halt bei Ankunft/Abfahrt (null = unbekannt),
  * dep/arr: geplante Abfahrt/Ankunft, gps: { lat, lon, acc, at, v } (optional, nur wenn frisch; v = Tempo in m/s).
  * Mit Tempo rollt die Position zwischen zwei GPS-Punkten weiter (höchstens 20 s und nie über den nächsten Halt hinaus).
- * → { km, total, f, next, eta: [ms pro Halt], status: "before" | "running" | "arrived", src: "gps" | "plan", point }
+ * → { km, total, f, next, eta: [Ankunft, ms pro Halt], etd: [Abfahrt, ms pro Halt], status: "before" | "running" | "arrived", src: "gps" | "plan", point }
  */
-export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), gps = null }) {
+export function liveProgress({ line, stops, delays, depDelays = null, dep, arr, now = Date.now(), gps = null }) {
   const S = stops || [], n = S.length;
   const L = line?.length > 1 ? line : S.filter((s) => s.c).map((s) => s.c);
   const C = cumKm(L), total = C[C.length - 1] || 0;
   const d = fillDelays(delays, n);
   const plan = S.map((s, i) => (i === 0 && dep ? +new Date(dep) : i === n - 1 && arr ? +new Date(arr) : s.t ? +new Date(s.t) : NaN));
   const eta = plan.map((p, i) => (Number.isFinite(p) ? p + d[i] * 6e4 : NaN));
+  // Abfahrt am Zwischenhalt: gemeldete Verspätung, sonst Ankunft plus höchstens eine Minute Halt, nie vor dem Fahrplan
+  const etd = S.map((s, i) => {
+    const ab = i && i < n - 1 && s.ab ? +new Date(s.ab) : NaN; if (!Number.isFinite(ab) || !Number.isFinite(eta[i])) return eta[i];
+    return Math.max(eta[i], Number.isFinite(depDelays?.[i]) ? ab + depDelays[i] * 6e4 : Math.max(ab, eta[i] + Math.min(6e4, ab - plan[i])));
+  });
   // Halte auf der Linie (der Reihe nach, damit Schlaufen nicht rückwärts springen)
   let from = 0;
   const K = S.map((s, i) => {
@@ -72,7 +77,7 @@ export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), 
   else if (timed.length >= 2) {
     for (let k = 1; k < timed.length; k++) {
       const a = timed[k - 1], b = timed[k];
-      if (now < eta[b]) { km = K[a] + (K[b] - K[a]) * Math.max(0, Math.min(1, (now - eta[a]) / Math.max(1, eta[b] - eta[a]))); break; }
+      if (now < eta[b]) { km = K[a] + (K[b] - K[a]) * Math.max(0, Math.min(1, (now - etd[a]) / Math.max(1, eta[b] - etd[a]))); break; }
     }
   }
   // GPS: echte Position, wenn frisch (≤ 3 Min.), genau genug und nahe an der Linie
@@ -90,7 +95,7 @@ export function liveProgress({ line, stops, delays, dep, arr, now = Date.now(), 
     if (src === "gps" ? K[i] > km + 0.2 : (Number.isFinite(eta[i]) ? eta[i] > now : K[i] > km)) { next = i; break; }
   }
   if (status === "before") next = 0;
-  return { km, total, f: total ? Math.max(0, Math.min(1, km / total)) : 0, next, eta, stopKm: K, status, src, point: pointAt(L, km, C) };
+  return { km, total, f: total ? Math.max(0, Math.min(1, km / total)) : 0, next, eta, etd, stopKm: K, status, src, point: pointAt(L, km, C) };
 }
 
 const R = 6371e3, rad = (d) => (d * Math.PI) / 180;

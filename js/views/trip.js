@@ -2,7 +2,7 @@ import { sb, searchStations } from "../api.js";
 import { S, tripById, load, mine, flushQueue } from "../store.js";
 import { html, esc, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, arrTz } from "../lib/format.js";
-import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText, icon } from "../ui.js";
+import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText, icon, anAb } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { bindCards } from "./cards.js";
@@ -80,7 +80,7 @@ export function tripView(id) {
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
       <div data-fare>${fareBox()}</div>
-      ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${s.t ? html` <span class="mu">${hm(s.t, s.z)}</span>` : ""}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
+      ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${i ? anAb(s.t, i < stops.length - 1 ? s.ab : null, s.z) : anAb(null, s.t, s.z)}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
       <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
         <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
       ${own ? html`<button class="btn q" data-del>Fahrt löschen</button>` : ""}

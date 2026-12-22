@@ -97,6 +97,12 @@ export function tieLabels(root) {
   });
 }
 
+/** Ankunft und Abfahrt an einem Halt untereinander («an 08:02 / ab 08:03»). late: Verspätung in Minuten, ran/rab: erwartete Zeiten (nur wenn später) */
+export function anAb(an, ab, z, { late = 0, ran = 0, rab = 0 } = {}) {
+  const row = (l, t, r, d) => (t ? html`<span class="mu">${l}</span><span>${hm(t, z)}${r ? html` <b class="bad">${hm(r, z)}</b>` : ""}${d > 0 ? html` <span class="bad">+${d}'</span>` : ""}</span>` : "");
+  return an || ab ? html`<span class="anab">${row("an", an, ran, late)}${row("ab", ab, rab, an ? 0 : late)}</span>` : "";
+}
+
 export function sheet(content, { onClose } = {}) {
   const bg = document.createElement("div"), before = document.activeElement;
   bg.className = "sheet-bg";

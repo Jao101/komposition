@@ -29,3 +29,9 @@ test("applyTimes: neues Datum, Ankunft nach Mitternacht, Halte verschoben", () =
   assert.equal(timeOf("2026-12-19T22:00:00Z"), "23:00"); assert.equal(timeOf(null), "");
   assert.equal(dateOf({ dep: "2026-12-19T23:30:00Z" }), "2026-12-20");
 });
+
+test("Abfahrten der Zwischenhalte: Einstieg nimmt die Abfahrt, Ausstieg die Ankunft, Verschieben nimmt beide mit", () => {
+  const L = [{ n: "A", t: "2026-12-18T08:00:00.000Z" }, { n: "B", t: "2026-12-18T08:10:00.000Z", ab: "2026-12-18T08:12:00.000Z" }, { n: "C", t: "2026-12-18T08:20:00.000Z", ab: "2026-12-18T08:21:00.000Z" }, { n: "D", t: "2026-12-18T08:30:00.000Z", ab: "2026-12-18T08:33:00.000Z" }, { n: "E", t: "2026-12-18T08:40:00.000Z" }];
+  assert.deepEqual(sliceStops(L, "B", "D"), [{ n: "B", t: L[1].ab }, L[2], { n: "D", t: L[3].t }]);
+  const r = applyTimes({ traveled_on: "2026-12-18", dep: L[0].t, stops: L }, { date: "2026-12-18", dep: "10:00", arr: "10:40" }); assert.equal(r.stops[1].ab, "2026-12-18T09:12:00.000Z"); assert.equal("ab" in r.stops[4], false);
+});
