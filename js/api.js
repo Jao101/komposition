@@ -197,12 +197,18 @@ export const harvestRoute = (id) => fn("route", { harvest: 1, ...(id ? { id } : 
  * Verbindungen von A nach B (transport.opendata.ch). datetime: «2026-12-21T08:15» (Schweizer Zeit) oder leer = jetzt; arrival: Zeit ist Ankunft.
  * Gibt die Liste «connections» zurück (mit sections, journey, departure, arrival).
  */
-export async function connections(from, to, datetime = "", arrival = false) {
-  const p = new URLSearchParams({ from, to, limit: "6" });
+export async function connections(from, to, datetime = "", arrival = false, via = "") {
+  const p = new URLSearchParams({ from, to, limit: "6" }); if (via) p.set("via", via);
   const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(datetime || "");
   if (m) { p.set("date", m[1]); p.set("time", m[2]); }
   if (arrival) p.set("isArrivalTime", "1");
   return (await getJSON(API + "connections?" + p, { signal: AbortSignal.timeout(12000) })).connections || [];
+}
+/** Billettpreis einer Verbindung (genau so, wie «connections» sie liefert): { fares: { "2nd": { full, halfFare }, "1st": … } }. Fehler mit retry: später nochmals versuchen. */
+export async function fare(connection) {
+  let r; try { r = await fetch(API + "fare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(connection), signal: AbortSignal.timeout(12000) }); } catch { throw Object.assign(new Error("Netz"), { retry: true }); }
+  if (!r.ok) throw Object.assign(new Error("Preis " + r.status), { retry: r.status === 429 || r.status >= 500 });
+  return r.json();
 }
 
 export { stopsOf } from "./lib/stops.js";

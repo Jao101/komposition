@@ -128,6 +128,11 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
   await page.route("https://transport.opendata.ch/**", (route) => {
     const u = new URL(route.request().url());
     if (u.pathname.endsWith("/stationboard")) (log.board ||= []).push(u.searchParams.getAll("transportations[]").join(","));
+    if (u.pathname.endsWith("/fare")) { // Preis: 10 Franken pro Zug, dazu 1 Franken pro Halt (1. Klasse das 1,7-fache)
+      const c = JSON.parse(route.request().postData()); (log.fare ||= []).push(c); if (log.noFare) return route.fulfill({ status: 404, headers: CORS, body: "{}" });
+      const x = c.sections.reduce((n, s) => n + 10 + s.journey.passList.length, 0), f = (y) => ({ full: y, halfFare: y / 2 });
+      return json(route, { currency: "CHF", product: "Streckenbillett", fares: { "2nd": f(x), "1st": f(x * 1.7) } });
+    }
     if (u.pathname.endsWith("/connections")) { // Verbindungen: aufgezeichnet (Rapperswil → Bern), erste Abfahrt in 20 Minuten
       (log.connHits ||= []).push(u.search);
       const raw = JSON.stringify(FX("conn-rapperswil-bern.json")), d = Date.now() + 20 * 6e4 - Date.parse("2026-12-22T07:44:00+01:00");
@@ -2461,6 +2466,21 @@ await test("Sammelalbum: Letzte Chance mit Liste, Einzelseite und Quelle", async
   const sec = page.locator(".al-last .li", { hasText: "Seconda" }); await sec.scrollIntoViewIfNeeded(); await tick(100); const y = await page.evaluate(() => scrollY); ok(y > 50, "nicht gescrollt"); await sec.click(); await page.waitForSelector(".al-lc"); eq(await page.evaluate(() => scrollY), 0, "neue Seite oben");
   await page.click("[data-back]"); await page.waitForSelector(".al-last"); ok(await page.evaluate(() => scrollY) > 50, "zurück an die alte Stelle"); ok(await page.locator(".al-last details[open]").count(), "Liste bleibt offen"); await page.locator(".al-last .li", { hasText: "Seconda" }).click(); await page.waitForSelector(".al-lc"); const d = await page.textContent(".al-lc"); ok(/S8 Bern–Bätterkinden/.test(d) && /Quelle: rbs\.ch/.test(d), d); await shot(page, "83-letzte-chance-karte");
   await page.goto(BASE + "#/album/sbb-giruno-rabe-501"); await page.waitForSelector(".al-d"); eq(await page.locator(".al-lc").count(), 0); eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise: Preise mit Halbtax, GA, Strecken-Abo und ohne Preis", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.plans = [];
+  const price = (re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector(".pl-p")?.textContent || ""), re.source, { timeout: 5000 });
+  await page.goto(BASE + "#/reise"); await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c");
+  await price(/^CHF \d+\.\d\d$/); const full = +(await page.textContent(".pl-p")).slice(4); await shot(page, "84-preise");
+  await page.click(".pl-abo summary"); await page.check("[data-abo='ht']"); await price(new RegExp("^CHF " + (full / 2).toFixed(2))); ok((await page.textContent(".pl-abo summary")).includes("Halbtax · 2. Klasse"), "Abo-Zeile"); eq(await page.inputValue("#pto"), "Rapperswil SG", "Eingabe bleibt");
+  await page.click("[data-kl='1']"); await price(new RegExp("^CHF " + (full * 0.85).toFixed(2))); await page.click("[data-kl='2']");
+  await shot(page, "84-abos"); await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.setViewportSize({ width: 390, height: 844 });
+  await page.fill("#rafrom", "Rapperswil"); await page.fill("#rato", "Rapperswil"); await page.click("[data-raadd]"); await page.waitForSelector(".pl-ra"); await price(/^im Abo$/); // gleiche Verbindung: alles gedeckt
+  await page.click("[data-radel='0']"); await price(/^CHF/); await page.check("[data-abo='ga']"); await price(/^im Abo$/);
+  await page.reload(); await page.waitForSelector(".pl-abo"); ok((await page.textContent(".pl-abo summary")).includes("GA · 2. Klasse"), "bleibt gespeichert");
+  await page.click(".pl-abo summary"); await page.uncheck("[data-abo='ga']"); log.noFare = true; await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await price(/^Preis unbekannt$/);
+  eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
 });
 
 await browser.close(); server.close();
