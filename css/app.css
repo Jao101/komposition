@@ -458,6 +458,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .banner.bad{background:var(--bad-solid);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700}
 /* Anschlüsse am Ziel (Live-Seite) */
 .lv-conn .right { text-align: right; flex-shrink: 0; }
+.lv-conn .grow.ell .mu:not(.ell) { white-space: normal; }
 .lv-conn .cn-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; display: table; margin: 2px 0 0 auto; }
 .lv-conn .cn-ok .cn-tag { background: var(--ok-bg); color: var(--ok); }
 .lv-conn .cn-knapp .cn-tag { background: var(--warn-bg); color: var(--warn); }
