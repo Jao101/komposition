@@ -80,5 +80,5 @@ test("Vorabend-Push: nur was morgen neu beginnt, an oft gefahrenen Bahnhöfen", 
   const T = [t("a", "Visp", "Zermatt"), t("a", "Zermatt", "Visp"), t("a", "Täsch", "Zermatt"), t("b", "Moutier", "Biel/Bienne"), t("b", "Moutier", "Biel/Bienne"), t("b", "Biel/Bienne", "Moutier")];
   const E = eveningPlan(P, T, at);
   eq(E.map((e) => [e.user_id, e.sx.title]), [["a", "Beschränkter Platz für Reisegepäck"]], "Moutier läuft schon länger: keine Meldung");
-  const m = eveningText(E[0]); assert.match(m.title, /^🚧 Morgen: Beschränkter Platz/); assert.match(m.body, /^Ab 15:30/);
+  const m = eveningText(E[0]); assert.match(m.title, /^Morgen: Beschränkter Platz/); assert.match(m.body, /^Ab 15:30/);
 });

@@ -2012,7 +2012,7 @@ await test("Check-in: Fehlerkarten (kein GPS, Bahnhof nicht gefunden, keine Abfa
   await page.route("https://transport.opendata.ch/**", (r) => r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(new URL(r.request().url()).pathname.endsWith("/stationboard") ? { station: {}, stationboard: [] } : FX("loc-rapperswil.json")) }));
   await page.goto(BASE + "#/"); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector(".ck-err[data-err='none']", { timeout: 15000 });
   ok(await page.isVisible(".ck-err [data-retry]") && await page.isVisible(".ck-err [data-find]"), "Knöpfe fehlen bei «Keine Abfahrten»");
-  await shot(page, "65-fehler-keine-abfahrten");
+  await shot(page, "65-fehler-keine-abfahrten"); ok(/fährt .* nichts\./.test(await page.textContent(".ck-err")), "Satz unvollständig");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2445,6 +2445,13 @@ await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt
   ok(!(await page.isVisible(".tl")), "lange Liste zu"); await page.click(".t-stops summary"); ok(await page.isVisible(".tl"), "aufklappen");
   await page.evaluate(async () => (await import(location.origin + "/js/store.js")).emit()); ok(await page.isVisible(".tl"), "bleibt offen");
   await page.locator(".t-info").scrollIntoViewIfNeeded(); await shot(page, "81-fahrt-unten"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wischen sichtbar", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector(".bd [data-j]"); await tick(400); await shot(page, "82-tafel-schlank");
+  const r = await page.evaluate(() => ({ top: Math.round(document.querySelector(".bd").getBoundingClientRect().top), more: [...document.querySelectorAll(".ck-more>*")].map((e) => { const q = e.getBoundingClientRect(); return [Math.round(q.top), q.right <= innerWidth, q.height >= 44]; }) }));
+  eq(r.more.length, 4); eq(new Set(r.more.map((m) => m[0])).size, 1, "eine Zeile"); ok(r.more.every((m) => m[1] && m[2]), JSON.stringify(r.more)); ok(r.top <= 200, "Tafel erst bei " + r.top);
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); eq(log.errors, []); await ctx.close();
 });
 
 await browser.close(); server.close();

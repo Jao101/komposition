@@ -30,7 +30,7 @@ export function pushPlan(list, trips, now = Date.now(), { fresh = 45 * MIN, befo
 export function pushText({ sx, trip }) {
   const more = sx.consequence || sx.duration || sx.reason || sx.text || "";
   return {
-    title: `⚠ ${sx.title}`,
+    title: sx.title,
     body: trip ? `Betrifft deine Fahrt ${trip.from_station} → ${trip.to_station}.${more ? " " + more : ""}` : `${sx.operator ? sx.operator + ": " : ""}${more || "Details in der App."}`,
     url: trip ? `./#/live/${trip.id}` : "./#/stoerungen",
     tag: `sx-${sx.id}`,
@@ -62,5 +62,5 @@ export function eveningPlan(planned, trips, now = Date.now()) {
 /** Text der Vorabend-Mitteilung. */
 export function eveningText({ sx, at }) {
   const more = sx.consequence || sx.reason || sx.text || "";
-  return { title: `🚧 Morgen: ${sx.title}`, body: `Ab ${hmZ(at)}${sx.operator ? " · " + sx.operator : ""}.${more ? " " + more : ""}`, url: "./#/stoerungen", tag: `sxp-${sx.id}` };
+  return { title: `Morgen: ${sx.title}`, body: `Ab ${hmZ(at)}${sx.operator ? " · " + sx.operator : ""}.${more ? " " + more : ""}`, url: "./#/stoerungen", tag: `sxp-${sx.id}` };
 }
