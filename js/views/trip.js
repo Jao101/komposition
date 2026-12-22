@@ -26,6 +26,8 @@ import { passOf, passStats, upgradeOn, money } from "../lib/passes.js";
 import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
+import { statusUrl } from "../lib/trwl.js";
+import { statusGone, knownGone } from "../traewelling.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -53,6 +55,15 @@ export function tripView(id) {
     try { await unitPrice([x]); } catch { return; }
     const el = main.isConnected && main.querySelector("[data-fare]"); if (el) el.innerHTML = String(fareBox());
   };
+  // Eigene Fahrt, auch bei Träwelling eingecheckt: dorthin wechseln. Dort gelöscht: kein Link.
+  const trwlBox = () => {
+    const x = t(), u = x?.user_id === S.me.id && !knownGone(x.details?.trwl) ? statusUrl(x) : "";
+    return u ? html`<div class="card list"><a class="li tap" href="${u}" target="_blank" rel="noopener" data-trwllink><b class="grow">Bei Träwelling ansehen</b><span class="chev">›</span></a></div>` : "";
+  };
+  const checkTrwl = async (main) => {
+    const x = t(); if (!x || x.user_id !== S.me.id || !statusUrl(x) || !(await statusGone(x.details.trwl))) return;
+    const el = main.isConnected && main.querySelector("[data-trwl]"); if (el) el.innerHTML = String(trwlBox());
+  };
   const page = () => {
     const x = t();
     if (!x) return html`<div class="card">${S.loaded ? emptyBox("Diese Fahrt gibt es nicht oder sie ist privat.") : html`<div class="skel"></div>`}</div>`;
@@ -79,7 +90,7 @@ export function tripView(id) {
       ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
       ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
-      <div data-fare>${fareBox()}</div>
+      <div data-fare>${fareBox()}</div><div data-trwl>${trwlBox()}</div>
       ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${i ? anAb(s.t, i < stops.length - 1 ? s.ab : null, s.z) : anAb(null, s.t, s.z)}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
       <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
         <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
@@ -105,13 +116,13 @@ export function tripView(id) {
     refresh(main) { // Karte behalten, nur den Rest neu zeichnen
       const old = main.querySelector("#tmap"); main.innerHTML = String(page());
       const el = main.querySelector("#tmap"); if (old && el && map) { el.replaceWith(old); drawMap(main); } else drawMap(main);
-      const x = t(); if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); calcFare(main); // Fahrt kann erst nach dem Laden da sein (Seite direkt geöffnet)
+      const x = t(); if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); calcFare(main); checkTrwl(main); // Fahrt kann erst nach dem Laden da sein (Seite direkt geöffnet)
     },
     mount(main) {
       main.addEventListener("toggle", (e) => { if (e.target.matches?.(".t-stops")) stopsOpen = e.target.open; }, true);
       drawMap(main);
       const x = t();
-      if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); calcFare(main);
+      if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); calcFare(main); checkTrwl(main);
       if (location.hash.endsWith("#k")) main.querySelector("#k")?.scrollIntoView();
       let ed = null; try { ed = sessionStorage.getItem("komp-edit"); sessionStorage.removeItem("komp-edit"); } catch { /* privat */ }
       if (x && ed && +ed === x.id && x.user_id === S.me.id) { edit(x); const to = document.querySelector(".sheet [name=to]"); to?.focus(); to?.select(); } // «Weitergefahren?»: gleich das Ziel ändern

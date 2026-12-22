@@ -263,3 +263,6 @@ export function wrongStations(trips, statuses, maxKm = 5) {
   }
   return out;
 }
+
+/** Adresse des verknüpften Check-ins bei Träwelling, "" ohne gültige Nummer. */
+export const statusUrl = (t) => (/^\d+$/.test(String(t?.details?.trwl ?? "")) ? `https://traewelling.de/status/${t.details.trwl}` : "");
