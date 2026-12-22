@@ -461,7 +461,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-conn .cn-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; display: table; margin: 2px 0 0 auto; }
 .lv-conn .cn-ok .cn-tag { background: var(--ok-bg); color: var(--ok); }
 .lv-conn .cn-knapp .cn-tag { background: var(--warn-bg); color: var(--warn); }
-.lv-conn .cn-weg { opacity: .55; }
 .lv-conn .cn-weg .cn-tag { background: var(--bad-bg); color: var(--bad); }
 /* Wagenreihung (Live-Seite) */
 .lv-fzbig { font-size: 20px; margin-bottom: 8px; }
