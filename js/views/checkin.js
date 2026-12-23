@@ -249,7 +249,7 @@ export function checkinView(preStation, opts = {}) {
   function chooseJourney(j) {
     if (j.at && ck.st && j.at.id !== ck.st.id) { ck.boardSt = ck.st; ck.st = j.at; } // Abfahrt an einem anderen Halt der Nähe-Tafel
     ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0; ck.ser = null; ck.nrOpen = null;
-    startLookup(j);
+    startLookup(j); if (ck.f) for (const k of ["d-wagon", "d-seat", "d-class", "d-ticket"]) delete ck.f[k]; // gilt nur für den alten Zug
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
     else if (!j.tr && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
     go("exit");
@@ -324,7 +324,8 @@ export function checkinView(preStation, opts = {}) {
     try {
       // Betreiber unbekannt (OJP liefert ihn oft nicht): nacheinander die grossen Normalspur-EVU probieren
       let r = null, err = null;
-      for (const evu of known ? [known] : ["SBBP", "BLSP", "SOB", "THURBO"]) {
+      // SOB: Einige Züge laufen dort unter der SBB, darum danach auch dort fragen
+      for (const evu of known === "SOB" ? ["SOB", "SBBP"] : known ? [known] : ["SBBP", "BLSP", "SOB", "THURBO"]) {
         try { r = await formation({ evu, date, train: no }); err = null; } catch (e) { err = e; r = null; }
         if (seq !== lookupSeq) return;
         if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
@@ -366,6 +367,7 @@ export function checkinView(preStation, opts = {}) {
     ck.wpos = pos;
     const w = el("#d-wagon"); if (w) w.value = c.nr || "";
     const k = el("#d-class"); if (k && (c.cls === "1" || c.cls === "2")) k.value = `${c.cls}. Klasse`;
+    remember(w); remember(k);
     if (c.unit && ck.units.includes(c.unit)) ck.picked = new Set([c.unit]);
     fillVehicles();
   }
@@ -462,7 +464,7 @@ export function checkinView(preStation, opts = {}) {
           row.details = { ...row.details, tr: { ...row.details?.tr, trip: j.trTrip } };
         }
       }
-      const r = await insertTrip(row, g("d-price")), plan = ck.plan;
+      const r = await insertTrip(row, g("d-price"), toTrwl), plan = ck.plan;
       let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
       if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
@@ -489,13 +491,22 @@ export function checkinView(preStation, opts = {}) {
     if (ck.step === "board" && !ck.st && !ck.locating) ck.step = "start";
     const keep = document.activeElement?.id, val = document.activeElement?.value;
     main.innerHTML = String({ start, board, exit: exitStep, confirm }[ck.step]());
-    if (ck.step === "confirm") { fillVehicles(); fillTickets(true); }
+    if (ck.step === "confirm") { fillVehicles(); refill(); fillTickets(!ck.f?.["d-ticket"]); }
     if (ck.step === "start") bindSearch();
     if (keep && el("#" + keep) && ["xq", "q"].includes(keep)) { const i = el("#" + keep); i.focus(); i.setSelectionRange(val.length, val.length); }
     else if (desk()) { // PC: gleich lostippen bzw. mit Enter/Pfeiltasten weiter
       if (ck.step === "start") el("#q")?.focus();
       else if (ck.step === "exit") el("#xq")?.focus();
       else if (ck.step === "board") el("[data-j]")?.focus({ preventScroll: true });
+    }
+  }
+  // Eingetipptes beim Bestätigen merken (auch Notiz und Schalter): Wer nochmals zurückgeht, verliert nichts
+  function remember(t) { if (ck.step === "confirm" && /^d-/.test(t?.id || "") && t.id !== "d-ticket-s") (ck.f ||= {})[t.id] = t.type === "checkbox" ? t.checked : t.value; }
+  function refill() {
+    for (const [id, v] of Object.entries(ck.f || {})) {
+      const i = el("#" + id); if (!i) continue;
+      if (id === "d-ticket") setTicket(v); else if (i.type === "checkbox") i.checked = v; else i.value = v;
+      if (v && i.closest("#more")) el("#more").open = true;
     }
   }
   const desk = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -642,7 +653,7 @@ export function checkinView(preStation, opts = {}) {
       m.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
-        if (d.tkset !== undefined) { setTicket(d.tkset, suggested(rideNow()).find((x) => x.p.name === d.tkset)?.p.class); fillTickets(); }
+        if (d.tkset !== undefined) { setTicket(d.tkset, suggested(rideNow()).find((x) => x.p.name === d.tkset)?.p.class); remember(el("#d-ticket")); fillTickets(); }
         else if (d.tknew !== undefined) editPass(null, { day: rideNow().traveled_on, done: (p) => { if (el("#tkbox") && suggested(rideNow()).some((x) => x.p.id === p.id)) setTicket(p.name, p.class); fillTickets(); } });
         else if (d.gps !== undefined) locate(false);
         else if (d.find !== undefined || d.change !== undefined) toSearch();
@@ -681,9 +692,9 @@ export function checkinView(preStation, opts = {}) {
         else if (d.send !== undefined) send(b);
       });
       m.addEventListener("toggle", (e) => { if (e.target.id === "nrfix") ck.nrOpen = e.target.open; }, true);
-      m.addEventListener("input", (e) => { if (e.target.id === "qto") { ck.to = e.target.value.trim(); ck.late = true; } if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
+      m.addEventListener("input", (e) => { remember(e.target); if (e.target.id === "qto") { ck.to = e.target.value.trim(); ck.late = true; } if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
       m.addEventListener("change", (e) => {
-        if (e.target.id === "d-ticket-s" || e.target.id === "d-ticket") setTimeout(() => fillTickets());
+        remember(e.target); if (e.target.id === "d-ticket-s" || e.target.id === "d-ticket") setTimeout(() => { remember(el("#d-ticket")); fillTickets(); });
         const id = e.target.id;
         if (id === "qdate" || id === "qtime") { ck.when = joinWhen(el("#qdate").value, el("#qtime").value); ck.late = ck.whenOpen = true; } // Nachtragen: Zeitwahl auf der Tafel offen
         if (id === "fl-ser") { ck.picked = new Set(typedNrs()); ck.ser = e.target.value; ck.nrOpen = true; fillVehicles(); }

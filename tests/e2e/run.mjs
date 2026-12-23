@@ -2343,6 +2343,74 @@ const toConfirm = async (page, i = 1) => { // Check-in bis «Bestätigen»
 };
 const queued = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("komposition-queue-v1") || "[]").length);
 
+await test("Ohne Netz eingecheckt: wird später auch zu Träwelling geschickt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const got = [];
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, J = (b, s = 200) => jsonX(r, b, s); if (q.method() === "OPTIONS") return J({}, 204);
+    const row = log.posts.filter((x) => x[0] === "trips").at(-1)?.[1];
+    if (p.endsWith("/statuses")) return J({ data: [], links: { next: null } });
+    if (p.endsWith("/nearby")) return J({ data: { id: 11, name: "Rapperswil" } });
+    if (p.endsWith("/departures")) return J({ data: [{ tripId: "t1", line: { name: "x", fahrtNr: row.train }, plannedWhen: row.dep, when: row.dep }] });
+    if (p.endsWith("/trains/trip")) { const h = (id, s, a, d) => ({ station: { id, name: s.n, latitude: s.c[0], longitude: s.c[1] }, arrivalPlanned: a, departurePlanned: d }); return J({ data: { stopovers: [h(1, row.stops[0], null, row.dep), h(2, row.stops.at(-1), row.arr, null)] } }); }
+    if (p.endsWith("/checkin")) { got.push(1); return J({ data: { status: { id: 903 } } }, 201); }
+    return J({}, 404);
+  });
+  log.failNet = true; await toConfirm(page); await page.click("[data-send]"); await page.waitForSelector(".banner.pend"); eq([await queued(page), got.length], [1, 0]); log.failNet = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => localStorage.getItem("komposition-queue-v1") === "[]" && localStorage.getItem("komposition-trwl-wait") === null, null, { timeout: 8000 });
+  eq(got.length, 1, "bei Träwelling"); ok(log.posts.some((x) => x[0] === "trips-patch" && x[1].details?.trwl === 903), "Nummer gespeichert"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in: Notiz und Schalter bleiben beim Zurückgehen", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); await toConfirm(page);
+  await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz"); await page.fill("#d-seat", "42"); await page.check("#d-priv");
+  await page.goBack(); await page.waitForSelector("#xq"); await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]");
+  eq([await page.inputValue("#d-note"), await page.inputValue("#d-seat"), await page.isChecked("#d-priv"), await page.isVisible("#d-note")], ["Fensterplatz", "42", true, true]);
+  await page.goBack(); await page.waitForSelector("#xq"); await page.goBack(); await page.waitForSelector("[data-j]"); await page.locator("[data-j]:not(.gone)").nth(2).click(); await page.waitForSelector("[data-x]"); await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]");
+  eq([await page.inputValue("#d-note"), await page.inputValue("#d-seat")], ["Fensterplatz", ""], "anderer Zug: Platz gilt nicht mehr");
+  await page.click("[data-send]"); await tick(600); const b = log.posts.find((x) => x[0] === "trips")[1]; eq([b.note, b.is_private], ["Fensterplatz", true]);
+  await page.evaluate(() => (location.hash = "#/")); await tick(200); await toConfirm(page, 3); eq(await page.inputValue("#d-note"), "", "neue Fahrt beginnt leer"); eq(log.errors, []); await ctx.close();
+});
+
+await test("SOB: ohne Angaben dort fragt die App bei der SBB", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const evu = [];
+  await page.route(SBX + "/functions/v1/formation**", (r) => { if (r.request().method() === "OPTIONS") return r.fallback(); const e = new URL(r.request().url()).searchParams.get("evu"); evu.push(e); return e === "SOB" ? jsonX(r, { error: "upstream", status: 400 }, 502) : r.fallback(); });
+  await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-j]"); await page.waitForTimeout(300);
+  const n = await page.locator("[data-j]").count(); for (let i = 0; i < n && !evu.includes("SOB"); i++) { evu.length = 0; await page.locator("[data-j]").nth(i).click(); await page.waitForSelector("[data-x]"); await tick(500); if (!evu.includes("SOB")) { await page.goBack(); await page.waitForSelector("[data-j]"); } }
+  eq(evu, ["SOB", "SBBP"]); await page.locator("[data-x]").last().click(); await page.waitForSelector("#veh [data-u]"); await ctx.close();
+});
+
+await test("Start lädt nur das Nötige, übrige Seiten kommen nach", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const js = []; page.on("request", (r) => { const p = new URL(r.url()).pathname; if (p.includes("/js/")) js.push(p); });
+  await page.goto(BASE); await page.waitForSelector(".trip"); ok(!js.some((p) => /views\/(checkin|settings|map|review)\.js/.test(p)), "zu viel am Start: " + js.filter((p) => p.includes("views/")));
+  await page.waitForFunction(() => performance.getEntriesByType("resource").some((x) => x.name.endsWith("views/privacy.js")), null, { timeout: 15000 });
+  for (const h of ["#/checkin", "#/ich", "#/kosten", "#/karte", "#/fahrzeuge", "#/einstellungen", "#/datenschutz"]) { await page.evaluate((x) => (location.hash = x), h); await page.waitForFunction((x) => location.hash === x && document.querySelector("main")?.children.length, h); }
+  eq(await page.innerText("header.top h1"), "Datenschutz"); await shot(page, "95-datenschutz"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Seite lässt sich nicht laden: Meldung, nochmals versuchen geht", async () => {
+  const { ctx, page } = await setup(browser, { geo: false }); let bad = true;
+  await page.route("**/js/views/costs.js", (r) => (bad ? r.abort("failed") : r.fallback()));
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.evaluate(() => (location.hash = "#/kosten"));
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nicht laden")); ok(await page.locator(".trip").count(), "alte Seite bleibt");
+  bad = false; await page.click("#toast button"); await page.waitForFunction(() => /Kosten/.test(document.querySelector("header.top h1").textContent)); await ctx.close();
+});
+
+await test("Konto löschen: nur mit dem eigenen Namen, danach alles weg vom Gerät", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const rpc = []; let fail = true;
+  await page.route(SBX + "/rest/v1/rpc/delete_my_account", (r) => { if (r.request().method() === "OPTIONS") return r.fallback(); rpc.push(1); return fail ? jsonX(r, { message: "x" }, 500) : r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }); });
+  await page.route(SBX + "/storage/v1/**", (r) => (r.request().method() === "OPTIONS" ? r.fallback() : jsonX(r, [])));
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-delacc]"); await shot(page, "96-konto"); await page.click("[data-delacc]"); await page.waitForSelector("#delname");
+  await page.fill("#delname", "Jemand"); ok(await page.isDisabled(".sheet .danger"), "falscher Name"); await page.fill("#delname", "dilan"); await shot(page, "97-loeschen"); await page.click(".sheet .danger");
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("liess sich nicht löschen")); ok(await page.evaluate(() => !!localStorage.getItem("komposition-name")), "bei Fehler bleibt alles");
+  fail = false; await page.evaluate(() => addEventListener("pagehide", () => { sessionStorage.setItem("rest", "rest:" + Object.keys(localStorage).filter((k) => /^komp|auth-token/.test(k)).join()); }));
+  await page.addInitScript(() => localStorage.removeItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token")); // der Testrahmen meldet sonst beim Neuladen wieder an
+  await page.click(".sheet .danger"); await page.waitForSelector("[data-privacy]", { timeout: 10000 });
+  eq([rpc.length, await page.evaluate(() => sessionStorage.getItem("rest"))], [2, "rest:"]);
+  await page.click("[data-privacy]"); ok((await page.innerText(".sheet")).includes("Wer was sieht")); await ctx.close();
+});
+
 await test("Start: alles nur einmal laden", async () => {
   const { ctx, page } = await setup(browser); const n = {};
   page.on("request", (r) => { const u = new URL(r.url()); if (r.method() === "GET" && u.pathname.startsWith("/rest/v1/")) n[u.pathname.slice(9)] = (n[u.pathname.slice(9)] || 0) + 1; });

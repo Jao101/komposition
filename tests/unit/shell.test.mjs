@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { shellVersion } from "../../scripts/sw-version.mjs";
 
 test("Service-Worker-Liste enthält genau die vorhandenen js-Dateien", () => {
@@ -12,13 +13,16 @@ test("Service-Worker-Liste enthält genau die vorhandenen js-Dateien", () => {
   assert.deepEqual(js.filter((f) => !list.includes(f)), [], "js-Datei nicht in der Offline-Liste");
 });
 
-test("index.html lädt alle js-Dateien vor (modulepreload)", () => {
+test("index.html lädt genau die js-Dateien vor, die der Start braucht (modulepreload)", () => {
   const html = fs.readFileSync("index.html", "utf8");
   const pre = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
-  const js = [];
-  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = d + "/" + e.name; e.isDirectory() ? walk(p) : p.endsWith(".js") && js.push(p); } })("js");
-  assert.deepEqual(js.filter((f) => !pre.includes(f)), [], "js-Datei fehlt als modulepreload");
-  assert.deepEqual(pre.filter((f) => !fs.existsSync(f)), [], "modulepreload auf fehlende Datei");
+  const need = new Set();
+  (function walk(f) { // feste Importe ab main.js; import("…") lädt erst später
+    if (need.has(f)) return; need.add(f);
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/^(?:import|export)[^"\n]*?"(\.[^"]+)"/gm)) walk(path.posix.join(path.posix.dirname(f), m[1]));
+  })("js/main.js");
+  assert.deepEqual([...need].filter((f) => !pre.includes(f)), [], "Datei fehlt als modulepreload");
+  assert.deepEqual(pre.filter((f) => !need.has(f)), [], "Datei braucht der Start nicht");
 });
 
 test("sw.js kennt die aktuelle Version der App-Hülle (sonst bekommt niemand das Update)", () => {
