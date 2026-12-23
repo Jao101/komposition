@@ -72,6 +72,10 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     if (p.startsWith("/functions/v1/formation") && log.fz) { (log.fzHits ||= []).push(u.search); return json(route, log.fz); }
     if (p.startsWith("/functions/v1/formation")) return json(route, { formationsAtScheduledStops: [{ formation: { vehicles: [{ evn: "948505020152" }, { evn: "948505020040" }, { evn: "508520733014" }, { evn: "508520733022" }] } }] });
     if (p.startsWith("/functions/v1/push")) { (log.push ||= []).push(u.searchParams.get("key") ? "key" : u.searchParams.get("event") + ":" + u.searchParams.get("id")); return json(route, u.searchParams.get("key") ? { key: log.pushKey ?? null } : { sent: 1 }); }
+    if (p === "/rest/v1/push_subscriptions" && log.pushRow) { // Gerät ist angemeldet
+      if (m === "PATCH") { if (log.pushFail) return route.abort(); log.pushRow = JSON.parse(req.postData()); return json(route, [log.pushRow]); }
+      return json(route, log.pushRow);
+    }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
     if (p.startsWith("/functions/v1/trains")) { (log.trainHits ||= []).push(1); return log.trainRt ? json(route, log.trainRt) : json(route, { error: "OTD_GTFSRT_KEY_missing" }, 503); }
     if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); const L = typeof log.ojpLive === "function" ? log.ojpLive(u.searchParams.get("journey")) : log.ojpLive; return L ? json(route, L) : json(route, { error: "no_calls" }, 502); }
@@ -1723,6 +1727,16 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
   for (let i = 0; i < 30 && !(log.push || []).some((x) => x.startsWith("like:")); i++) await page.waitForTimeout(100);
   ok((log.push || []).includes("like:3"), "Like nicht gemeldet: " + JSON.stringify(log.push));
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Mitteilungen: Schalter speichert; ohne Netz springt er zurück", async () => {
+  const { ctx, page, log } = await setup(browser); log.pushRow = { prefs: { social: false } };
+  await page.addInitScript(() => { const sub = { endpoint: "https://push.test/1" }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); });
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 3);
+  const sx = page.locator("[data-pp=stoerung]"), toast = (t) => page.waitForFunction((x) => document.body.innerText.includes(x), t);
+  await sx.click(); await toast("Gespeichert"); eq(await sx.isChecked(), false); eq(log.pushRow, { prefs: { social: false, sx: false } });
+  log.pushFail = true; await sx.click(); await toast("Nicht gespeichert"); eq(await sx.isChecked(), false, "springt zurück"); ok(await sx.isEnabled()); eq(log.pushRow.prefs.sx, false);
+  log.pushFail = false; await sx.click(); await page.waitForFunction(() => document.querySelector("[data-pp=stoerung]").checked && !document.querySelector("[data-pp=stoerung]").disabled); eq(log.pushRow, { prefs: { social: false, sx: true } }); await ctx.close();
 });
 
 await test("Speichern fragt nach: Zeiten überschneiden sich, Nummer unvollständig", async () => {

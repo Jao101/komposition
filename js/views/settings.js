@@ -106,8 +106,12 @@ export function settingsView() {
       pushBody();
       main.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-pp]")) return;
-        pushPrefs = setGroup(pushPrefs, e.target.dataset.pp, e.target.checked);
-        await setPushPrefs(pushPrefs); toast("Gespeichert");
+        const box = e.target, all = [...main.querySelectorAll("[data-pp]")], next = setGroup(pushPrefs, box.dataset.pp, box.checked);
+        all.forEach((x) => { x.disabled = true; }); // eins nach dem anderen
+        const ok = await setPushPrefs(next);
+        if (ok) pushPrefs = next; else box.checked = !box.checked;
+        all.forEach((x) => { x.disabled = false; });
+        toast(ok ? "Gespeichert" : "Nicht gespeichert, kein Netz?");
       });
       main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
