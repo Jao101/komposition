@@ -6,7 +6,7 @@ import { notify } from "./push.js";
 import { kvGet, kvSet, kvDel } from "./lib/kv.js";
 
 const listeners = new Set();
-export const S = { plans: [], plansOk: false, passes: [], passesOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], events: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
+export const S = { plans: [], plansOk: false, passes: [], passesOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
 export const on = (f) => (listeners.add(f), () => listeners.delete(f));
 export const emit = () => listeners.forEach((f) => f());
 
@@ -62,7 +62,7 @@ async function doLoad() {
     if (!(await hasSession(6e4))) throw new Error("network: Anmeldung nicht erneuert");
     if (gone()) return;
     const side = Promise.all([
-      fetchAll("likes", { order: [["trip_id"], ["user_id"]] }), fetchAll("comments"), fetchAll("events", { order: [["starts_on", true], ["id", true]] }), fetchAll("trip_prices", { order: [["trip_id"]] }),
+      fetchAll("likes", { order: [["trip_id"], ["user_id"]] }), fetchAll("comments"), fetchAll("trip_prices", { order: [["trip_id"]] }),
       import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { S.profilesOk = false; }),
       import("./follows.js").then((m) => m.loadFollows()).catch(() => { S.followsOk = false; }),
       import("./plans.js").then((m) => m.loadPlans(true)).catch(() => { /* Reisen sind optional */ }),
@@ -87,17 +87,17 @@ async function doLoad() {
         trips = await fetchAllTrips();
       }
     } else trips = await fetchAllTrips();
-    const [likes, comments, events, prices] = await side;
+    const [likes, comments, prices] = await side;
     if (gone()) return;
     // Nur neu zeichnen und speichern, wenn sich etwas geändert hat (die App gleicht alle 2 Minuten ab)
-    const now = JSON.stringify([me, likes, comments, events, prices, S.profiles, S.follows, S.plans, S.passes]);
+    const now = JSON.stringify([me, likes, comments, prices, S.profiles, S.follows, S.plans, S.passes]);
     if (!fresh && now === sig && S.loaded && !S.offline) return;
     sig = now;
     S.syncAt = lastStamp(trips);
-    S.trips = byTime(prepare(trips, prices)); Object.assign(S, { likes, comments, events });
+    S.trips = byTime(prepare(trips, prices)); Object.assign(S, { likes, comments });
     S.loaded = true; S.partial = false; S.offline = false;
     // Offline-Speicher (Linien kompakt); erst danach den alten Platz in localStorage räumen
-    kvSet(CACHE, { uid: me, likes, comments, events, trips: packTrips(S.trips), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
+    kvSet(CACHE, { uid: me, likes, comments, trips: packTrips(S.trips), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
   } catch (err) {
     if (gone()) return;
     S.offline = !navigator.onLine || /fetch|network/i.test(String(err?.message));
@@ -110,7 +110,7 @@ async function doLoad() {
 export async function cached() {
   const me = S.me?.id, c = (await kvGet(CACHE)) || jget(CACHE, null);
   if (!c || c.uid !== me || S.me?.id !== me || S.loaded) return;
-  Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, events: c.events, loaded: true });
+  Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
 }
 /** Beim allerersten Start fehlen kurz die älteren Fahrten: warten, bis alle da sind (für Export, Import und Abgleich). */
 export const allTrips = async () => { while (S.partial && navigator.onLine) await load(); };

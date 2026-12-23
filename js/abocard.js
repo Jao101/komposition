@@ -1,4 +1,4 @@
-// Karte «Meine Abos» (Seite «Ich» und «Reise planen»): Klasse, GA, Halbtax, GA Night, Strecken-Abos.
+// Karte «Meine Abos» (Seite «Abos und Kosten» und «Reise planen»): Klasse, GA, Halbtax, GA Night, Strecken-Abos.
 import { html, debounce } from "./lib/util.js";
 import { hasAbo, aboText } from "./lib/fares.js";
 import { myAbos, saveAbos, routeAbo } from "./fares.js";
@@ -38,6 +38,7 @@ export function bindAbos(main, changed) {
   main.addEventListener("toggle", (e) => { if (e.target.classList?.contains("pl-abo")) st.open = e.target.open; }, true);
   main.addEventListener("change", (e) => { const k = e.target.dataset?.abo; if (k) set((a) => { a[k] = e.target.checked; }); });
   main.addEventListener("input", (e) => { if (e.target.closest?.(".pl-raf")) fill(e.target.value.trim()); });
+  main.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^ra(from|to|via)$/.test(e.target.id) && !st.busy) { e.preventDefault(); addRoute(); } });
   main.addEventListener("click", (e) => {
     const d = e.target.closest("button")?.dataset; if (!d) return;
     if (d.kl) set((a) => { a.kl = d.kl; }); else if (d.radel) set((a) => a.routes.splice(+d.radel, 1)); else if (d.raadd !== undefined) addRoute();

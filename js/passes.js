@@ -44,7 +44,7 @@ export async function saveTickets(ids, ticket, cls) {
 
 const fahrten = (n) => `${n} ${n === 1 ? "Fahrt" : "Fahrten"}`;
 const when = (p) => (p.starts_on === p.ends_on ? dateDe(p.starts_on) : `${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}`);
-/** Karte «Meine Billette und Pässe» auf der Seite «Ich» */
+/** Karte «Meine Billette und Pässe» auf der Seite «Abos und Kosten» */
 export function passCard() {
   if (!S.passesOk) return "";
   const T = mine(), all = myPasses(), P = all.filter((p) => p.kind === "pass").reverse(), o = openPass(T, all);

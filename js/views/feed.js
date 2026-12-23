@@ -1,23 +1,21 @@
 import { pct } from "../lib/netz.js";
 import { netRanking } from "../netz.js";
-import { sb } from "../api.js";
-import { S, load, mine } from "../store.js";
+import { S, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
-import { avatar, emptyBox, sheet, toast, confirmSheet, lineBadge, icon, ic } from "../ui.js";
-import { dateDe, hm, num, arrTz, lineNo } from "../lib/format.js";
+import { avatar, emptyBox, lineBadge, icon, ic } from "../ui.js";
+import { hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { inviteFriend } from "../profiles.js";
-import { isActive, delayOf, progressOf, refreshDelay, saveRealDelay } from "../live.js";
+import { isActive, progressOf, refreshDelay, saveRealDelay } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 import { planCard } from "./plan.js";
 import { exitCard } from "./exitcard.js";
-import { reviewYear } from "../lib/review.js";
 
-let tab = "feed", scope = "alle", eventFilter = null, period = 30, shown = 20;
+let tab = "feed", scope = "alle", period = 30, shown = 20;
 
 // ---- Live: eigene Fahrt und wer gerade unterwegs ist (aktualisiert sich alle 10 s selbst) ----
 let locs = [], locsAt = 0, kick = () => {};
@@ -90,22 +88,11 @@ function feedList() {
   let T = S.trips;
   if (scope === "meine") T = mine();
   if (scope === "folge" && S.followsOk) { const f = followingIds(); T = T.filter((t) => t.user_id === S.me.id || f.has(t.user_id)); }
-  if (eventFilter) T = T.filter((t) => t.event_id === eventFilter);
-  const ev = eventFilter && S.events.find((e) => e.id === eventFilter);
-  return html`${ev ? html`<div class="banner" style="margin:0 0 12px;display:flex">${ev.name}<a class="right" data-clear-ev href="#/" style="text-decoration:underline">Filter löschen</a></div>` : ""}
-    <div class="f-scope" role="group" aria-label="Welche Fahrten"><button class="${scope === "alle" ? "on" : ""}" aria-pressed="${String(scope === "alle")}" data-scope="alle">Alle</button><button class="${scope === "meine" ? "on" : ""}" aria-pressed="${String(scope === "meine")}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="${scope === "folge" ? "on" : ""}" aria-pressed="${String(scope === "folge")}" data-scope="folge">Folge ich</button>` : ""}</div>
+  return html`<div class="f-scope" role="group" aria-label="Welche Fahrten"><button class="${scope === "alle" ? "on" : ""}" aria-pressed="${String(scope === "alle")}" data-scope="alle">Alle</button><button class="${scope === "meine" ? "on" : ""}" aria-pressed="${String(scope === "meine")}" data-scope="meine">Nur meine</button>${S.followsOk ? html`<button class="${scope === "folge" ? "on" : ""}" aria-pressed="${String(scope === "folge")}" data-scope="folge">Folge ich</button>` : ""}</div>
     ${scope === "folge" && S.loaded && !followingIds().size ? html`<div class="card" style="margin-bottom:12px">${emptyBox(html`<b class="e-t">Du folgst noch niemandem</b>Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.<br><a class="btn sm" style="margin-top:14px" href="#/rangliste">Zur Rangliste</a>`)}</div>` : ""}
     ${!S.loaded ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
       T.length ? feedCards(T) :
         html`<div class="card">${emptyBox(html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><button class="btn s sm" style="margin-top:10px" data-invitef>Kollegen einladen</button><br><a class="mu" style="display:inline-block;margin-top:12px;text-decoration:underline" href="#/umzug">Fahrten von Träwelling oder Viaduct übernehmen</a>`)}</div>`}`;
-}
-
-// Im Dezember und Januar: Hinweis auf den eigenen Jahresrückblick (wegklickbar)
-const RVNO = "komposition-rv-no-";
-function reviewBanner() {
-  const y = reviewYear();
-  if (!y || !S.loaded || localStorage.getItem(RVNO + y) || !mine().some((t) => t.traveled_on.startsWith(y))) return "";
-  return html`<div class="rv-banner"><a class="f-row" href="#/rueckblick/${y}">${icon.cal}<span class="grow">Dein Jahr ${y}</span></a><button class="x-btn" data-rvno="${y}" aria-label="Hinweis ausblenden">${icon.x}</button></div>`;
 }
 
 // Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
@@ -140,14 +127,6 @@ function rankList() {
     <p class="mu">Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.</p>`;
 }
 
-function eventList() {
-  return html`<div class="card list">${S.events.length ? S.events.map((x) => {
-    const T = S.trips.filter((t) => t.event_id === x.id);
-    return html`<button class="li tap" data-ev="${x.id}"><div class="grow"><b>${x.name}</b><div class="mu">${dateDe(x.starts_on)} – ${dateDe(x.ends_on)} · ${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"}${T.length ? " · " + uniq(T.map((t) => t.rider)).join(", ") : ""}</div></div>${x.user_id === S.me.id ? html`<span data-evdel="${x.id}" class="x-btn" role="button" aria-label="Anlass löschen">${icon.x}</span>` : ""}</button>`;
-  }) : emptyBox("Noch keine Anlässe.")}</div>
-  <button class="btn" data-newev style="margin-top:12px">Neuer Anlass</button>`;
-}
-
 // Rechte Spalte (nur auf dem PC sichtbar): laufende Fahrt, meine letzten 7 Tage, Rangliste kurz
 function sideBlock() {
   const wk = mine().filter((t) => +new Date(t.traveled_on) >= Date.now() - 7 * 864e5);
@@ -157,13 +136,13 @@ function sideBlock() {
     <div class="card"><h3>Rangliste · 30 Tage</h3>${R.length ? R.map((x, i) => html`<a class="rank" href="#/profil/${x.id}"><span style="width:24px">${i + 1 + "."}</span>${avatar(x.r, "", x.id)}<b class="grow ell">${x.r}</b><b>${x.p} P.</b></a>`) : html`<div class="mu">Noch keine Fahrten.</div>`}<a class="mu" href="#/rangliste">Ganze Rangliste →</a></div>`;
 }
 
-const TAB_HASH = { feed: "#/", rang: "#/rangliste", ev: "#/events" };
+const TAB_HASH = { feed: "#/", rang: "#/rangliste" };
 
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div><div class="card f-top">${sxBlock()}${reviewBanner()}</div><div>${feedList()}</div>` : tab === "rang" ? rankList() : eventList();
-  const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"], ["ev", "Anlässe"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div><div class="card f-top">${sxBlock()}</div><div>${feedList()}</div>` : rankList();
+  const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   const calcNet = async (main) => {
     if (tab !== "rang" || period !== "netz") return;
@@ -171,28 +150,19 @@ export function feedView(initial = "feed") {
     if (main.isConnected && tab === "rang" && period === "netz" && main.querySelector("[data-period]")) main.innerHTML = String(page());
   };
   return {
-    title: { feed: "Feed", rang: "Rangliste", ev: "Anlässe" }[initial], html: () => page(),
+    title: { feed: "Feed", rang: "Rangliste" }[initial], html: () => page(),
     refresh(main) { main.innerHTML = String(page()); kick(); calcNet(main); }, // neue Daten: Live-Teil gleich nachladen
     mount(main) {
       bindCards(main); calcNet(main);
       const redraw = () => { main.innerHTML = String(page()); };
       main.addEventListener("click", async (e) => {
         if (e.target.closest("[data-invitef]")) return inviteFriend();
-        const t = e.target.closest("button,[data-clear-ev]");
+        const t = e.target.closest("button");
         if (!t) return;
         if (t.dataset.tab) { location.hash = TAB_HASH[t.dataset.tab]; }
-        else if (t.dataset.rvno) { localStorage.setItem(RVNO + t.dataset.rvno, "1"); redraw(); }
         else if (t.dataset.scope) { scope = t.dataset.scope; redraw(); }
         else if (t.dataset.more !== undefined) { shown += 20; redraw(); }
         else if (t.dataset.period) { period = t.dataset.period === "netz" ? "netz" : +t.dataset.period; redraw(); calcNet(main); }
-        else if (t.dataset.clearEv !== undefined) { e.preventDefault(); eventFilter = null; redraw(); }
-        else if (e.target.closest("[data-evdel]")) {
-          e.stopPropagation(); const id = +e.target.closest("[data-evdel]").dataset.evdel;
-          if (await confirmSheet("Anlass löschen?", "Die Fahrten bleiben erhalten, verlieren aber die Zuordnung.", "Löschen")) {
-            const { error } = await sb.from("events").delete().eq("id", id); if (error) toast(error.message); await load();
-          }
-        } else if (t.dataset.ev) { eventFilter = +t.dataset.ev; scope = "alle"; if (location.hash === "#/" || location.hash === "") { tab = "feed"; redraw(); } else location.hash = "#/"; }
-        else if (t.dataset.newev !== undefined) newEvent();
       });
       // Live-Teil alle 2 s neu rechnen (ohne die ganze Seite neu aufzubauen), alle 10 s Verspätung und Standorte nachladen
       const liveTick = async () => {
@@ -226,20 +196,5 @@ export function feedView(initial = "feed") {
       const off = onOwnPos(() => { if (Date.now() - paintAt > 2e3) paintLive(); }); // eigener GPS-Punkt: bald neu zeichnen
       return () => { clearInterval(iv); clearInterval(iv2); clearInterval(iv3); off(); kick = () => {}; };
     },
-  };
-}
-
-
-function newEvent() {
-  const today = new Date().toLocaleDateString("sv");
-  const s = sheet(html`<h3>Neuer Anlass</h3><form><label class="f">Name</label><input name="n" maxlength="100" placeholder="z. B. Lehrlingsausflug" required>
-    <label class="f">Von</label><input name="a" type="date" value="${today}" required><label class="f">Bis</label><input name="b" type="date" value="${today}" required>
-    <button class="btn" style="margin-top:14px">Erstellen</button></form>`);
-  s.el.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target);
-    if (f.get("b") < f.get("a")) return toast("«Bis» liegt vor «Von».");
-    const { error } = await sb.from("events").insert({ name: f.get("n").trim(), starts_on: f.get("a"), ends_on: f.get("b") });
-    if (error) return toast(error.message);
-    s.close(); await load();
   };
 }

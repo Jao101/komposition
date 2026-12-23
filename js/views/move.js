@@ -1,4 +1,4 @@
-// «Umziehen»: Fahrten von Träwelling (Benutzername oder Verbindung) oder Viaduct (CSV-Export) übernehmen, mit Vorschau
+// «Umziehen»: Fahrten von Träwelling (Benutzername oder Verbindung) oder Viaduct (CSV-Export) oder einer CSV-Datei (csvimport.js) übernehmen, mit Vorschau
 import { sb, searchStations } from "../api.js";
 import { allTrips, S, mine, load } from "../store.js";
 import { html, sleep } from "../lib/util.js";
@@ -9,11 +9,12 @@ import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry } from "..
 import { toast } from "../ui.js";
 import { trwlAccount, authedFetch, connect } from "../traewelling.js";
 import { fillImported } from "../maps.js";
+import { csvCard, bindCsv } from "./csvimport.js";
 
-const NAME = { trwl: "Träwelling", via: "Viaduct" };
+const NAME = { trwl: "Träwelling", via: "Viaduct", csv: "CSV-Datei" };
 let st = { src: "trwl", phase: "start", user: "", fresh: [], skipped: 0, n: 0, err: "", keepVis: true, pub: false, done: 0, of: 0 };
 
-const tabs = () => html`<div class="seg" role="tablist">${Object.entries(NAME).map(([k, l]) => html`<button class="${st.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${String(st.src === k)}">Von ${l}</button>`)}</div>`;
+const tabs = () => html`<div class="seg" role="tablist">${Object.entries(NAME).map(([k, l]) => html`<button class="${st.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${String(st.src === k)}">${l}</button>`)}</div>`;
 const errLine = () => (st.err ? html`<p class="bad" role="alert" style="margin:10px 0 0">${st.err}</p>` : "");
 
 function introTrwl() {
@@ -51,7 +52,7 @@ const loading = () => (st.src === "trwl"
   : html`<div class="card"><p><span class="spin"></span> Suche Bahnhöfe … <b id="mv-n">${st.n}</b> / ${st.of}</p><p class="mu">Damit die Fahrten auf der Karte erscheinen. Bei vielen Bahnhöfen dauert das eine Minute.</p></div>`);
 
 const page = () => html`<div class="stack set">
-  ${st.phase === "start" ? html`${tabs()}${st.src === "trwl" ? introTrwl() : introVia()}` :
+  ${st.phase === "start" ? html`${tabs()}${st.src === "trwl" ? introTrwl() : st.src === "via" ? introVia() : csvCard()}` :
     st.phase === "load" ? loading() :
     st.phase === "preview" ? preview() :
     st.phase === "save" ? html`<div class="card"><p><span class="spin"></span> Speichere … ${st.done} / ${st.fresh.length}</p></div>` :
@@ -80,9 +81,10 @@ export function moveView(src = "") {
   if (st.phase !== "load" && st.phase !== "save") st = { ...st, phase: "start", err: "" };
   return {
     back: "#/einstellungen", title: "Fahrten übernehmen", html: page,
-    busy: () => st.phase === "load" || st.phase === "save",
+    busy: () => st.phase === "load" || st.phase === "save" || st.src === "csv",
     mount(main) {
       const draw = () => { if (main.isConnected) main.innerHTML = String(page()); };
+      bindCsv(main);
       const count = (n) => { st.n = n; const el = main.querySelector("#mv-n"); if (el) el.textContent = n; };
       main.addEventListener("submit", async (e) => {
         if (e.target.id !== "mv-form") return;
@@ -107,7 +109,7 @@ export function moveView(src = "") {
         if (e.target.id === "mv-pub") st.pub = e.target.checked;
         if (e.target.id !== "mv-file" || !e.target.files[0]) return;
         const rows = parseCSV(await e.target.files[0].text());
-        if (!rows.length || !isViaduct(rows[0])) { st.err = "Das ist keine Viaduct-Datei. Andere CSV-Dateien kannst du in den Einstellungen unter «Importieren» laden."; return draw(); }
+        if (!rows.length || !isViaduct(rows[0])) { st.err = "Das ist keine Viaduct-Datei. Andere CSV-Dateien kannst du oben unter «CSV-Datei» laden."; return draw(); }
         await allTrips();
         const R = records(rows), have = new Set(mine().map((t) => t.details?.viaduct).filter(Boolean));
         const todo = R.filter((r) => !have.has(r.trip_id)), list = stationsOf(todo);
