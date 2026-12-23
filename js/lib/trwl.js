@@ -158,10 +158,12 @@ const kmTo = (x, s) => km({ latitude: x.latitude ?? x.station?.latitude, longitu
  */
 export function newDestination(stopovers, checkin, row) {
   const S = stopovers || [], o = checkin?.origin, cur = checkin?.destination, B = row.stops?.at(-1);
-  if (cur && here(cur, B, row.to_station)) return { same: true };
+  const named = (x) => norm(x?.station?.name) === norm(B?.n || row.to_station);
+  if (cur && named(cur)) return { same: true }; // anderer Name: könnte ein Nachbarhalt sein, darum mit allen Halten vergleichen
   const i = S.findIndex((x) => x.id != null && o?.id != null ? x.id === o.id : x.station?.id === o?.station?.id && off(x.departurePlanned, Date.parse(o?.departurePlanned)) < 60e3);
   if (i < 0) return null;
-  const E = S.slice(i + 1).filter((x) => x.station?.id && x.arrivalPlanned && !x.cancelled && here(x, B, row.to_station)).sort((x, y) => km(x, B) - km(y, B));
+  const E = S.slice(i + 1).filter((x) => x.station?.id && x.arrivalPlanned && !x.cancelled && here(x, B, row.to_station)).sort((x, y) => named(y) - named(x) || kmTo(x, B) - kmTo(y, B) || off(x.arrivalPlanned, Date.parse(row.arr)) - off(y.arrivalPlanned, Date.parse(row.arr)));
+  if (E.length && cur?.station?.id === E[0].station.id) return { same: true };
   return E.length ? { id: E[0].station.id, arrival: E[0].arrivalPlanned } : null;
 }
 
