@@ -5,6 +5,8 @@ import { typeFor, typeOf } from "./lib/types.js";
 
 const svg = (d, extra = "") => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`);
 export const icon = {
+  // Zeichen von Komposition: ein K aus einer Strecke (Start als Ring, Ziel als Punkt), wie im App-Symbol
+  logo: raw('<svg class="mark" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 34V66" stroke-linecap="butt"/><path d="M70 27 45 50 70 73"/><circle cx="36" cy="27" r="7.5" stroke-width="6"/><circle cx="36" cy="73" r="10.5" fill="currentColor" stroke="none"/></svg>'),
   x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   check: svg('<path d="m5 12 5 5 9-10"/>'),
   pin: svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
