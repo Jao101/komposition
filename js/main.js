@@ -7,7 +7,7 @@ import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
-import { leave, pullPages, slidePip } from "./motion.js";
+import { leave, alive, pullPages, slidePip } from "./motion.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect } from "./traewelling.js";
@@ -184,7 +184,7 @@ export function route() {
     if (again) jump(scrollPos.get(h) || 0);
     else if (!current.keepScroll) jump(0);
     else if (!moved) jump(y0);
-    go();
+    go(); alive(root.querySelector("main"));
     return;
   }
   location.hash = "#/";
@@ -236,7 +236,7 @@ const FEATS = [
 ];
 function landing(form) {
   return html`<div class="land">
-    <header class="land-top"><span class="logo">${icon.logo}</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
+    <div class="land-night"><header class="land-top"><span class="logo">${icon.logo}</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
     <section class="land-hero">
       ${invite ? html`<p class="land-inv">Du bist eingeladen</p>` : ""}
       <h1>Jede Fahrt festhalten.</h1>
@@ -250,6 +250,7 @@ function landing(form) {
         <div class="ld-row ld-mu"><span>RABe 514 041</span><span class="grow"></span><span class="ld-late">+2'</span></div>
       </div>
     </section>
+    </div>
     <section class="land-feat">${FEATS.map(([t, d]) => html`<div class="lf"><b>${t}</b><p>${d}</p></div>`)}</section>
     <section class="land-move card">
       <h2>Schon bei Träwelling oder Viaduct?</h2>

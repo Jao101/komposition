@@ -5,6 +5,7 @@ import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, 
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText, icon, anAb } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
+import { drawLines } from "../motion.js";
 import { bindCards } from "./cards.js";
 import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
@@ -98,17 +99,18 @@ export function tripView(id) {
     </div></div>`;
   };
 
-  let map, layer;
+  let map, layer, drawn = false;
   const drawMap = (main) => {
     const x = t(), el = main.querySelector("#tmap");
     if (!x || !el) return;
     if (!window.L) return void leaflet().then(() => main.isConnected && drawMap(main), () => { el.innerHTML = '<div class="empty">Karte konnte nicht geladen werden.</div>'; });
     if (map) layer.clearLayers(); else { map = makeMap(el); layer = L.layerGroup().addTo(map); }
     const line = lineOf(x), P = (x.stops || []).filter((s) => s.c), m = infoOf(x);
-    if (line.length > 1) L.polyline(line, { color: m.color, weight: 5, opacity: .85, dashArray: m.dash }).addTo(layer);
+    const way = line.length > 1 && L.polyline(line, { color: m.color, weight: 5, opacity: .85, dashArray: m.dash }).addTo(layer);
     P.forEach((s, i) => L.circleMarker(s.c, { radius: i === 0 || i === P.length - 1 ? 7 : 3.5, color: m.color, fillColor: i === 0 ? m.color : "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.n)).addTo(layer));
     if (line.length > 1) map.fitBounds(L.latLngBounds(line), { padding: [24, 24], animate: false }); else if (P[0]) map.setView(P[0].c, 11, { animate: false });
     else el.innerHTML = '<div class="empty">Keine Koordinaten.</div>';
+    if (way && !drawn) { drawn = true; drawLines([way]); } // nur beim Öffnen
   };
 
   return {

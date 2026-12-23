@@ -6,6 +6,7 @@ import { lastStand } from "../netz.js";
 import { num, lineLabel } from "../lib/format.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
+import { drawLines } from "../motion.js";
 import { isActive, delayOf, refreshDelay, progressOf } from "../live.js";
 import { clusterNear } from "../lib/livepos.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive } from "../locshare.js";
@@ -125,18 +126,19 @@ export function mapView(pre) {
       return;
     }
     zug?.stop(); zug = null;
-    const T = trips(), seen = {};
+    const T = trips(), seen = {}, ways = [];
     let km = 0;
     T.forEach((t) => {
       const line = lineOf(t); km += t.km;
-      if (line.length > 1) L.polyline(line, { color: t.user_id === S.me.id ? infoOf(t).color : "#2f8a6f", weight: 3.5, opacity: scope === "alle" ? .45 : .6, dashArray: infoOf(t).dash }).addTo(layer);
+      if (line.length > 1) ways.push(L.polyline(line, { color: t.user_id === S.me.id ? infoOf(t).color : "#2f8a6f", weight: 3.5, opacity: scope === "alle" ? .45 : .6, dashArray: infoOf(t).dash }).addTo(layer));
       (t.stops || []).filter((s) => s.c && s.n && !s.x).forEach((s) => { (seen[s.n] ||= { c: s.c, n: 0 }).n++; });
     });
     Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#40609f", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(`${name} · ${s.n}×`)).addTo(layer));
     const live = drawLive(); pullLocs();
+    const first = fit;
     const pts = scope === "live" && live.length ? live : Object.values(seen).map((s) => s.c);
     if (pts.length && fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: scope === "live" ? 12 : 11, animate: false });
-    fit = false;
+    fit = false; if (first && scope !== "live") drawLines(ways, 1100);
     const sum = main.querySelector("#msum");
     if (scope === "live") sum.textContent = T.length ? `${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"} gerade unterwegs` : "Gerade ist niemand unterwegs.";
     else if (T.length) { const n = Object.keys(seen).length; sum.textContent = `${T.length} ${T.length === 1 ? "Fahrt" : "Fahrten"} · ${num(km)} km · ${n} ${n === 1 ? "Bahnhof" : "Bahnhöfe"}`; }

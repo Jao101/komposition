@@ -88,7 +88,7 @@ export function openTour() {
     q(".to-dots").setAttribute("aria-label", `Schritt ${i + 1} von ${N}`); bg.querySelectorAll(".to-dots i").forEach((d, n) => d.classList.toggle("on", n === i));
     q(".to-body").scrollTop = 0; q("h2").focus({ preventScroll: true });
   };
-  const go = (n) => { i = Math.max(0, Math.min(N - 1, n)); draw(); };
+  const go = (n) => { const was = i; i = Math.max(0, Math.min(N - 1, n)); bg.style.setProperty("--dir", i < was ? -1 : 1); draw(); };
   const shut = () => { open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); markSeen().catch(() => {}); };
   const close = () => { shut(); return dropLayer(layer); };
   const onBack = () => { if (!i) return shut(); layer = pushLayer(onBack); go(i - 1); }; // Zurück-Taste: ein Schritt zurück, am Anfang schliessen
