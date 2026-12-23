@@ -220,7 +220,7 @@ export function checkinView(preStation, opts = {}) {
     chooseJourney(j);
     const i = ck.P.findIndex((p, k) => k > 0 && p.n === to), my = ck;
     if (i < 1) return;
-    chooseExit(i);
+    await chooseExit(i, true);
     for (let k = 0; k < 25 && my.lookup === "busy"; k++) await sleep(100); // kurz auf die Fahrzeugnummer warten
     const b = el("[data-send]"); if (ck === my && ck.step === "confirm" && b) send(b, true);
   }
@@ -291,9 +291,9 @@ export function checkinView(preStation, opts = {}) {
       ${stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
-  async function chooseExit(i) {
+  async function chooseExit(i, fast = false) { // fast: ohne Animation der Strecke
     const j = ck.j; if (ck.going) return; ck.going = true;
-    try { await fillTrack(el(`.trk [data-x="${i}"]`)); } finally { ck.going = false; }
+    try { if (!fast) await fillTrack(el(`.trk [data-x="${i}"]`)); } finally { ck.going = false; }
     if (ck.j !== j || ck.step !== "exit" || !main.isConnected) return; // inzwischen zurück oder weg
     ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm"); }
   // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
