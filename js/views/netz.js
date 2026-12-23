@@ -9,7 +9,7 @@ import { makeMap, leaflet, ensureRoutes, needsRoute } from "../maps.js";
 import { emptyBox, toast } from "../ui.js";
 import { shareNet } from "./tripshare.js";
 
-const OPEN = "#64748b", DONE = "#0f9d8a";
+const OPEN = "#64748b", DONE = "#2f8a6f";
 const km = (v) => num(v, v < 10 ? 1 : 0) + " km";
 // Fehlende km: aufgerundet, damit nie «noch 0 km» steht
 const leftKm = (v) => num(v < 10 ? Math.ceil(v * 10 - 1e-9) / 10 : Math.ceil(v), 1) + " km";

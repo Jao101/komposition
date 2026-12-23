@@ -59,7 +59,7 @@ function loadAhead() {
 }
 let current = null, cleanup = null;
 
-// Handy: Leiste unten (Feed, Karte, Check-in, Fahrzeuge, Ich). PC (ab 1000 px, CSS): Seitenleiste links mit allen Bereichen.
+// Handy: Menü unten (Feed, Karte, Fahrzeuge, Ich, daneben der runde Knopf zum Einchecken). PC (ab 1000 px, CSS): Seitenleiste links mit allen Bereichen.
 // d = nur auf dem PC sichtbar; sub = Bereiche, bei denen der Eintrag auf dem Handy als aktiv gilt (dort gibt es sie nicht als eigenen Eintrag).
 const NAV = [
   { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf", "reise"] },
@@ -72,7 +72,7 @@ const NAV = [
   { k: "ich", href: "#/ich", label: "Ich", ic: icon.user, sub: ["einst"] },
   { k: "einst", href: "#/einstellungen", label: "Einstellungen", ic: icon.gear, d: true },
 ];
-const MOBILE_ORDER = ["feed", "karte", "checkin", "fahrzeuge", "ich"];
+const MOBILE_ORDER = ["feed", "karte", "fahrzeuge", "ich", "checkin"];
 // Laufende eigene Fahrt: Der mittlere Knopf wird zu «Live» (ausser auf der Live-Seite selbst, dort bleibt «Einchecken»)
 const liveTrip = () => { const now = Date.now(); return S.me ? mine().find((t) => isActive(t, now)) || null : null; };
 let tabsKey = "", curTab = "", curHash = "";

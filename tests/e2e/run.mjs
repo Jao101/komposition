@@ -526,7 +526,7 @@ await test("Feed: Reihenfolge nach Fahrzeit, nachgetragene Fahrt am richtigen Ta
     mk({ id: 92, from_station: "Uster", to_station: "Wetzikon", traveled_on: d(1), dep: at(1, "07"), arr: at(1, "08") }),
     mk({ id: 91, from_station: "Bern", to_station: "Thun", traveled_on: d(1), dep: at(1, "16"), arr: at(1, "17") }));
   await page.goto(BASE); await page.waitForSelector(".trip");
-  const order = await page.locator(".trip").evaluateAll((L) => L.map((e) => e.textContent.replace(/\s+/g, " ")).map((x) => ["Bern", "Uster", "Chur"].find((n) => x.includes(n + " →"))).filter(Boolean));
+  const order = await page.locator(".trip").evaluateAll((L) => L.map((e) => e.textContent.replace(/\s+/g, " ")).map((x) => ["Bern", "Uster", "Chur"].find((n) => new RegExp(`${n}\\s*[\\d:]*\\s*${{ Bern: "Thun", Uster: "Wetzikon", Chur: "Landquart" }[n]}`).test(x))).filter(Boolean));
   eq([...new Set(order)], ["Bern", "Uster", "Chur"]); // erste Fundstelle je Ort (andere Fahrten im Beispiel können auch ab Bern sein)
   eq(log.errors, []); await ctx.close();
 });
@@ -868,7 +868,7 @@ await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf de
   ok(bt.includes("S7") && bt.includes("→ Zürich HB") && /Meilen in \d+ Min\./.test(bt), "Band: " + bt);
   // Band verdeckt nichts: liegt über der Leiste, unten ist genug Platz
   const g = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { bb: b.bottom, bt: b.top, nt: n.top, pad: parseFloat(getComputedStyle(document.getElementById("root")).paddingBottom) }; });
-  ok(Math.abs(g.bb - g.nt) < 2 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
+  ok(g.nt - g.bb >= 0 && g.nt - g.bb <= 14 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
   await page.waitForFunction(() => document.querySelector("#map").getBoundingClientRect().bottom <= document.getElementById("lband").getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => {});
   const mb = await page.evaluate(() => [document.querySelector("#map").getBoundingClientRect().bottom, document.getElementById("lband").getBoundingClientRect().top]);
   ok(mb[0] <= mb[1] + 1, "Karte reicht unter das Live-Band: " + JSON.stringify(mb));

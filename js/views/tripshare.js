@@ -4,7 +4,7 @@ import { pct } from "../lib/netz.js";
 import { dateDe, hm, num } from "../lib/format.js";
 import { toast } from "../ui.js";
 
-export const F = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+export const F = "Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 export function fitText(x, s, max, size, weight = 800) {
   let z = size; x.font = `${weight} ${z}px ${F}`;
   while (z > 34 && x.measureText(s).width > max) { z -= 4; x.font = `${weight} ${z}px ${F}`; }
@@ -15,7 +15,7 @@ export function fitText(x, s, max, size, weight = 800) {
 export function tripImage(t, line, base) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d"), T = cardText(t, base);
-  x.fillStyle = "#1b2a4a"; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = "#2b3c60"; x.fillRect(0, 0, 1080, 1350);
   // Kopf
   x.fillStyle = "rgba(255,255,255,.7)"; x.font = `600 36px ${F}`;
   x.fillText([dateDe(t.traveled_on || t.dep), t.dep ? hm(t.dep) : "", t.rider].filter(Boolean).join(" · "), 80, 120);
@@ -29,8 +29,8 @@ export function tripImage(t, line, base) {
   if (P.length) {
     x.fillStyle = "rgba(255,255,255,.06)"; x.beginPath(); x.roundRect(box.x, box.y, box.w, box.h, 28); x.fill();
     x.lineJoin = x.lineCap = "round";
-    for (const [w, col] of [[22, "rgba(94,234,212,.25)"], [9, "#5eead4"]]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }
-    for (const [a, b] of [P[0], P.at(-1)]) { x.fillStyle = "#fff"; x.beginPath(); x.arc(a, b, 16, 0, 7); x.fill(); x.fillStyle = "#0d4a4a"; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); }
+    for (const [w, col] of [[22, "rgba(223,231,251,.25)"], [9, "#dfe7fb"]]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }
+    for (const [a, b] of [P[0], P.at(-1)]) { x.fillStyle = "#fff"; x.beginPath(); x.arc(a, b, 16, 0, 7); x.fill(); x.fillStyle = "#2b3c60"; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); }
   }
   // Kennzahlen
   let sx = 80; const sy = 1080;
@@ -60,16 +60,16 @@ export async function shareTrip(t, line) {
 export async function shareNet(st, name, uid) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d");
-  x.fillStyle = "#1b2a4a"; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = "#2b3c60"; x.fillRect(0, 0, 1080, 1350);
   const text = (s, px, y, size, w, col) => { x.fillStyle = col; x.fillText(fitText(x, s, 1000 - px, size, w), px, y); };
   text(name, 80, 120, 40, 600, "rgba(255,255,255,.75)");
   text(pct(st.part, 1), 80, 290, 170, 800, "#fff");
-  text("vom Schweizer Bahnnetz gefahren", 80, 360, 48, 600, "#5eead4");
+  text("vom Schweizer Bahnnetz gefahren", 80, 360, 48, 600, "#dfe7fb");
   // Alle Linien gemeinsam einpassen, danach wieder in Stücke teilen
   const P = fitLine(st.net.segs.flatMap((s) => s.line), { x: 60, y: 400, w: 960, h: 620, pad: 10 });
   let at = 0; const L = st.net.segs.map((s) => P.slice(at, (at += s.line.length)));
   x.lineJoin = x.lineCap = "round";
-  for (const [done, w, col] of [[false, 2.5, "rgba(255,255,255,.32)"], [true, 14, "rgba(94,234,212,.2)"], [true, 6, "#5eead4"]]) {
+  for (const [done, w, col] of [[false, 2.5, "rgba(255,255,255,.32)"], [true, 14, "rgba(223,231,251,.2)"], [true, 6, "#dfe7fb"]]) {
     x.strokeStyle = col; x.lineWidth = w; x.beginPath();
     L.forEach((l, i) => { if (st.done.has(i) === done) l.forEach(([a, b], j) => (j ? x.lineTo(a, b) : x.moveTo(a, b))); });
     x.stroke();
