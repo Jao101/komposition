@@ -2,7 +2,7 @@
 import { sb } from "./api.js";
 import { S, mine } from "./store.js";
 import { planPush, statusDep } from "./lib/trwl.js";
-import { trwlLinked, mirrorTrip, statusList, deleteStatus, syncDestination } from "./traewelling.js";
+import { trwlLinked, mirrorTrip, statusList, deleteStatus, syncDestination, makePublic } from "./traewelling.js";
 
 const KEY = "komposition-trwl-wait", MAX = 6, DAY = 864e5;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => x.id && Date.now() - x.at < DAY); } catch { return []; } };
@@ -17,7 +17,7 @@ export const sent = (ms = 8000) => Promise.race([Promise.allSettled([...active.v
 /** Nummer oder Grund zur Fahrt schreiben. Inzwischen kann die App oder der Server etwas ergänzt haben: nur diese Angabe ändern. */
 async function note(row, id, f) {
   const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
-  const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; if (f.trwl) { delete x.trwlredo; delete x.trwlfix; } return x; };
+  const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; if (f.trwl) { delete x.trwlredo; delete x.trwlfix; delete x.trwlpub; } return x; };
   const { error } = await sb.from("trips").update({ details: put(data?.details || local()?.details || row.details || {}) }).eq("id", id);
   if (!error && local()) local().details = put(local().details || {});
   return !error;
@@ -39,13 +39,14 @@ export function sendTrip(row, id) {
 let busy = false;
 /** Nicht fertig gesendete Check-ins nachholen (erst nach dem Laden der Fahrten aufrufen). → Anzahl */
 export async function resend() {
-  const redo = trwlLinked() ? mine().filter((t) => (t.details?.trwlredo || t.details?.trwlfix) && !active.has(t.id)) : [];
+  const redo = trwlLinked() ? mine().filter((t) => (t.details?.trwlredo || t.details?.trwlfix || t.details?.trwlpub) && !active.has(t.id)) : [];
   if (busy || !trwlLinked() || !(read().length || redo.length)) return 0;
   busy = true; let n = 0;
   try {
     // Falsch eingecheckt. details.trwlfix { id, weg }: beim Check-in id nur das Ziel ändern, danach den doppelten (weg) löschen.
     // details.trwlredo: Nummer des falschen Check-ins, dort löschen und richtig neu einchecken.
     for (const t of redo) {
+      if (t.details.trwlpub) { if (t.details.trwl && (await makePublic(t.details.trwl)) && (await note(t, t.id, { trwl: t.details.trwl }))) n++; continue; } // dort öffentlich machen
       const fix = t.details.trwlfix;
       if (fix) {
         const r = await syncDestination({ ...t, details: { ...t.details, trwl: fix.id } }); if (r !== "ok" && r !== "same") continue; // nichts löschen, solange das Ziel nicht stimmt

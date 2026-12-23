@@ -2399,6 +2399,15 @@ await test("Falsches Ziel bei Träwelling: beim Öffnen geändert, doppelter Che
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(800); eq(tw.length, 2, "nur einmal");  await ctx.close();
 });
 
+await test("Nicht öffentlicher Check-in bei Träwelling: beim Öffnen öffentlich gemacht", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const tw = [];
+  log.trips = [mk({ id: 79, user_id: ME, details: { trwl: 710, trwlpub: 1 } }), mk({ id: 80, user_id: ME, details: { trwl: 711, trwlpub: 1 } }), mk({ id: 81, user_id: ME, details: { trwl: 712 } }), ...log.trips];
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => { const q = r.request(), id = new URL(q.url()).pathname.split("/").at(-1); if (q.method() !== "PUT") return jsonX(r, {}, q.method() === "OPTIONS" ? 204 : 404); tw.push([id, JSON.parse(q.postData())]); return id === "711" ? jsonX(r, { message: "x" }, 403) : jsonX(r, { data: { visibility: 0 } }); });
+  await page.goto(BASE); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nachgeholt"), null, { timeout: 8000 });
+  eq(tw.sort((a, b) => a[0] - b[0]), [["710", { visibility: 0 }], ["711", { visibility: 0 }]]); const P = log.posts.filter((x) => x[0] === "trips-patch" && x[1].details?.trwl).map((x) => x[1].details); eq(P.map((d) => [d.trwl, d.trwlpub ?? null]), [[710, null]], "nur die geglückte ist erledigt"); await ctx.close();
+});
+
 await test("Check-in: Notiz und Schalter bleiben beim Zurückgehen", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); await toConfirm(page);
   await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz"); await page.fill("#d-seat", "42"); await page.check("#d-priv");
