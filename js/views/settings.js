@@ -76,6 +76,7 @@ export function settingsView() {
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
 
     <h2 class="sec">Über</h2>
+    <button class="card tap set-tour" data-tour><span class="grow"><b>Einführung ansehen</b><span class="mu" style="display:block">Was Komposition alles kann</span></span><span class="chev">›</span></button>
     <div class="card"><p class="mu" style="margin:0">Komposition ist freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
       <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Landesgrenze: swisstopo. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo.</p></div></div>`;
   return {
@@ -113,6 +114,7 @@ export function settingsView() {
       main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-tour]")) return import("../tour.js").then((m) => m.openTour()).catch(() => toast("Kein Netz."));
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen"); }
         if (d.trwloff !== undefined) { disconnect(); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }

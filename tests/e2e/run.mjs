@@ -82,6 +82,10 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
+    if (p === "/rest/v1/tour_seen") { // die Einführung gilt in den Tests als gesehen, ausser log.tour === "neu"
+      if (m === "GET") return json(route, log.tour === "neu" ? [] : [{ user_id: ME }]);
+      (log.tourPosts ||= []).push(JSON.parse(req.postData())); log.tour = ""; return route.fulfill({ status: 201, headers: CORS });
+    }
     if (p === "/rest/v1/members") return noMember ? json(route, null, 200) : json(route, one ? { display_name: "Dilan" } : [{ display_name: "Dilan" }]);
     if (p === "/rest/v1/rpc/set_trip_tickets") { // wie in der Datenbank: nur Billett und Klasse ändern
       const b = JSON.parse(req.postData()); log.posts.push(["tickets", b]);
@@ -218,6 +222,33 @@ await test("Feed zeigt Fahrten, Fahrzeuge und eigene Preise nicht bei anderen", 
   ok(await page.locator("a.tag", { hasText: "502 015" }).count() >= 1, "Fahrzeug-Link fehlt");
   await shot(page, "01-feed");
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Einführung: einmal für alle, durchklicken, in der Datenbank gemerkt, neu starten in den Einstellungen", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.tour = "neu";
+  await page.goto(BASE); await page.waitForSelector(".to"); const h = () => page.textContent("#to-h");
+  ok((await h()).includes("Willkommen")); await page.waitForTimeout(1300); await shot(page, "e0");
+  for (let i = 1; i < 8; i++) { await page.tap("[data-tonext]"); await page.waitForTimeout(350); await shot(page, "e" + i); eq(await page.locator(".to-dots i.on").count(), 1); ok(await page.evaluate(() => { const b = document.querySelector("[data-tonext]").getBoundingClientRect(); return b.bottom <= innerHeight && document.querySelector(".to-body").scrollHeight <= document.querySelector(".to-body").clientHeight + 1; }), "Schritt " + i + ": Text oder Knopf nicht ganz sichtbar"); }
+  ok((await page.textContent(".to-txt")).includes("Fahrten übernehmen")); ok(!(await page.isVisible("[data-toskip]")));
+  await page.goBack(); await page.waitForTimeout(200); ok((await h()).includes("noch mehr"), "Zurück-Taste geht einen Schritt zurück"); eq(log.tourPosts, undefined, "erst am Ende gemerkt");
+  await page.tap("[data-tonext]"); await page.tap("[data-tonext]"); await page.waitForFunction(() => !document.querySelector(".to"));
+  await page.waitForTimeout(300); eq(log.tourPosts, [{ user_id: ME }]); eq(await page.evaluate(() => localStorage.getItem("komp-tour")), ME);
+  await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(800); eq(await page.locator(".to").count(), 0, "nicht nochmals");
+  // neu starten, überspringen; dann vom letzten Schritt direkt zum Umzug
+  await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-tour]"); await page.waitForSelector(".to"); await page.click("[data-toskip]"); await page.waitForFunction(() => !document.querySelector(".to")); ok(page.url().endsWith("#/einstellungen"));
+  await page.click("[data-tour]"); for (let i = 0; i < 7; i++) await page.click("[data-tonext]");
+  await page.click("[data-todo='0']"); await page.waitForSelector("#mv-form"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Einführung: anderes Gerät sieht sie nicht nochmals; kein Netz-Fehler; nicht beim Einchecken; kleine Bildschirme", async () => {
+  const a = await setup(browser); await a.page.goto(BASE); await a.page.waitForSelector(".trip"); await a.page.waitForTimeout(800);
+  eq(await a.page.locator(".to").count(), 0); eq(a.log.errors, []); await a.ctx.close();
+  const b = await setup(browser, { viewport: { width: 320, height: 568 }, dark: true }); b.log.tour = "neu";
+  await b.page.goto(BASE + "#/einstellungen"); await b.page.waitForSelector("[data-tour]"); await b.page.waitForTimeout(800); eq(await b.page.locator(".to").count(), 0, "nur im Feed");
+  await b.page.evaluate(() => { location.hash = "#/"; }); await b.page.waitForSelector(".to");
+  for (let i = 0; i < 8; i++) { await b.page.waitForTimeout(300); await shot(b.page, "k" + i); ok(await b.page.evaluate(() => { const e = document.querySelector(".to"); return e.scrollWidth <= innerWidth && document.querySelector("[data-tonext]").getBoundingClientRect().bottom <= innerHeight; }), "Überlauf in Schritt " + i); if (i < 7) await b.page.keyboard.press("ArrowRight"); }
+  await b.page.keyboard.press("Escape"); await b.page.waitForFunction(() => !document.querySelector(".to")); await b.page.waitForTimeout(200); eq(b.log.tourPosts.length, 1); eq(b.log.errors, []); await b.ctx.close();
+  const c = await setup(browser, { viewport: { width: 1280, height: 800 } }); c.log.tour = "neu"; await c.page.goto(BASE); await c.page.waitForSelector(".to"); await c.page.waitForTimeout(1300); await shot(c.page, "pc0"); await c.ctx.close();
 });
 
 await test("Dunkelmodus rendert", async () => {
