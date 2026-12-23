@@ -155,8 +155,8 @@ export function mapView(pre) {
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
   function fitHeight(main) {
     const el = main.querySelector("#map"); if (!el) return;
-    const band = document.getElementById("lband"), nav = (band && !band.hidden && band.offsetHeight ? band : document.querySelector("nav.tabs"))?.getBoundingClientRect(), bottom = nav && nav.top > innerHeight / 2 ? innerHeight - nav.top : 0;
-    const top = el.getBoundingClientRect().top + scrollY;
+    const band = document.getElementById("lband"), nav = (band && !band.hidden && band.offsetHeight ? band : document.querySelector("nav.tabs")), nt = nav?.offsetTop, bottom = nt > innerHeight / 2 ? innerHeight - nt : 0; // offsetTop: die Lage ohne laufende Animation
+    let top = 0; for (let e = el; e; e = e.offsetParent) top += e.offsetTop;
     el.style.height = Math.max(280, Math.round(innerHeight - top - bottom - (bottom ? 10 : 30))) + "px";
     map?.invalidateSize();
   }

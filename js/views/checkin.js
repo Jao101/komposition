@@ -472,7 +472,6 @@ export function checkinView(preStation, opts = {}) {
       if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
       const r = await insertTrip(row, g("d-price"), toTrwl), plan = ck.plan;
       let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
-      if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) location.hash = "#/"; return; }
@@ -483,6 +482,7 @@ export function checkinView(preStation, opts = {}) {
       if (big) { await doneButton(btn, String(icon.check)); h = here(); } // erst der Haken, dann neu zeichnen
       if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
       else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); }
+      if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // erst nach der Meldung oben, sonst überschreibt sie jene von Träwelling; läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       left = h; if (ck === my) reset(); // left: diese Seite geht, nicht mehr neu zeichnen
       load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
       if (!h) { emit(); return; }

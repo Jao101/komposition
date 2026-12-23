@@ -853,6 +853,7 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   eq(log.errors, []); await ctx.close();
 });
 
+const still = (page) => page.waitForFunction(() => !document.getElementById("lband").getAnimations().length); // Kapsel ist hereingeflogen
 await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf den anderen Seiten, nach der Ankunft wieder «Einchecken»", async () => {
   const { ctx, page, log } = await setup(browser);
   await ctx.clock.install({ time: Date.now() });
@@ -867,6 +868,7 @@ await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf de
   const bt = (await page.textContent("#lband")).replace(/\s+/g, " ");
   ok(bt.includes("S7") && bt.includes("→ Zürich HB") && /Meilen in \d+ Min\./.test(bt), "Band: " + bt);
   // Band verdeckt nichts: liegt über der Leiste, unten ist genug Platz
+  await still(page);
   const g = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { bb: b.bottom, bt: b.top, nt: n.top, pad: parseFloat(getComputedStyle(document.getElementById("root")).paddingBottom) }; });
   ok(g.nt - g.bb >= 0 && g.nt - g.bb <= 14 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
   await page.waitForFunction(() => document.querySelector("#map").getBoundingClientRect().bottom <= document.getElementById("lband").getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => {});
@@ -896,6 +898,7 @@ await test("Live-Knopf und Live-Band am PC: in der Seitenleiste", async () => {
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }));
   await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector("nav.tabs a.fab.golive"); await page.waitForSelector("#lband:not([hidden])");
   eq(await page.$eval("nav.tabs a.fab.golive", (a) => a.innerText.trim()), "Live", "PC: Live-Knopf");
+  await still(page);
   const r = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { l: b.left, r: b.right, nr: n.right, b: b.bottom }; });
   ok(r.l >= 0 && r.r <= r.nr && r.b <= 900, "Band in der Seitenleiste: " + JSON.stringify(r));
   await shot(page, "52-live-band-pc");
