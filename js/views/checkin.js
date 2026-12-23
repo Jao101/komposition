@@ -5,6 +5,7 @@ import { abroad } from "../lib/passes.js";
 import { isTr, cutLine, TR_SOURCES, parseLine } from "../lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "../lib/detect.js";
 import { ROUTE_VERSION } from "../lib/linecalc.js";
+import { doubt } from "../lib/tripedit.js";
 import { S, mine, insertTrip, load, emit, newId, pending } from "../store.js";
 import { buildDetails } from "../lib/tags.js";
 import { html, sleep, count, debounce, uniq } from "../lib/util.js";
@@ -464,6 +465,8 @@ export function checkinView(preStation, opts = {}) {
           row.details = { ...row.details, tr: { ...row.details?.tr, trip: j.trTrip } };
         }
       }
+      const q = doubt(row, again ? [] : [...mine(), ...pending().map((x) => x.row || {})]);
+      if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
       const r = await insertTrip(row, g("d-price"), toTrwl), plan = ck.plan;
       let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
       if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht

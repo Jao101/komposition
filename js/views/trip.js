@@ -9,7 +9,7 @@ import { bindCards } from "./cards.js";
 import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
 import { pathKm } from "../lib/geo.js";
-import { sliceStops, applyTimes, timeOf, dateOf } from "../lib/tripedit.js";
+import { doubt, sliceStops, applyTimes, timeOf, dateOf } from "../lib/tripedit.js";
 import { operatorChoices, typeFor, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
@@ -256,8 +256,12 @@ function edit(t) {
     const det = editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
     if (v("line")) det.line = v("line"); else delete det.line;
     drop.forEach((k) => delete det[k]);
+    const nrs = nrsOf(v("nr"), v("op"));
+    // Nur nachfragen, was gerade geändert wurde
+    const q = doubt({ ...t, ...upd, category: v("cat"), operator: v("op"), vehicle_numbers: nrs, delay_min: parseInt(v("delay")) || 0 }, mine(), { times: "dep" in upd || "arr" in upd, nrs: nrs.join() !== nrs0.join() });
+    if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
     const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"),
-      vehicle_numbers: nrsOf(v("nr"), v("op")), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"), details: det }).eq("id", t.id);
+      vehicle_numbers: nrs, vehicle_type: v("typ") || typeFor(nrs, v("op")), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"), details: det }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === String(t.price ?? "") ? {} : v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
     if (r.error) return toast(r.error.message);

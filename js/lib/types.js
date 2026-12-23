@@ -60,6 +60,12 @@ export const normNr = (s, op) => {
   s = String(s).trim();
   const e = /^[\d\s-]+$/.test(s) && parseEvn(s);
   if (e && e.kind === "unit") return e.number;
+  // «500-013», «500013», «RABe 511 040», «d147 565», «511 069-0» → «500 013», «511 040», «D 147 565». Nur bekannte Baureihen, damit Wagen- und Busnummern bleiben
+  const g = s.match(/^(?:([A-Za-z]{1,6})[\s-]*)?(\d{3,4})[\s.-]*(\d{3})(?:-\d)?$/);
+  if (g) {
+    const land = !g[1] || MOTOR.test(g[1]) ? (g[2].length === 4 ? "A" : "CH") : g[1].toUpperCase();
+    if (SERIES[land]?.[+g[2]] || (land === "CH" && g[2] === "526")) return `${land === "CH" || (land === "A" && !g[1]) ? "" : land + " "}${g[2]} ${g[3]}`;
+  }
   const m = s.match(/^(.*?)\s*(\d{1,4})$/);
   if (!m || (m[1] && !/[a-z]/i.test(m[1]))) return s;
   const bus = BUSES.find(([b, k]) => nameKey(m[1]) === nameKey(k) || nameKey(m[1]) === nameKey(b + k)); // «Citaro G 114» beim Betreiber VZO -> «VZO Citaro G 114»
@@ -70,6 +76,9 @@ export const normNr = (s, op) => {
   const own = hit.filter((h) => !h[7] || !p || ((b2) => (bahn === b2 || p.startsWith(nameKey(b2))) && [h[7], b2 + h[7], h[4], b2 + h[4]].some((x) => x && nameKey(x) === p))(h[5]));
   return own.length === 1 ? `${own[0][3]} ${own[0][6] && n % 2 === 0 ? n - 1 : n}` : s;
 };
+
+/** Nur die Baureihe statt einer ganzen Nummer («526» bei der SOB)? Nur bei Zügen dieser Bahnen, denn anderswo sind dreistellige Nummern normal. */
+export const seriesOnly = (list, op) => /SBB|Bundesbahn|SOB|S[uü]dostbahn|THURBO|BLS|TILO/i.test(op || "") ? list.find((n) => /^\d{3}$/.test(n) && (n === "526" || SER[+n])) || "" : "";
 
 const nameKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 export const sameStop = (sp, q) => !!q && !!sp && ((q.id && sp.uic && String(sp.uic).slice(-5) === String(q.id).slice(-5)) || (q.n && nameKey(sp.name) === nameKey(q.n)));

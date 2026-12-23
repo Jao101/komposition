@@ -1,5 +1,8 @@
 // «Fahrt bearbeiten»: Bahnhöfe, Datum, Zeiten ändern. Reine Funktionen (getestet in tests/unit/tripedit.test.mjs).
-import { localInput, localDate } from "./format.js";
+import { localInput, localDate, hm, depTz, arrTz } from "./format.js";
+import { lineNameOf } from "./trwl.js";
+import { modeOf } from "./modes.js";
+import { seriesOnly } from "./types.js";
 
 const key = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 const DAY = 864e5;
@@ -45,3 +48,26 @@ export function applyTimes(t, { date, dep, arr }) {
 /** Zeit (hh:mm) und Datum einer Fahrt für das Formular, in Ortszeit. */
 export const timeOf = (iso, tz) => (iso ? localInput(iso, tz).slice(11, 16) : "");
 export const dateOf = (t) => t.traveled_on || (t.dep ? localDate(t.dep, t.stops?.[0]?.z) : "");
+
+/**
+ * Andere Fahrt, die sich mit t um mehr als 5 Minuten überschneidet, sonst null. Verspätung zählt mit: Wer in einen
+ * verspäteten Zug umsteigt, war nach Fahrplan kurz in beiden. Kleine Überschneidungen sind bei knappen Umstiegen normal.
+ */
+export function overlapping(t, list) {
+  if (!t.dep || !t.arr) return null;
+  const ms = Date.parse;
+  return list.find((o) => {
+    if (!o.dep || !o.arr || (t.id && o.id === t.id) || (t.client_id && o.client_id === t.client_id)) return false;
+    const [a, b] = [o, t].sort((x, y) => ms(x.dep) - ms(y.dep) || ms(x.arr) - ms(y.arr));
+    return ms(a.arr) - ms(b.dep) - (b.delay_min || 0) * 6e4 > 5 * 6e4;
+  }) || null;
+}
+
+/** Was an einer Fahrt vor dem Speichern nicht stimmen kann: [Titel, Text] für die Rückfrage, sonst null. */
+export function doubt(t, list, { times = true, nrs = true } = {}) {
+  const o = times && overlapping(t, list), n = nrs && modeOf(t.category) === "rail" && seriesOnly(t.vehicle_numbers || [], t.operator);
+  const L = [];
+  if (o) L.push(`Du hast schon ${lineNameOf(o)} ${o.from_station} – ${o.to_station}, ${hm(o.dep, depTz(o))} bis ${hm(o.arr, arrTz(o))}. Diese Fahrt geht von ${hm(t.dep, depTz(t))} bis ${hm(t.arr, arrTz(t))}.`);
+  if (n) L.push(`«${n}» ist nur die Baureihe. Bei der Fahrzeugnummer fehlen die letzten drei Ziffern.`);
+  return L.length ? [o ? "Zeiten überschneiden sich" : "Nummer unvollständig", L.join(" ")] : null;
+}
