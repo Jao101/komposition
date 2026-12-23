@@ -3,7 +3,7 @@ import { sb } from "./api.js";
 import { S, mine, load } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast } from "./ui.js";
-import { upgradeOn, suggest } from "./lib/passes.js";
+import { upgradeOn, suggest, abroad } from "./lib/passes.js";
 import { myPasses, setUpgrade, saveTickets } from "./passes.js";
 import { dateShort } from "./lib/format.js";
 import { TICKETS as ALL, ticketOf, ticketName, pickTrips } from "./lib/tickets.js";
@@ -12,10 +12,10 @@ import { TICKETS as ALL, ticketOf, ticketName, pickTrips } from "./lib/tickets.j
 export const suggested = (t) => suggest(t, myPasses(), mine());
 
 /** Auswahl mit «Anderes …». Der Wert steht immer im Textfeld (id bzw. name), sichtbar ist es nur bei «Anderes». */
-export function ticketField(value = "", { id = "", name = "ticket", more = [] } = {}) { // more: Namen eigener Billette, die an diesem Tag gelten, zuerst
+export function ticketField(value = "", { id = "", name = "ticket", more = [], trip = null } = {}) { // more: Namen eigener Billette, die an diesem Tag gelten, zuerst
   const TICKETS = [ALL[0], ...more.filter((n, i) => more.indexOf(n) === i && !ALL.some(([k]) => k === n)).map((n) => [n, n]), ...ALL.slice(1)];
-  const other = !!value && !TICKETS.some(([k]) => k === value);
-  return html`<div class="tk"><select data-tk id="${(id || "tk-" + name)}-s">${TICKETS.map(([k, l]) => html`<option value="${k}" ${!other && k === value ? "selected" : ""}>${l}</option>`)}<option value="*" ${other ? "selected" : ""}>Anderes …</option></select>
+  const swiss = !!trip && abroad(trip) === false, other = !!value && !TICKETS.some(([k]) => k === value);
+  return html`<div class="tk"><select data-tk id="${(id || "tk-" + name)}-s">${TICKETS.map(([k, l]) => html`<option value="${k}" ${!other && k === value ? "selected" : ""}>${k ? ticketName(k, swiss) : l}</option>`)}<option value="*" ${other ? "selected" : ""}>Anderes …</option></select>
     <input id="${id || "tk-" + name}" name="${name}" maxlength="60" placeholder="Name des Billetts" aria-label="Name des Billetts" value="${value}" ${other ? "" : "hidden"}></div>`;
 }
 document.addEventListener("change", (e) => {
@@ -30,7 +30,7 @@ const klass = (v, keep) => html`<label class="f" for="tk-class">Klasse</label><s
 export function editTicket(t) {
   const up = upgradeOn(t.traveled_on, myPasses()), fit = suggested(t), pre = !ticketOf(t) && t.price == null && fit[0]?.auto ? fit[0].p : null;
   const s = sheet(html`<h3>Billett für diese Fahrt</h3><form>
-    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(pre?.name || ticketOf(t), { more: fit.map((x) => x.p.name) })}${pre ? html`<p class="mu" style="font-size:13px;margin:6px 0 0">Vorschlag, weil dein Billett an diesem Tag gilt.</p>` : ""}
+    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(pre?.name || ticketOf(t), { more: fit.map((x) => x.p.name), trip: t })}${pre ? html`<p class="mu" style="font-size:13px;margin:6px 0 0">Vorschlag, weil dein Billett an diesem Tag gilt.</p>` : ""}
     ${klass(t.details?.class || pre?.class || "", false)}
     ${S.passesOk ? html`<label class="chk"><input type="checkbox" name="up" ${up ? "checked" : ""}>Tages-Upgrade 1. Klasse am ${dateShort(t.traveled_on + "T12:00:00Z")}</label>
     <div data-uprow ${up ? "" : "hidden"}><label class="f" for="tk-up">Preis des Upgrades, CHF</label><input id="tk-up" name="upprice" type="number" min="0" step="0.05" inputmode="decimal" value="${up?.price ?? ""}"><p class="mu" style="font-size:13px;margin:6px 0 0">Zählt einmal und gilt für alle deine Fahrten in der 1. Klasse an diesem Tag.</p></div>` : ""}

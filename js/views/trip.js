@@ -22,7 +22,7 @@ import { unitPrice, known } from "../worth.js";
 import { costOf, unitKey } from "../lib/worth.js";
 import { ticketField, editTicket, suggested } from "../ticketpick.js";
 import { ticketOf, ticketName, ticketKind, klOf } from "../lib/tickets.js";
-import { passOf, passStats, upgradeOn, money } from "../lib/passes.js";
+import { abroad, passOf, passStats, upgradeOn, money } from "../lib/passes.js";
 import { myPasses, saveTickets } from "../passes.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText, chf } from "../lib/fares.js";
@@ -46,8 +46,8 @@ export function tripView(id) {
     const x = t(); if (!x || x.user_id !== S.me.id) return "";
     const e = known(unitKey([x])), a = myAbos(), tk = ticketOf(x), P = myPasses(), up = upgradeOn(x.traveled_on, P), pass = passOf(x, P), c = e ? costOf(e, [x], a, !!up) : null, li = (k, v) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`;
     const ps = pass && passStats(pass, mine(), P), sug = !tk && x.price == null ? suggested(x) : [], upOn = up && x.price == null && klOf(x, a) === "1" && !pass;
-    const paid = pass ? (ps.perTrip != null ? ["Kosten pro Fahrt", money(ps.perTrip, pass.currency)] : null) : x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk)];
-    return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
+    const paid = pass ? (ps.perTrip != null ? ["Kosten pro Fahrt", money(ps.perTrip, pass.currency)] : null) : x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk, abroad(x) === false)];
+    return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk, abroad(x) === false) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
       ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}${upOn ? li("Tages-Upgrade 1. Klasse", `${chf(+up.price || 0)} für den Tag`) : ""}${ps?.used && (pass.days || ps.used > 1) ? li("Reisetage", pass.days ? `${ps.used} von ${pass.days}` : ps.used) : ""}
       ${sug.length ? html`<div class="t-sug"><span class="mu">Passendes Billett</span><div class="chips">${sug.map(({ p }) => html`<button class="chip" data-usepass="${p.id}">${p.name} übernehmen</button>`)}</div></div>` : ""}</div>`;
   };
@@ -73,7 +73,7 @@ export function tripView(id) {
     const mates = ridesWith(x, S.trips);
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket)], d.checked && ["Kontrolle", "Ticket kontrolliert"]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
@@ -193,7 +193,7 @@ function edit(t) {
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
     <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
-    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "", { more: suggested(t).map((x) => x.p.name) })}
+    <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "", { more: suggested(t).map((x) => x.p.name), trip: t })}
     <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
     <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${viaNames.join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>

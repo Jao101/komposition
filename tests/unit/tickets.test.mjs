@@ -11,7 +11,8 @@ const E = { f: [20, 10, 34, 17], ids: [1, 2], m: 0 }, GA = cleanAbos({ ga: true 
 test("Billett-Art, auch für frei getippte Texte", () => {
   assert.deepEqual(TICKETS.map(([k]) => ticketKind(k)), ["", "ga", "ga", "half", "full", "free", "free", "free", "own", "own", "own", "free"]);
   assert.deepEqual(["GA 2. Klasse", "GA FVP", "Baden-Württemberg-Ticket", "Halbtax", "Spartageskarte Halbtax", "Einzelbillett"].map(ticketKind), ["ga", "ga", "own", "half", "own", "full"]);
-  assert.equal(ticketName("Halbtax"), "Billett mit Halbtax"); assert.equal(ticketName("Interrail"), "Interrail");
+  assert.equal(ticketName("Halbtax"), "Einzelbillett mit Halbtax"); assert.equal(ticketName("Interrail"), "Interrail");
+  assert.equal(ticketName("Einzelbillett"), "Einzelbillett"); assert.equal(ticketName("Einzelbillett", true), "Einzelbillett ohne Halbtax"); assert.equal(ticketName("GA", true), "GA");
 });
 test("Billett der Fahrt zählt vor den Abos, eigener Preis vor allem", () => {
   const pay = (t, a) => costOf(E, [t], a).pay;
