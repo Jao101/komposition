@@ -2362,6 +2362,25 @@ await test("Ohne Netz eingecheckt: wird später auch zu Träwelling geschickt", 
   eq(got.length, 1, "bei Träwelling"); ok(log.posts.some((x) => x[0] === "trips-patch" && x[1].details?.trwl === 903), "Nummer gespeichert"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Falscher Check-in bei Träwelling: beim Öffnen gelöscht und richtig neu eingecheckt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
+  const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString(), P = [["Jona, Molkereistrasse", [47.23045, 8.8371], 0], ["Jona, Bahnhof", [47.2298, 8.83484], 0], ["Jona, Bollwies", [47.22968, 8.84252], 2], ["Jona, Jona-Center", [47.23004, 8.84791], 2]];
+  const row = mk({ id: 77, user_id: ME, category: "B", train: "995", from_station: "Jona, Bahnhof", to_station: "Jona, Jona-Center", dep: at(0), arr: at(2), stops: [1, 3].map((i) => ({ n: P[i][0], c: P[i][1], t: at(P[i][2]) })), details: { trwlredo: 555, rt: { d: 1 } } }); log.trips = [row, ...log.trips];
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, J = (b, s = 200) => jsonX(r, b, s); if (q.method() === "OPTIONS") return J({}, 204);
+    if (q.method() === "DELETE") { tw.push("weg " + p.split("/").at(-1)); return J({}); }
+    if (p.endsWith("/nearby")) return J({ data: { id: 12, name: "Jona, Bahnhof" } });
+    if (p.endsWith("/departures")) return J({ data: [{ tripId: "b", line: { name: "995" }, plannedWhen: row.dep, when: row.dep }] });
+    if (p.endsWith("/trains/trip")) return J({ data: { stopovers: P.map(([name, c, m], i) => ({ station: { id: 11 + i, name, latitude: c[0], longitude: c[1] }, arrivalPlanned: at(m), departurePlanned: at(m) })) } });
+    if (p.endsWith("/checkin")) { sent = JSON.parse(q.postData()); tw.push("neu"); return J({ data: { status: { id: 556 } } }, 201); }
+    return J({}, 404);
+  });
+  await page.goto(BASE); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nachgeholt"), null, { timeout: 8000 });
+  eq(tw, ["weg 555", "neu"]); eq([sent.start, sent.destination], [12, 14], "Halte"); const d = log.posts.filter((x) => x[0] === "trips-patch" && x[1].details?.trwl).at(-1)[1].details; eq([d.trwl, d.trwlredo ?? null, d.rt.d], [556, null, 1]);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(800); eq(tw.length, 2, "nur einmal"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in: Notiz und Schalter bleiben beim Zurückgehen", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); await toConfirm(page);
   await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz"); await page.fill("#d-seat", "42"); await page.check("#d-priv");
