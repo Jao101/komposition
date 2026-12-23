@@ -61,7 +61,7 @@ const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "T
 export function checkinView(preStation, opts = {}) {
   // Android-Zurück: geht einen Check-in-Schritt zurück statt die Seite zu verlassen (ein Verlaufseintrag, solange nicht am Start).
   // Die Tafel, die beim Öffnen von selbst kam (GPS), ist der Anfang: Zurück verlässt dort den Check-in.
-  let layer = null;
+  let layer = null, left = false;
   const onCheckin = () => main?.isConnected && /^#\/(checkin|abfahrten)/.test(location.hash || "");
   const needLayer = () => ck.step !== "start" && !(ck.step === "board" && ck.auto);
   const syncLayer = () => {
@@ -476,14 +476,17 @@ export function checkinView(preStation, opts = {}) {
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) location.hash = "#/"; return; }
-      if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
-      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
       const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
-      const h = here(); if (ck === my) reset();
+      if (!r.priceError) try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ }
+      let h = here(); const big = h && btn.matches("[data-send]");
+      if (big) { await doneButton(btn, String(icon.check)); h = here(); } // erst der Haken, dann neu zeichnen
+      if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
+      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); }
+      left = h; if (ck === my) reset(); // left: diese Seite geht, nicht mehr neu zeichnen
       load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
       if (!h) { emit(); return; }
-      if (btn.matches("[data-send]")) { await doneButton(btn, String(icon.check)); if (!main.isConnected) { emit(); return; } growFrom(btn); }
+      if (big) growFrom(btn);
       const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
       location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
       // Einmal fragen, ob der Standort während der Fahrt geteilt werden darf
@@ -653,7 +656,7 @@ export function checkinView(preStation, opts = {}) {
   return {
     title: opts.board ? "Abfahrten" : "Einchecken", noQueue: false,
     busy: () => ck.step === "confirm", // beim Bestätigen nicht im Hintergrund neu laden
-    refresh() { if (ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen
+    refresh() { if (!left && ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen
     html: () => html`<div class="stack" id="ck"></div>`,
     mount(m) {
       main = m;

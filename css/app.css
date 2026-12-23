@@ -809,7 +809,7 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 .trk .li.end::after,.trk .li:active::after{border-color:var(--c);background:var(--c);transform:scale(1.35)}
 .trk-fill{position:absolute;z-index:1;left:24px;top:0;width:4px;border-radius:0 0 4px 4px;background:var(--c);transform-origin:50% 0}
 main{overflow-x:clip}
-.btn-done{padding:0!important;margin-left:auto!important;margin-right:auto!important;opacity:1!important}.btn-done svg{width:28px;height:28px;stroke-width:3}
+.btn-done{display:grid!important;place-items:center;justify-self:center;padding:0!important;margin-left:auto!important;margin-right:auto!important;opacity:1!important}.btn-done svg{width:28px;height:28px;stroke-width:3}
 @media(max-width:999px){/* Live: grosse Nacht-Fläche bis an den Rand, die Kopfzeile gehört dazu */
 .app:has(.lv-top) .top{background:var(--board);color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}.app:has(.lv-top) .top .ib{background:rgba(255,255,255,.16);color:#fff}.app:has(.lv-top) .top::before{background:#fff}
 .app:has(.lv-top) main{padding-top:0}.lv-top{margin:0 -16px;padding:6px 20px 24px;border-radius:0 0 34px 34px}}
@@ -824,3 +824,4 @@ main{overflow-x:clip}
 .p-head,.al-top{background:var(--board)}
 @property --p{syntax:"<number>";inherits:false;initial-value:0}
 .to-logo.big{color:#fff}.to-live{text-align:left;padding:18px}.to-live .ln{background:#fff;color:#2b3c60}.to-live small{margin-top:16px;font-size:13px}.to-live strong{font-size:42px;letter-spacing:-.045em;line-height:1.05;margin:2px 0 8px}.to-when{justify-content:flex-start}
+@media(max-width:999px){.lv-top{box-shadow:0 -24px 0 var(--board)}}
