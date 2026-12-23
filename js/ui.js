@@ -1,5 +1,6 @@
 import { html, raw, str, esc, deErr } from "./lib/util.js";
 import { hue, initials, hm, dateShort, duration, minutes, num, ago, lineLabel, lineKind } from "./lib/format.js";
+import { pullSheet, sheetOut } from "./motion.js";
 import { modeOf } from "./lib/modes.js";
 import { typeFor, typeOf } from "./lib/types.js";
 
@@ -111,13 +112,13 @@ export function anAb(an, ab, z, { late = 0, ran = 0, rab = 0 } = {}) {
 export function sheet(content, { onClose } = {}) {
   const bg = document.createElement("div"), before = document.activeElement;
   bg.className = "sheet-bg";
-  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${str(content)}</div>`;
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="grab" aria-hidden="true"></div>${str(content)}</div>`;
   const box = bg.firstChild, h = box.querySelector("h2,h3");
   if (h) { h.id ||= "lf" + ++fid; box.setAttribute("aria-labelledby", h.id); }
   if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", `<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>`);
   tieLabels(box);
   let open = true, dirty = false, layer;
-  const shut = () => { if (!open) return false; open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };
+  const shut = () => { if (!open) return false; open = false; sheetOut(bg); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };
   // Schliessen in der App: Fenster weg und Verlaufseintrag entfernen (Promise: erst danach navigieren)
   const close = () => (shut() ? dropLayer(layer) : Promise.resolve());
   // Schliessen durch den Nutzer (daneben tippen, ×, Escape, Zurück): bei geänderten Feldern zuerst fragen
@@ -128,6 +129,7 @@ export function sheet(content, { onClose } = {}) {
     layer = pushLayer(onBack); if (await discard()) close();
   };
   layer = pushLayer(onBack);
+  pullSheet(box, ask);
   box.addEventListener("input", () => (dirty = !!box.querySelector("form")));
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-sheetx]")) ask(); });
   bg.addEventListener("keydown", (e) => {

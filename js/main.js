@@ -7,6 +7,7 @@ import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
+import { leave, pullPages, slidePip } from "./motion.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect } from "./traewelling.js";
@@ -86,8 +87,10 @@ function renderTabs(active) {
     const inner = n.fab ? (live ? `<span><i class="lvdot"></i><b>Live</b></span><em>Live</em>` : `<span>${str(n.ic)}</span><em>${label}</em>`) : `${str(n.ic)}<em>${label}</em>`;
     return `<a href="${href}" class="${n.k === active ? "on" : n.sub?.includes(active) ? "on msub" : ""}${n.fab ? " fab" : ""}${live ? " golive" : ""}${n.d ? " d" : ""}" style="--mo:${MOBILE_ORDER.indexOf(n.k)}" aria-label="${live ? "Live: deine Fahrt läuft" : label}"${n.k === active ? ' aria-current="page"' : ""}>${inner}</a>`;
   };
+  const was = tabs.querySelector("a.on:not(.fab):not(.msub)")?.getBoundingClientRect();
   tabs.innerHTML = `<div class="in"><a href="#/" class="brand"><span class="logo">${str(icon.logo)}</span>Komposition</a>${NAV.map(a).join("")}</div>`;
   tabs.hidden = false;
+  slidePip(tabs.querySelector("a.on:not(.fab):not(.msub)"), was);
 }
 
 // ---- Live-Band: schmale Zeile über der unteren Leiste, solange die eigene Fahrt läuft ----
@@ -157,6 +160,7 @@ export function route() {
       return;
     }
     waiting = ""; loadAhead();
+    const go = leave(root, curHash, h, history.state?.kh === h);
     cleanup?.(); cleanup = null; current = null;
     const y0 = scrollY, moved = curHash && curHash !== h, again = moved && history.state?.kh === h;
     if (moved) scrollPos.set(curHash, y0);
@@ -175,6 +179,7 @@ export function route() {
     if (again) jump(scrollPos.get(h) || 0);
     else if (!current.keepScroll) jump(0);
     else if (!moved) jump(y0);
+    go();
     return;
   }
   location.hash = "#/";
@@ -194,6 +199,8 @@ root.addEventListener("click", (e) => {
   const prev = history.state?.kh === curHash ? history.state.kprev : null;
   if (prev && !prev.startsWith("#/checkin")) { e.preventDefault(); history.back(); }
 });
+
+pullPages(root);
 
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
