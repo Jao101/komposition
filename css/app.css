@@ -127,7 +127,8 @@ details.more>.badges{margin-top:10px}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
 .seg{display:flex;background:var(--soft);border-radius:var(--r-pill);padding:4px;gap:2px}
 .seg button{flex:1;min-height:var(--tap);border:0;background:none;padding:8px 6px;border-radius:var(--r-pill);font-size:14px;font-weight:600;color:var(--mu);transition:background .25s,color .25s}
-.seg button.on{background:var(--up);color:var(--tx);box-shadow:0 1px 5px rgba(10,10,30,.12)}
+.seg button{position:relative;isolation:isolate}.seg button.on{color:var(--tx)}
+.seg button.on::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--up);box-shadow:0 1px 5px rgba(10,10,30,.12)}
 .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none}
 .av.lg{width:72px;height:72px;font-size:30px;margin:auto}
 
@@ -228,7 +229,8 @@ nav.tabs .in::before{content:"";position:absolute;inset:0 74px 0 0;border-radius
 nav.tabs a{order:var(--mo);position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:27px;color:var(--mu);font-size:12px;font-weight:500;transition:color .25s,background .25s}
 nav.tabs a svg{width:24px;height:24px}
 nav.tabs a.on{color:var(--tx)}
-nav.tabs a.on:not(.fab){background:var(--up);box-shadow:0 1px 5px rgba(10,10,30,.1)}
+nav.tabs a{isolation:isolate}
+nav.tabs a.on:not(.fab)::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--up);box-shadow:0 1px 5px rgba(10,10,30,.1)}
 nav.tabs a.fab{position:absolute;right:0;top:0;width:64px;height:64px}
 nav.tabs a.fab span{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--board);color:#fff;box-shadow:0 8px 24px rgba(15,20,40,.24);transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
 nav.tabs a.fab:active span{transform:scale(.93)}
@@ -251,7 +253,9 @@ body.has-band #toast{bottom:calc(var(--nav) + 76px + env(safe-area-inset-bottom)
 /* Sheet & Toast */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:600px;max-height:88dvh;overflow:auto;border-radius:30px 30px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));animation:up .42s cubic-bezier(.2,.9,.25,1)}
-.sheet::before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:var(--mu);opacity:.35;margin:0 auto 12px}
+.sheet-bg{animation:dim .3s ease-out}@keyframes dim{from{background:transparent}}
+/* Griff: daran lässt sich das Fenster herunterziehen */
+.grab{display:grid;place-items:center;height:32px;margin:-10px 0 0;touch-action:none;cursor:grab}.grab::before{content:"";width:38px;height:5px;border-radius:9px;background:var(--mu);opacity:.35}
 @keyframes pop{from{transform:scale(.96);opacity:0}}
 @keyframes up{from{transform:translateY(100%)}}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav) + 12px + env(safe-area-inset-bottom));max-width:572px;margin:auto;background:var(--tx);color:var(--bg);border-radius:22px;padding:14px 18px;font-weight:500;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)}
@@ -333,7 +337,7 @@ details.psec>.stack{margin-top:6px}
   nav.tabs a.d{display:flex}
   nav.tabs a em{display:inline}
   nav.tabs a.on:not(.fab){color:var(--tx)}
-  nav.tabs a.on.msub:not(.fab){background:none;box-shadow:none;color:var(--mu)}
+  nav.tabs a.on.msub:not(.fab){color:var(--mu)}nav.tabs a.on.msub:not(.fab)::before{display:none}
   nav.tabs a:not(.on):not(.fab):hover{background:var(--soft);color:var(--tx)}
   nav.tabs .brand{display:flex;height:48px;margin-bottom:12px;font-size:19px;font-weight:800;color:var(--tx);letter-spacing:-.3px}
   nav.tabs .brand .logo{width:32px;height:32px;border-radius:10px;background:var(--board);display:grid;place-items:center;color:#fff;font-size:16px}
@@ -370,7 +374,7 @@ details.psec>.stack{margin-top:6px}
   /* Dialoge in der Mitte statt von unten */
   .sheet-bg{align-items:center}
   .sheet{animation:pop .3s cubic-bezier(.2,.9,.25,1);border-radius:30px;max-width:560px;max-height:85dvh;padding:20px 22px}
-  .sheet::before{display:none}
+  .grab{display:none}
   #toast{left:calc(var(--side) + 24px);bottom:24px}
   #ck{max-width:860px}
 }
@@ -777,3 +781,11 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 #pushbody .chk{padding:7px 0;align-items:flex-start}#pushbody .chk input{flex:none}
 /* Quellenangabe nicht von der runden Ecke anschneiden */
 .map .leaflet-bottom.leaflet-right .leaflet-control-attribution{padding-right:16px;border-radius:8px 0 0 0}
+
+/* Bewegung (js/motion.js) */
+.moving{overflow-x:clip;overflow-anchor:none}
+/* Milchglas während der Bewegung aus: es ruckelt und hält sich nicht an runde Ecken */
+.moving .top{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
+@media(max-width:999px){.top:has([data-back]){touch-action:none;cursor:grab}
+.top:has([data-back])::before{content:"";position:absolute;top:calc(4px + env(safe-area-inset-top));left:50%;width:38px;height:5px;margin-left:-19px;border-radius:9px;background:var(--mu);opacity:.3}}
+#toast:not([hidden]){animation:toast .45s cubic-bezier(.3,1.3,.5,1)}@keyframes toast{from{transform:translateY(24px) scale(.96);opacity:0}}

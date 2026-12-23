@@ -40,8 +40,8 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
-async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true } = {}) {
-  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
+async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
   if (share) await ctx.addInitScript(() => { if (localStorage.getItem("komp-loc") == null && !sessionStorage.getItem("t-out")) localStorage.setItem("komp-loc", "1"); }); // Frage nach dem Standort ist beantwortet
   const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
@@ -2256,6 +2256,40 @@ await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async
   ok(m.icons.some((i) => i.sizes === "512x512") && m.icons.every((i) => fs.existsSync(path.join(ROOT, i.src))), "Symbole fehlen");
 });
 
+await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, motion: true });
+  const cdp = await ctx.newCDPSession(page); await cdp.send("Animation.enable"); const speed = (r) => cdp.send("Animation.setPlaybackRate", { playbackRate: r });
+  const frame = async (n) => { if (SHOTS) { await page.waitForTimeout(1500); await shot(page, "bewegung-" + n); } };
+  // Ruhe: keine Hülle mehr sichtbar, nichts verschoben, Seite ganz zu sehen
+  const calm = async (w) => { await speed(1); await page.waitForFunction(() => { const r = document.getElementById("root"); return !r.classList.contains("moving") && !r.getAttribute("style")?.match(/transform: \w|clip-path: \w/) && ![...document.body.children].some((e) => e.inert && e.style.display !== "none") && r.getAnimations().length === 0; }, null, { timeout: 4000 }).catch(() => { throw new Error("nicht zur Ruhe gekommen: " + w); }); };
+  await page.goto(BASE); await page.waitForSelector(".trip"); await calm("Start");
+  await page.evaluate(() => scrollTo({ top: 120, behavior: "instant" }));
+  if (SHOTS) await speed(.12);
+  await page.locator(".trip a[href='#/fahrt/2']").first().tap(); await page.waitForSelector("header.top a[data-back]");
+  ok(await page.evaluate(() => document.getElementById("root").getAnimations().some((a) => a.effect.getKeyframes()[0].clipPath?.startsWith("inset("))), "wächst aus der Karte");
+  await frame("auf"); await calm("Fahrt offen"); eq(await page.evaluate(() => scrollY), 0);
+  if (SHOTS) await speed(.12);
+  await page.tap("header.top a[data-back]"); await page.waitForSelector(".trip"); await frame("zu"); await calm("zurück im Feed"); eq(await page.evaluate(() => scrollY), 120, "an der alten Stelle");
+  // Herunterziehen: kurz = bleibt, weit = zurück
+  const drag = async (dy, name) => { const p = (y) => [{ x: 250, y }]; await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: p(30) }); for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: p(30 + dy * i / 8) }); await page.waitForTimeout(30); } if (name && SHOTS) {  await shot(page, "bewegung-" + name); } await page.waitForTimeout(120); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+  await page.locator(".trip a[href='#/fahrt/2']").first().tap(); await page.waitForSelector("header.top a[data-back]"); await calm("wieder offen");
+  await drag(60); await calm("kurz gezogen"); eq(await page.evaluate(() => location.hash), "#/fahrt/2");
+  await drag(260, "ziehen"); await page.waitForFunction(() => !location.hash.includes("fahrt")); await page.waitForSelector(".trip"); await calm("weit gezogen");
+  // Tabs, Check-in, Einstellungen
+  for (const h of ["#/karte", "#/fahrzeuge", "#/ich", "#/"]) { await page.tap(`nav.tabs a[href='${h}']:not(.brand)`); await page.waitForFunction((x) => document.querySelector("nav.tabs a.on")?.getAttribute("href") === x, h); await calm(h); }
+  if (SHOTS) await speed(.12);
+  await page.tap("nav.tabs a.fab"); await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Einchecken"); await frame("plus"); await calm("Check-in"); await page.tap("nav.tabs a[href='#/ich']"); await page.waitForSelector("a[href='#/einstellungen']"); await calm("vom Check-in weg");
+  // Schnell hintereinander: nichts bleibt hängen
+  await page.evaluate(async () => { for (const h of ["#/karte", "#/fahrt/2", "#/", "#/fahrzeuge", "#/einstellungen", "#/"]) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } });
+  await page.waitForSelector(".trip"); await calm("schnell gewechselt");
+  // Fenster: am Griff herunterziehen
+  await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector("header.top a[data-back]"); await page.locator("button:has-text('Bearbeiten')").first().tap(); await page.waitForSelector(".sheet .grab"); await page.waitForTimeout(500);
+  const b = await page.locator(".sheet .grab").boundingBox(), P = (y) => [{ x: b.x + b.width / 2, y }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: P(b.y + 12) }); for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: P(b.y + 12 + i * 35) }); await page.waitForTimeout(25); } await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForSelector(".sheet-bg", { state: "detached" }); await calm("Fenster zu"); eq(await page.evaluate(() => location.hash), "#/fahrt/1", "Seite bleibt");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Handy: Tippflächen gross genug, Symbol-Knöpfe beschriftet", async () => {
   const { ctx, page } = await setup(browser, { touch: true });
   const bad = [];
@@ -2745,7 +2779,8 @@ await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft lösc
   const { ctx, page, log } = await setup(browser, { share: false }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));
   await page.goto(BASE); await page.waitForSelector(".card.live"); await tick(1000); ok(!log.posts.some((p) => p[0] === "live-POST"), "ohne Zustimmung gesendet");
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare"); ok(!(await page.isChecked("#locshare")), "darf nicht an sein"); await page.check("#locshare"); await tick(1200); ok(log.posts.some((p) => p[0] === "live-POST"), "nach Zustimmung nicht gesendet");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare"); ok(!(await page.isChecked("#locshare")), "darf nicht an sein"); await page.check("#locshare"); await tick(300); await ctx.setGeolocation({ latitude: 47.2252, longitude: 8.8169 }); await tick(1200); // neuer GPS-Punkt: der simulierte Standort meldet sich sonst nur in den ersten Sekunden
+  ok(log.posts.some((p) => p[0] === "live-POST"), "nach Zustimmung nicht gesendet");
   // App war bei der Ankunft zu: beim nächsten Öffnen wird der Punkt gelöscht
   Object.assign(log.trips[0], { arr: iso(-1), updated_at: new Date(Date.now() + 5e3).toISOString() }); log.trips[0].stops[1].t = iso(-1); const n = log.posts.length; await page.goto(BASE + "#/"); await page.reload(); await page.waitForSelector(".trip"); await tick(1500);
   ok(log.posts.slice(n).some((p) => p[0] === "live-DELETE"), "Punkt bleibt liegen"); await ctx.close();
