@@ -5,7 +5,7 @@ import { html } from "./lib/util.js";
 import { sheet, toast, confirmSheet } from "./ui.js";
 import { dateDe, dateShort, hm } from "./lib/format.js";
 import { TICKETS, ticketOf, ticketName } from "./lib/tickets.js";
-import { PRESETS, AREAS, passStats, passOf, passDays, openPass, openFor, endAfter, monthOf, upgradeOn, today, money } from "./lib/passes.js";
+import { PRESETS, AREAS, passStats, passOf, passDays, openPass, openFor, endAfter, monthOf, abroad, upgradeOn, today, money } from "./lib/passes.js";
 
 const KEY = "komp-passes";
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: S.me?.id, passes: S.passes })); } catch { /* voll oder privat */ } };
@@ -83,7 +83,7 @@ function pickTrips(id) {
   const all = myPasses(), p = all.find((x) => x.id === id), L = p ? passDays(p, mine(), all) : [], X = L.flatMap((d) => d.trips); if (!L.length) return;
   const s = sheet(html`<h3>${p.name}: Fahrten auswählen</h3><form><p class="mu" style="margin:0">Mit welchen Fahrten warst du mit «${p.name}» unterwegs? Hier sind alle vom ${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}.</p>
     ${L.map((d) => html`<div class="row pk-day"><b class="grow">${dateShort(d.day)}</b><button type="button" class="btn q sm" data-day="${d.day}"></button></div>
-      ${d.trips.map(({ t, on }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" data-on="${d.day}" ${on ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${[t.dep ? hm(t.dep) : "", ticketName(ticketOf(t))].filter(Boolean).join(" · ")}</span></span></label>`)}`)}
+      ${d.trips.map(({ t, on }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" data-on="${d.day}" ${on ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${[t.dep ? hm(t.dep) : "", ticketName(ticketOf(t), abroad(t) === false)].filter(Boolean).join(" · ")}</span></span></label>`)}`)}
     <div class="pk-foot"><div data-off hidden><label class="f" for="pd-other">Billett für die abgewählten Fahrten</label><select id="pd-other" name="other">${TICKETS.filter(([k]) => k !== "Interrail").map(([k, l]) => html`<option value="${k}" ${k === "Einzelbillett" ? "selected" : ""}>${l}</option>`)}</select></div>
     <p data-count role="status"></p><button class="btn">Speichern</button></div></form>`);
   const form = s.el.querySelector("form"), btn = form.querySelector(".btn:not([type=button])"), boxes = [...form.querySelectorAll("[name=t]")], of = (day) => boxes.filter((b) => b.dataset.on === day);

@@ -2742,17 +2742,25 @@ await test("Ich: Meine Abos und Wert der Fahrten, Preis auf der Fahrt-Seite", as
   await ctx.close();
 });
 
+await test("Einzelbillett heisst im Ausland ohne Zusatz", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.trips.splice(0, log.trips.length, mk({ id: 90, category: "ZUG", train: "1233", from_station: "Haymarket", to_station: "Edinburgh Waverley", stops: [{ n: "Haymarket", c: [55.9458, -3.2184] }, { n: "Edinburgh Waverley", c: [55.9524, -3.1922] }], details: { ticket: "Einzelbillett", class: "2. Klasse" } }));
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-ticket] .val"); eq(await page.textContent("[data-ticket] .val"), "Einzelbillett");
+  await page.click("[data-ticket]"); await page.waitForSelector(".sheet [data-tk]"); eq(await page.textContent(".sheet option[value=Einzelbillett]"), "Einzelbillett"); eq(await page.inputValue(".sheet [data-tk]"), "Einzelbillett");
+  await ctx.close();
+});
+
 await test("Billett auswählen: bei einer Fahrt, für viele auf einmal, im Check-in-Feld «Anderes»", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
   const R = (id, on, details = {}) => mk({ id, category: "S", train: "S 5", from_station: "Rapperswil", to_station: "Bern", stops: [], traveled_on: on, dep: on + "T08:00:00Z", arr: on + "T09:00:00Z", details });
-  log.trips.splice(0, log.trips.length, R(90, "2026-12-01"), R(91, "2026-12-02", { fz: { a: 1 } }), R(92, "2026-12-03", { ticket: "Halbtax" }), mk({ id: 93, user_id: FRIEND, rider: "Mia", details: { ticket: "Halbtax" } }));
+  log.trips.splice(0, log.trips.length, { ...R(90, "2026-12-01"), stops: [{ n: "Rapperswil", c: [47.2249, 8.8168] }, { n: "Bern", c: [46.9489, 7.4391] }] }, R(91, "2026-12-02", { fz: { a: 1 } }), R(92, "2026-12-03", { ticket: "Halbtax" }), mk({ id: 93, user_id: FRIEND, rider: "Mia", details: { ticket: "Halbtax" } }));
   await page.goto(BASE + "#/kosten"); await page.evaluate(() => localStorage.setItem("komp-fares", JSON.stringify({ "rapperswil>bern:rail": { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() } })));
   await page.goto(BASE + "#/fahrt/90"); await page.reload(); await page.waitForSelector("[data-ticket]"); ok((await page.textContent(".t-fare")).includes("Nicht angegeben"));
-  await page.click("[data-ticket]"); await page.waitForSelector(".sheet [data-tk]"); ok(!(await page.isVisible(".sheet [name=ticket]")), "Textfeld nur bei Anderes"); eq(await page.locator(".sheet-x svg").count(), 1, "Kreuz als Symbol"); ok(await page.evaluate(() => { const b = document.querySelector(".sheet"); return b.scrollWidth <= b.clientWidth; }), "Fenster zu breit"); await tick(400); await shot(page, "86-billett");
+  await page.click("[data-ticket]"); await page.waitForSelector(".sheet [data-tk]"); eq(await page.textContent(".sheet option[value=Einzelbillett]"), "Einzelbillett ohne Halbtax"); ok(!(await page.isVisible(".sheet [name=ticket]")), "Textfeld nur bei Anderes"); eq(await page.locator(".sheet-x svg").count(), 1, "Kreuz als Symbol"); ok(await page.evaluate(() => { const b = document.querySelector(".sheet"); return b.scrollWidth <= b.clientWidth; }), "Fenster zu breit"); await tick(400); await shot(page, "86-billett");
   await page.selectOption(".sheet [data-tk]", "Einzelbillett"); await page.selectOption(".sheet [name=class]", "1. Klasse"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet"));
   eq(log.posts.find((p) => p[0] === "tickets")[1], { p_ids: [90], p_ticket: "Einzelbillett", p_class: "1. Klasse" });
-  await page.waitForFunction(() => /Billett ohne Halbtax/.test(document.querySelector(".t-fare").textContent)); const f = await page.textContent(".t-fare"); ok(f.split("CHF 88.00").length === 3, f); await shot(page, "86-fahrt-billett");
-  await page.goto(BASE + "#/kosten"); await page.waitForSelector("[data-manytickets]"); await page.click("[data-manytickets]"); eq(await page.textContent("[data-tkgo]"), "Für 1 Fahrt setzen");
+  await page.waitForFunction(() => /Einzelbillett ohne Halbtax/.test(document.querySelector(".t-fare").textContent)); const f = await page.textContent(".t-fare"); ok(f.split("CHF 88.00").length === 3, f); await shot(page, "86-fahrt-billett");
+  await page.goto(BASE + "#/kosten"); await page.waitForSelector("[data-manytickets]"); await page.click("[data-manytickets]"); eq(await page.textContent(".sheet option[value=Einzelbillett]"), "Einzelbillett", "ohne bestimmte Fahrt"); eq(await page.textContent("[data-tkgo]"), "Für 1 Fahrt setzen");
   await page.uncheck(".sheet [name=only]"); eq(await page.textContent("[data-tkgo]"), "Für 3 Fahrten setzen"); await page.fill("#tk-from", "2026-12-02"); eq(await page.textContent("[data-tkgo]"), "Für 2 Fahrten setzen"); await shot(page, "86-viele");
   await page.click("[data-tkgo]"); await page.waitForFunction(() => !document.querySelector(".sheet")); const b = log.posts.filter((p) => p[0] === "tickets").at(-1)[1]; eq([b.p_ids.sort(), b.p_ticket, b.p_class], [[91, 92], "GA", null]);
   await page.waitForFunction(() => /GA2 Fahrten/.test(document.querySelector(".p-by")?.textContent || "")); eq(await page.textContent(".p-chf"), "CHF 100"); await shot(page, "86-ich-billette"); await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");

@@ -1,9 +1,10 @@
 // Mit welchem Billett war man unterwegs? Gespeichert als Text in details.ticket (leer: es gelten die Abos unter «Meine Abos»). Reine Rechnung.
 /** [gespeicherter Text, Anzeige] */
-export const TICKETS = [["", "Wie meine Abos"], ["GA", "GA"], ["GA 1. Klasse", "GA 1. Klasse"], ["Halbtax", "Billett mit Halbtax"], ["Einzelbillett", "Billett ohne Halbtax"], ["GA Night", "GA Night"], ["Strecken-Abo", "Strecken-Abo"], ["Verbund-Abo", "Verbund-Abo (Zonen)"],
+export const TICKETS = [["", "Wie meine Abos"], ["GA", "GA"], ["GA 1. Klasse", "GA 1. Klasse"], ["Halbtax", "Einzelbillett mit Halbtax"], ["Einzelbillett", "Einzelbillett"], ["GA Night", "GA Night"], ["Strecken-Abo", "Strecken-Abo"], ["Verbund-Abo", "Verbund-Abo (Zonen)"],
   ["Tageskarte", "Tageskarte"], ["Sparbillett", "Sparbillett"], ["Interrail", "Interrail"], ["Gratis", "Gratis oder Dienstfahrt"]];
 export const ticketOf = (t) => String(t?.details?.ticket || "").trim();
-export const ticketName = (s) => TICKETS.find(([k]) => k === s)?.[1] || s;
+/** Anzeige. swiss: Fahrt ganz in der Schweiz, nur dort gibt es das Halbtax */
+export const ticketName = (s, swiss = false) => (swiss && s === "Einzelbillett" ? "Einzelbillett ohne Halbtax" : TICKETS.find(([k]) => k === s)?.[1] || s);
 /** Wie rechnet das Billett? "" Abos aus dem Profil, "ga", "half", "full", "free" (gedeckt), "own" (Preis muss man selbst eintragen). Auch für alte, frei getippte Texte. */
 export function ticketKind(s) {
   const x = String(s || "").trim().toLowerCase(); if (!x) return "";
