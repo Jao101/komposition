@@ -2,9 +2,10 @@
 import { sb, searchStations } from "../api.js";
 import { allTrips, S, mine, load } from "../store.js";
 import { html, sleep } from "../lib/util.js";
-import { num, dateDe } from "../lib/format.js";
+import { num, dateDe, hm, depTz, arrTz } from "../lib/format.js";
+import { clashes } from "../lib/tripedit.js";
 import { parseCSV } from "../lib/csv.js";
-import { usernameOf, fetchStatuses, toTrip, fillCategories, pairUp, fill, sameStation } from "../lib/trwl.js";
+import { usernameOf, fetchStatuses, toTrip, fillCategories, pairUp, fill, sameStation, lineNameOf } from "../lib/trwl.js";
 import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp } from "../lib/viaduct.js";
 import { toast } from "../ui.js";
 import { trwlAccount, authedFetch, connect } from "../traewelling.js";
@@ -53,12 +54,23 @@ const loading = () => (st.src === "trwl"
   ? html`<div class="card"><p><span class="spin"></span> Hole Fahrten von @${st.user} … <b id="mv-n">${st.n}</b></p><p class="mu">Bei vielen Fahrten dauert das eine Minute.</p></div>`
   : html`<div class="card"><p><span class="spin"></span> Suche Bahnhöfe … <b id="mv-n">${st.n}</b> / ${st.of}</p><p class="mu">Damit die Fahrten auf der Karte erscheinen. Bei vielen Bahnhöfen dauert das eine Minute.</p></div>`);
 
+// Nach dem Import: Paare, die sich zeitlich überschneiden. Berichtigte Fahrten verschwinden beim Zurückkommen aus der Liste.
+const srcId = (t) => t.details?.trwl ?? t.details?.viaduct;
+const found = () => { const ids = new Set(st.fresh.map(srcId).filter(Boolean).map(String)); return ids.size ? clashes(mine(), (t) => ids.has(String(srcId(t)))) : []; };
+const ride = (t) => html`<a href="#/fahrt/${t.id}"><b>${lineNameOf(t)}</b> ${t.from_station} → ${t.to_station} <span class="mu">${hm(t.dep, depTz(t))}–${hm(t.arr, arrTz(t))}</span></a>`;
+function clashCard() {
+  const L = found(), li = ([a, b]) => html`<li><span class="mu">${dateDe(a.traveled_on)}</span>${ride(a)}${ride(b)}</li>`;
+  return L.length ? html`<div class="card mv-clash"><h3>${L.length === 1 ? "2 Fahrten überschneiden" : `An ${num(L.length)} Stellen überschneiden`} sich</h3>
+    <p class="mu set-lead">Hier stimmt vielleicht eine Zeit oder ein Zug nicht. Tippe auf eine Fahrt, um sie zu ändern.</p>
+    <ul>${L.slice(0, 5).map(li)}</ul>${L.length > 5 ? html`<details class="more"><summary>${num(L.length - 5)} weitere</summary><ul>${L.slice(5).map(li)}</ul></details>` : ""}</div>` : "";
+}
+
 const page = () => html`<div class="stack set">
   ${st.phase === "start" ? html`${tabs()}${st.src === "trwl" ? introTrwl() : st.src === "via" ? introVia() : csvCard()}` :
     st.phase === "load" ? loading() :
     st.phase === "preview" ? preview() :
     st.phase === "save" ? html`<div class="card"><p><span class="spin"></span> Speichere … ${st.done} / ${st.fresh.length}</p></div>` :
-    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p>${st.src === "via" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>`}
+    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(st.done)} Fahrten von ${NAME[st.src]} übernommen.</p>${st.src === "via" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>${clashCard()}`}
   ${st.src === "trwl" ? html`<p class="mu" style="font-size:var(--fs-xs)">Daten von <a href="https://traewelling.de" target="_blank" rel="noopener" style="text-decoration:underline">Träwelling</a>, abgefragt über deren öffentliche Schnittstelle.</p>` : ""}</div>`;
 
 /** Bahnhöfe der Viaduct-Datei suchen (Koordinaten), nur Treffer im richtigen Land. */
@@ -80,10 +92,11 @@ async function locate(list, onStep) {
 
 export function moveView(src = "") {
   if (src) st.src = src;
-  if (st.phase !== "load" && st.phase !== "save") st = { ...st, phase: "start", err: "" };
+  if (st.phase !== "load" && st.phase !== "save" && !(st.phase === "done" && found().length)) st = { ...st, phase: "start", err: "" };
   return {
     back: "#/einstellungen", title: "Fahrten übernehmen", html: page,
     busy: () => st.phase === "load" || st.phase === "save" || st.src === "csv",
+    refresh: (main) => { if (st.phase === "done" && main?.querySelector(".mv-clash")) main.innerHTML = String(page()); }, // berichtigte Fahrt kommt erst nach dem Zurückgehen an
     mount(main) {
       const draw = () => { if (main.isConnected) main.innerHTML = String(page()); };
       bindCsv(main);
@@ -122,6 +135,7 @@ export function moveView(src = "") {
         draw();
       });
       main.addEventListener("click", async (e) => {
+        if (st.phase === "done" && e.target.closest(".set-btns a")) st = { ...st, phase: "start", fresh: [] }; // fertig: das nächste Mal wieder von vorn
         const s = e.target.closest("[data-mvsrc]"); if (s) { st = { ...st, src: s.dataset.mvsrc, err: "" }; return draw(); }
         if (e.target.closest("[data-mvcon]")) return connect("#/umzug");
         if (e.target.closest("[data-mvagain]")) { st = { ...st, phase: "start", err: "" }; return draw(); }
@@ -136,7 +150,7 @@ export function moveView(src = "") {
         }
         // Fehlt etwas davon, ist das nicht schlimm: Beim nächsten Import wird es nachgeholt
         for (let i = 0; i < st.add.length; i += 10) await Promise.allSettled(st.add.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)));
-        st.phase = "done"; await load(); draw(); fillImported().catch(() => {});
+        await load(); await allTrips(); st.phase = "done"; draw(); fillImported().catch(() => {});
       });
     },
   };

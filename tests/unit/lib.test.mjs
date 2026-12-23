@@ -387,3 +387,12 @@ test("Überschneidung: Rückfrage erst ab mehr als 5 Minuten, Verspätung zählt
   assert.equal(doubt(T(2, "15:00", "15:16", { category: "IR", operator: "SOB", vehicle_numbers: ["526"] }), [a])[0], "Nummer unvollständig");
   assert.equal(doubt(T(2, "15:00", "15:16", { category: "B", operator: "BLS", vehicle_numbers: ["526"] }), [a]), null);
 });
+
+import { clashes } from "../../js/lib/tripedit.js";
+test("Überschneidungen nach dem Import: alle Paare mit einer neuen Fahrt", () => {
+  const T = (id, dep, arr, x = {}) => ({ id, dep: `2026-11-02T${dep}:00Z`, arr: `2026-11-02T${arr}:00Z`, delay_min: 0, ...x });
+  const L = [T(1, "05:56", "06:14"), T(2, "05:58", "06:12"), T(3, "06:21", "06:28"), T(4, "06:26", "07:00"), { id: 5, dep: null, arr: null }, T(6, "10:00", "14:00"), T(7, "11:00", "11:10"), T(8, "12:00", "12:30")];
+  assert.deepEqual(clashes(L).map((p) => p.map((t) => t.id)), [[6, 8], [6, 7], [1, 2]]);
+  assert.deepEqual(clashes(L, (t) => t.id === 2).map((p) => p.map((t) => t.id)), [[1, 2]]);
+  assert.deepEqual(clashes(L, (t) => t.id === 3), []);
+});

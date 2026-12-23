@@ -599,6 +599,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .mv-cta{display:flex;align-items:center;gap:12px}
 .mv-list{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:6px}
 .mv-list li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv-clash ul{list-style:none;padding:0;margin:0}
+.mv-clash li{display:grid;padding:10px 0;border-top:1px solid var(--ln)}
+.mv-clash a{padding:6px 0}
 
 /* Startseite für Neue (nicht angemeldet) */
 .land{max-width:1040px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 18px 32px;display:flex;flex-direction:column;gap:22px}

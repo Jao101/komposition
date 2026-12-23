@@ -505,6 +505,8 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
     if (u.pathname === "/api/v1/user/testperson/statuses") return json(r, F.pages[+u.searchParams.get("page") - 1]);
     return json(r, { message: "not found" }, 404);
   });
+  log.trips.push(mk({ id: 60, from_station: "Sargans", to_station: "Landquart", train: "5", category: "IC", traveled_on: "2026-11-14", dep: "2026-11-14T08:10:00+00:00", arr: "2026-11-14T09:05:00+00:00" }), // gleiche Zeit wie die importierte RE 36
+    mk({ id: 61, from_station: "Bern", to_station: "Thun", train: "8", category: "IC", traveled_on: "2025-01-02", dep: "2025-01-02T10:00:00Z", arr: "2025-01-02T11:00:00Z" }), mk({ id: 62, from_station: "Olten", to_station: "Bern", train: "6", category: "IC", traveled_on: "2025-01-02", dep: "2025-01-02T10:10:00Z", arr: "2025-01-02T11:00:00Z" })); // schon vorher falsch: gehört nicht zum Import
   await page.goto(BASE + "#/einstellungen"); await page.click(".mv-cta"); await page.waitForSelector("#mv-form");
   await page.fill("#mv-user", "@niemand"); await page.click("#mv-form button");
   await page.waitForSelector("[role=alert]"); ok((await page.textContent("[role=alert]")).includes("gibt es bei Träwelling nicht"), "unbekannter Name");
@@ -518,8 +520,17 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
   const re = sent.find((t) => t.details.trwl === 9001);
   eq([re.category, re.details.line, re.delay_min, re.vehicle_numbers[0], re.is_private, re.rider], ["RE", "36", 7, "511 107", false, "Dilan"]);
   eq(sent.find((t) => t.details.trwl === 9002).is_private, true, "nur Follower bleibt privat");
+  // Überschneidung: Hinweis mit Links; nach der Korrektur ist er beim Zurückkommen weg
+  const cl = (await page.textContent(".mv-clash")).replace(/\s+/g, " "); ok(cl.includes("2 Fahrten überschneiden sich") && cl.includes("RE 36") && cl.includes("Sargans → Landquart") && !cl.includes("Olten"), cl); await shot(page, "52-import-ueberschneidung");
+  await page.click(".mv-clash a[href='#/fahrt/60']"); await page.waitForSelector("[data-edit]"); await page.goBack(); await page.waitForSelector(".mv-clash");
+  await page.click(".mv-clash a[href='#/fahrt/60']"); await page.waitForSelector("[data-edit]"); await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=date]");
+  await page.fill(".sheet [name=date]", "2025-03-03");
+  log.trips = log.trips.map((x) => (x.id === 60 ? { ...x, traveled_on: "2025-03-03", dep: "2025-03-03T08:10:00Z", arr: "2025-03-03T09:05:00Z", updated_at: new Date(Date.now() + 5000).toISOString() } : x)); // die Testdatenbank übernimmt Änderungen nicht selbst
+  await page.click(".sheet form .btn:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#/umzug" && !document.querySelector(".mv-clash"));
+  await page.evaluate(() => { location.hash = "#/ich"; }); await page.waitForSelector(".p-head");
   // nochmals: alles schon da
-  await page.click("a[href='#/ich']"); await page.evaluate(() => { location.hash = "#/umzug"; });
+  await page.evaluate(() => { location.hash = "#/umzug"; });
   await page.fill("#mv-user", "testperson"); await page.click("#mv-form button");
   await page.waitForSelector("text=Nichts Neues");
   eq(log.errors, []); await ctx.close();

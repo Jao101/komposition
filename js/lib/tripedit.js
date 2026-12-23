@@ -55,12 +55,21 @@ export const dateOf = (t) => t.traveled_on || (t.dep ? localDate(t.dep, t.stops?
  */
 export function overlapping(t, list) {
   if (!t.dep || !t.arr) return null;
-  const ms = Date.parse;
   return list.find((o) => {
     if (!o.dep || !o.arr || (t.id && o.id === t.id) || (t.client_id && o.client_id === t.client_id)) return false;
-    const [a, b] = [o, t].sort((x, y) => ms(x.dep) - ms(y.dep) || ms(x.arr) - ms(y.arr));
-    return ms(a.arr) - ms(b.dep) - (b.delay_min || 0) * 6e4 > 5 * 6e4;
+    const [a, b] = [o, t].sort(byDep);
+    return clash(a, b);
   }) || null;
+}
+const ms = Date.parse;
+const byDep = (x, y) => ms(x.dep) - ms(y.dep) || ms(x.arr) - ms(y.arr);
+const clash = (a, b) => ms(a.arr) - ms(b.dep) - (b.delay_min || 0) * 6e4 > 5 * 6e4; // a fährt zuerst ab
+
+/** Alle Paare, die sich überschneiden und bei denen isNew(Fahrt) für mindestens eine gilt (nach einem Import); neuste zuerst. */
+export function clashes(list, isNew = () => true) {
+  const L = list.filter((t) => t.dep && t.arr).sort(byDep), out = [];
+  L.forEach((a, i) => { for (let k = i + 1; k < L.length && ms(L[k].dep) < ms(a.arr); k++) if (clash(a, L[k]) && (isNew(a) || isNew(L[k]))) out.push([a, L[k]]); });
+  return out.reverse();
 }
 
 /** Was an einer Fahrt vor dem Speichern nicht stimmen kann: [Titel, Text] für die Rückfrage, sonst null. */
