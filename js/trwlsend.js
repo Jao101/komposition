@@ -2,7 +2,7 @@
 import { sb } from "./api.js";
 import { S, mine } from "./store.js";
 import { planPush, statusDep } from "./lib/trwl.js";
-import { trwlLinked, mirrorTrip, statusList, deleteStatus } from "./traewelling.js";
+import { trwlLinked, mirrorTrip, statusList, deleteStatus, syncDestination } from "./traewelling.js";
 
 const KEY = "komposition-trwl-wait", MAX = 6, DAY = 864e5;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => x.id && Date.now() - x.at < DAY); } catch { return []; } };
@@ -43,8 +43,11 @@ export async function resend() {
   if (busy || !trwlLinked() || !(read().length || redo.length)) return 0;
   busy = true; let n = 0;
   try {
-    // Falsch eingecheckt (details.trwlredo = Nummer des falschen Check-ins): dort löschen und richtig neu einchecken
-    for (const t of redo) { await deleteStatus(t.details.trwlredo); if ((await sendTrip(t, t.id)).ok) n++; }
+    // Falsch eingecheckt (details.trwlredo): «ziel» = nur das Ziel dort ändern, sonst Nummer des falschen Check-ins: dort löschen und richtig neu einchecken
+    for (const t of redo) {
+      if (t.details.trwlredo === "ziel") { const r = await syncDestination(t); if (r === "ok") n++; if (r !== "error" && r !== "logout") await note(t, t.id, { trwl: t.details.trwl }); continue; }
+      await deleteStatus(t.details.trwlredo); if ((await sendTrip(t, t.id)).ok) n++;
+    }
     for (const w of read()) {
       if (active.has(w.id) || w.uid !== S.me?.id) continue;
       const t = mine().find((x) => x.id === w.id);

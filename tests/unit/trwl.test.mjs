@@ -232,3 +232,12 @@ test("legOnTrip: Bushalte im Minutenabstand, der richtige Halt zählt (Jona, Geb
   assert.deepEqual(ids(legOnTrip(S.map((x) => ({ ...x, station: { ...x.station, name: "Halt " + x.station.id } })), row)), [2, 4, "2026-12-23T14:51:00Z"]); // andere Namen: der nächste
   assert.deepEqual(ids(legOnTrip(S, { ...row, stops: [{ n: "Jona, Geberit" }, { n: "Jona, Bahnhof" }] })), [2, 4, "2026-12-23T14:51:00Z"]); // ohne Koordinaten: der Name
 });
+
+test("newDestination: Nachbarhalt ist nicht das richtige Ziel (Bahnhof Süd statt Bahnhof)", () => {
+  const H = (id, name, c, m) => ({ id: 900 + id, station: { id, name, latitude: c[0], longitude: c[1] }, arrivalPlanned: `2026-12-23T12:${m}:00Z`, departurePlanned: `2026-12-23T12:${m}:00Z` });
+  const S = [H(1, "Hinwil, Zürichstrasse", [47.306785, 8.819793], "06"), H(2, "Wetzikon ZH, Stadion", [47.314228, 8.799352], "08"), H(3, "Wetzikon ZH, Bahnhof Süd", [47.317275, 8.791801], "10"), H(4, "Wetzikon ZH, Bahnhof", [47.31803, 8.792288], "13")];
+  const row = { to_station: "Wetzikon ZH, Bahnhof Süd", arr: "2026-12-23T12:10:00Z", stops: [{ n: "Hinwil, Zürichstrasse", c: [47.30699, 8.81956] }, { n: "Wetzikon ZH, Bahnhof Süd", c: [47.31727, 8.7919] }] };
+  assert.deepEqual(newDestination(S, { origin: S[0], destination: S[3] }, row), { id: 3, arrival: "2026-12-23T12:10:00Z" });
+  assert.deepEqual(newDestination([], { origin: S[0], destination: S[2] }, row), { same: true });
+  assert.deepEqual(newDestination(S, { origin: S[0], destination: { station: { ...S[2].station, name: "Wetzikon Süd" } } }, row), { same: true }); // anderer Name, gleicher Halt
+});
