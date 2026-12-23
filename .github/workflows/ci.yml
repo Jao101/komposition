@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,5 +28,34 @@ jobs:
           bad=$(git ls-files | grep -E '\.(whl|zip|tar|gz|pem|key|p12)$|(^|/)\.env' || true)
           if [ -n "$bad" ]; then echo "Nicht ins Repo gehört:"; echo "$bad"; exit 1; fi
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+
+  # Browser-Tests, verteilt: 5 Rechner ohne und 5 mit Animation, auf jedem 3 Teile gleichzeitig
+  browser:
+    name: Browser ${{ matrix.part }}/5${{ matrix.motion && ' mit Animation' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        motion: ['', '1']
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Tests
+        env:
+          MOTION: ${{ matrix.motion }}
+          PART: ${{ matrix.part }}
+        run: |
+          pids=()
+          for i in 0 1 2; do
+            SHARD=$((PART + i * 5))/15 node tests/e2e/run.mjs > "teil$i.log" 2>&1 &
+            pids+=($!)
+          done
+          fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done
+          cat teil*.log; exit $fail

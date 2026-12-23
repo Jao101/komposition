@@ -183,6 +183,8 @@ export function mapView(pre) {
         fit = true; main.querySelector("#mctl").innerHTML = String(controls()); map?.closePopup(); draw(main); fitHeight(main);
       });
       const onResize = () => fitHeight(main); addEventListener("resize", onResize);
+      // Zeilen über der Karte ändern ihre Höhe (Schrift kommt später, Text bricht um): Karte passt sich an
+      const above = new ResizeObserver(() => map && fitHeight(main)); main.querySelectorAll("#mctl,.msumrow").forEach((e) => above.observe(e));
       ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
       // Laufende Fahrten: alle 15 s weiterrücken und geteilte Standorte holen, Verspätung höchstens 1× pro Minute holen
       const tick = async () => {
@@ -202,7 +204,7 @@ export function mapView(pre) {
       const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!stop && map) drawLive(); }); };
       const offRt = subscribeLive((r) => { locs = [...locs.filter((x) => x.user_id !== r.user_id), r]; redraw(); },
         (uid) => { if (uid) { locs = locs.filter((x) => x.user_id !== uid); redraw(); } });
-      return () => { stop = true; removeEventListener("resize", onResize); keepAwake(false); clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); zug?.stop(); zug = null; map?.remove(); map = null; };
+      return () => { stop = true; removeEventListener("resize", onResize); above.disconnect(); keepAwake(false); clearInterval(iv); clearInterval(iv2); offOwn(); offRt(); zug?.stop(); zug = null; map?.remove(); map = null; };
     },
   };
 }
