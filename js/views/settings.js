@@ -1,4 +1,5 @@
 import { tagsOf } from "../lib/tags.js";
+import { PUSH_GROUPS, groupOn, setGroup } from "../lib/pushprefs.js";
 import { sb, dropSession } from "../api.js";
 import { S, mine, allTrips, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
 import { html } from "../lib/util.js";
@@ -83,6 +84,7 @@ export function settingsView() {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {
       // Mitteilungen: Zustand dieses Geräts anzeigen
+      let pushPrefs = {};
       const pushBody = async () => {
         const box = main.querySelector("#pushbody"); if (!box) return;
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
@@ -96,20 +98,16 @@ export function settingsView() {
           box.innerHTML = String(html`${pushPermission() === "denied" ? html`<p class="mu" style="margin:0 0 8px">Mitteilungen sind für Komposition blockiert. Erlaube sie in den Einstellungen des Browsers (Website-Einstellungen → Benachrichtigungen).</p>` : ""}<button class="btn" data-pushon>Mitteilungen einschalten</button>`);
           return;
         }
-        const p = st.prefs || {};
+        const p = pushPrefs = st.prefs || {};
         box.className = "";
-        box.innerHTML = String(html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="checkin" ${p.checkin !== false ? "checked" : ""}>Check-ins von Leuten, denen ich folge</label>
-          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="social" ${p.social !== false ? "checked" : ""}>Likes und Kommentare zu meinen Fahrten</label>
-          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="live" ${p.live !== false ? "checked" : ""}>Während meiner Fahrt: Verspätung, Gleisänderung, Ausfall, gleich da</label>
-          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="ticker" ${p.ticker !== false ? "checked" : ""}>Live-Mitteilung während der Fahrt (nächster Halt, ohne Ton)</label>
-          <label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="sx" ${p.sx !== false ? "checked" : ""}>Störungen auf meiner Fahrt und an meinen Bahnhöfen</label>
+        box.innerHTML = String(html`${PUSH_GROUPS.map(([id, , t, sub]) => html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="${id}" ${groupOn(p, id) ? "checked" : ""}><span><b>${t}</b><span class="mu" style="display:block">${sub}</span></span></label>`)}
           <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
       };
       pushBody();
       main.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-pp]")) return;
-        const prefs = Object.fromEntries([...main.querySelectorAll("[data-pp]")].map((x) => [x.dataset.pp, x.checked]));
-        await setPushPrefs(prefs); toast("Gespeichert");
+        pushPrefs = setGroup(pushPrefs, e.target.dataset.pp, e.target.checked);
+        await setPushPrefs(pushPrefs); toast("Gespeichert");
       });
       main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });

@@ -250,7 +250,7 @@ export function checkinView(preStation, opts = {}) {
   function chooseJourney(j) {
     if (j.at && ck.st && j.at.id !== ck.st.id) { ck.boardSt = ck.st; ck.st = j.at; } // Abfahrt an einem anderen Halt der Nähe-Tafel
     ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0; ck.ser = null; ck.nrOpen = null;
-    startLookup(j); if (ck.f) for (const k of ["d-wagon", "d-seat", "d-class", "d-ticket"]) delete ck.f[k]; // gilt nur für den alten Zug
+    startLookup(j); if (ck.f) for (const k of ["d-wagon", "d-class", "d-ticket"]) delete ck.f[k]; // gilt nur für den alten Zug
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
     else if (!j.tr && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
     go("exit");
@@ -357,8 +357,7 @@ export function checkinView(preStation, opts = {}) {
       ${!ck.manual && trwlLinked() ? html`<label class="ck-priv" for="d-trwl"><span class="grow"><b>Auch bei Träwelling</b><span class="mu">Gleicher Zug, gleiche Sichtbarkeit</span></span><input type="checkbox" id="d-trwl" class="sw" role="switch" ${mirrorOn() ? "checked" : ""}></label>` : ""}
       <button class="btn" data-send ${ck.sending ? "disabled" : ""}>${ck.sending ? "Wird gesendet …" : label}</button></div>`;
   const extra = () => html`<label class="f">Notiz</label><input id="d-note" maxlength="300" placeholder="Erlebnis, Sitzplatz …">
-    <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
-    <label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
+    <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select></div></div>
     <div class="row"><div class="grow"><label class="f" for="d-ticket-s">Billett</label>${ticketField("", { id: "d-ticket", more: ck.manual ? [] : suggested(rideNow()).map((x) => x.p.name), trip: ck.manual ? null : rideNow() })}</div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
     <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>`;
 
@@ -404,8 +403,7 @@ export function checkinView(preStation, opts = {}) {
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>
         ${typeFor([...ck.picked], ck.j?.operator) ? html`<div class="mu" style="margin-top:8px">${typeFor([...ck.picked], ck.j.operator)}</div>` : ""}` :
         !busy ? html`<div class="mu">${ck.lookup === "fail" ? "Fahrzeugsuche gerade nicht möglich." : ck.lookup === "abroad" ? "Fahrzeugsuche gibt es nur für Züge in der Schweiz. Nummer gern von Hand eintragen." : ck.coaches ? "Nur Wagen gemeldet, kein Triebfahrzeug." : "Keine Formationsdaten für diesen Zug."}</div>` : ""}
-      <details id="nrfix" class="ck-fix" ${(ck.nrOpen ?? (!busy && !ck.units.length)) ? "open" : ""}><summary>${ck.units.length ? "Nummer fehlt oder falsch?" : "Fahrzeug aus Liste wählen"}</summary>${nr}
-        ${ck.raw ? html`<button type="button" class="btn g" data-raw style="padding:10px 0 0;text-align:left;font-size:13px">Rohdaten der Fahrzeugsuche kopieren (zum Melden)</button>` : ""}</details>`);
+      <details id="nrfix" class="ck-fix" ${(ck.nrOpen ?? (!busy && !ck.units.length)) ? "open" : ""}><summary>${ck.units.length ? "Nummer fehlt oder falsch?" : "Fahrzeug aus Liste wählen"}</summary>${nr}</details>`);
   }
 
   function manualForm() {
@@ -438,7 +436,7 @@ export function checkinView(preStation, opts = {}) {
     try {
       let row;
       const common = { client_id: my.cid, rider: S.name, note: g("d-note"), delay_min: ck.manual ? 0 : Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0), is_private: !!el("#d-priv")?.checked,
-        details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), checked: !!el("#d-checked")?.checked }) };
+        details: buildDetails({ wagon: g("d-wagon"), class: g("d-class"), ticket: g("d-ticket"), checked: !!el("#d-checked")?.checked }) };
       const nrs = g("nr").split(",").map((x) => normNr(x, g("mop") || ck.j?.operator)).filter(Boolean);
       if (ck.manual) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
@@ -691,7 +689,6 @@ export function checkinView(preStation, opts = {}) {
         else if (d.flnr !== undefined) { const n = busNr(FLEET[+ck.ser], el("#fl-nr")?.value); if (n) { ck.picked = new Set([...typedNrs().filter((x) => x !== n), n]); ck.nrOpen = true; fillVehicles(); } else el("#fl-nr")?.focus(); }
         else if (d.fl) { ck.picked = new Set(toggleNr(typedNrs(), d.fl)); ck.nrOpen = true; fillVehicles(); }
         else if (d.u !== undefined) { if (!d.u) ck.picked = new Set(); else ck.picked.has(d.u) ? ck.picked.delete(d.u) : ck.picked.add(d.u); fillVehicles(); }
-        else if (d.raw !== undefined) { try { await navigator.clipboard.writeText(JSON.stringify(ck.raw, null, 1)); toast("Kopiert. Du kannst es mir schicken."); } catch { toast("Kopieren nicht möglich."); } }
         else if (d.send !== undefined) send(b);
       });
       m.addEventListener("toggle", (e) => { if (e.target.id === "nrfix") ck.nrOpen = e.target.open; }, true);

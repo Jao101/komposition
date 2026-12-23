@@ -191,10 +191,8 @@ function edit(t) {
     <datalist id="oplist">${operatorChoices(mine().map((x) => x.operator)).map((o) => html`<option value="${o}">`)}</datalist>
     <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min ?? 0}">
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
-    <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Sitzplatz</label><input name="seat" maxlength="20" value="${d.seat || ""}"></div></div>
-    <label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select>
+    <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select></div></div>
     <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "", { more: suggested(t).map((x) => x.p.name), trip: t })}
-    <label class="f">Tags (mit Komma)</label><input name="tags" maxlength="120" value="${tagsOf(t).join(", ")}">
     <label class="f">Fährt über (ohne Halt, in Reihenfolge, mit Komma)</label><input name="via" maxlength="120" placeholder="z. B. Thalwil" value="${viaNames.join(", ")}">
     <label class="chk"><input type="checkbox" name="checked" ${d.checked ? "checked" : ""}>Ticket wurde kontrolliert</label>
     <label class="f">Preis CHF (nur du)</label><input name="price" type="number" min="0" step="0.05" inputmode="decimal" value="${t.price ?? ""}">
@@ -253,7 +251,7 @@ function edit(t) {
       if (v("date") !== date0) { drop.add("fz"); drop.add("wpos"); }
     }
     if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
-    const det = editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
+    const det = editDetails(d, { wagon: v("wagon"), class: v("class"), ticket: v("ticket"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
     if (v("line")) det.line = v("line"); else delete det.line;
     drop.forEach((k) => delete det[k]);
     const nrs = nrsOf(v("nr"), v("op"));
