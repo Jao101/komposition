@@ -2609,10 +2609,10 @@ await test("Start lädt nur das Nötige, übrige Seiten kommen nach", async () =
 
 await test("Seite lässt sich nicht laden: Meldung, nochmals versuchen geht", async () => {
   const { ctx, page } = await setup(browser, { geo: false }); let bad = true;
-  await page.route("**/js/views/costs.js", (r) => (bad ? r.abort("failed") : r.fallback()));
+  await page.route(/\/js\/views\/costs\.js/, (r) => (bad ? r.abort("failed") : r.fallback()));
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.evaluate(() => (location.hash = "#/kosten"));
-  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nicht laden")); console.log("DBG Meldung da"); ok(await page.locator(".trip").count(), "alte Seite bleibt");
-  bad = false; await page.click("#toast button"); await page.waitForFunction(() => /Kosten/.test(document.querySelector("header.top h1").textContent), null, { timeout: 8000 }).catch(async (e) => { console.log("DBG", await page.evaluate(() => [location.hash, document.querySelector("header.top h1").textContent, document.querySelector("#toast").hidden, document.querySelector("#toast").textContent])); throw e; }); await ctx.close();
+  await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nicht laden")); ok(await page.locator(".trip").count(), "alte Seite bleibt");
+  bad = false; await page.click("#toast button"); await page.waitForFunction(() => /Kosten/.test(document.querySelector("header.top h1").textContent)); await ctx.close();
 });
 
 await test("Konto löschen: nur mit dem eigenen Namen, danach alles weg vom Gerät", async () => {
