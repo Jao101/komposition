@@ -86,7 +86,7 @@ function renderTabs(active) {
     const inner = n.fab ? (live ? `<span><i class="lvdot"></i><b>Live</b></span><em>Live</em>` : `<span>${str(n.ic)}</span><em>${label}</em>`) : `${str(n.ic)}<em>${label}</em>`;
     return `<a href="${href}" class="${n.k === active ? "on" : n.sub?.includes(active) ? "on msub" : ""}${n.fab ? " fab" : ""}${live ? " golive" : ""}${n.d ? " d" : ""}" style="--mo:${MOBILE_ORDER.indexOf(n.k)}" aria-label="${live ? "Live: deine Fahrt läuft" : label}"${n.k === active ? ' aria-current="page"' : ""}>${inner}</a>`;
   };
-  tabs.innerHTML = `<div class="in"><a href="#/" class="brand"><span class="logo">K</span>Komposition</a>${NAV.map(a).join("")}</div>`;
+  tabs.innerHTML = `<div class="in"><a href="#/" class="brand"><span class="logo">${str(icon.logo)}</span>Komposition</a>${NAV.map(a).join("")}</div>`;
   tabs.hidden = false;
 }
 
@@ -182,7 +182,7 @@ export function route() {
 
 function frame(v) {
   return html`<header class="top">
-    ${v.back ? html`<a class="ib" href="${v.back}" data-back aria-label="Zurück">${icon.back}</a>` : html`<span class="logo">K</span>`}
+    ${v.back ? html`<a class="ib" href="${v.back}" data-back aria-label="Zurück">${icon.back}</a>` : html`<span class="logo">${icon.logo}</span>`}
     <h1>${v.title}</h1>${v.action || ""}
   </header>
   ${S.offline ? html`<div class="banner warn">Kein Netz. Du siehst den letzten Stand${v.noQueue ? "" : "; Check-ins werden später gesendet"}.</div>` : ""}
@@ -224,7 +224,7 @@ const FEATS = [
 ];
 function landing(form) {
   return html`<div class="land">
-    <header class="land-top"><span class="logo">K</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
+    <header class="land-top"><span class="logo">${icon.logo}</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
     <section class="land-hero">
       ${invite ? html`<p class="land-inv">Du bist eingeladen</p>` : ""}
       <h1>Jede Fahrt festhalten.</h1>
@@ -258,7 +258,7 @@ let uid = null;
 function authView(kind) {
   tabs.hidden = true; band.hidden = true; document.body.classList.remove("has-band");
   if (kind === "join") {
-    root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Du bist eingeladen </h2>
+    root.innerHTML = str(html`<div class="auth"><div class="logo">${icon.logo}</div><h2>Du bist eingeladen </h2>
       <form id="join"><label class="f" for="jname">Dein Vorname (für Feed und Rangliste)</label><input id="jname" maxlength="40" required autocomplete="given-name">
       <button class="btn" style="margin-top:14px">Beitreten</button></form></div>`);
     document.getElementById("join").onsubmit = async (e) => {
@@ -270,11 +270,11 @@ function authView(kind) {
     return;
   }
   if (kind === "retry") {
-    root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Keine Verbindung</h2><p class="mu">Du bist angemeldet, aber der Server antwortet gerade nicht. Versuch es gleich nochmals.</p><button class="btn" id="again">Nochmals versuchen</button></div>`);
+    root.innerHTML = str(html`<div class="auth"><div class="logo">${icon.logo}</div><h2>Keine Verbindung</h2><p class="mu">Du bist angemeldet, aber der Server antwortet gerade nicht. Versuch es gleich nochmals.</p><button class="btn" id="again">Nochmals versuchen</button></div>`);
     document.getElementById("again").onclick = async (e) => { e.target.disabled = true; const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); show(data?.session || null); };
     return;
   }
-  if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">K</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Füge deinen Einladungslink ein. Hast du keinen, frag jemanden, der schon dabei ist.</p><form id="code"><label class="f" for="inv">Einladungslink</label><input id="inv" required autocomplete="off" placeholder="https://…?einladung=…"><button class="btn" style="margin:14px 0 10px">Weiter</button></form><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); 
+  if (kind === "pending") { root.innerHTML = str(html`<div class="auth"><div class="logo">${icon.logo}</div><h2>Noch nicht freigeschaltet</h2><p class="mu">Dein Konto ist angemeldet, aber noch kein Mitglied. Füge deinen Einladungslink ein. Hast du keinen, frag jemanden, der schon dabei ist.</p><form id="code"><label class="f" for="inv">Einladungslink</label><input id="inv" required autocomplete="off" placeholder="https://…?einladung=…"><button class="btn" style="margin:14px 0 10px">Weiter</button></form><button class="btn s" id="out">Abmelden</button></div>`); document.getElementById("out").onclick = () => sb.auth.signOut(); 
     document.getElementById("code").onsubmit = (e) => { e.preventDefault(); const v = document.getElementById("inv").value.trim(); invite = /[?&]einladung=([^&#\s]+)/.exec(v)?.[1] || v; try { invite = decodeURIComponent(invite); localStorage.setItem("einladung", invite); } catch { /* privat */ } authView("join"); };
     return; }
   // Mit Einladung ist «Konto erstellen» der Hauptknopf (auch für Enter); wer schon ein Konto hat, wechselt mit dem Link

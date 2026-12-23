@@ -34,7 +34,7 @@ const ln = (k, t) => html`<span class="ln ${k}">${t}</span>`;
 const wagon = (x, head) => `<g transform="translate(${x} 0)"><path d="${head === "l" ? "M30 0H100V46H4Q-2 46 2 34L12 12Q18 0 30 0Z" : head === "r" ? "M0 0H70Q82 0 88 12L98 34Q102 46 96 46H0Z" : "M0 0H100V46H0Z"}" fill="#fff"/><path d="${head === "l" ? "M6 34H100V46H4Q0 46 2 37Z" : head === "r" ? "M0 34H98Q101 46 96 46H0Z" : "M0 34H100V46H0Z"}" fill="#8fa6d6"/>
   ${(head === "l" ? [34, 56, 78] : head === "r" ? [6, 28, 50] : [8, 31, 54, 77]).map((w) => `<rect x="${w}" y="10" width="16" height="14" rx="3" fill="#2b3c60"/>`).join("")}<path d="${head === "l" ? "M14 14H26V26H8Z" : head === "r" ? "M74 14H86L92 26H74Z" : ""}" fill="#2b3c60"/><circle cx="24" cy="49" r="5" fill="#0b1222"/><circle cx="76" cy="49" r="5" fill="#0b1222"/></g>`;
 const PIC = {
-  hello: () => html`<div class="to-logo">K</div><svg class="to-train" viewBox="0 0 412 74">${raw(`<path d="M0 57H412" stroke="#5b6f96" stroke-width="3"/><path d="M0 64H412" stroke="#3a4c70" stroke-width="5" stroke-dasharray="9 9"/><g class="to-roll">${wagon(2, "l")}${wagon(104)}${wagon(206)}${wagon(308, "r")}</g>`)}</svg>`,
+  hello: () => html`<div class="to-logo">${icon.logo}</div><svg class="to-train" viewBox="0 0 412 74">${raw(`<path d="M0 57H412" stroke="#5b6f96" stroke-width="3"/><path d="M0 64H412" stroke="#3a4c70" stroke-width="5" stroke-dasharray="9 9"/><g class="to-roll">${wagon(2, "l")}${wagon(104)}${wagon(206)}${wagon(308, "r")}</g>`)}</svg>`,
   checkin: () => html`<div class="to-card to-rows">
       <div><b>17:06</b>${ln("s", "S 40")}<b class="grow">Einsiedeln</b><span class="mu">Gl. 6</span></div>
       <div class="on"><b>17:07</b>${ln("ir", "IR 32")}<b class="grow">St. Gallen</b><span class="mu">Gl. 5</span></div>
