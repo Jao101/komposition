@@ -150,6 +150,7 @@ const here = (x, s, name) => {
   return Array.isArray(s?.c) && s.c[0] != null && la != null && lo != null ? kmBetween(s.c, [la, lo]) <= 1.2 : sameStation(s?.n || name, x.station?.name);
 };
 const km = (x, s) => (Array.isArray(s?.c) && x.latitude != null ? kmBetween(s.c, [x.latitude, x.longitude]) : 0);
+const kmTo = (x, s) => km({ latitude: x.latitude ?? x.station?.latitude, longitude: x.longitude ?? x.station?.longitude }, s);
 /**
  * Neues Ziel einer schon eingecheckten Fahrt auf ihrem Träwelling-Zug: der passende Halt nach dem dortigen Einstieg.
  * @param checkin status.checkin (origin, destination)
@@ -167,15 +168,19 @@ export function newDestination(stopovers, checkin, row) {
 /**
  * Ein- und Ausstieg auf dem Träwelling-Zug finden. Träwelling nimmt nur genau seine eigenen Halte und Planzeiten an,
  * darum kommen sie von dort. null: Der Zug fährt nicht passend (z. B. Gegenrichtung).
+ * Bushalte liegen oft nur eine Minute auseinander: zuerst der Halt mit gleichem Namen, dann der nächste, dann die Zeit.
  * @returns { from: { id }, to: { id }, departure, arrival } oder null
  */
 export function legOnTrip(stopovers, row) {
-  const S = stopovers || [], A = row.stops?.[0], B = row.stops?.at(-1), dep = Date.parse(row.dep), arr = Date.parse(row.arr);
-  const i = S.findIndex((x) => x.station?.id && off(x.departurePlanned, dep) <= 60e3 && here(x, A, row.from_station));
-  if (i < 0) return null;
-  const E = S.slice(i + 1).filter((x) => x.station?.id && off(x.arrivalPlanned, arr) <= 3 * 60e3 && here(x, B, row.to_station))
-    .sort((x, y) => off(x.arrivalPlanned, arr) - off(y.arrivalPlanned, arr));
-  return E.length ? { from: S[i].station, to: E[0].station, departure: S[i].departurePlanned, arrival: E[0].arrivalPlanned } : null;
+  const S = (stopovers || []).map((x, i) => ({ x, i })), A = row.stops?.[0], B = row.stops?.at(-1), dep = Date.parse(row.dep), arr = Date.parse(row.arr);
+  const same = (x, s, name) => norm(x.station?.name) === norm(s?.n || name);
+  const best = (L, s, name, t, want) => L.map((o) => ({ ...o, n: same(o.x, s, name) ? 0 : 1, k: Math.round(kmTo(o.x, s) * 20), t: off(o.x[t], want) })).sort((a, b) => a.n - b.n || a.k - b.k || a.t - b.t);
+  const F = best(S.filter(({ x }) => x.station?.id && off(x.departurePlanned, dep) <= 60e3 && here(x, A, row.from_station)), A, row.from_station, "departurePlanned", dep);
+  for (const f of F) {
+    const e = best(S.filter(({ x, i }) => i > f.i && x.station?.id && off(x.arrivalPlanned, arr) <= 3 * 60e3 && here(x, B, row.to_station)), B, row.to_station, "arrivalPlanned", arr)[0];
+    if (e) return { from: f.x.station, to: e.x.station, departure: f.x.departurePlanned, arrival: e.x.arrivalPlanned };
+  }
+  return null;
 }
 
 /** Anfrage für POST /trains/checkin. Private Fahrten bleiben bei Träwelling privat (3), sonst öffentlich (0). */

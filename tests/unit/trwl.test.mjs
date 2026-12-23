@@ -222,3 +222,13 @@ test("Zwischenhalte für eine eigene Fahrt: Zeiten bekannt, verteilt und streng 
   assert.deepEqual(b.stopovers, [{ stationId: 3, arrival: "2026-12-22T10:10:00.000Z", departure: "2026-12-22T10:10:00.000Z" }]);
 });
 
+
+test("legOnTrip: Bushalte im Minutenabstand, der richtige Halt zählt (Jona, Geberit statt Grünfeld)", () => {
+  const H = (id, name, c, m) => ({ id: 900 + id, station: { id, name, latitude: c[0], longitude: c[1] }, latitude: c[0], longitude: c[1], arrivalPlanned: `2026-12-23T14:${m}:00Z`, departurePlanned: `2026-12-23T14:${m}:00Z` });
+  const S = [H(1, "Jona, Grünfeld", [47.22229, 8.8422], 50), H(2, "Jona, Geberit", [47.22499, 8.84378], 51), H(3, "Jona, Molkereistrasse", [47.23059, 8.8371], 56), H(4, "Jona, Bahnhof", [47.22977, 8.83459], 57), H(5, "Jona, Kreuz", [47.2275, 8.834], 58)];
+  const row = { from_station: "Jona, Geberit", to_station: "Jona, Bahnhof", dep: "2026-12-23T14:51:00Z", arr: "2026-12-23T14:57:00Z", stops: [{ n: "Jona, Geberit", c: [47.22499, 8.84378] }, { n: "Jona, Bahnhof", c: [47.22977, 8.83459] }] };
+  const ids = (L) => [L.from.id, L.to.id, L.departure];
+  assert.deepEqual(ids(legOnTrip(S, row)), [2, 4, "2026-12-23T14:51:00Z"]);
+  assert.deepEqual(ids(legOnTrip(S.map((x) => ({ ...x, station: { ...x.station, name: "Halt " + x.station.id } })), row)), [2, 4, "2026-12-23T14:51:00Z"]); // andere Namen: der nächste
+  assert.deepEqual(ids(legOnTrip(S, { ...row, stops: [{ n: "Jona, Geberit" }, { n: "Jona, Bahnhof" }] })), [2, 4, "2026-12-23T14:51:00Z"]); // ohne Koordinaten: der Name
+});
