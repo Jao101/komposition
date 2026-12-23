@@ -53,7 +53,8 @@ const VIEWS = { checkin: () => import("./views/checkin.js"), live: () => import(
   board: () => import("./views/board.js"), plan: () => import("./views/plan.js"), sx: () => import("./views/sx.js"), netz: () => import("./views/netz.js"), costs: () => import("./views/costs.js"), review: () => import("./views/review.js"),
   settings: () => import("./views/settings.js"), move: () => import("./views/move.js"), push: () => import("./views/push.js"), privacy: () => import("./views/privacy.js") };
 const views = {}; let waiting = "", ahead = false;
-const loadView = (f) => VIEWS[f]().then((m) => (views[f] = m));
+const failed = {}; // Datei -> Fehlversuche: manche Browser merken sich einen Fehler und laden dieselbe Adresse nie mehr, darum danach mit Zusatz
+const loadView = (f) => (failed[f] ? import(`./views/${f}.js?neu=${failed[f]}`) : VIEWS[f]()).then((m) => (views[f] = m), (e) => { failed[f] = (failed[f] || 0) + 1; throw e; });
 function loadAhead() {
   if (ahead) return; ahead = true;
   setTimeout(async () => { for (const f of Object.keys(VIEWS)) if (!views[f]) await loadView(f).catch(() => {}); }, 1200);
