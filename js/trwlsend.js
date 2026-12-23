@@ -1,0 +1,58 @@
+// Neuen Check-in auch zu Träwelling schicken. Wird die App dabei neu gestartet oder fehlt das Netz, holt sie es beim nächsten Öffnen nach.
+import { sb } from "./api.js";
+import { S, mine } from "./store.js";
+import { planPush, statusDep } from "./lib/trwl.js";
+import { trwlLinked, mirrorTrip, statusList } from "./traewelling.js";
+
+const KEY = "komposition-trwl-wait", MAX = 6, DAY = 864e5;
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => x.id && Date.now() - x.at < DAY); } catch { return []; } };
+const write = (L) => { try { L.length ? localStorage.setItem(KEY, JSON.stringify(L)) : localStorage.removeItem(KEY); } catch { /* privat */ } };
+const forget = (id) => write(read().filter((x) => x.id !== id));
+const count = (id) => { const L = read(), x = L.find((y) => y.id === id) || { id, uid: S.me?.id, at: Date.now(), n: 0 }; write([...L.filter((y) => y.id !== id), { ...x, n: x.n + 1 }]); };
+
+const active = new Map(); // läuft gerade: Nummer der Fahrt → Promise
+/** Warten, bis nichts mehr unterwegs ist (vor einem gewollten Neuladen), höchstens ms. */
+export const sent = (ms = 8000) => Promise.race([Promise.allSettled([...active.values()]), new Promise((r) => setTimeout(r, ms))]);
+
+/** Nummer oder Grund zur Fahrt schreiben. Inzwischen kann die App oder der Server etwas ergänzt haben: nur diese Angabe ändern. */
+async function note(row, id, f) {
+  const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
+  const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; return x; };
+  const { error } = await sb.from("trips").update({ details: put(data?.details || local()?.details || row.details || {}) }).eq("id", id);
+  if (!error && local()) local().details = put(local().details || {});
+  return !error;
+}
+
+/** Fahrt zu Träwelling schicken und merken, bis es geklappt hat. → wie pushTrip */
+export function sendTrip(row, id) {
+  if (active.has(id)) return active.get(id);
+  const p = (async () => {
+    count(id);
+    const m = await mirrorTrip(row);
+    if (m.ok ? !m.id || (await note(row, id, { trwl: m.id, ...(m.note ? { trwlwhy: m.note } : {}) })) : m.why === "there" || m.why === "nostation") forget(id);
+    if (!m.ok) await note(row, id, { trwlwhy: `${m.why}: ${m.msg || ""}`.slice(0, 120) }).catch(() => {});
+    return m;
+  })().finally(() => active.delete(id));
+  active.set(id, p); return p;
+}
+
+let busy = false;
+/** Nicht fertig gesendete Check-ins nachholen (erst nach dem Laden der Fahrten aufrufen). → Anzahl */
+export async function resend() {
+  if (busy || !trwlLinked() || !read().length) return 0;
+  busy = true; let n = 0;
+  try {
+    for (const w of read()) {
+      if (active.has(w.id) || w.uid !== S.me?.id) continue;
+      const t = mine().find((x) => x.id === w.id);
+      if (!t || t.details?.trwl || w.n >= MAX) { forget(w.id); continue; }
+      // Vielleicht kam er schon an und nur die Antwort fehlt: dann verknüpfen statt doppelt einchecken
+      const from = Date.parse(t.dep) - 36e5, L = await statusList(undefined, { maxPages: 25, until: (P) => (statusDep(P.at(-1)) || 0) < from });
+      const now = mine().find((y) => y.id === t.id); // inzwischen gelöscht oder von der offenen Fahrt-Seite verknüpft?
+      if (!now || now.details?.trwl) { forget(t.id); continue; }
+      const { links, send } = planPush([now], L, Infinity, mine().map((y) => y.details?.trwl));
+      if (links[0]) { if (await note(now, t.id, { trwl: links[0].id })) { forget(t.id); n++; } } else if (!send.length) forget(t.id); else if ((await sendTrip(now, t.id)).ok) n++;
+    }
+  } catch { /* kein Netz: nächstes Mal */ } finally { busy = false; }
+  return n;
+}

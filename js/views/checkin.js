@@ -27,7 +27,8 @@ import { matchLeg } from "../lib/plans.js";
 import { walkTo } from "../lib/connections.js";
 import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
-import { trwlLinked, mirrorOn, mirrorTrip, deleteStatus } from "../traewelling.js";
+import { trwlLinked, mirrorOn, deleteStatus } from "../traewelling.js";
+import { sendTrip } from "../trwlsend.js";
 
 // Datum und Zeit aus zwei Feldern: nur Zeit = heute; nur Datum = jetzige Uhrzeit; beides leer = jetzt
 const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.now(), tz)}T${t || localInput(Date.now(), tz).slice(11, 16)}`); // tz: Ortszeit des Bahnhofs
@@ -739,15 +740,9 @@ export function checkinView(preStation, opts = {}) {
 
 // Fahrt auch bei Träwelling einchecken; die Träwelling-ID wird gespeichert (der Umzug überspringt sie dann)
 async function toTraewelling(row, id, back) {
-  const m = await mirrorTrip(row);
+  const m = await sendTrip(row, id);
   if (!m.ok) { toast({ there: "Träwelling: Du bist dort zur gleichen Zeit schon eingecheckt.", nostation: "Träwelling: Haltestelle dort nicht gefunden. Bitte dort von Hand einchecken.", logout: "Träwelling: Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden." }[m.why]
-    || "Träwelling: Einchecken hat nicht geklappt. Du kannst die Fahrt in den Einstellungen nachsenden.", back); return null; }
+    || "Träwelling: Einchecken hat nicht geklappt. Die App versucht es beim nächsten Öffnen nochmals.", back); return null; }
   toast(m.how === "eigen" ? "Bei Träwelling als eigene Fahrt eingecheckt (Zug dort nicht gefunden)" : "Auch bei Träwelling eingecheckt", back);
-  if (!m.id) return null;
-  // Inzwischen kann die App oder der Server etwas ergänzt haben (Strecke, echte Ankunft): nur die Nummer dazuschreiben
-  const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
-  const local = () => mine().find((t) => t.id === id), details = { ...(data?.details || local()?.details || row.details || {}), trwl: m.id, ...(m.note ? { trwlwhy: m.note } : {}) };
-  const { error } = await sb.from("trips").update({ details }).eq("id", id);
-  if (!error && local()) local().details = { ...local().details, trwl: m.id };
-  return m.id;
+  return m.id || null;
 }
