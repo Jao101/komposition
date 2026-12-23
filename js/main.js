@@ -198,7 +198,7 @@ root.addEventListener("click", (e) => {
 
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
-window.addEventListener("hashchange", () => { resetLayers(); route(); });
+window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
 new MutationObserver(() => { tips(root); tieLabels(root); }).observe(root, { childList: true, subtree: true });
@@ -335,9 +335,13 @@ async function show(session) {
   }
   if (invite) forgetInvite();
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
-  catchUp(); startLocShare(); startExitWatch();
+  catchUp(); startLocShare(); startExitWatch(); offerTour(u.id);
   setTimeout(() => fillImported().catch(() => {}), 4000);
 }
+// Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
+let tourFor = "";
+const showTour = () => { if (tourFor !== S.me?.id || !S.name || !/^#?\/?$/.test(location.hash) || document.querySelector(".sheet-bg")) return; tourFor = ""; import("./tour.js").then((m) => m.openTour()).catch(() => {}); };
+const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } }).catch(() => {});
 // Bei Träwelling noch nicht angekommene Check-ins nachholen
 const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in bei Träwelling nachgeholt" : `${n} Check-ins bei Träwelling nachgeholt`); emit(); } }).catch(() => {});
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
