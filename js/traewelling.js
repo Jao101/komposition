@@ -198,3 +198,7 @@ export const syncText = (r) => ({ ok: "Ziel auch bei Träwelling geändert", nos
 // ---- Sichtbarkeit bei Träwelling ----
 /** Alle eigenen Status ohne Linien. */
 export const statusList = async (onStep, o) => (await fetchStatuses(trwlAccount().user, { fetch: authedFetch, onStep, polylines: false, ...o })).map(([s]) => s);
+/** Einen eigenen Check-in dort öffentlich machen. → geklappt? (nicht z. B. bei einer Sperre durch die Moderation) */
+export async function makePublic(id) {
+  try { return (await api(`/status/${id}`, { method: "PUT", body: { visibility: 0 } }))?.data?.visibility === 0; } catch { return false; }
+}
