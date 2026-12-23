@@ -17,6 +17,7 @@ import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "../locs
 import { keepAwake } from "../wakelock.js";
 import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
+import { swapText } from "../motion.js";
 import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
 import { sxForTrip } from "../lib/sx.js";
@@ -214,7 +215,7 @@ export function liveView(id) {
       : html`<div class="lv-next"><div class="lv-sm">${before ? `Abfahrt ab ${S0[0]?.n || x.from_station}` : "Nächster Halt"}</div>
           <div class="lv-name ${gone ? "gone" : ""}">${before ? hm(nEta, z(0)) : ns?.n || x.to_station}</div>
           ${gone ? html`<div class="lv-alert">Zug hält nicht in ${ns?.n}</div>` : ""}
-          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap;margin-top:${gone ? 8 : 0}px">${gone && tI !== nI ? html`<span>Danach <b>${S0[tI].n}</b></span>` : ""}${!before && Number.isFinite(nEta) && (!gone || tI !== nI) ? html`<span>${hm(nEta, z(tI))}</span>` : ""}<b data-dyn="in">${D.in}</b>${nPl && (!gone || tI !== nI) ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[tI]}</s>` : ""}</span>` : ""}</div></div>`;
+          <div class="row lv-when">${gone && tI !== nI ? html`<span>Danach <b>${S0[tI].n}</b></span>` : ""}${!before && Number.isFinite(nEta) && (!gone || tI !== nI) ? html`<span>${hm(nEta, z(tI))}</span>` : ""}<b class="lv-in" data-dyn="in">${D.in}</b>${nPl && (!gone || tI !== nI) ? html`<span class="lv-pl ${nChg ? "chg" : ""}">Gleis ${nPl}${nChg ? html` <s>${p.platformPlan[tI]}</s>` : ""}</span>` : ""}</div></div>`;
     const top = html`${head}${big}
       <div class="lv-prog"><i id="lvbar" style="width:${D.bar}"></i></div>
       <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${p.src === "gps" ? "Position aus GPS" : "geschätzt aus Fahrplan"}</span></div>
@@ -322,8 +323,9 @@ export function liveView(id) {
           last[k] = n;
           const box = el[k];
           if (k === "top") { // Balken gleitet weiter statt zu springen
-            const w = box.querySelector("#lvbar")?.style.width; box.innerHTML = h; const bar = box.querySelector("#lvbar");
+            const w = box.querySelector("#lvbar")?.style.width, was = box.querySelector(".lv-name")?.textContent; box.innerHTML = h; const nm = box.querySelector(".lv-name"), bar = box.querySelector("#lvbar");
             if (bar && w) { const nw = bar.style.width; bar.style.width = w; requestAnimationFrame(() => { bar.style.width = nw; }); }
+            if (was && nm && nm.textContent !== was) swapText(nm); // neuer nächster Halt
           } else if (k === "rest") { // Perron-Ansicht: Scroll-Position behalten, sonst eigener Wagen in die Mitte
             const w0 = box.querySelector(".pf-wrap")?.scrollLeft; box.innerHTML = h;
             const w = box.querySelector(".pf-wrap"), me = w?.querySelector(".pf-car.me");
