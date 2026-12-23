@@ -11,6 +11,14 @@ test("Zusammen: gleiche Linie zu anderer Zeit zählt nicht", () => {
   assert.ok(!sameRide(t({ category: "IC", train: "1" }), t({ id: 2, user_id: "b", category: "T", train: "1" })), "Tram 1 ist nicht IC 1");
   assert.ok(sameRide(t({ category: "ic" }), t({ id: 2, category: "IC" })), "Gross-/Kleinschreibung egal");
 });
+test("Zusammen: gleiche Tramlinie in Gegenrichtung zählt nicht", () => {
+  const T = (id, dep, arr, ...n) => t({ id, category: "T", train: "8", dep: `2026-12-19T${dep}:00Z`, arr: `2026-12-19T${arr}:00Z`, from_station: n[0], to_station: n.at(-1), stops: n.map((x) => ({ n: x })) });
+  const hin = T(1, "09:07", "09:28", "Basel SBB", "Claraplatz", "Kleinhüningen");
+  assert.ok(!sameRide(hin, T(2, "09:19", "09:40", "Kleinhüningen", "Claraplatz", "Basel SBB")), "Gegenrichtung");
+  assert.ok(!sameRide({ ...hin, stops: [] }, { ...T(2, "09:19", "09:40", "Kleinhüningen", "Basel SBB"), stops: [] }), "auch ohne Halte");
+  assert.ok(sameRide(hin, T(2, "09:15", "09:28", "Claraplatz", "Kleinhüningen")), "gleiche Richtung, später eingestiegen");
+  assert.ok(sameRide(T(1, "09:07", "09:28", "Ring", "A", "Ring"), T(2, "09:07", "09:28", "Ring", "A", "Ring")), "Schleife");
+});
 test("Zusammen: ohne Zeiten nur bei gleicher Strecke", () => {
   const n = { dep: null, arr: null };
   assert.ok(sameRide(t(n), t({ ...n, id: 2 })));
