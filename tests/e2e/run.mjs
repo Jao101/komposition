@@ -2381,21 +2381,22 @@ await test("Falscher Check-in bei Träwelling: beim Öffnen gelöscht und richti
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(800); eq(tw.length, 2, "nur einmal"); eq(log.errors, []); await ctx.close();
 });
 
-await test("Falsches Ziel bei Träwelling: beim Öffnen geändert, Check-in bleibt", async () => {
-  const { ctx, page, log } = await setup(browser, { geo: false }); const tw = [];
+await test("Falsches Ziel bei Träwelling: beim Öffnen geändert, doppelter Check-in gelöscht", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let bad = true;
   const P = [["Hinwil, Zürichstrasse", [47.30679, 8.81979]], ["Wetzikon ZH, Bahnhof Süd", [47.31728, 8.7918]], ["Wetzikon ZH, Bahnhof", [47.31803, 8.79229]]].map(([name, c], i) => ({ id: 90 + i, station: { id: 11 + i, name, latitude: c[0], longitude: c[1] }, arrivalPlanned: new Date(Date.now() - 36e5 + i * 3e5).toISOString(), departurePlanned: new Date(Date.now() - 36e5 + i * 3e5).toISOString() }));
-  log.trips = [mk({ id: 78, user_id: ME, category: "B", train: "870", from_station: P[0].station.name, to_station: P[1].station.name, dep: P[0].departurePlanned, arr: P[1].arrivalPlanned, stops: [0, 1].map((i) => ({ n: P[i].station.name, c: [P[i].station.latitude, P[i].station.longitude], t: P[i].arrivalPlanned })), details: { trwl: 700, trwlredo: "ziel" } }), ...log.trips];
+  log.trips = [mk({ id: 78, user_id: ME, category: "B", train: "870", from_station: P[0].station.name, to_station: P[1].station.name, dep: P[0].departurePlanned, arr: P[1].arrivalPlanned, stops: [0, 1].map((i) => ({ n: P[i].station.name, c: [P[i].station.latitude, P[i].station.longitude], t: P[i].arrivalPlanned })), details: { trwl: 701, trwlfix: { id: 700, weg: 701 } } }), ...log.trips];
   await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
   await page.route("https://traewelling.de/**", (r) => {
     const q = r.request(), p = new URL(q.url()).pathname, J = (b, s = 200) => jsonX(r, b, s); if (q.method() === "OPTIONS") return J({}, 204);
-    if (q.method() !== "GET") { tw.push([q.method(), p.split("/").at(-1), JSON.parse(q.postData() || "{}").destinationId]); return J({ data: {} }); }
+    if (q.method() !== "GET") { if (bad) return J({ message: "x" }, 500); tw.push([q.method(), p.split("/").at(-1), JSON.parse(q.postData() || "{}").destinationId ?? 0]); return J({ data: {} }); }
     if (p.endsWith("/status/700")) return J({ data: { checkin: { hafasId: "h", lineName: "870", origin: P[0], destination: P[2] } } });
     if (p.endsWith("/trains/trip")) return J({ data: { stopovers: P } });
     return J({}, 404);
   });
-  await page.goto(BASE); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nachgeholt"), null, { timeout: 8000 });
-  eq(tw, [["PUT", "700", 12]]); const d = log.posts.filter((x) => x[0] === "trips-patch" && x[1].details?.trwl).at(-1)[1].details; eq([d.trwl, d.trwlredo ?? null], [700, null]);
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(800); eq(tw.length, 1, "nur einmal"); eq(log.errors, []); await ctx.close();
+  await page.goto(BASE); await page.waitForSelector(".trip"); await tick(1200); eq(log.posts.filter((x) => x[0] === "trips-patch" && x[1].details?.trwl).length, 0, "Fehler: nichts ändern"); bad = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nachgeholt"), null, { timeout: 8000 });
+  eq(tw, [["PUT", "700", 12], ["DELETE", "701", 0]]); const d = log.posts.filter((x) => x[0] === "trips-patch" && x[1].details?.trwl).at(-1)[1].details; eq([d.trwl, d.trwlfix ?? null], [700, null]);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await tick(800); eq(tw.length, 2, "nur einmal");  await ctx.close();
 });
 
 await test("Check-in: Notiz und Schalter bleiben beim Zurückgehen", async () => {
