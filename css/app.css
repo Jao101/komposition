@@ -707,3 +707,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pl-raf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.pl-raf input{min-width:0;margin:0}.pl-note{font-size:12px;margin:10px 2px 0}
 .pk-day{padding-right:44px;margin-top:18px;border-top:1px solid var(--ln);padding-top:8px}
 .pk-foot{z-index:1;box-shadow:0 22px 0 var(--card);position:sticky;bottom:0;background:var(--card);padding:10px 0;margin-top:16px;border-top:1px solid var(--ln)}.pk-foot p{margin:8px 0}
+/* Datenschutz, Konto löschen */
+.pv{margin:0 0 14px;padding-left:18px;display:grid;gap:6px;font-size:15px;line-height:1.45}.pv-card h3:first-child{margin-top:0}
+button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;color:inherit;font:inherit;text-align:left}.set-del b,.btn.danger{color:var(--bad)}.btn.danger{background:none;border:1px solid currentColor}.btn.danger:disabled{color:var(--mu)}

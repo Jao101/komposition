@@ -132,7 +132,8 @@ function addLocal(row, id, points, price) {
   S.trips = byTime([...prepare([{ vehicle_type: "", delay_min: 0, created_at: now, updated_at: now, ...row, id, points, user_id: S.me.id }], price !== "" && price != null ? [{ trip_id: id, price }] : []), ...S.trips]);
 }
 
-export async function insertTrip(row, price) {
+/** toTrwl: ohne Netz mit vormerken, damit die Fahrt nach dem Senden auch zu Träwelling geht (trwlsend.js holt sie dort nach). */
+export async function insertTrip(row, price, toTrwl = false) {
   row = { client_id: newId(), ...row };
   try {
     if (!navigator.onLine || !(await hasSession())) throw new Error("network");
@@ -150,7 +151,7 @@ export async function insertTrip(row, price) {
   } catch (e) {
     if (isFinalErr(e) || e instanceof TypeError && !isNetErr(e)) throw e;
     // Der Insert kann trotz Netzfehler angekommen sein: client_id verhindert dann eine zweite Fahrt.
-    const ok = jset(QUEUE, [...jget(QUEUE, []), { id: newId(), uid: S.me.id, row, price, at: Date.now() }]);
+    const ok = jset(QUEUE, [...jget(QUEUE, []), { id: newId(), uid: S.me.id, row, price, at: Date.now(), ...(toTrwl ? { trwl: 1 } : {}) }]);
     if (!ok) throw new Error("Speicher voll: Check-in konnte nicht vorgemerkt werden.");
     return { queued: true };
   }
@@ -180,11 +181,14 @@ async function alreadySaved(q) {
   const r = q.row;
   // Von Hand erfasste Fahrten haben keine Abfahrtszeit: nicht prüfen, sonst würde eine zweite gleiche Strecke am Tag verschluckt.
   // Dann lieber eine seltene Doppelfahrt (lässt sich löschen) als eine verlorene.
-  if (!r.dep) return false;
+  if (!r.dep) return 0;
   const { data, error } = await sb.from("trips").select("id").eq("user_id", S.me.id).eq("traveled_on", r.traveled_on).eq("from_station", r.from_station).eq("to_station", r.to_station).eq("dep", r.dep).limit(1).abortSignal(AbortSignal.timeout(2e4));
   if (error) throw error;
-  return !!data?.length;
+  return data?.[0]?.id || 0;
 }
+
+// Nachgesendete Fahrt für Träwelling vormerken (gleiche Liste wie in trwlsend.js, dort wird zuerst geprüft, ob sie schon da ist)
+function trwlLater(q, id) { if (q.trwl && id) jset("komposition-trwl-wait", [...jget("komposition-trwl-wait", []).filter((x) => x.id !== id), { id, uid: q.uid, at: Date.now(), n: 0 }]); }
 
 async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
@@ -200,11 +204,13 @@ async function doFlush() {
         if (q.priceFor) { // nur noch der Preis einer schon gespeicherten Fahrt
           const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
           if (error) throw error;
-        } else if (!(await alreadySaved(q))) { // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
+        } else {
+          const was = await alreadySaved(q); // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
+          if (was) { trwlLater(q, was); done.add(qkey(q)); continue; }
           const { data, error } = await saveRow(q.row, 2e4);
           if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           if (error) throw error;
-          n++;
+          n++; trwlLater(q, data?.[0]?.id);
           if (q.price !== "" && q.price != null && data?.[0]) {
             // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
             const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });

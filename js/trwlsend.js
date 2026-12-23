@@ -45,6 +45,7 @@ export async function resend() {
     for (const w of read()) {
       if (active.has(w.id) || w.uid !== S.me?.id) continue;
       const t = mine().find((x) => x.id === w.id);
+      if (!t && Date.now() - w.at < 36e5) continue; // Fahrten noch nicht neu geladen: später
       if (!t || t.details?.trwl || w.n >= MAX) { forget(w.id); continue; }
       // Vielleicht kam er schon an und nur die Antwort fehlt: dann verknüpfen statt doppelt einchecken
       const from = Date.parse(t.dep) - 36e5, L = await statusList(undefined, { maxPages: 25, until: (P) => (statusDep(P.at(-1)) || 0) < from });

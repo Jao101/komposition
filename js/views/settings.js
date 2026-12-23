@@ -3,7 +3,7 @@ import { sb, dropSession } from "../api.js";
 import { S, mine, allTrips, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
 import { html } from "../lib/util.js";
 import { toCSV } from "../lib/csv.js";
-import { toast, confirmSheet } from "../ui.js";
+import { toast, confirmSheet, sheet } from "../ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, disconnect } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
@@ -18,6 +18,29 @@ function trwlCard() {
     <div class="list"><a class="li tap" href="#/zu-traewelling" data-topush><div class="grow"><b>Alle Fahrten zu Träwelling senden</b><div class="mu">Was dort fehlt, wird nachgetragen</div></div><span class="chev">›</span></a></div>
     <button class="btn g sm" data-trwloff style="margin-top:8px">Trennen</button>
     <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">Trennen löscht den Zugang auf diesem Gerät. Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
+}
+
+/** Konto löschen: zur Sicherheit den eigenen Namen eintippen. Zuerst die Bilder, dann alles andere in einem Schritt auf dem Server. */
+function deleteAccount() {
+  const s = sheet(html`<h3>Konto löschen</h3><p>Alle deine Fahrten, Kommentare, Likes, Abos und dein Profil werden sofort gelöscht. Das lässt sich nicht rückgängig machen.</p>
+    <p class="mu">Willst du deine Fahrten behalten, exportiere sie zuerst (Einstellungen, «Meine Daten»). Was bei Träwelling steht, bleibt dort.</p>
+    <form><label class="f" for="delname">Zum Bestätigen deinen Namen eintippen: ${S.name}</label><input id="delname" autocomplete="off" autocapitalize="off" required>
+    <button class="btn danger" style="margin-top:14px" disabled>Endgültig löschen</button></form>`);
+  const f = s.el.querySelector("form"), i = f.querySelector("input"), b = f.querySelector("button.btn"), same = () => i.value.trim().toLowerCase() === S.name.trim().toLowerCase();
+  i.oninput = () => (b.disabled = !same());
+  f.onsubmit = async (e) => {
+    e.preventDefault(); if (!same() || b.disabled) return;
+    if (!navigator.onLine) return toast("Kein Netz: Bitte später nochmals.");
+    b.disabled = true; b.textContent = "Wird gelöscht …";
+    try {
+      const box = sb.storage.from("avatars"), L = await box.list(S.me.id); if (L.error) throw L.error;
+      if (L.data?.length) { const r = await box.remove(L.data.map((x) => `${S.me.id}/${x.name}`)); if (r.error) throw r.error; }
+      const { error } = await sb.rpc("delete_my_account"); if (error) throw error;
+    } catch { b.disabled = false; b.textContent = "Endgültig löschen"; return toast("Das Konto liess sich nicht löschen. Bitte nochmals versuchen."); }
+    await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    disconnect(); S.me = null; await clearDevice(); dropSession();
+    history.replaceState(null, "", location.pathname); location.reload();
+  };
 }
 
 export function settingsView() {
@@ -39,6 +62,7 @@ export function settingsView() {
       <div class="row"><div class="grow"><div class="mu">Angemeldet als</div><b>${S.name || "Unbekannt"}</b></div></div>
       <form id="pwform" class="set-part"><label class="f" for="newpw">Passwort setzen</label><p class="mu set-lead">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><div class="row"><input id="newpw" class="grow" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s sm">Speichern</button></div></form>
       <button class="set-out" data-out>Abmelden</button></div>
+    <div class="card list"><a class="li tap" href="#/datenschutz"><b class="grow">Datenschutz</b><span class="chev">›</span></a><button class="li tap set-del" data-delacc><b class="grow">Konto löschen</b><span class="chev">›</span></button></div>
 
     <h2 class="sec">Träwelling</h2>
     <div class="card" id="trwlcard">${trwlCard()}</div>
@@ -102,6 +126,7 @@ export function settingsView() {
           S.me = null; await clearDevice(); dropSession();
           location.hash = "#/"; if (r.error) location.reload(); // Server nicht erreicht: hier trotzdem abgemeldet
         }
+        else if (d.delacc !== undefined) deleteAccount();
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
         else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }

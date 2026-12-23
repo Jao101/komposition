@@ -1,7 +1,7 @@
 import { sb, storedUser } from "./api.js";
 import { S, load, cached, on, flushQueue, emit, mine, pending, clearDevice } from "./store.js";
 import { html, str, deErr } from "./lib/util.js";
-import { icon, toast, resetLayers, lineBadge, tieLabels } from "./ui.js";
+import { icon, toast, sheet, resetLayers, lineBadge, tieLabels } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
@@ -9,24 +9,9 @@ import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
-import { checkinView } from "./views/checkin.js";
-import { tripView } from "./views/trip.js";
-import { vehicleView, albumView, fleetView } from "./views/vehicles.js";
-import { profileView } from "./views/profile.js";
-import { costsView } from "./views/costs.js";
-import { mapView } from "./views/map.js";
-import { netzView } from "./views/netz.js";
-import { settingsView } from "./views/settings.js";
-import { liveView } from "./views/live.js";
-import { boardView } from "./views/board.js";
-import { sxView } from "./views/sx.js";
-import { planView } from "./views/plan.js";
-import { reviewView } from "./views/review.js";
-import { moveView } from "./views/move.js";
 import { finishConnect } from "./traewelling.js";
 import { sent, resend } from "./trwlsend.js";
 import { fillImported } from "./maps.js";
-import { pushView } from "./views/push.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 // Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
@@ -41,26 +26,37 @@ export const forgetInvite = () => { invite = null; try { localStorage.removeItem
 const ROUTES = [
   [/^#?\/?$|^#\/feed$/, "feed", () => feedView("feed")],
   [/^#\/rangliste$/, "rang", () => feedView("rang")],
-  [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
+  [/^#\/checkin(?:\/(.*))?$/, "checkin", (m, v) => v.checkinView(m[1] ? decodeURIComponent(m[1]) : ""), "checkin"],
   // «*tab»: Seite markiert den Tab, von dem man kam (sonst den nach dem Stern)
-  [/^#\/fahrt\/(\d+)$/, "*feed", (m) => tripView(m[1])],
-  [/^#\/live\/(\d+)$/, "*feed", (m) => liveView(m[1])],
-  [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m) => boardView(m[1] ? decodeURIComponent(m[1]) : "")],
-  [/^#\/karte(?:\/(live|zuege))?$/, "karte", (m) => mapView(m[1])],
-  [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m) => netzView(m[1])],
-  [/^#\/stoerungen$/, "sx", () => sxView()],
-  [/^#\/reise$/, "reise", () => planView()],
-  [/^#\/fahrzeuge$/, "fahrzeuge", () => fleetView()],
-  [/^#\/album\/([\w-]+)$/, "fahrzeuge", (m) => albumView(m[1])],
-  [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
-  [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m) => reviewView(m[1], m[2] || "")],
-  [/^#\/kosten$/, "ich", () => costsView()],
-  [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
-  [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
-  [/^#\/umzug(?:\/(viaduct|traewelling|csv))?$/, "einst", (m) => moveView({ viaduct: "via", traewelling: "trwl", csv: "csv" }[m[1]] || "")],
-  [/^#\/zu-traewelling$/, "einst", () => pushView()],
-  [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
+  [/^#\/fahrt\/(\d+)$/, "*feed", (m, v) => v.tripView(m[1]), "trip"],
+  [/^#\/live\/(\d+)$/, "*feed", (m, v) => v.liveView(m[1]), "live"],
+  [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m, v) => v.boardView(m[1] ? decodeURIComponent(m[1]) : ""), "board"],
+  [/^#\/karte(?:\/(live|zuege))?$/, "karte", (m, v) => v.mapView(m[1]), "map"],
+  [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m, v) => v.netzView(m[1]), "netz"],
+  [/^#\/stoerungen$/, "sx", (m, v) => v.sxView(), "sx"],
+  [/^#\/reise$/, "reise", (m, v) => v.planView(), "plan"],
+  [/^#\/fahrzeuge$/, "fahrzeuge", (m, v) => v.fleetView(), "vehicles"],
+  [/^#\/album\/([\w-]+)$/, "fahrzeuge", (m, v) => v.albumView(m[1]), "vehicles"],
+  [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m, v) => v.vehicleView(decodeURIComponent(m[1])), "vehicles"],
+  [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m, v) => v.reviewView(m[1], m[2] || ""), "review"],
+  [/^#\/kosten$/, "ich", (m, v) => v.costsView(), "costs"],
+  [/^#\/ich$/, "ich", (m, v) => v.profileView(S.me.id, true), "profile"],
+  [/^#\/profil\/([\w-]+)$/, "*ich", (m, v) => v.profileView(m[1], m[1] === S.me.id), "profile"],
+  [/^#\/umzug(?:\/(viaduct|traewelling|csv))?$/, "einst", (m, v) => v.moveView({ viaduct: "via", traewelling: "trwl", csv: "csv" }[m[1]] || ""), "move"],
+  [/^#\/zu-traewelling$/, "einst", (m, v) => v.pushView(), "push"],
+  [/^#\/einstellungen$/, "einst", (m, v) => v.settingsView({ invite, forgetInvite }), "settings"],
+  [/^#\/datenschutz$/, "einst", (m, v) => v.privacyView(), "privacy"],
 ];
+// Seiten erst laden, wenn man sie braucht (letzte Angabe: Datei in js/views/). Kurz nach dem Start holt die App die übrigen im Hintergrund.
+const VIEWS = { checkin: () => import("./views/checkin.js"), live: () => import("./views/live.js"), trip: () => import("./views/trip.js"), profile: () => import("./views/profile.js"), map: () => import("./views/map.js"), vehicles: () => import("./views/vehicles.js"),
+  board: () => import("./views/board.js"), plan: () => import("./views/plan.js"), sx: () => import("./views/sx.js"), netz: () => import("./views/netz.js"), costs: () => import("./views/costs.js"), review: () => import("./views/review.js"),
+  settings: () => import("./views/settings.js"), move: () => import("./views/move.js"), push: () => import("./views/push.js"), privacy: () => import("./views/privacy.js") };
+const views = {}; let waiting = "", ahead = false;
+const loadView = (f) => VIEWS[f]().then((m) => (views[f] = m));
+function loadAhead() {
+  if (ahead) return; ahead = true;
+  setTimeout(async () => { for (const f of Object.keys(VIEWS)) if (!views[f]) await loadView(f).catch(() => {}); }, 1200);
+}
 let current = null, cleanup = null;
 
 // Handy: Leiste unten (Feed, Karte, Check-in, Fahrzeuge, Ich). PC (ab 1000 px, CSS): Seitenleiste links mit allen Bereichen.
@@ -151,16 +147,23 @@ const jump = (y) => window.scrollTo({ top: y, behavior: "instant" }); // ohne we
 
 export function route() {
   if (!S.name) return;
-  cleanup?.(); cleanup = null; current = null;
   const h = location.hash || "#/";
-  for (const [re, tab, make] of ROUTES) {
+  for (const [re, tab, make, file] of ROUTES) {
     const m = h.match(re);
     if (!m) continue;
+    if (file && !views[file]) { // Seite noch nicht geladen: die bisherige bleibt so lange stehen
+      if (waiting === h) return; waiting = h;
+      const go = () => { if (waiting !== h) return; waiting = ""; if ((location.hash || "#/") === h) route(); };
+      loadView(file).then(go, () => { if (waiting !== h) return; waiting = ""; toast("Seite lässt sich nicht laden (kein Netz?).", { label: "Nochmals", fn: route }); });
+      return;
+    }
+    waiting = ""; loadAhead();
+    cleanup?.(); cleanup = null; current = null;
     const y0 = scrollY, moved = curHash && curHash !== h, again = moved && history.state?.kh === h;
     if (moved) scrollPos.set(curHash, y0);
     const ktab = navState(h, tab);
     curHash = h;
-    current = make(m);
+    current = make(m, views[file]);
     renderTabs(ktab);
     root.innerHTML = str(frame(current));
     // Vorlesehilfen: neue Seite ansagen (Titel und Fokus auf die Überschrift)
@@ -247,7 +250,7 @@ function landing(form) {
       <p class="mu">${invite ? "Mit deinem Konto nimmst du die Einladung an." : html`Komposition läuft auf Einladung: Frag jemanden, der schon dabei ist, nach einem Link. Damit kannst du hier ein Konto erstellen.`}</p>
       ${form}
     </section>
-    <footer class="land-foot mu">Offen und frei (AGPL) · <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode</a> · Fahrplandaten: opentransportdata.swiss, <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>, Karten © OpenStreetMap</footer>
+    <footer class="land-foot mu">Offen und frei (AGPL) · <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode</a> · Fahrplandaten: opentransportdata.swiss, <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>, Karten © OpenStreetMap · <button type="button" class="lnk" data-privacy>Datenschutz</button></footer>
   </div>`;
 }
 
@@ -285,6 +288,7 @@ function authView(kind) {
     <button class="btn g" value="link">${up ? "Ohne Passwort: Link per Mail" : "Passwort vergessen? Login-Link per Mail"}</button></form>`));
   const say = (t, good) => { const m = document.getElementById("lmsg"); m.hidden = false; m.classList.toggle("good", !!good); m.textContent = deErr(t); };
   document.getElementById("swap")?.addEventListener("click", () => { const v = document.getElementById("email").value; authView(up ? "have" : "login"); document.getElementById("email").value = v; document.getElementById("login-card").scrollIntoView(); });
+  root.querySelector("[data-privacy]").onclick = () => import("./views/privacy.js").then((m) => { const s = sheet(html`<h2>Datenschutz</h2>${m.privacyHtml()}<button class="btn s" data-zu>Schliessen</button>`); s.el.querySelector("[data-zu]").onclick = () => s.close(); }).catch(() => toast("Kein Netz."));
   root.querySelectorAll("[data-tologin]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.getElementById("login-card").scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("email").focus({ preventScroll: true }), 400); }));
   document.getElementById("login").onsubmit = async (e) => {
     e.preventDefault();
@@ -339,6 +343,7 @@ const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in 
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
+  if (n) catchUp();
   if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet" : `${n} vorgemerkte Check-ins gesendet`);
   paintPending();
   return n;
