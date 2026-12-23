@@ -31,12 +31,11 @@ export function suggest(t, passes, trips) {
 /** Eigene Fahrten ohne Billett, die zu diesem Billett passen: [{ t, auto }] */
 export const openFor = (p, trips) => trips.filter((t) => !ticketOf(t) && t.price == null).flatMap((t) => suggest(t, [p], trips).map(({ auto }) => ({ t, auto })));
 
-/** Mögliche Reisetage eines Passes: [{ day, trips, on }], on: zählt schon. Fahrten mit einem anderen Billett sind nicht dabei. */
+/** Alle Fahrten im Zeitraum eines Passes zum Auswählen, nach Tag: [{ day, trips: [{ t, on }] }], on: zählt schon. Auch Fahrten mit einem anderen Billett. */
 export function passDays(p, trips, all = [p]) {
-  const M = new Map(), add = (t, on) => { const x = M.get(t.traveled_on) || { day: t.traveled_on, trips: [], on: false }; x.trips.push(t); x.on ||= on; M.set(x.day, x); };
-  trips.forEach((t) => { if (passOf(t, all) === p) add(t, true); }); openFor(p, trips).forEach(({ t }) => add(t, false));
-  for (const x of M.values()) x.trips.sort((a, b) => ((a.dep || "") < (b.dep || "") ? -1 : 1));
-  return [...M.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+  const M = new Map();
+  for (const t of trips) { const on = passOf(t, all) === p; if (on || (validOn(t, p) && fits(t, p))) M.set(t.traveled_on, [...(M.get(t.traveled_on) || []), { t, on }]); }
+  return [...M].map(([day, L]) => ({ day, trips: L.sort((a, b) => ((a.t.dep || "") < (b.t.dep || "") ? -1 : 1)) })).sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
 /** Wie viel wurde der Pass gebraucht? { trips, used: Reisetage, perDay, perTrip (in der Währung des Billetts, null ohne Preis) } */

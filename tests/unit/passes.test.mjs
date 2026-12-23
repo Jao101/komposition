@@ -44,7 +44,7 @@ test("Passende Fahrten ohne Billett; Währungen getrennt; gleicher Name an zwei 
   assert.equal(spent([IR, BW]), 300); assert.equal(spent([IR, BW], "2026", "EUR"), 29.5); assert.deepEqual(monthOf("2027-02-14"), ["2027-02-01", "2027-02-28"]);
   const B2 = { ...BW, id: 7, starts_on: "2026-12-06", ends_on: "2026-12-06" }, t = T("Baden-Württemberg-Ticket", "2026-12-06"); assert.equal(passOf(t, [BW, B2]).id, 7); assert.equal(passStats(B2, [t], [BW, B2]).trips, 1); assert.equal(passStats(BW, [t], [BW, B2]).trips, 0);
 });
-test("Reisetage zum Auswählen: nach Tag, schon gezählte zuerst angekreuzt, andere Billette nicht dabei", () => {
-  const L = [T("Interrail", "2026-10-02", "", { dep: "2026-10-02T12:00:00Z" }), T("Interrail", "2026-10-02"), T("", "2026-10-01"), T("GA", "2026-10-03"), T("Interrail", "2026-12-01")];
-  assert.deepEqual(passDays(IR, L).map((x) => [x.day, x.trips.map((t) => t.id), x.on]), [["2026-10-01", [L[2].id], false], ["2026-10-02", [L[1].id, L[0].id], true]]);
+test("Fahrten zum Auswählen: alle im Zeitraum nach Tag und Zeit, auch mit anderem Billett", () => {
+  const L = [T("Interrail", "2026-10-02", "", { dep: "2026-10-02T12:00:00Z" }), T("Interrail", "2026-10-02"), T("", "2026-10-01"), T("GA", "2026-10-03"), T("Interrail", "2026-12-01"), T("GA", "2026-09-25")];
+  assert.deepEqual(passDays(IR, L).map((x) => [x.day, x.trips.map(({ t, on }) => [t.id, on])]), [["2026-10-01", [[L[2].id, false]]], ["2026-10-02", [[L[1].id, true], [L[0].id, true]]], ["2026-10-03", [[L[3].id, false]]]]);
 });

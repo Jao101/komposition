@@ -3,8 +3,8 @@ import { sb } from "./api.js";
 import { S, emit, mine, load } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast, confirmSheet } from "./ui.js";
-import { dateDe, dateShort } from "./lib/format.js";
-import { TICKETS, ticketOf } from "./lib/tickets.js";
+import { dateDe, dateShort, hm } from "./lib/format.js";
+import { TICKETS, ticketOf, ticketName } from "./lib/tickets.js";
 import { PRESETS, AREAS, passStats, passOf, passDays, openPass, openFor, endAfter, monthOf, upgradeOn, today, money } from "./lib/passes.js";
 
 const KEY = "komp-passes";
@@ -54,8 +54,8 @@ export function passCard() {
       ${p.days ? html`<div class="pbar" role="img" aria-label="${s.used} von ${p.days} Reisetagen"><i style="width:${Math.min(100, Math.round(s.used / p.days * 100))}%"></i></div>` : ""}
       <div>${p.days ? `${s.used} von ${p.days} Reisetagen gebraucht · ` : s.used > 1 ? `${s.used} Reisetage · ` : ""}${fahrten(s.trips)}</div>
       ${s.perTrip != null ? html`<div>${s.used > 1 ? html`<b>${money(s.perDay, p.currency)}</b> pro Reisetag · ` : ""}<b>${money(s.perTrip, p.currency)}</b> pro Fahrt</div>` : p.price == null ? html`<div class="mu">Preis eintragen, dann siehst du die Kosten pro Tag und Fahrt.</div>` : ""}
-      ${over ? html`<div class="warn">Mehr Tage als im Pass. Wähle aus, welche Tage zählen.</div>` : ""}
-      ${p.days && (s.used || free) ? html`<button class="btn s sm" data-passfit="${p.id}">Reisetage auswählen</button>` : ""}
+      ${over ? html`<div class="warn">Mehr Tage als im Pass. Wähle aus, welche Fahrten zählen.</div>` : ""}
+      ${p.days && passDays(p, T, all).length ? html`<button class="btn s sm" data-passfit="${p.id}">Fahrten auswählen</button>` : ""}
       ${free && !p.days ? html`<button class="btn s sm" data-passfit="${p.id}">${free === 1 ? "1 passende Fahrt ohne Billett" : `${free} passende Fahrten ohne Billett`}</button>` : ""}</div>`; };
   return html`<div class="card p-pass"><h3>Meine Billette und Pässe</h3>
     ${P.length ? "" : html`<p class="mu" style="margin:0">Billett gekauft, zum Beispiel ein Baden-Württemberg-Ticket, eine Tageskarte oder Interrail? Einmal erfassen, dann schlägt die App es bei deinen Fahrten vor.</p>`}
@@ -66,7 +66,7 @@ export function passCard() {
 
 /** Fenster: passende Fahrten ohne Billett zuordnen */
 export function assignPass(p) {
-  if (p.days) return pickDays(p.id);
+  if (p.days) return pickTrips(p.id);
   const L = openFor(p, mine()).sort((a, b) => (a.t.dep || a.t.traveled_on) < (b.t.dep || b.t.traveled_on) ? -1 : 1); if (!L.length) return;
   const s = sheet(html`<h3>${p.name}: passende Fahrten</h3><form><p class="mu" style="margin:0">Diese Fahrten haben noch kein Billett. Mit welchen warst du mit «${p.name}» unterwegs?</p>
     ${L.map(({ t, auto }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" ${auto ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${dateShort(t.traveled_on)}</span></span></label>`)}
@@ -78,26 +78,30 @@ export function assignPass(p) {
   };
 }
 
-/** Fenster: Welche Tage zählen beim Pass? Höchstens so viele, wie er Reisetage hat. */
-function pickDays(id) {
-  const all = myPasses(), p = all.find((x) => x.id === id), L = p ? passDays(p, mine(), all) : []; if (!L.length) return;
-  const s = sheet(html`<h3>${p.name}: Reisetage</h3><form><p class="mu" style="margin:0">An welchen Tagen warst du mit «${p.name}» unterwegs?</p>
-    ${L.map((x) => html`<label class="chk"><input type="checkbox" name="d" value="${x.day}" ${x.on ? "checked" : ""}><span class="grow">${dateShort(x.day)}<span class="mu" style="display:block">${x.trips.map((t) => `${t.from_station} → ${t.to_station}`).join(", ")}</span></span></label>`)}
-    <div data-off hidden><label class="f" for="pd-other">Billett an den abgewählten Tagen</label><select id="pd-other" name="other">${TICKETS.filter(([k]) => k !== "Interrail").map(([k, l]) => html`<option value="${k}" ${k === "Einzelbillett" ? "selected" : ""}>${l}</option>`)}</select></div>
-    <p data-count role="status" style="margin:12px 0 0"></p><button class="btn" style="margin-top:10px">Speichern</button></form>`);
-  const form = s.el.querySelector("form"), btn = form.querySelector(".btn"), days = () => new Set(new FormData(form).getAll("d"));
+/** Fenster: Welche Fahrten im Zeitraum waren mit dem Pass? Höchstens an so vielen Tagen, wie er Reisetage hat. */
+function pickTrips(id) {
+  const all = myPasses(), p = all.find((x) => x.id === id), L = p ? passDays(p, mine(), all) : [], X = L.flatMap((d) => d.trips); if (!L.length) return;
+  const s = sheet(html`<h3>${p.name}: Fahrten auswählen</h3><form><p class="mu" style="margin:0">Mit welchen Fahrten warst du mit «${p.name}» unterwegs? Hier sind alle vom ${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}.</p>
+    ${L.map((d) => html`<div class="row pk-day"><b class="grow">${dateShort(d.day)}</b><button type="button" class="btn q sm" data-day="${d.day}"></button></div>
+      ${d.trips.map(({ t, on }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" data-on="${d.day}" ${on ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${[t.dep ? hm(t.dep) : "", ticketName(ticketOf(t))].filter(Boolean).join(" · ")}</span></span></label>`)}`)}
+    <div class="pk-foot"><div data-off hidden><label class="f" for="pd-other">Billett für die abgewählten Fahrten</label><select id="pd-other" name="other">${TICKETS.filter(([k]) => k !== "Interrail").map(([k, l]) => html`<option value="${k}" ${k === "Einzelbillett" ? "selected" : ""}>${l}</option>`)}</select></div>
+    <p data-count role="status"></p><button class="btn">Speichern</button></div></form>`);
+  const form = s.el.querySelector("form"), btn = form.querySelector(".btn:not([type=button])"), boxes = [...form.querySelectorAll("[name=t]")], of = (day) => boxes.filter((b) => b.dataset.on === day);
+  const days = () => new Set(boxes.filter((b) => b.checked).map((b) => b.dataset.on)).size, picked = () => new Set(boxes.filter((b) => b.checked).map((b) => +b.value));
   const show = () => {
-    const D = days(), over = D.size - p.days, c = form.querySelector("[data-count]");
-    c.textContent = `${D.size} von ${p.days} Reisetagen gewählt.${over > 0 ? ` Wähle noch ${over === 1 ? "1 Tag" : `${over} Tage`} ab.` : ""}`; c.className = over > 0 ? "warn" : "mu";
-    btn.disabled = over > 0; form.querySelector("[data-off]").hidden = !L.some((x) => x.on && !D.has(x.day));
+    const n = days(), over = n - p.days, c = form.querySelector("[data-count]"), P = picked();
+    c.textContent = `${fahrten(P.size)} an ${n} von ${p.days} Reisetagen.${over > 0 ? ` Wähle noch ${over === 1 ? "1 Tag" : `${over} Tage`} ab.` : ""}`; c.className = over > 0 ? "warn" : "mu";
+    btn.disabled = over > 0; form.querySelector("[data-off]").hidden = !X.some(({ t, on }) => on && !P.has(t.id));
+    form.querySelectorAll("[data-day]").forEach((b) => { const full = of(b.dataset.day).every((x) => x.checked); b.textContent = full ? "Tag abwählen" : "Ganzer Tag"; b.setAttribute("aria-label", `${dateShort(b.dataset.day)}: ${b.textContent}`); });
   };
   form.addEventListener("change", show); show();
+  form.addEventListener("click", (e) => { const b = e.target.closest("[data-day]"); if (!b) return; const B = of(b.dataset.day), to = !B.every((x) => x.checked); B.forEach((x) => { x.checked = to; }); boxes[0].dispatchEvent(new Event("change", { bubbles: true })); });
   form.onsubmit = async (e) => {
-    e.preventDefault(); const D = days(), mark = (t) => passOf(t, all) === p, ids = (T) => T.map((t) => t.id);
-    const add = ids(L.filter((x) => D.has(x.day)).flatMap((x) => x.trips.filter((t) => !ticketOf(t)))), off = ids(L.filter((x) => !D.has(x.day)).flatMap((x) => x.trips.filter(mark)));
+    e.preventDefault(); const P = picked(), n = days(), add = X.filter(({ t, on }) => !on && P.has(t.id)).map(({ t }) => t), off = X.filter(({ t, on }) => on && !P.has(t.id)).map(({ t }) => t.id);
+    const put = [[off, form.elements.other.value, null], [add.filter((t) => t.details?.class || !p.class).map((t) => t.id), p.name, null], [add.filter((t) => !t.details?.class && p.class).map((t) => t.id), p.name, p.class]].filter(([ids]) => ids.length); // Klasse der Fahrt bleibt, wenn sie schon eingetragen ist
     btn.disabled = true;
-    try { if (off.length) await saveTickets(off, form.elements.other.value, null); if (add.length) await saveTickets(add, p.name, p.class || null); } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
-    await s.close(); toast(`${p.name}: ${D.size} von ${p.days} Reisetagen`); if (off.length || add.length) await load();
+    try { for (const x of put) await saveTickets(...x); } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
+    await s.close(); toast(`${p.name}: ${fahrten(P.size)} an ${n} von ${p.days} Reisetagen`); if (put.length) await load();
   };
 }
 
