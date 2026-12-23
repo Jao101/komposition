@@ -2741,6 +2741,21 @@ await test("Billett auswählen: bei einer Fahrt, für viele auf einmal, im Check
   await page.goto(BASE + "#/fahrt/93"); await page.waitForSelector(".t-head"); eq(await page.locator("[data-ticket]").count(), 0, "fremde Fahrt"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Interrail mit mehr Tagen als im Pass: Reisetage auswählen, die anderen bekommen ein anderes Billett", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.passes = [];
+  const R = (id, on, details, to) => mk({ id, category: "IC", train: "1", from_station: "Rapperswil", to_station: to, stops: [], traveled_on: on, dep: `${on}T08:00:00Z`, arr: `${on}T08:50:00Z`, details, price: null });
+  const I = { ticket: "Interrail", class: "1. Klasse" };
+  log.trips.splice(0, log.trips.length, R(90, "2026-12-01", I, "Paris"), R(91, "2026-12-02", I, "Lyon"), R(92, "2026-12-03", I, "Lille"), R(93, "2026-12-04", {}, "Metz"), R(94, "2026-12-05", { ticket: "GA" }, "Bern"));
+  await page.goto(BASE + "#/ich"); await page.click("[data-passadd]"); await page.fill("#pa-days", "2"); await page.fill("#pa-to", "2026-12-31"); await page.click(".sheet form > .btn");
+  await page.waitForSelector(".sheet [name=d]"); eq(await page.$$eval(".sheet [name=d]", (L) => L.map((x) => [x.value, x.checked])), [["2026-12-01", true], ["2026-12-02", true], ["2026-12-03", true], ["2026-12-04", false]]);
+  ok((await page.textContent(".sheet [data-count]")).includes("3 von 2") && await page.isDisabled(".sheet form > .btn"), "zu viele Tage"); ok(!(await page.isVisible("#pd-other")));
+  await page.uncheck(".sheet [value='2026-12-01']"); await page.uncheck(".sheet [value='2026-12-02']"); await page.check(".sheet [value='2026-12-04']"); ok(await page.isVisible("#pd-other")); await tick(400); await shot(page, "87-reisetage"); await page.click(".sheet form > .btn");
+  await page.waitForFunction(() => !document.querySelector(".sheet") && /2 von 2 Reisetagen gebraucht · 2 Fahrten/.test(document.querySelector(".p-pass").textContent));
+  eq(log.posts.filter((p) => p[0] === "tickets").map((p) => p[1]), [{ p_ids: [90, 91], p_ticket: "Einzelbillett", p_class: null }, { p_ids: [93], p_ticket: "Interrail", p_class: null }]);
+  await page.click("[data-passfit]"); await page.waitForSelector(".sheet [name=d]"); eq(await page.$$eval(".sheet [name=d]", (L) => L.map((x) => x.value)), ["2026-12-03", "2026-12-04"]);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Pässe: Tages-Upgrade zählt einmal pro Tag, Interrail mit Reisetagen und Kosten", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); log.passes = [];
   const R = (id, on, h, details, to = "Bern") => mk({ id, category: "S", train: "S 5", from_station: "Rapperswil", to_station: to, stops: [], traveled_on: on, dep: `${on}T${h}:00:00Z`, arr: `${on}T${h}:50:00Z`, details });
@@ -2755,6 +2770,7 @@ await test("Pässe: Tages-Upgrade zählt einmal pro Tag, Interrail mit Reisetage
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-pass"); eq(await page.textContent(".p-chf"), "CHF 143"); ok((await page.textContent(".p-pass")).includes("3 Fahrten mit Interrail ohne Pass"));
   await page.click("[data-passadd]"); eq([await page.inputValue("#pa-name"), await page.inputValue("#pa-days"), await page.inputValue("#pa-from"), await page.inputValue("#pa-to")], ["Interrail", "2", "2026-12-03", "2026-12-05"]);
   await page.fill("#pa-price", "300"); await page.fill("#pa-days", "4"); await page.selectOption("#pa-class", "1. Klasse"); await page.click('[data-months="2"]'); eq(await page.inputValue("#pa-to"), "2027-02-02"); await tick(400); await shot(page, "87-pass"); await page.click(".sheet form > .btn");
+  await page.waitForSelector(".sheet [name=d]"); eq(await page.textContent(".sheet [data-count]"), "2 von 4 Reisetagen gewählt."); await page.click(".sheet form > .btn"); await page.waitForSelector(".sheet", { state: "detached" }); ok(!log.posts.some((p) => p[0] === "tickets" && p[1].p_ticket !== "GA"), "nichts geändert, nichts gesendet");
   await page.waitForFunction(() => /2 von 4 Reisetagen gebraucht · 3 Fahrten/.test(document.querySelector(".p-pass").textContent)); const t = await page.textContent(".p-pass"); ok(t.includes("CHF 150.00") && t.includes("CHF 100.00"), t); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "87-ich-pass");
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
   await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => /Kosten pro Fahrt.*100\.00.*2 von 4/s.test(document.querySelector(".t-fare")?.textContent || ""));

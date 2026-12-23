@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { passOf, passStats, openPass, endAfter, spent, upgradeOn, suggest, openFor, abroad, monthOf } from "../../js/lib/passes.js";
+import { passOf, passStats, openPass, endAfter, spent, upgradeOn, suggest, openFor, passDays, abroad, monthOf } from "../../js/lib/passes.js";
 import { worthOf } from "../../js/lib/worth.js";
 import { inCH } from "../../js/lib/chborder.js";
 import { cleanAbos } from "../../js/lib/fares.js";
@@ -43,4 +43,8 @@ test("Passende Fahrten ohne Billett; Währungen getrennt; gleicher Name an zwei 
   const L = [G("2026-12-05", D1, D2), G("2026-12-05", CH1, CH2), G("2026-12-05", D2, D1, { details: { ticket: "Deutschlandticket" } }), G("2026-12-05", D2, D1, { price: 5 })]; assert.deepEqual(openFor(BW, L).map((x) => [x.t.id, x.auto]), [[L[0].id, true]]);
   assert.equal(spent([IR, BW]), 300); assert.equal(spent([IR, BW], "2026", "EUR"), 29.5); assert.deepEqual(monthOf("2027-02-14"), ["2027-02-01", "2027-02-28"]);
   const B2 = { ...BW, id: 7, starts_on: "2026-12-06", ends_on: "2026-12-06" }, t = T("Baden-Württemberg-Ticket", "2026-12-06"); assert.equal(passOf(t, [BW, B2]).id, 7); assert.equal(passStats(B2, [t], [BW, B2]).trips, 1); assert.equal(passStats(BW, [t], [BW, B2]).trips, 0);
+});
+test("Reisetage zum Auswählen: nach Tag, schon gezählte zuerst angekreuzt, andere Billette nicht dabei", () => {
+  const L = [T("Interrail", "2026-10-02", "", { dep: "2026-10-02T12:00:00Z" }), T("Interrail", "2026-10-02"), T("", "2026-10-01"), T("GA", "2026-10-03"), T("Interrail", "2026-12-01")];
+  assert.deepEqual(passDays(IR, L).map((x) => [x.day, x.trips.map((t) => t.id), x.on]), [["2026-10-01", [L[2].id], false], ["2026-10-02", [L[1].id, L[0].id], true]]);
 });
