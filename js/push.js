@@ -47,9 +47,14 @@ export async function enablePush(prefs = { checkin: true, social: true }) {
   return true;
 }
 
+/** Einstellungen dieses Geräts speichern. Gibt nur true zurück, wenn die Datenbank es bestätigt. */
 export async function setPushPrefs(prefs) {
-  const s = await pushState(); if (!s) return;
-  await sb.from("push_subscriptions").update({ prefs }).eq("endpoint", s.sub.endpoint);
+  try {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return false;
+    const { data, error } = await sb.from("push_subscriptions").update({ prefs }).eq("endpoint", sub.endpoint).select("prefs");
+    return !error && data?.length > 0;
+  } catch { return false; }
 }
 
 export async function disablePush() {
