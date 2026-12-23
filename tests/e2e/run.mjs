@@ -86,6 +86,12 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     }
     if (p.startsWith("/functions/v1/route") && u.searchParams.get("harvest") === "1") { (log.harvest ||= []).push(u.searchParams.get("id")); return json(route, { fahrten: 0, neu: 0, besser: 0 }); }
     if (p.startsWith("/functions/v1/route")) { (log.routes ||= []).push(u.searchParams.get("mode")); return log.routeResp ? json(route, log.routeResp) : json(route, { error: "x" }, 500); }
+    if (p === "/rest/v1/trwl_link") { // Träwelling-Verbindung im Konto
+      if (log.linkDown) return json(route, { message: "gestört" }, 500);
+      if (m === "GET") return json(route, log.link ? [log.link] : []);
+      if (m === "DELETE") { log.link = null; return json(route, []); }
+      log.link = { ...(log.link || {}), ...JSON.parse(req.postData()) }; return json(route, [], 201);
+    }
     if (p === "/rest/v1/tour_seen") { // die Einführung gilt in den Tests als gesehen, ausser log.tour === "neu"
       if (m === "GET") return json(route, log.tour === "neu" ? [] : [{ user_id: ME }]);
       (log.tourPosts ||= []).push(JSON.parse(req.postData())); log.tour = ""; return route.fulfill({ status: 201, headers: CORS });
@@ -1204,6 +1210,7 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
   eq(tw.token.redirect_uri, tw.auth.redirect_uri);
   eq(await page.evaluate(() => location.search + location.hash), "#/einstellungen", "Adresse aufgeräumt");
   ok((await page.textContent("#trwlcard")).includes("@testperson"), "verbunden als");
+  for (let k = 0; k < 20 && !log.link; k++) await page.waitForTimeout(100); eq([log.link?.access, log.link?.username], ["tok-1", "testperson"], "im Konto gespeichert");
   // Check-in mit «Auch bei Träwelling»
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
   await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
@@ -2274,6 +2281,37 @@ await test("Bewegung beim Einchecken: Strecke füllt sich, Haken im Knopf, Live-
   const km = await page.evaluate(async () => { const { mine } = await import("./js/store.js"), { num } = await import("./js/lib/format.js"); return num(mine().reduce((n, t) => n + t.km, 0)); }); eq((await page.textContent(".p-big b")).trim(), km, "Zahl endet genau");
   await page.evaluate(() => { location.hash = "#/fahrt/2"; }); await page.waitForSelector("#tmap path.leaflet-interactive"); await page.waitForTimeout(700); await f("9"); await page.waitForTimeout(1600);
   ok(!(await page.$("#tmap path[pathLength]")), "Linie ist fertig gezeichnet"); await ctx.close();
+});
+
+await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang wird geteilt, Trennen gilt überall, Störung trennt nicht", async () => {
+  const get = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("komposition-trwl") || "null")), has = (page, a) => page.waitForFunction((a) => (JSON.parse(localStorage.getItem("komposition-trwl") || "null")?.access || null) === a, a);
+  const { ctx, page, log } = await setup(browser); let status = 200, refreshes = 0;
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type" }, u = new URL(q.url());
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+    const J = (s, b) => r.fulfill({ status: s, headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(b) });
+    if (u.pathname === "/oauth/token") { refreshes++; return status === 200 ? J(200, { access_token: "neu-2", refresh_token: "r-2", expires_in: 3600 }) : J(status, {}); }
+    return q.headers().authorization === "Bearer neu-2" ? J(200, { data: { username: "testperson" } }) : J(401, {});
+  });
+  // Neuer Browser: Verbindung kommt aus dem Konto, samt Schalter
+  log.link = { access: "alt-1", refresh: "r-1", exp: 1, username: "testperson", mirror: false };
+  await page.goto(BASE + "#/einstellungen"); await has(page, "alt-1"); await page.waitForSelector("[data-trwloff]"); ok(!(await page.isChecked("#trwlmirror")), "Schalter aus dem Konto"); ok(!(await page.$("[data-trwlsave]")), "schon gespeichert");
+  const ask = () => page.evaluate(async () => { const m = await import("./js/traewelling.js"); return Promise.all([m.api("/auth/user"), m.api("/auth/user")]).then((x) => x[0].data.username, (e) => "Fehler: " + e.message); });
+  // Störung bei Träwelling beim Erneuern: Verbindung bleibt
+  status = 503; ok((await ask()).startsWith("Fehler")); eq((await get(page)).access, "alt-1"); ok(log.link, "bleibt im Konto");
+  // Erneuern: einmal, und der neue Zugang steht im Konto
+  status = 200; refreshes = 0; eq(await ask(), "testperson"); eq(refreshes, 1, "nur einmal erneuert"); eq([log.link.access, log.link.refresh], ["neu-2", "r-2"]);
+  // Anderes Gerät hat schon erneuert: dessen Zugang gilt, ohne selbst zu erneuern
+  await page.evaluate(() => { const k = "komposition-trwl", a = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...a, access: "alt-1", refresh: "r-1" })); });
+  refreshes = 0; eq(await ask(), "testperson"); eq(refreshes, 0, "vom anderen Gerät übernommen");
+  // Trennen klappt nicht (Störung): bleibt verbunden. Danach überall getrennt
+  log.linkDown = true; await page.click("[data-trwloff]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nicht geklappt")); ok(await get(page), "noch verbunden");
+  log.linkDown = false; await page.click("[data-trwloff]"); await page.waitForSelector("[data-trwlcon]"); eq(log.link, null); eq(await get(page), null);
+  // Bisherige Verbindung nur in diesem Browser: bleibt dort, bis man sie speichert
+  await page.evaluate(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "neu-2", refresh: "r-2", exp: Date.now() + 3e6, user: "testperson" })));
+  await page.reload(); await page.waitForSelector("[data-trwlsave]"); await page.waitForTimeout(500); eq(log.link, null, "nicht ungefragt gespeichert"); await page.click("[data-trwlsave]"); await page.waitForFunction(() => !document.querySelector("[data-trwlsave]")); eq([log.link.access, log.link.username], ["neu-2", "testperson"]);
+  // Auf einem anderen Gerät getrennt: beim nächsten Öffnen auch hier
+  log.link = null; await page.reload(); await has(page, null); await ctx.close();
 });
 
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {

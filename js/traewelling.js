@@ -1,5 +1,7 @@
-// Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token bleibt nur auf diesem Gerät.
+// Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token liegt auf dem Gerät und im eigenen Konto (Tabelle trwl_link).
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
+import { sb } from "./api.js";
+import { S } from "./store.js";
 import { TRWL, departuresFor, legOnTrip, newDestination, statusUrl, trwlCheckinBody, manualTripBody, midStops, kmBetween, fetchStatuses, sameStation } from "./lib/trwl.js";
 
 const CLIENT_ID = "498"; // öffentliche Client-ID der bei Träwelling registrierten App «Komposition»
@@ -12,11 +14,42 @@ const redirect = () => (location.hostname === "jao101.github.io" ? "https://jao1
 const jget = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const jset = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* privat */ } };
 
-export const trwlAccount = () => jget(KEY); // { access, refresh, exp, user }
+export const trwlAccount = () => jget(KEY); // { access, refresh, exp, user, saved: steht im Konto, save: soll noch ins Konto }
 export const trwlLinked = () => !!trwlAccount()?.access;
 export const mirrorOn = () => trwlLinked() && localStorage.getItem(PREF) !== "0";
-export const setMirror = (on) => { try { localStorage.setItem(PREF, on ? "1" : "0"); } catch { /* */ } };
-export const disconnect = () => jset(KEY, null);
+const pref = (on) => { try { localStorage.setItem(PREF, on ? "1" : "0"); } catch { /* */ } };
+export const setMirror = (on) => { pref(on); if (trwlAccount()?.saved) row().update({ mirror: on }).eq("user_id", S.me.id).then(() => {}, () => {}); };
+/** Nur auf diesem Gerät vergessen (Abmelden, Konto gelöscht). */
+export const forget = () => jset(KEY, null);
+
+// ---- Verbindung im Konto: gilt auf jedem Gerät, auch nach dem Abmelden ----
+const row = () => sb.from("trwl_link");
+const same = (id) => !!id && S.me?.id === id; // inzwischen abgemeldet oder andere Person?
+/** Verbindung ins eigene Konto speichern. */
+export async function saveLink() {
+  const a = trwlAccount(), id = S.me?.id; if (!a?.access || !id) return false;
+  const { error } = await row().upsert({ user_id: id, access: a.access, refresh: a.refresh || null, exp: Math.round(a.exp || 0), username: a.user || "", mirror: mirrorOn(), updated_at: new Date().toISOString() });
+  const b = trwlAccount(); if (!same(id) || !b) return false;
+  jset(KEY, error ? { ...b, save: true } : { ...b, saved: true, save: undefined });
+  return !error;
+}
+/** Verbindung aus dem Konto holen. Gibt true zurück, wenn sich auf diesem Gerät etwas geändert hat. */
+export async function pullLink() {
+  const id = S.me?.id; if (!id) return false;
+  if (trwlAccount()?.save) { await saveLink(); return false; } // eben verbunden oder erneuert, aber noch nicht gespeichert
+  const { data, error } = await row().select("access,refresh,exp,username,mirror").eq("user_id", id).limit(1);
+  if (error || !Array.isArray(data) || !same(id)) return false;
+  const a = trwlAccount(), d = data[0];
+  if (!d) { if (!a?.saved) return false; jset(KEY, null); return true; } // auf einem anderen Gerät getrennt
+  if (a?.save || (a?.saved && a.access === d.access)) return false;
+  jset(KEY, { access: d.access, refresh: d.refresh, exp: d.exp, user: d.username, saved: true }); pref(d.mirror);
+  return true;
+}
+/** Trennen, auf allen Geräten. Gibt false zurück, wenn es im Konto nicht geklappt hat (dann bleibt die Verbindung). */
+export async function disconnect() {
+  if (trwlAccount()?.saved) { const { error } = await row().delete().eq("user_id", S.me.id); if (error) return false; }
+  jset(KEY, null); return true;
+}
 
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -32,7 +65,7 @@ export async function connect(back = "#/einstellungen") {
 
 async function token(body) {
   const r = await fetch(`${SITE}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
-  if (!r.ok) throw new Error("token " + r.status);
+  if (!r.ok) { const e = new Error("token " + r.status); e.gone = r.status >= 400 && r.status < 500 && r.status !== 429; throw e; } // gone: Zugang gilt nicht mehr
   const j = await r.json();
   return { access: j.access_token, refresh: j.refresh_token || null, exp: Date.now() + (j.expires_in || 0) * 1000 };
 }
@@ -53,10 +86,24 @@ export async function finishConnect() {
     jset(KEY, t);
     const me = await api("/auth/user");
     const user = me?.data?.username || "";
-    jset(KEY, { ...t, user });
-    if (localStorage.getItem(PREF) == null) setMirror(true);
+    jset(KEY, { ...t, user, save: true });
+    if (localStorage.getItem(PREF) == null) pref(true);
     return { ok: true, user };
   } catch { jset(KEY, null); return { ok: false }; }
+}
+
+let renewing = null; // mehrere Anfragen gleichzeitig erneuern den Zugang nur einmal
+async function renew(a) {
+  // Vielleicht hat ihn ein anderes Gerät schon erneuert: dann steht der neue im Konto
+  if (a.saved && await pullLink().catch(() => false)) { if (trwlLinked()) return; throw new Error("abgemeldet"); }
+  if (!a.refresh) return;
+  try { jset(KEY, { ...a, ...(await token({ grant_type: "refresh_token", refresh_token: a.refresh, scope: SCOPES })) }); }
+  catch (e) {
+    if (!e.gone) throw e; // kein Netz oder Störung bei Träwelling: Verbindung behalten
+    if (a.saved && await pullLink().catch(() => false) && trwlLinked()) return; // anderes Gerät war im selben Moment schneller
+    await disconnect().catch(() => {}); throw new Error("abgemeldet", { cause: e });
+  }
+  if (a.saved) await saveLink().catch(() => jset(KEY, { ...trwlAccount(), save: true }));
 }
 
 /** Anfrage an die Träwelling-API mit dem eigenen Token (erneuert es einmal, wenn es abgelaufen ist). */
@@ -64,11 +111,11 @@ export async function api(path, { method = "GET", body } = {}, retry = true) {
   const a = trwlAccount();
   if (!a?.access) throw new Error("nicht verbunden");
   const r = await fetch(TRWL + path, { method, headers: { Authorization: "Bearer " + a.access, Accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401 && retry && a.refresh) {
-    try { jset(KEY, { ...a, ...(await token({ grant_type: "refresh_token", refresh_token: a.refresh, scope: SCOPES })) }); } catch { disconnect(); throw new Error("abgemeldet"); }
+  if (r.status === 401 && retry && (a.refresh || a.saved)) {
+    await (renewing ||= renew(a).finally(() => (renewing = null)));
     return api(path, { method, body }, false);
   }
-  if (r.status === 401) { disconnect(); throw new Error("abgemeldet"); }
+  if (r.status === 401) { await disconnect().catch(() => {}); throw new Error("abgemeldet"); }
   const j = await r.json().catch(() => null);
   if (!r.ok) { const e = new Error(j?.message || "http " + r.status); e.status = r.status; throw e; }
   return j;

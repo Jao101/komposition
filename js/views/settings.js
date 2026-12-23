@@ -5,20 +5,21 @@ import { S, mine, allTrips, pending, flushQueue, failedCheckins, retryFailed, cl
 import { html } from "../lib/util.js";
 import { toCSV } from "../lib/csv.js";
 import { toast, confirmSheet, sheet } from "../ui.js";
-import { trwlAccount, mirrorOn, setMirror, connect, disconnect } from "../traewelling.js";
+import { trwlAccount, mirrorOn, setMirror, connect, disconnect, forget, saveLink } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
 
 function trwlCard() {
   const a = trwlAccount();
-  if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie.</p>
+  if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie. Die Verbindung wird in deinem Konto gespeichert.</p>
     <button class="btn" data-trwlcon>Mit Träwelling verbinden</button>`;
   return html`<p style="margin:0 0 8px">✓ Verbunden${a.user ? html` als <b>@${a.user}</b>` : ""}</p>
+    ${a.saved ? "" : html`<p class="mu set-lead">Die Verbindung gilt nur in diesem Browser. Im Konto gespeichert, bleibt sie auch nach dem Abmelden und auf anderen Geräten.</p><button class="btn s sm" data-trwlsave style="margin-bottom:8px">Im Konto speichern</button>`}
     <label class="chk set-chk"><input type="checkbox" id="trwlmirror" ${mirrorOn() ? "checked" : ""}>Neue Check-ins auch bei Träwelling</label>
     <p class="mu set-lead">Die App sucht dort denselben Zug. Private Fahrten bleiben auch dort privat.</p>
     <div class="list"><a class="li tap" href="#/zu-traewelling" data-topush><div class="grow"><b>Alle Fahrten zu Träwelling senden</b><div class="mu">Was dort fehlt, wird nachgetragen</div></div><span class="chev">›</span></a></div>
     <button class="btn g sm" data-trwloff style="margin-top:8px">Trennen</button>
-    <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">Trennen löscht den Zugang auf diesem Gerät. Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
+    <p class="mu" style="font-size:var(--fs-xs);margin:6px 0 0">${a.saved ? "Die Verbindung gilt auf allen deinen Geräten. Trennen löscht sie überall." : "Trennen löscht den Zugang auf diesem Gerät."} Ganz entfernen kannst du ihn bei Träwelling unter Einstellungen → Anwendungen.</p>`;
 }
 
 /** Konto löschen: zur Sicherheit den eigenen Namen eintippen. Zuerst die Bilder, dann alles andere in einem Schritt auf dem Server. */
@@ -39,7 +40,7 @@ function deleteAccount() {
       const { error } = await sb.rpc("delete_my_account"); if (error) throw error;
     } catch { b.disabled = false; b.textContent = "Endgültig löschen"; return toast("Das Konto liess sich nicht löschen. Bitte nochmals versuchen."); }
     await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-    disconnect(); S.me = null; await clearDevice(); dropSession();
+    forget(); S.me = null; await clearDevice(); dropSession();
     history.replaceState(null, "", location.pathname); location.reload();
   };
 }
@@ -119,7 +120,8 @@ export function settingsView() {
         if (e.target.closest("[data-tour]")) return import("../tour.js").then((m) => m.openTour()).catch(() => toast("Kein Netz."));
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
         if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen"); }
-        if (d.trwloff !== undefined) { disconnect(); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
+        if (d.trwlsave !== undefined) { b.disabled = true; const ok = await saveLink().catch(() => false); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast(ok ? "Im Konto gespeichert" : "Speichern hat nicht geklappt. Bitte nochmals versuchen."); }
+        if (d.trwloff !== undefined) { b.disabled = true; if (!(await disconnect().catch(() => false))) { b.disabled = false; return toast("Trennen hat nicht geklappt. Bitte nochmals versuchen."); } main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
         if (d.out !== undefined) {
           const n = pending().length + failedCheckins().length;
           if (n && !(await confirmSheet("Trotzdem abmelden?", `${n === 1 ? "1 Check-in ist" : n + " Check-ins sind"} noch nicht gesendet und ${n === 1 ? "geht" : "gehen"} beim Abmelden verloren.`, "Abmelden"))) return;
