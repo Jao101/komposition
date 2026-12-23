@@ -368,3 +368,22 @@ test("editDetails: Bearbeiten behält alle Angaben, auch unbekannte; nur Formula
   assert.deepEqual(editDetails(null, { ticket: "Halbtax" }), { ticket: "Halbtax" });
   assert.deepEqual(editDetails([1], {}), {});
 });
+
+import { seriesOnly } from "../../js/lib/types.js";
+import { overlapping, doubt } from "../../js/lib/tripedit.js";
+test("Fahrzeugnummer: Schreibweisen vereinheitlicht, Unbekanntes bleibt", () => {
+  for (const [a, b] of [["500-013", "500 013"], ["500013", "500 013"], ["500.013", "500 013"], ["RABe 511 040", "511 040"], ["511 069-0", "511 069"], ["526-118", "526 118"], ["d147 565", "D 147 565"], ["1116-200", "1116 200"], ["A 1116 200", "A 1116 200"],
+    ["4098", "4098"], ["999-013", "999-013"], ["Ge 4/4 II 627", "Ge 4/4 II 627"], ["26-94 012", "26-94 012"], ["526", "526"]]) assert.equal(normNr(a), b, a);
+  assert.equal(seriesOnly(["526"], "SOB"), "526"); assert.equal(seriesOnly(["526 118"], "SOB"), ""); assert.equal(seriesOnly(["526"], "VBZ"), ""); assert.equal(seriesOnly(["526"], ""), "");
+});
+test("Überschneidung: Rückfrage erst ab mehr als 5 Minuten, Verspätung zählt mit", () => {
+  const T = (id, dep, arr, x = {}) => ({ id, category: "IC", train: "5", from_station: "A", to_station: "B", dep: `2026-12-16T${dep}:00Z`, arr: `2026-12-16T${arr}:00Z`, delay_min: 0, ...x });
+  const a = T(1, "13:43", "14:32");
+  assert.equal(overlapping(T(2, "13:55", "14:16"), [a])?.id, 1); assert.equal(overlapping(T(2, "13:00", "13:55"), [a])?.id, 1, "auch umgekehrt");
+  assert.equal(overlapping(T(2, "14:32", "15:00"), [a]), null); assert.equal(overlapping(T(2, "14:28", "15:00"), [a]), null, "knapper Umstieg");
+  assert.equal(overlapping(T(2, "14:20", "15:00", { delay_min: 10 }), [a]), null, "verspäteter Anschluss");
+  assert.equal(overlapping(a, [a]), null, "nicht mit sich selbst"); assert.equal(overlapping({ dep: null, arr: null }, [a]), null); assert.equal(overlapping(T(2, "13:55", "14:16"), [{}]), null);
+  assert.match(doubt(T(2, "13:55", "14:16"), [a])[1], /IC 5 A – B, 14:43 bis 15:32.*14:55 bis 15:16/);
+  assert.equal(doubt(T(2, "15:00", "15:16", { category: "IR", operator: "SOB", vehicle_numbers: ["526"] }), [a])[0], "Nummer unvollständig");
+  assert.equal(doubt(T(2, "15:00", "15:16", { category: "B", operator: "BLS", vehicle_numbers: ["526"] }), [a]), null);
+});

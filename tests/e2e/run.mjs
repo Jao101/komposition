@@ -1687,6 +1687,34 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Speichern fragt nach: Zeiten überschneiden sich, Nummer unvollständig", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.trips.push(mk({ id: 9, from_station: "Chur", to_station: "Landquart", train: "13", category: "IR", traveled_on: "2026-11-30", dep: "2026-11-30T12:00:00Z", arr: "2026-11-30T12:20:00Z" }));
+  const save = () => page.click(".sheet form .btn:not([type=button])"), patches = () => log.posts.filter((q) => q[0] === "trips-patch");
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]"); await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=arr]");
+  await page.fill(".sheet [name=arr]", "13:15"); await page.fill(".sheet [name=nr]", "502-015, 502"); await page.fill(".sheet [name=op]", "SBB"); await save();
+  await page.waitForSelector(".sheet [data-y]"); const t = await page.textContent(".sheet:has([data-y])");
+  ok(t.includes("überschneiden") && t.includes("Chur – Landquart") && t.includes("«502»"), t); await page.waitForTimeout(400); await shot(page, "51-rueckfrage");
+  await page.click(".sheet [data-n]"); await page.waitForFunction(() => !document.querySelector(".sheet [data-y]"));
+  eq([patches().length, await page.inputValue(".sheet [name=arr]")], [0, "13:15"], "Eingaben bleiben, nichts gespeichert");
+  await page.fill(".sheet [name=nr]", "502-015"); await save(); await page.waitForSelector(".sheet [data-y]"); await page.click(".sheet [data-y]");
+  await page.waitForFunction(() => !document.querySelector(".sheet")); eq(patches().at(-1)[1].vehicle_numbers, ["502 015"]);
+  // Nur die Notiz geändert: keine Rückfrage
+  await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=note]"); await page.fill(".sheet [name=note]", "x"); await save(); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Check-in fragt nach, wenn man laut App noch in einem anderen Zug ist", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  log.trips.unshift(mk({ id: 44, category: "IC", train: "5", traveled_on: "2026-12-17", dep: "2026-12-17T15:30:00Z", arr: "2026-12-17T16:40:00Z" }));
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("[data-j]"); await page.tap("[data-j='4']"); await page.waitForSelector("[data-x]"); await page.tap("[data-x]:last-of-type");
+  await page.waitForSelector("[data-send]"); await page.tap("[data-send]"); await page.waitForSelector(".sheet [data-n]");
+  ok((await page.textContent(".sheet")).includes("überschneiden")); await page.tap(".sheet [data-n]"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  ok(!log.posts.some((p) => p[0] === "trips"), "nichts gespeichert"); ok(!(await page.isDisabled("[data-send]")), "Knopf wieder frei");
+  await page.tap("[data-send]"); await page.waitForSelector(".sheet [data-y]"); await page.tap(".sheet [data-y]"); await page.waitForFunction(() => !location.hash.startsWith("#/checkin"));
+  eq(log.posts.filter((p) => p[0] === "trips").length, 1); eq(log.errors, []); await ctx.close();
+});
+
 await test("Fremde Fahrt hat keine Bearbeiten-/Lösch-Knöpfe", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("#tmap");
