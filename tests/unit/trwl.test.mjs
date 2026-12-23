@@ -143,20 +143,6 @@ test("sameStation: gleicher Ort ja, anderer Ort mit gleichem Wort nein", async (
   assert.equal(sameStation("Freiburg(Breisgau) Hbf", "Freiburg (Breisgau) Hauptbahnhof"), true);
 });
 
-test("wrongStations: findet Check-ins mit Bahnhof weit daneben", async () => {
-  const { wrongStations } = await import("../../js/lib/trwl.js");
-  const st = (id, a, b) => ({ id, checkin: { origin: { station: { name: a[0], latitude: a[1], longitude: a[2] } }, destination: { station: { name: b[0], latitude: b[1], longitude: b[2] } } } });
-  const S = [st(1, ["Zürich Flughafen, Bahnhof", 47.45, 8.5637], ["Zürich HB", 47.378, 8.540]), st(2, ["Bern", 46.949, 7.439], ["Spiez", 46.686, 7.680])];
-  const T = [
-    { id: 10, details: { trwl: 1 }, stops: [{ n: "Frankfurt Flughafen", c: [50.053, 8.570] }, { n: "Zürich HB", c: [47.378, 8.540] }] },
-    { id: 11, details: { trwl: 2 }, stops: [{ n: "Bern", c: [46.9488, 7.4391] }, { n: "Spiez", c: [46.6864, 7.6801] }] },
-    { id: 12, details: {}, stops: [] },
-  ];
-  const W = wrongStations(T, S);
-  assert.deepEqual(W.map((w) => w.t.id), [10]);
-  assert.equal(W[0].from, "Zürich Flughafen, Bahnhof");
-});
-
 test("planPush: direkt bei Träwelling eingecheckt (Zeit anders) wird verknüpft; Ankunft vor Abfahrt nicht gesendet", async () => {
   const { planPush } = await import("../../js/lib/trwl.js");
   const S = [{ id: 77, checkin: { origin: { station: { name: "Bubikon" }, departurePlanned: "2026-12-20T07:21:00Z" }, destination: { station: { name: "Zürich HB" }, arrivalPlanned: "2026-12-20T07:50:00Z" } } }];
@@ -213,13 +199,6 @@ test("Ziel ändern: Halt auf demselben Träwelling-Zug nach dem Einstieg", () =>
   assert.equal(newDestination(S, c, to("Chur", 46.853, 9.529)), null, "hält dort nicht");
 });
 
-import { hiddenStatuses } from "../../js/lib/trwl.js";
-
-test("Nicht öffentliche Check-ins: eingeschränkte und private getrennt", () => {
-  const h = hiddenStatuses([0, 1, 2, 3, 4, 5].map((visibility) => ({ id: 10 + visibility, visibility })).concat({ id: 99 }));
-  assert.deepEqual([h.limited.map((s) => s.id), h.priv.map((s) => s.id)], [[12, 14, 15], [13]]);
-});
-
 test("planPush: gleiche Abfahrt ±2 Min. wird verknüpft, jede Nummer nur einmal", () => {
   const s = (id, dep, a, b) => ({ id, checkin: { origin: { station: { name: a }, departurePlanned: dep }, destination: { station: { name: b } } } });
   const S = [s(70, "2026-12-20T07:24:00Z", "Bubikon", "Zürich HB"), s(71, "2026-12-20T07:25:00Z", "Uster", "Wetzikon ZH"), s(72, "2026-12-19T12:39:00Z", "Bubikon", "Zürich Stadelhofen")];
@@ -243,13 +222,3 @@ test("Zwischenhalte für eine eigene Fahrt: Zeiten bekannt, verteilt und streng 
   assert.deepEqual(b.stopovers, [{ stationId: 3, arrival: "2026-12-22T10:10:00.000Z", departure: "2026-12-22T10:10:00.000Z" }]);
 });
 
-import { straightTrips } from "../../js/lib/trwl.js";
-
-test("Gerade Linien finden: nur eigene Fahrten mit zwei Halten, gleiche Zeit, mit Zwischenhalten", () => {
-  const dep = "2026-12-22T10:00:00Z", arr = "2026-12-22T10:40:00Z", s = (n, la) => ({ n, c: [la, 8.5] }), P = [s("A", 47), s("B", 47.1), s("D", 47.4)];
-  const so = (n, d = dep) => [{ station: { id: 2 }, arrivalPlanned: arr, departurePlanned: arr }, { station: { id: 1 }, arrivalPlanned: d, departurePlanned: d }, { station: { id: 3 }, arrivalPlanned: arr, departurePlanned: arr }].slice(0, n);
-  const t = (id, stops = P) => ({ id, dep, arr, stops, details: { trwl: id } }), S = [1, 2, 3, 4, 5].map((id) => ({ id, checkin: { hafasId: "m" + id } }));
-  const M = [{ tripId: "m1", uuid: "u1", stopovers: so(2) }, { tripId: "m2", uuid: "u2", stopovers: so(3) }, { tripId: "m3", uuid: "u3", stopovers: so(2) }, { tripId: "m4", uuid: "u4", stopovers: so(2, "2026-12-22T08:00:00Z") }];
-  const r = straightTrips([t(1), t(2), t(3, [P[0], P[2]]), t(4), t(5), { id: 6, dep, arr, stops: P }], S, M);
-  assert.deepEqual([r.L.map((x) => [x.t.id, x.uuid, x.from.id, x.to.id]), r.none], [[[1, "u1", 1, 2]], 1]);
-});

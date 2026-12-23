@@ -292,45 +292,7 @@ export function kmBetween(a, b) {
   const R = (x) => x * Math.PI / 180, d = Math.sin(R(b[0] - a[0]) / 2) ** 2 + Math.cos(R(a[0])) * Math.cos(R(b[0])) * Math.sin(R(b[1] - a[1]) / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(d));
 }
-/**
- * Fahrten, die bei Träwelling an einem anderen Bahnhof beginnen oder enden als in der App (mehr als `maxKm` daneben).
- * @returns [{ t, s, from, to }] mit den Namen bei Träwelling
- */
-export function wrongStations(trips, statuses, maxKm = 5) {
-  const byId = new Map(statuses.map((s) => [Number(s.id), s]));
-  const off = (c, st) => Array.isArray(c) && c[0] != null && st?.latitude != null && kmBetween(c, [st.latitude, st.longitude]) > maxKm;
-  const out = [];
-  for (const t of trips) {
-    const s = byId.get(Number(t.details?.trwl)); if (!s?.checkin) continue;
-    const o = s.checkin.origin?.station || s.checkin.origin, d = s.checkin.destination?.station || s.checkin.destination;
-    if (off(t.stops?.[0]?.c, o) || off(t.stops?.at(-1)?.c, d)) out.push({ t, s, from: o?.name || "", to: d?.name || "" });
-  }
-  return out;
-}
 
 /** Adresse des verknüpften Check-ins bei Träwelling, "" ohne gültige Nummer. */
 export const statusUrl = (t) => (/^\d+$/.test(String(t?.details?.trwl ?? "")) ? `https://traewelling.de/status/${t.details.trwl}` : "");
 
-/** Check-ins, die bei Träwelling nicht alle sehen: limited = nur Follower, Angemeldete oder Vertraute; priv = nur man selber. */
-export function hiddenStatuses(L) {
-  const H = (L || []).filter((s) => s?.id && s.visibility != null && !VIS_PUBLIC.has(s.visibility));
-  return { limited: H.filter((s) => s.visibility !== 3), priv: H.filter((s) => s.visibility === 3) };
-}
-
-/**
- * Verknüpfte Fahrten, die bei Träwelling eine eigene Fahrt mit nur Start und Ziel sind (gerade Linie).
- * @param statuses eigene Status, @param manual eigene Fahrten von dort (GET /trips)
- * @returns { L: [{ t, uuid, from, to, row }] mit Zwischenhalten zum Nachtragen, none: Anzahl ohne Zwischenhalte }
- */
-export function straightTrips(trips, statuses, manual) {
-  const S = new Map(statuses.map((s) => [+s.id, s.checkin])), M = new Map(manual.map((m) => [m.tripId, m])), L = [], seen = new Set(); let none = 0;
-  for (const t of trips) {
-    const m = M.get(S.get(+t.details?.trwl)?.hafasId); if (!m?.uuid || m.stopovers?.length !== 2 || seen.has(m.uuid)) continue;
-    const [a, b] = [...m.stopovers].sort((x, y) => Date.parse(x.departurePlanned) - Date.parse(y.departurePlanned)), dep = a.departurePlanned, arr = b.arrivalPlanned;
-    if (off(dep, Date.parse(t.dep)) > 10 * 60e3) continue; // Zeit hier später geändert: nicht mehr die gleiche Fahrt
-    seen.add(m.uuid);
-    const row = { stops: t.stops, dep, arr };
-    if (midStops(row).length) L.push({ t, uuid: m.uuid, from: a.station, to: b.station, row }); else none++;
-  }
-  return { L, none };
-}
