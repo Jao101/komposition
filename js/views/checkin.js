@@ -342,13 +342,11 @@ export function checkinView(preStation, opts = {}) {
     if (ck.manual) return manualForm();
     const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = ((j.tr?.line || j.trLine) && cutLine(j.tr?.line || j.trLine, ck.P.slice(0, ck.exitI + 1))?.km) || pathKm(ck.P.slice(0, ck.exitI + 1));
     const pts = previewPoints({ category: j.category, km, dep, arr });
-    const ev = S.events.find((e) => e.starts_on <= zurichDate(dep) && e.ends_on >= zurichDate(dep));
     const min = arr && dep ? Math.round((new Date(arr) - new Date(dep)) / 6e4) : 0;
     return html`<div class="ck-fill">${steps()}${goneNote()}<div class="card"><div class="row">${lineBadge(jLine(j))}<b class="grow ell">${ck.st.name} → ${x.n}</b></div>
         <div class="times row" style="margin-top:8px"><b>${hm(dep, ck.st.tz)}</b><span class="mu grow" style="text-align:center">${duration(min)} · ${km} km</span><b>${hm(arr, x.z)}</b></div>
         <div class="tags"><span class="tag pt">≈ ${pts} ${pts === 1 ? "Punkt" : "Punkte"}</span>${j.stop.platform ? html`<span class="tag">Gleis ${j.stop.platform}</span>` : ""}${x.d > 0 || j.stop.delay > 0 ? html`<span class="tag">${delayText(Math.max(x.d || 0, j.stop.delay || 0))}</span>` : ""}</div></div>
       <div id="tkbox"></div><div class="card" id="veh"></div>
-      ${ev ? html`<div class="card"><label class="ck-priv" for="d-evon" style="padding:0"><span class="grow"><b>Zählt zum Anlass «${ev.name}»</b><span class="mu">Läuft gerade. Nur einschalten, wenn die Fahrt dazugehört.</span></span><input type="checkbox" id="d-evon" class="sw" role="switch" data-ev="${ev.id}"></label></div>` : ""}
       <div class="card"><details id="more"><summary style="font-weight:600;cursor:pointer">Mehr Angaben (optional)</summary>${extra()}</details></div>
       ${sendBar("Einchecken")}</div>`;
   }
@@ -360,10 +358,7 @@ export function checkinView(preStation, opts = {}) {
     <div class="row"><div class="grow"><label class="f">Wagen</label><input id="d-wagon" maxlength="20"></div><div class="grow"><label class="f">Sitzplatz</label><input id="d-seat" maxlength="20"></div></div>
     <label class="f">Klasse</label><select id="d-class"><option value="">–</option><option>1. Klasse</option><option>2. Klasse</option></select>
     <div class="row"><div class="grow"><label class="f" for="d-ticket-s">Billett</label>${ticketField("", { id: "d-ticket", more: ck.manual ? [] : suggested(rideNow()).map((x) => x.p.name) })}</div><div class="grow"><label class="f">Preis CHF (nur du)</label><input id="d-price" type="number" min="0" step="0.05" inputmode="decimal"></div></div>
-    <label class="f">Tags (mit Komma)</label><input id="d-tags" maxlength="120" placeholder="pendeln, nachtzug …">
-    <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>
-    <label class="f">Verspätung (Min.)</label><input id="d-delay" type="number" min="0" inputmode="numeric" value="${Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0)}">
-    <label class="f">Anlass</label><select id="d-event"><option value="">Kein Anlass</option>${S.events.map((e) => html`<option value="${e.id}">${e.name}</option>`)}</select>`;
+    <label class="chk"><input type="checkbox" id="d-checked">Ticket wurde kontrolliert</label>`;
 
   // Wagen in der Reihung antippen: Wagen (Nummer), Klasse und Fahrzeug für die Sammlung ausfüllen
   function pickCar(pos) {
@@ -439,8 +434,8 @@ export function checkinView(preStation, opts = {}) {
     const here = () => ck === my && main.isConnected; // noch auf der Check-in-Seite?
     try {
       let row;
-      const common = { client_id: my.cid, rider: S.name, note: g("d-note"), delay_min: Math.max(0, parseInt(g("d-delay")) || 0), is_private: !!el("#d-priv")?.checked, event_id: +g("d-event") || null,
-        details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), tags: g("d-tags"), checked: !!el("#d-checked")?.checked }) };
+      const common = { client_id: my.cid, rider: S.name, note: g("d-note"), delay_min: ck.manual ? 0 : Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0), is_private: !!el("#d-priv")?.checked,
+        details: buildDetails({ wagon: g("d-wagon"), seat: g("d-seat"), class: g("d-class"), ticket: g("d-ticket"), checked: !!el("#d-checked")?.checked }) };
       const nrs = g("nr").split(",").map((x) => normNr(x, g("mop") || ck.j?.operator)).filter(Boolean);
       if (ck.manual) {
         const f = g("mfrom"), t = g("mto"), d = g("mdate"); if (!f || !t || !d) return toast("Von, Nach und Datum ausfüllen.");
@@ -691,8 +686,6 @@ export function checkinView(preStation, opts = {}) {
         if (e.target.id === "d-ticket-s" || e.target.id === "d-ticket") setTimeout(() => fillTickets());
         const id = e.target.id;
         if (id === "qdate" || id === "qtime") { ck.when = joinWhen(el("#qdate").value, el("#qtime").value); ck.late = ck.whenOpen = true; } // Nachtragen: Zeitwahl auf der Tafel offen
-        if (id === "d-evon") el("#d-event").value = e.target.checked ? e.target.dataset.ev : "";
-        if (id === "d-event" && el("#d-evon")) el("#d-evon").checked = e.target.value === el("#d-evon").dataset.ev;
         if (id === "fl-ser") { ck.picked = new Set(typedNrs()); ck.ser = e.target.value; ck.nrOpen = true; fillVehicles(); }
         if (id === "mop" && ck.manual) { ck.picked = new Set(typedNrs()); ck.ser = null; fillVehicles(); }
         if (id === "wdate" || id === "wtime") { ck.when = joinWhen(el("#wdate").value, el("#wtime").value, ck.st?.tz); loadBoard(); }

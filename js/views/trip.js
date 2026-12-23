@@ -73,8 +73,7 @@ export function tripView(id) {
     const mates = ridesWith(x, S.trips);
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
-    const ev = x.event_id && S.events.find((e) => e.id === x.event_id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket)], d.checked && ["Kontrolle", "Ticket kontrolliert"], ev && ["Anlass", ev.name]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket)], d.checked && ["Kontrolle", "Ticket kontrolliert"]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
@@ -185,7 +184,6 @@ function edit(t) {
     <div class="row"><div style="flex:0 0 96px"><label class="f">Kategorie</label><input name="cat" list="catlist" maxlength="8" autocapitalize="characters" autocomplete="off" value="${t.category ?? ""}"></div><div class="grow"><label class="f">Zug- oder Liniennummer</label><input name="train" maxlength="20" autocapitalize="characters" value="${t.train ?? ""}"></div></div>
     <datalist id="catlist">${["S", "SN", "R", "RE", "IR", "IC", "ICE", "EC", "RJX", "NJ", "T", "B", "M", "BAT", "GB"].map((c) => html`<option value="${c}">`)}</datalist>
     <label class="f">Linie (nur wenn anders als die Nummer, z. B. S7)</label><input name="line" maxlength="12" autocapitalize="characters" value="${d.line ?? ""}">
-    <label class="f">Anlass</label><select name="event"><option value="">Kein Anlass</option>${S.events.map((e) => html`<option value="${e.id}" ${e.id === t.event_id ? "selected" : ""}>${e.name}</option>`)}</select>
     <h4 style="margin:6px 0 0">Fahrzeuge</h4><div id="efl">${fleetPick(t.operator, ser, nrs0)}</div>
     <label class="f">Oder Nummer eintippen (mit Komma)</label><input name="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${nrs0.join(", ")}">
     <label class="f">Fahrzeugtyp</label><input name="typ" value="${typ0}">
@@ -258,7 +256,7 @@ function edit(t) {
     const det = editDetails(d, { wagon: v("wagon"), seat: v("seat"), class: v("class"), ticket: v("ticket"), tags: v("tags"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
     if (v("line")) det.line = v("line"); else delete det.line;
     drop.forEach((k) => delete det[k]);
-    const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"), event_id: +v("event") || null,
+    const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"),
       vehicle_numbers: nrsOf(v("nr"), v("op")), vehicle_type: v("typ"), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"), details: det }).eq("id", t.id);
     if (error) return toast(error.message);
     const r = v("price") === String(t.price ?? "") ? {} : v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });

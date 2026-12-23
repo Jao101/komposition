@@ -1,4 +1,4 @@
-import { extractUnits, unitsOnRide } from "./lib/types.js";
+import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
 import { trainsFromPlan, rankTrains, searchTimes } from "./lib/trainpick.js";
@@ -163,15 +163,6 @@ export const trainDelays = () => fn("trains", {});
 export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
-}
-/** Fahrzeugsuche testen (Einstellungen): wie formation(), gibt aber auch die Fehlermeldung des Dienstes zurück. */
-export async function formationTest({ evu, date, train }) {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) throw new Error("nicht angemeldet");
-  const r = await fetch(`${SB_URL}/functions/v1/formation?` + new URLSearchParams({ evu, date, train }), { headers: { Authorization: "Bearer " + session.access_token } });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) { let msg = body.detail || body.error || ""; try { msg = JSON.parse(msg).error || msg; } catch { /* Text */ } return { ok: false, status: body.status || r.status, msg: String(msg).slice(0, 160) }; }
-  return { ok: true, ...(unitsOnRide(body, null, null) || extractUnits(body)), raw: body };
 }
 /** Live-Daten einer Fahrt aus OJP: { cancelled, calls: [{ name, ref, arr, arrEst, dep, depEst, quay, quayPlan, notServiced }], situations }. */
 export const ojpLive = (journey, day) => fn("timetable", { live: 1, journey, day });

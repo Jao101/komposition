@@ -13,6 +13,7 @@ import { checkinView } from "./views/checkin.js";
 import { tripView } from "./views/trip.js";
 import { vehicleView, albumView, fleetView } from "./views/vehicles.js";
 import { profileView } from "./views/profile.js";
+import { costsView } from "./views/costs.js";
 import { mapView } from "./views/map.js";
 import { netzView } from "./views/netz.js";
 import { settingsView } from "./views/settings.js";
@@ -40,7 +41,6 @@ export const forgetInvite = () => { invite = null; try { localStorage.removeItem
 const ROUTES = [
   [/^#?\/?$|^#\/feed$/, "feed", () => feedView("feed")],
   [/^#\/rangliste$/, "rang", () => feedView("rang")],
-  [/^#\/events$/, "ev", () => feedView("ev")],
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m) => checkinView(m[1] ? decodeURIComponent(m[1]) : "")],
   // «*tab»: Seite markiert den Tab, von dem man kam (sonst den nach dem Stern)
   [/^#\/fahrt\/(\d+)$/, "*feed", (m) => tripView(m[1])],
@@ -54,9 +54,10 @@ const ROUTES = [
   [/^#\/album\/([\w-]+)$/, "fahrzeuge", (m) => albumView(m[1])],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m) => vehicleView(decodeURIComponent(m[1]))],
   [/^#\/rueckblick\/(\d{4})(?:\/([\w-]+))?$/, "*ich", (m) => reviewView(m[1], m[2] || "")],
+  [/^#\/kosten$/, "ich", () => costsView()],
   [/^#\/ich$/, "ich", () => profileView(S.me.id, true)],
   [/^#\/profil\/([\w-]+)$/, "*ich", (m) => profileView(m[1], m[1] === S.me.id)],
-  [/^#\/umzug(?:\/(viaduct|traewelling))?$/, "einst", (m) => moveView(m[1] === "viaduct" ? "via" : m[1] ? "trwl" : "")],
+  [/^#\/umzug(?:\/(viaduct|traewelling|csv))?$/, "einst", (m) => moveView({ viaduct: "via", traewelling: "trwl", csv: "csv" }[m[1]] || "")],
   [/^#\/zu-traewelling$/, "einst", () => pushView()],
   [/^#\/einstellungen$/, "einst", () => settingsView({ invite, forgetInvite })],
 ];
@@ -66,9 +67,8 @@ let current = null, cleanup = null;
 // d = nur auf dem PC sichtbar; sub = Bereiche, bei denen der Eintrag auf dem Handy als aktiv gilt (dort gibt es sie nicht als eigenen Eintrag).
 const NAV = [
   { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf", "reise"] },
-  { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "ev", "sx"] },
+  { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "sx"] },
   { k: "rang", href: "#/rangliste", label: "Rangliste", ic: icon.trophy, d: true },
-  { k: "ev", href: "#/events", label: "Anlässe", ic: icon.cal, d: true },
   { k: "abf", href: "#/abfahrten", label: "Abfahrten", ic: icon.clock, d: true },
   { k: "reise", href: "#/reise", label: "Reisen", ic: icon.cal, d: true },
   { k: "karte", href: "#/karte", label: "Karte", ic: icon.map },
@@ -308,7 +308,7 @@ function knownName(id) {
 }
 let booting = null; // solange der gespeicherte Stand gelesen wird
 function begin(u, name) { // App mit dem gespeicherten Stand zeigen
-  Object.assign(S, { me: u, name, trips: [], likes: [], comments: [], events: [], syncAt: null, loaded: false, partial: false });
+  Object.assign(S, { me: u, name, trips: [], likes: [], comments: [], syncAt: null, loaded: false, partial: false });
   return (booting = cached().catch(() => {}).then(() => { if (S.me?.id === u.id && S.name) route(); }));
 }
 async function show(session) {

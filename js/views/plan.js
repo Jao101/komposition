@@ -139,7 +139,7 @@ export function planView() {
         }
       });
       main.addEventListener("input", (e) => { if (/^(pfrom|pto)$/.test(e.target.id)) fill(e.target.value.trim()); });
-      main.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^ra/.test(e.target.id)) { e.preventDefault(); addRoute(); return; } if (e.key === "Enter" && (e.target.id === "pto" || e.target.id === "pfrom")) { e.preventDefault(); if (e.target.id === "pfrom") main.querySelector("#pto")?.focus(); else search(); } });
+      main.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target.id === "pto" || e.target.id === "pfrom")) { e.preventDefault(); if (e.target.id === "pfrom") main.querySelector("#pto")?.focus(); else search(); } });
     },
   };
 }
