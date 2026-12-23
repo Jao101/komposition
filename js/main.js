@@ -10,13 +10,13 @@ import { hm, arrTz } from "./lib/format.js";
 import { leave, alive, pullPages, slidePip } from "./motion.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
-import { finishConnect } from "./traewelling.js";
+import { finishConnect, pullLink } from "./traewelling.js";
 import { sent, resend } from "./trwlsend.js";
 import { fillImported } from "./maps.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 // Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
-finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${r.user ? " als @" + r.user : ""}` : "Verbindung mit Träwelling hat nicht geklappt."); if (S.name) route(); } });
+finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${r.user ? " als @" + r.user : ""}` : "Verbindung mit Träwelling hat nicht geklappt."); if (S.name) { linkUp(); route(); } } });
 
 // ---- Einladung merken ----
 let invite = new URLSearchParams(location.search).get("einladung");
@@ -347,13 +347,15 @@ async function show(session) {
   }
   if (invite) forgetInvite();
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
-  catchUp(); startLocShare(); startExitWatch(); offerTour(u.id);
+  linkUp().then(catchUp); startLocShare(); startExitWatch(); offerTour(u.id);
   setTimeout(() => fillImported().catch(() => {}), 4000);
 }
 // Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
 let tourFor = "";
 const showTour = () => { if (tourFor !== S.me?.id || !S.name || !/^#?\/?$/.test(location.hash) || document.querySelector(".sheet-bg")) return; tourFor = ""; import("./tour.js").then((m) => m.openTour()).catch(() => {}); };
 const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } }).catch(() => {});
+// Träwelling-Verbindung aus dem Konto holen bzw. dort speichern
+const linkUp = () => pullLink().then((neu) => { if (neu) { if (location.hash === "#/einstellungen") route(); else emit(); } }).catch(() => {});
 // Bei Träwelling noch nicht angekommene Check-ins nachholen
 const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in bei Träwelling nachgeholt" : `${n} Check-ins bei Träwelling nachgeholt`); emit(); } }).catch(() => {});
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
