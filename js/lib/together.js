@@ -6,9 +6,16 @@ const cat = (t) => String(t.category || "").trim().toUpperCase();
 const ms = (x) => (x ? Date.parse(x) : NaN);
 const norm = (n) => String(n || "").toLowerCase().replace(/\s+/g, " ").trim();
 
+/** Fahren a und b in Gegenrichtung? Bei Tram und Bus ist die Nummer nur die Linie, sie gilt in beide Richtungen. */
+function opposite(a, b) {
+  const names = (t) => (t.stops?.length > 1 ? t.stops.map((s) => norm(s.n)) : [norm(t.from_station), norm(t.to_station)]), A = names(a), B = names(b);
+  const both = A.filter((n) => n && B.includes(n) && A.indexOf(n) === A.lastIndexOf(n) && B.indexOf(n) === B.lastIndexOf(n)); // zweimal bediente Halte (Schleife) sagen nichts aus
+  return both.length > 1 && B.indexOf(both[0]) > B.indexOf(both.at(-1));
+}
+
 /** Sind a und b im selben Fahrzeug unterwegs? */
 export function sameRide(a, b) {
-  if (!a.train || String(a.train) !== String(b.train) || a.traveled_on !== b.traveled_on || cat(a) !== cat(b)) return false;
+  if (!a.train || String(a.train) !== String(b.train) || a.traveled_on !== b.traveled_on || cat(a) !== cat(b) || opposite(a, b)) return false;
   const a0 = ms(a.dep), a1 = ms(a.arr), b0 = ms(b.dep), b1 = ms(b.arr);
   if ([a0, a1, b0, b1].every(Number.isFinite)) return a0 < b1 && b0 < a1; // Zeiten überschneiden sich
   if (Number.isFinite(a0) && Number.isFinite(b0)) return Math.abs(a0 - b0) < 3 * 3600e3 && (norm(a.from_station) === norm(b.from_station) || norm(a.to_station) === norm(b.to_station));
