@@ -1,6 +1,8 @@
 // «Zusammen unterwegs»: andere Fahrten im selben Fahrzeug (gleiche Gattung und Nummer, gleicher Tag, Fahrzeiten überschneiden sich).
 // Nur die Nummer zu vergleichen reicht nicht: Bus 880 oder IC 1 fahren mehrmals am Tag, Tram 1 und IC 1 haben dieselbe Nummer.
 import { modeOf } from "./modes.js";
+import { lineNo } from "./format.js";
+import { journeyNo, sameStation } from "./trwl.js";
 
 const cat = (t) => String(t.category || "").trim().toUpperCase();
 const ms = (x) => (x ? Date.parse(x) : NaN);
@@ -13,8 +15,28 @@ function opposite(a, b) {
   return both.length > 1 && B.indexOf(both[0]) > B.indexOf(both.at(-1));
 }
 
+const run = (t) => (modeOf(t.category) === "rail" ? journeyNo(t) : "");
+/**
+ * Zusatz zu sameRide(a, b): Eigene Check-ins speichern in train die Linie («12»), importierte die Zugnummer («19252»).
+ * Zugnummer bei beiden bekannt (auch aus details.ojp.j): Sie entscheidet. Sonst zählen gleiche Gattung und Linie.
+ * Mit Zugnummer genügt ein gemeinsamer Ein- oder Ausstieg zur gleichen Planzeit (±1 Min.). Nur mit Linie müssen beide Enden passen
+ * oder ein zweiter gemeinsamer Halt: Eine S 5 fährt oft zur gleichen Minute in beide Richtungen. Nur Züge.
+ */
+function sameTrain(a, b) {
+  if (a.traveled_on !== b.traveled_on || modeOf(a.category) !== "rail" || modeOf(b.category) !== "rail") return false;
+  const ra = run(a), rb = run(b), la = lineNo(a);
+  if (ra && rb ? ra !== rb : !(cat(a) && cat(a) === cat(b) && la && la === lineNo(b))) return false;
+  const eq = (x, y, m, n) => Number.isFinite(ms(x)) && Math.abs(ms(x) - ms(y)) <= 6e4 && (norm(m) === norm(n) || sameStation(m, n));
+  if (!(ms(a.dep) < ms(b.arr) && ms(b.dep) < ms(a.arr))) return false;
+  const e = eq(a.dep, b.dep, a.from_station, b.from_station), z = eq(a.arr, b.arr, a.to_station, b.to_station);
+  if ((e && z) || (ra && rb)) return e || z;
+  const B = (b.stops || []).map((s) => norm(s.n));
+  return (e || z) && (a.stops || []).filter((s) => B.includes(norm(s.n))).length > 1 && !opposite(a, b);
+}
+
 /** Sind a und b im selben Fahrzeug unterwegs? */
 export function sameRide(a, b) {
+  if (sameTrain(a, b)) return true;
   if (!a.train || String(a.train) !== String(b.train) || a.traveled_on !== b.traveled_on || cat(a) !== cat(b) || opposite(a, b)) return false;
   const a0 = ms(a.dep), a1 = ms(a.arr), b0 = ms(b.dep), b1 = ms(b.arr);
   if ([a0, a1, b0, b1].every(Number.isFinite)) return a0 < b1 && b0 < a1; // Zeiten überschneiden sich
@@ -45,8 +67,8 @@ export function vehicleWord(t) {
 export function groupRides(trips, me = null) {
   const out = [], used = new Set(), T = trips || [];
   const ok = (t) => !t.is_private || t.user_id === me;
-  // Nur Fahrten mit gleicher Nummer, Gattung und gleichem Tag vergleichen (sonst jede mit jeder: bei Tausenden spürbar langsam)
-  const by = new Map(), key = (t) => `${t.train}|${t.traveled_on}|${cat(t)}`;
+  // Nur Fahrten vom gleichen Tag vergleichen (sonst jede mit jeder: bei Tausenden spürbar langsam)
+  const by = new Map(), key = (t) => t.traveled_on;
   for (const t of T) if (t.train && ok(t)) { const k = key(t); by.has(k) ? by.get(k).push(t) : by.set(k, [t]); }
   for (const t of T) {
     if (used.has(t)) continue;

@@ -4,15 +4,17 @@ import { allTrips, S, mine, load } from "../store.js";
 import { html, sleep } from "../lib/util.js";
 import { num, dateDe } from "../lib/format.js";
 import { parseCSV } from "../lib/csv.js";
-import { usernameOf, fetchStatuses, toTrip, onlyNew, sameStation } from "../lib/trwl.js";
-import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry } from "../lib/viaduct.js";
+import { usernameOf, fetchStatuses, toTrip, fillCategories, pairUp, fill, sameStation } from "../lib/trwl.js";
+import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp } from "../lib/viaduct.js";
 import { toast } from "../ui.js";
 import { trwlAccount, authedFetch, connect } from "../traewelling.js";
 import { fillImported } from "../maps.js";
 import { csvCard, bindCsv } from "./csvimport.js";
 
+// neue Fahrten und schon vorhandene, denen die zweite Quelle leere Felder füllt
+const split = (rows) => { const { fresh, pairs } = pairUp(rows, mine()); return { fresh, add: pairs.map(([r, h]) => [h.id, fill(h, r)]).filter(([, f]) => f) }; };
 const NAME = { trwl: "Träwelling", via: "Viaduct", csv: "CSV-Datei" };
-let st = { src: "trwl", phase: "start", user: "", fresh: [], skipped: 0, n: 0, err: "", keepVis: true, pub: false, done: 0, of: 0 };
+let st = { src: "trwl", phase: "start", user: "", fresh: [], add: [], skipped: 0, n: 0, err: "", keepVis: true, pub: false, done: 0, of: 0 };
 
 const tabs = () => html`<div class="seg" role="tablist">${Object.entries(NAME).map(([k, l]) => html`<button class="${st.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${String(st.src === k)}">${l}</button>`)}</div>`;
 const errLine = () => (st.err ? html`<p class="bad" role="alert" style="margin:10px 0 0">${st.err}</p>` : "");
@@ -41,7 +43,7 @@ function preview() {
     <p class="mu">${dateDe(D[0])} bis ${dateDe(D.at(-1))}${modes ? ` · ${modes}` : ""}${st.n - R.length ? ` · ${st.n - R.length} schon vorhanden` : ""}${st.skipped ? ` · ${st.skipped} ${st.src === "trwl" ? "Flüge oder unvollständige" : "abgesagte oder unvollständige"} übersprungen` : ""}</p>
     <ul class="mv-list">${R.slice(0, 5).map((t) => html`<li><b>${t.from_station} → ${t.to_station}</b><span class="mu"> · ${dateDe(t.traveled_on)}${t.category || t.details.line ? ` · ${[t.category, t.details.line].filter(Boolean).join(" ")}` : ""}</span></li>`)}${R.length > 5 ? html`<li class="mu">und ${R.length - 5} weitere</li>` : ""}</ul>
     ${st.src === "trwl" ? html`<label class="chk set-chk"><input type="checkbox" id="mv-vis" ${st.keepVis ? "checked" : ""}>Sichtbar wie bei Träwelling (${pub} öffentlich)</label>
-    <p class="mu set-lead">Ohne Haken sind alle Fahrten zuerst nur für dich sichtbar. Für nachgetragene Fahrten gibt es weniger Punkte.</p>` :
+    <p class="mu set-lead">Ohne Haken sind alle Fahrten zuerst nur für dich sichtbar.${st.n - R.length ? " Schon vorhandene Fahrten behalten ihre Sichtbarkeit." : ""} Für nachgetragene Fahrten gibt es weniger Punkte.</p>` :
     html`<label class="chk set-chk"><input type="checkbox" id="mv-pub" ${st.pub ? "checked" : ""}>Für alle sichtbar</label>
     <p class="mu set-lead">Ohne Haken sind die Fahrten zuerst nur für dich sichtbar. Für nachgetragene Fahrten gibt es weniger Punkte.</p>`}
     <button class="btn" data-mvgo>${num(R.length)} Fahrten übernehmen</button> <button class="btn s" data-mvagain style="margin-top:8px">Abbrechen</button></div>`;
@@ -96,8 +98,8 @@ export function moveView(src = "") {
           await allTrips();
           const own = trwlAccount()?.user && trwlAccount().user.toLowerCase() === u.toLowerCase();
           const L = await fetchStatuses(u, { fetch: own ? authedFetch : fetch, onStep: count });
-          const rows = L.map(([s, line]) => toTrip(s, line)).filter(Boolean);
-          st = { ...st, phase: "preview", n: rows.length, skipped: L.length - rows.length, fresh: onlyNew(rows, mine()) };
+          const rows = fillCategories(L.map(([s, line]) => [s, toTrip(s, line)])).map(([, t]) => t && { ...t, operator: shortOp(t.operator) }).filter(Boolean);
+          st = { ...st, phase: "preview", n: rows.length, skipped: L.length - rows.length, ...split(rows) };
         } catch (x) {
           st = { ...st, phase: "start", err: x.message === "notfound" ? `@${u} gibt es bei Träwelling nicht.` : "Träwelling ist gerade nicht erreichbar. Versuch es später nochmals." };
         }
@@ -115,8 +117,8 @@ export function moveView(src = "") {
         const todo = R.filter((r) => !have.has(r.trip_id)), list = stationsOf(todo);
         st = { ...st, phase: "load", n: 0, of: list.length, err: "" }; draw();
         const coords = await locate(list, count);
-        const T = R.map((r) => viaTrip(r, coords)).filter(Boolean);
-        st = { ...st, phase: "preview", n: T.length, skipped: R.length - T.length, fresh: onlyNew(T, mine()) };
+        const book = lineBook(S.trips), T = R.map((r) => viaTrip(r, coords, book)).filter(Boolean);
+        st = { ...st, phase: "preview", n: T.length, skipped: R.length - T.length, ...split(T) };
         draw();
       });
       main.addEventListener("click", async (e) => {
@@ -132,6 +134,8 @@ export function moveView(src = "") {
           if (error) { toast(error.message); st = { ...st, phase: "preview", fresh: st.fresh.slice(st.done) }; await load(); return draw(); }
           st.done += Math.min(50, R.length - i); draw();
         }
+        // Fehlt etwas davon, ist das nicht schlimm: Beim nächsten Import wird es nachgeholt
+        for (let i = 0; i < st.add.length; i += 10) await Promise.allSettled(st.add.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)));
         st.phase = "done"; await load(); draw(); fillImported().catch(() => {});
       });
     },

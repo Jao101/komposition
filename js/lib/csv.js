@@ -19,7 +19,7 @@ export function parseDate(v) {
   v = String(v || "").trim();
   let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, mo, da;
   if (m) [, y, mo, da] = m;
-  else if ((m = v.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/))) [, da, mo, y] = m;
+  else if ((m = v.match(/^(\d{1,2})[.\/]\s?(\d{1,2})[.\/]\s?(\d{4}|\d\d(?!\d))/))) { [, da, mo, y] = m; if (y.length === 2) y = "20" + y; }
   else return null;
   const s = `${y}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`, t = new Date(s);
   return !isNaN(t) && t.toISOString().startsWith(s) ? s : null;
@@ -35,7 +35,13 @@ export const FIELDS = [
   ["note", "Notiz", /notiz|note|body|text/i],
 ];
 export const guessColumns = (header) =>
-  Object.fromEntries(FIELDS.map(([k, , re]) => [k, header.findIndex((c) => re.test(c.trim()))]));
+  Object.fromEntries(FIELDS.map(([k, , re]) => {
+    const H = header.map((c) => c.trim()), time = /zeit|time|uhr/i, veh = /fahrzeug|vehicle|wagen/i;
+    const no = (c) => (k === "from" || k === "to" ? time.test(c) : k === "train" ? veh.test(c) : k === "date" ? time.test(c) && !/date|datum/i.test(c) : false);
+    const best = { date: /^(datum|date|tag)$/i, from: /^(von|from|start(bahnhof)?|abfahrtsort)$/i, to: /^(nach|to|ziel(bahnhof)?)$/i, train: /^(zug|linie|line|train)$/i }[k];
+    const a = best ? H.findIndex((c) => best.test(c)) : -1, b = H.findIndex((c) => re.test(c) && !no(c));
+    return [k, a >= 0 ? a : b >= 0 ? b : k === "date" ? H.findIndex((c) => re.test(c)) : -1];
+  }));
 
 /** Zellen, die mit = + - @ beginnen, werden beim Export entschärft (CSV-Injection). */
 export const csvCell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
