@@ -2,7 +2,9 @@
 import { sb, searchStations } from "../api.js";
 import { S, mine, load, allTrips } from "../store.js";
 import { html, sleep } from "../lib/util.js";
-import { isViaduct } from "../lib/viaduct.js";
+import { isViaduct, service } from "../lib/viaduct.js";
+import { sameStation } from "../lib/trwl.js";
+import { CODE, modeOf } from "../lib/modes.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, unCell } from "../lib/csv.js";
 import { pathKm } from "../lib/geo.js";
 import { toast } from "../ui.js";
@@ -32,7 +34,7 @@ export function bindCsv(main) {
     if (M.date < 0 || M.from < 0 || M.to < 0) return toast("Datum, Von und Nach müssen zugeordnet sein.");
     btn.disabled = true; await allTrips();
     const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = []; let skip = 0, dup = 0;
-    const key = (t) => [t.traveled_on, t.from_station, t.to_station, t.train].join("|").toLowerCase(), have = new Set(mine().map(key));
+    const key = (t) => [t.traveled_on, t.from_station, t.to_station, service(t.train, "").train].join("|").toLowerCase(), have = new Set(mine().map(key));
     const data = rows.slice(1);
     for (const [i, r] of data.entries()) {
       btn.textContent = `Lese ${i + 1} / ${data.length} …`;
@@ -40,10 +42,11 @@ export function bindCsv(main) {
       if (!d || !a || !bb) { skip++; continue; }
       const s = [];
       for (const n of [a, bb]) {
-        if (!(n in C)) { try { const x = (await searchStations(n))[0]; C[n] = x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; } catch { C[n] = { n, c: null }; } await sleep(350); }
+        if (!(n in C)) { try { const L = await searchStations(n), x = L.find((y) => sameStation(n, y.name)) || L[0]; C[n] = x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; } catch { C[n] = { n, c: null }; } await sleep(350); }
         s.push(C[n]);
       }
-      const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: g(r, "train"), vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => x.trim()).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
+      const v = service(g(r, "train"), ""), m = modeOf(v.category); // «IC 5», «Bus 880»: Gattung und Nummer trennen
+      const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => x.trim()).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
       if (have.has(key(t))) { dup++; continue; } have.add(key(t)); T.push(t);
     }
     if (T.length) { const { error } = await sb.from("trips").insert(T); if (error) { btn.disabled = false; btn.textContent = "Importieren"; return toast(error.message); } }

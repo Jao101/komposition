@@ -16,9 +16,9 @@ export const PICK = ["rail", "tram", "bus", "ship", "cable"];
 export const CODE = { rail: "", tram: "T", metro: "M", bus: "B", ship: "BAT", cable: "GB" };
 
 const SETS = {
-  bus: ["B", "BUS", "NB", "NFB", "RUF", "TAXI"],
+  bus: ["B", "BUS", "NB", "NFB", "RUF", "TAXI", "EV"],
   tram: ["T", "TRAM", "NFT"],
-  metro: ["M", "MET", "METRO"],
+  metro: ["M", "MET", "METRO", "U"],
   ship: ["BAT", "SHIP", "FAE", "FÄH", "SCH", "SHP"],
   cable: ["GB", "SL", "LB", "PB", "LUB", "FUN", "FUNI", "ASC", "CABLE", "GOND"],
 };

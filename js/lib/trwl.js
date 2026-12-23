@@ -11,9 +11,13 @@ export function usernameOf(input) {
   return m ? m[1] : "";
 }
 
-// Träwelling-Kategorie → Kategorie-Code der App, wenn die Linie keinen eigenen Buchstaben hat («209» → Bus)
-const CAT = { bus: "B", tram: "T", subway: "M", ferry: "BAT", taxi: "TAXI" };
-const VIS_PUBLIC = new Set([0, 1]); // 0 öffentlich, 1 nicht gelistet; 2–4 nur Follower/privat/angemeldet
+const VIS_PUBLIC = new Set([0, 1]);
+// Verkehrsart → Kategorie-Code der App und die Buchstaben, die als eigene Kategorie stehen bleiben dürfen («EV2», «U14»).
+const LOCAL = {
+  bus: ["B", ["B", "BUS", "NB", "NFB", "EV"]], tram: ["T", ["T", "TRAM", "FUN", "GB", "SL", "PB", "LB"]],
+  subway: ["M", ["M", "MET", "METRO", "U"]], ferry: ["BAT", ["BAT", "FAE", "FÄH"]], taxi: ["TAXI", ["TAXI"]],
+};
+const MODE = { FUNICULAR: "FUN", AERIAL_LIFT: "GB" }; // Träwelling führt beide als «tram»
 
 /** Linie aufteilen: «RE 5» → ["RE", "5"], «ICE123» → ["ICE", "123"], «209» → ["", "209"]. Lange Wörter («Einrücken») sind keine Kategorie. */
 export function splitLine(name) {
@@ -31,6 +35,10 @@ export function thin(pts, max = 400) {
 
 const tagMap = (tags) => Object.fromEntries((tags || []).map((t) => [t.key, String(t.value ?? "").trim()]));
 
+/** «94 85 3 502 023-4» → «502 023», «501 ??? + 501 020» → «501 020»; ohne Ziffern oder mit Fragezeichen: weg. */
+export const cleanUnits = (s) => [...new Set(String(s || "").split(/[,;\/+]/).map((x) => x.trim()).filter((x) => /\d/.test(x) && !x.includes("?"))
+  .map((x) => { const m = x.replace(/[\s-]/g, "").match(/^9\d85\d(\d{3})(\d{3})\d$/); return m ? `${m[1]} ${m[2]}` : x; }))].slice(0, 8);
+
 /**
  * Ein Träwelling-Status → Zeile für die Tabelle trips (ohne user_id, rider, points: setzt der Server).
  * @param line optional: Streckenlinie als GeoJSON-Koordinaten [[lon, lat], …]
@@ -39,13 +47,17 @@ const tagMap = (tags) => Object.fromEntries((tags || []).map((t) => [t.key, Stri
 export function toTrip(st, line = null) {
   const c = st?.checkin, o = c?.origin, d = c?.destination;
   if (!c || !o || !d || c.category === "plane") return null;
-  const dep = c.manualDeparture || o.departurePlanned || o.departureReal, arr = c.manualArrival || d.arrivalPlanned || d.arrivalReal;
+  // dep/arr = Fahrplan. manual… sind von Hand eingetragene ECHTE Zeiten: nur Ersatz, wenn der Fahrplan fehlt, und für die Verspätung.
+  const dep = o.departurePlanned || c.manualDeparture || o.departureReal, arr = d.arrivalPlanned || c.manualArrival || d.arrivalReal;
   if (!dep || !o.station?.name || !d.station?.name) return null;
-  const [pre, rest] = splitLine(c.lineName);
-  const category = pre || CAT[c.category] || "";
-  const late = d.arrivalReal && d.arrivalPlanned ? Math.round((Date.parse(d.arrivalReal) - Date.parse(d.arrivalPlanned)) / 6e4) : 0;
-  const T = tagMap(st.tags), lt = (x) => [x.latitude ?? x.station?.latitude, x.longitude ?? x.station?.longitude];
-  const details = { trwl: st.id, ...(rest || c.lineName ? { line: rest || String(c.lineName) } : {}) };
+  const name = /[\p{L}\d]/u.test(c.lineName || "") ? String(c.lineName).trim() : ""; // «?» ist keine Linie
+  const [pre, rest] = splitLine(name), loc = LOCAL[c.category], T = tagMap(st.tags);
+  const own = !loc || loc[1].includes(pre); // Buchstaben sind die Kategorie, sonst Teil der Linie (Tram «A», Seilbahn «H3»)
+  const category = own && pre ? pre : loc ? MODE[c.mode] || loc[0] : "";
+  const nr = own && rest ? rest : name, run = c.manualJourneyNumber || T["trwl:journey_number"] || c.journeyNumber;
+  const real = d.arrivalReal || c.manualArrival, late = real && d.arrivalPlanned ? Math.round((Date.parse(real) - Date.parse(d.arrivalPlanned)) / 6e4) : 0;
+  const lt = (x) => [x.latitude ?? x.station?.latitude, x.longitude ?? x.station?.longitude];
+  const details = { trwl: st.id, ...(nr ? { line: nr } : {}) };
   if (T["trwl:wagon"]) details.wagon = T["trwl:wagon"].slice(0, 20);
   if (T["trwl:seat"]) details.seat = T["trwl:seat"].slice(0, 20);
   if (T["trwl:travel_class"]) details.class = /1/.test(T["trwl:travel_class"]) ? "1. Klasse" : "2. Klasse";
@@ -57,10 +69,10 @@ export function toTrip(st, line = null) {
     from_station: o.station.name, to_station: d.station.name,
     stops: [{ n: o.station.name, c: lt(o), t: dep }, { n: d.station.name, c: lt(d), ...(arr ? { t: arr } : {}) }],
     km: Math.round((+c.distance || 0) / 100) / 10,
-    category, train: c.journeyNumber && !CAT[c.category] ? String(c.journeyNumber) : String(c.lineName || ""),
+    category, train: run && !loc ? String(run) : nr,
     operator: c.operator?.name || "",
     vehicle_type: T["trwl:locomotive_class"] || "",
-    vehicle_numbers: (T["trwl:vehicle_number"] || "").split(/[,;\/]/).map((x) => x.trim()).filter(Boolean).slice(0, 8),
+    vehicle_numbers: cleanUnits(T["trwl:vehicle_number"]),
     delay_min: late > 0 ? late : 0,
     note: String(st.body || "").slice(0, 300),
     route, details,
@@ -68,23 +80,98 @@ export function toTrip(st, line = null) {
   };
 }
 
+// ---- Fehlende Gattung («9» statt «S9») ----
+// Aus dem öffentlichen Fahrplan (transport.opendata.ch, 24.12.2026, 21 Bahnhöfe): «Linie|Zugnummer ohne die letzten zwei Ziffern».
+const BANDS = {
+  IC: "1|7 2|8 2|14 3|5 3|7 3|10 3|305 5|5 5|15 6|3 6|6 6|9 8|8 21|6 51|16 61|6 61|9 81|8",
+  IR: "13|22 13|32 15|25 16|21 17|28 26|23 27|24 32|20 32|168 35|23 35|313 36|19 36|20 37|22 38|11 42|27 46|24 55|17 56|18 57|16 65|33 66|32 70|26 75|28 90|18 95|17",
+  RE: "1|41 1|42 1|52 2|10 2|40 2|42 3|38 4|36 5|10 5|11 5|17 6|14 7|17 7|43 7|44 7|53 8|11 8|40 9|42 11|45 12|45 12|47 13|10 24|10 24|47 33|184 37|48 44|44 48|49 56|45",
+  R: "1|241 2|242 3|243 4|244 8|248 9|249 11|68 12|67 13|60 16|14 16|74 30|24 31|25 32|24 32|124 41|2 41|71 41|72 42|2 42|3 42|5 42|73 43|5 43|7 61|2 62|1 70|90 91|61 91|62",
+  PE: "82|29",
+};
+const EXACT = [["75", 2106, 2139, "IR"], ["75", 2140, 2149, "RE"], ["30", 2210, 2229, "PE"]]; // Hunderter mit zwei Gattungen
+const BAND = new Map(Object.entries(BANDS).flatMap(([c, s]) => s.split(" ").map((k) => [k, c])));
+const CH = /^(SBB|Schweiz|THURBO|BLS|Rhätische|Montreux|Matterhorn|Zentralbahn|Regionalps|Transports publics fribourgeois|Berner Oberland)/i;
+const S_OPS = /^(SBB|Schweiz|THURBO|BLS|Österreichische Bundesbahnen|DB Regio|S-Bahn)/i;
+const RAIL = /^(suburban|regional|regionalExp|national|nationalExpress)$/;
+
 /**
- * Fahrten, die schon da sind: gleiche Träwelling- oder Viaduct-ID, oder eine eigene Fahrt mit Abfahrt ±2 Min.
- * Nur nach Zeit, nicht nach Bahnhof: dieselbe Haltestelle heisst je nach Quelle anders («Bubikon» / «Bubikon, Bahnhof»),
- * und niemand sitzt zur gleichen Minute in zwei Fahrzeugen.
+ * Leere Gattung bei Zügen ergänzen, nur wenn sie sicher ist. Reihenfolge: Fahrplan-Tabelle (Linie + Zugnummer),
+ * gleiche Linie mit gleichem Hunderter der Zugnummer in den anderen Check-ins derselben Person, S-Bahn ab Zugnummer 8000. Sonst bleibt sie leer.
+ * @param pairs [[status, trip], …] (trip darf null sein); ändert die Fahrten direkt.
  */
-export function dupKey(t) { return `${String(t.dep || "").slice(0, 16)}|${String(t.from_station || "").toLowerCase()}`; }
-export function onlyNew(rows, have) {
-  const src = (t) => (t.details?.trwl ? "t" + t.details.trwl : t.details?.viaduct ? "v" + t.details.viaduct : "");
-  const ids = new Set(have.map(src).filter(Boolean)), D = have.map((t) => Date.parse(t.dep)).filter(Boolean);
-  const near = (ms) => D.some((x) => Math.abs(x - ms) <= 12e4);
-  const out = [];
-  for (const r of rows) {
-    const ms = Date.parse(r.dep);
-    if ((src(r) && ids.has(src(r))) || (ms && near(ms))) continue;
-    if (src(r)) ids.add(src(r)); if (ms) D.push(ms); out.push(r);
+export function fillCategories(pairs) {
+  const info = ([s, t]) => ({ t, l: t.details.line || "", n: /^\d+$/.test(t.train) ? +t.train : 0, art: s.checkin.category });
+  const L = pairs.filter(([s, t]) => t && RAIL.test(s.checkin.category)).map(info).filter((x) => /^\d{1,2}$/.test(x.l) && x.n > 0);
+  const key = (x) => `${x.art}|${x.l}|${Math.floor(x.n / 100)}`, seen = new Map();
+  for (const x of L) if (x.t.category) seen.set(key(x), (seen.get(key(x)) || new Set()).add(x.t.category));
+  for (const x of L) if (!x.t.category) x.t.category = guess(x, seen.get(key(x)));
+  return pairs;
+}
+function guess({ t, l, n, art }, own) {
+  if (CH.test(t.operator)) {
+    const c = EXACT.find(([a, von, bis]) => a === l && n >= von && n <= bis)?.[3] || BAND.get(`${l}|${Math.floor(n / 100)}`);
+    if (c) return c;
   }
-  return out;
+  if (own?.size === 1) return [...own][0];
+  const h = +new Date(t.dep).toLocaleString("sv", { timeZone: "Europe/Zurich" }).slice(11, 13);
+  return art === "suburban" && n >= 8000 && (h < 1 || h > 3) && S_OPS.test(t.operator) ? "S" : ""; // 1–4 Uhr: Nachtnetz «SN»
+}
+
+const MIN = 6e4, tms = (x) => Date.parse(x) || 0;
+const runNr = (t) => { const m = String(t.train || "").match(/(\d{3,})$/); return m ? m[1].replace(/^0+/, "") : ""; }; // Zugnummer ab drei Ziffern
+/** Abstand zweier Halte: 0 = gleich … ; Infinity = verschieden. Koordinaten zählen vor Namen. */
+function apart(a, an, b, bn) {
+  if (a?.c?.[0] != null && b?.c?.[0] != null) { const d = kmBetween(a.c, b.c); return d <= 1.2 ? d : Infinity; }
+  return !an || !bn ? 1 : sameStation(an, bn) ? 0.5 : Infinity; // Name fehlt: unbekannt, kein Widerspruch
+}
+/** Wie gut passt r zu h? Kleiner ist besser, null = andere Fahrt. */
+function matchTrip(r, h) {
+  const rd = tms(r.dep), hd = tms(h.dep);
+  if (rd && hd ? Math.abs(rd - hd) > 5 * MIN : r.traveled_on !== h.traveled_on) return null; // schnell raus, bevor Namen verglichen werden
+  const f = apart(r.stops?.[0], r.from_station, h.stops?.[0], h.from_station), z = apart(r.stops?.at(-1), r.to_station, h.stops?.at(-1), h.to_station);
+  if (!rd || !hd) return r.traveled_on === h.traveled_on && f + z < Infinity && (!runNr(r) || !runNr(h) || runNr(r) === runNr(h)) ? 50 : null; // CSV-Liste ohne Uhrzeit
+  const d = Math.abs(rd - hd) / MIN, a = tms(r.arr) && tms(h.arr) ? Math.abs(tms(r.arr) - tms(h.arr)) / MIN : 0;
+  const no = runNr(r) && runNr(r) === runNr(h);
+  if (f + z < Infinity ? d <= 5 && a <= 15 : d <= 2 && (no || (Math.min(f, z) < Infinity && a <= 3))) return d + a / 5 + (Number.isFinite(f) ? f : 3) + (Number.isFinite(z) ? z : 3) - (no ? 5 : 0);
+  return null;
+}
+/**
+ * Neue Zeilen von den schon vorhandenen trennen.
+ * Gleiche Quelle: nur die ID zählt (zwei Check-ins sind zwei Fahrten, auch bei 1 Minute Umstieg).
+ * Andere Quelle oder eigener Check-in: Zeit UND Ort, und jede vorhandene Fahrt deckt höchstens eine neue ab.
+ * @returns { fresh, pairs: [[neu, vorhanden], …] }
+ */
+export function pairUp(rows, have) {
+  const src = (r) => (r.details?.trwl ? "trwl" : r.details?.viaduct ? "viaduct" : ""), pairs = [], open = [], used = new Set(), seen = new Set();
+  const ids = new Map(); for (const h of have) for (const k of ["trwl", "viaduct"]) if (h.details?.[k]) ids.set(k + h.details[k], h);
+  for (const r of rows) {
+    const k = src(r), id = k + r.details?.[k], h = ids.get(id);
+    if (k && h) { pairs.push([r, h]); used.add(h); continue; }
+    const twin = `${id && k ? "" : "?"}${r.dep}|${r.from_station}|${r.to_station}|${r.train}`; // dieselbe Zeile zweimal in der Datei
+    if ((k && seen.has(id)) || seen.has(twin)) continue;
+    if (k) seen.add(id); seen.add(twin); open.push(r);
+  }
+  const C = [];
+  for (const r of open) for (const h of have) { if (used.has(h) || h.details?.[src(r)]) continue; const s = matchTrip(r, h); if (s != null) C.push([s, r, h]); }
+  const done = new Set();
+  for (const [, r, h] of C.sort((x, y) => x[0] - y[0])) if (!done.has(r) && !used.has(h)) { done.add(r); used.add(h); pairs.push([r, h]); }
+  return { fresh: open.filter((r) => !done.has(r)), pairs };
+}
+/** Gleiche Schnittstelle wie bisher. */
+export const onlyNew = (rows, have) => pairUp(rows, have).fresh;
+
+/**
+ * Nur LEERE Felder der vorhandenen Fahrt aus der zweiten Quelle füllen. null = nichts zu tun.
+ * Bewusst nicht: Sichtbarkeit, Zeiten, Orte, Gattung, Notiz, Sitzplatz, Tags («pendeln» war in der Datei privat, die Fahrt ist vielleicht öffentlich).
+ */
+export function fill(h, r) {
+  const f = {}, d = {};
+  for (const k of ["operator", "vehicle_type"]) if (!h[k] && r[k]) f[k] = r[k];
+  if (!h.vehicle_numbers?.length && r.vehicle_numbers?.length) f.vehicle_numbers = r.vehicle_numbers;
+  for (const k of ["trwl", "viaduct", "class"]) if (r.details?.[k] && !h.details?.[k]) d[k] = r.details[k];
+  if (Object.keys(d).length) f.details = { ...h.details, ...d };
+  return Object.keys(f).length ? f : null;
 }
 
 /**
@@ -197,10 +284,10 @@ export function trwlCheckinBody(row, d, from, to) {
 
 // ---- Alle Fahrten zu Träwelling senden ----
 /** Startzeit eines Träwelling-Status (geplante Abfahrt) in ms. */
-export const statusDep = (s) => Date.parse(s?.checkin?.manualDeparture || s?.checkin?.origin?.departurePlanned || s?.checkin?.origin?.departureReal || "") || null;
+export const statusDep = (s) => Date.parse(s?.checkin?.origin?.departurePlanned || s?.checkin?.manualDeparture || s?.checkin?.origin?.departureReal || "") || null;
 
 /** Ende eines Träwelling-Status (geplante Ankunft) in ms. */
-export const statusArr = (s) => Date.parse(s?.checkin?.manualArrival || s?.checkin?.destination?.arrivalPlanned || s?.checkin?.destination?.arrivalReal || "") || null;
+export const statusArr = (s) => Date.parse(s?.checkin?.destination?.arrivalPlanned || s?.checkin?.manualArrival || s?.checkin?.destination?.arrivalReal || "") || null;
 
 /**
  * Welche Fahrten fehlen bei Träwelling? Übersprungen: schon von dort (details.trwl), dort eine Fahrt mit Abfahrt ±2 Min.,

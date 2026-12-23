@@ -124,10 +124,10 @@ test("Eigene Fahrt bei Träwelling: Verkehrsart, Linie, Zeiten", () => {
   assert.equal(b.destinationArrivalPlanned, "2026-10-01T06:01:00.000Z", "Ankunft nach Abfahrt");
 });
 
-test("Doppelte nur nach Zeit (±2 Min.), auch wenn die Haltestelle anders heisst", () => {
+test("Doppelte: gegen andere Quellen nach Zeit und Ort, innerhalb von Träwelling nur nach ID", () => {
   const have = [{ dep: "2026-12-21T17:26:00Z", from_station: "Bubikon, Bahnhof", details: {} }];
   const rows = [{ dep: "2026-12-21T17:27:00Z", from_station: "Bubikon", details: { trwl: 1 } }, { dep: "2026-12-21T17:40:00Z", from_station: "Bubikon", details: { trwl: 2 } }, { dep: "2026-12-21T17:41:00Z", from_station: "X", details: { trwl: 3 } }];
-  assert.deepEqual(onlyNew(rows, have).map((t) => t.details.trwl), [2]);
+  assert.deepEqual(onlyNew(rows, have).map((t) => t.details.trwl), [2, 3], "kurzer Umstieg bleibt");
 });
 
 test("sameStation: gleicher Ort ja, anderer Ort mit gleichem Wort nein", async () => {
@@ -240,4 +240,34 @@ test("newDestination: Nachbarhalt ist nicht das richtige Ziel (Bahnhof Süd stat
   assert.deepEqual(newDestination(S, { origin: S[0], destination: S[3] }, row), { id: 3, arrival: "2026-12-23T12:10:00Z" });
   assert.deepEqual(newDestination([], { origin: S[0], destination: S[2] }, row), { same: true });
   assert.deepEqual(newDestination(S, { origin: S[0], destination: { station: { ...S[2].station, name: "Wetzikon Süd" } } }, row), { same: true }); // anderer Name, gleicher Halt
+});
+
+const status = (o = {}) => ({ id: 1, visibility: 0, tags: [], checkin: { category: "suburban", lineName: "S15", journeyNumber: 19569, operator: { name: "Schweizerische Bundesbahnen" }, distance: 1000,
+  origin: { station: { name: "Zürich HB", latitude: 47.378, longitude: 8.54 }, departurePlanned: "2026-12-09T17:09:00Z" }, destination: { station: { name: "Bubikon", latitude: 47.27, longitude: 8.82 }, arrivalPlanned: "2026-12-09T17:35:00Z", arrivalReal: "2026-12-09T17:40:00Z" }, ...o } });
+test("Import: von Hand eingetragene Zeit ist nicht der Fahrplan (Verspätung zählt nicht doppelt)", async () => {
+  const { toTrip } = await import("../../js/lib/trwl.js");
+  const t = toTrip(status({ manualArrival: "2026-12-09T17:40:00Z", manualDeparture: "2026-12-09T17:11:00Z" }));
+  assert.deepEqual([t.dep, t.arr, t.delay_min, t.stops[1].t], ["2026-12-09T17:09:00Z", "2026-12-09T17:35:00Z", 5, "2026-12-09T17:35:00Z"]);
+});
+test("Import: fehlende Zugart nur ergänzen, wenn sie sicher ist", async () => {
+  const { toTrip, fillCategories } = await import("../../js/lib/trwl.js");
+  const go = (...L) => fillCategories(L.map((o) => { const s = status(o); return [s, toTrip(s)]; })).map(([, t]) => `${t.category}|${t.details.line}|${t.train}`);
+  assert.deepEqual(go({ lineName: "9", journeyNumber: 18926 }, { category: "regional", lineName: "75", journeyNumber: 2109 }, { category: "regional", lineName: "1", journeyNumber: 5241, operator: { name: "THURBO" } }), ["S|9|18926", "IR|75|2109", "RE|1|5241"]);
+  assert.deepEqual(go({ category: "regional", lineName: "1", journeyNumber: 5561, operator: { name: "Österreichische Bundesbahnen" } }), ["|1|5561"], "unsicher: leer lassen");
+});
+test("Import: Tram, Metro, Seilbahn und Ersatzbus", async () => {
+  const { toTrip, cleanUnits } = await import("../../js/lib/trwl.js"), { modeOf } = await import("../../js/lib/modes.js");
+  const go = (category, lineName, mode) => { const t = toTrip(status({ category, lineName, mode, journeyNumber: 77 })); return [t.category, t.train]; };
+  assert.deepEqual([go("tram", "T1"), go("subway", "m2"), go("bus", "B 885"), go("tram", "24", "FUNICULAR"), go("tram", "A")], [["T", "1"], ["M", "2"], ["B", "885"], ["FUN", "24"], ["T", "A"]]);
+  assert.equal(modeOf(go("bus", "EV2")[0]), "bus"); assert.equal(modeOf(go("subway", "U14")[0]), "metro");
+  assert.deepEqual(cleanUnits("94 85 3 502 023-4, RJ, 501 ???"), ["502 023"]);
+});
+test("Zweite Quelle füllt nur leere Felder", async () => {
+  const { pairUp, fill } = await import("../../js/lib/trwl.js");
+  const h = { id: 9, dep: "2026-12-09T17:09:00Z", arr: "2026-12-09T17:35:00Z", from_station: "Zürich HB", to_station: "Bubikon", train: "19569", operator: "SBB", vehicle_type: "", note: "", is_private: false, details: { trwl: 1 } };
+  const r = { ...h, id: undefined, operator: "X", vehicle_type: "DTZ", is_private: true, details: { viaduct: "7", class: "2. Klasse" } };
+  const { fresh, pairs } = pairUp([r], [h]);
+  assert.equal(fresh.length, 0);
+  assert.deepEqual(fill(pairs[0][1], pairs[0][0]), { vehicle_type: "DTZ", details: { trwl: 1, viaduct: "7", class: "2. Klasse" } });
+  assert.equal(fill(h, h), null);
 });

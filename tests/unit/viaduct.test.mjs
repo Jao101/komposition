@@ -27,8 +27,8 @@ test("Zug: Linie, Zugnummer, Betreiber, Verspätung, Pendeln, Zwischenhalt mit K
   assert.equal(t.dep, "2026-07-04T05:10:00.000Z"); assert.equal(t.arr, "2026-07-04T05:41:00.000Z");
   assert.deepEqual([t.category, t.train, t.details.line, t.operator, t.delay_min, t.km], ["S", "18766", "7", "SBB", 3, 33.2]);
   assert.deepEqual(t.details.tags, ["pendeln"]); assert.equal(t.details.class, "2. Klasse"); assert.equal(t.details.viaduct, "900001");
-  assert.deepEqual(t.stops.map((s) => s.n), ["Rapperswil SG", "Meilen", "Zürich HB"]);
-  assert.equal(t.vehicle_type, "RABe 514"); assert.equal(t.is_private, true);
+  assert.deepEqual(t.stops.map((s) => s.n), ["Rapperswil SG", "Zürich HB"], "ein Zwischenhalt unbekannt: keiner, die App ergänzt alle aus dem Fahrplan");
+  assert.equal(t.vehicle_type, "DTZ"); assert.equal(t.is_private, true);
 });
 
 test("Tram, Schiff, Ausland; abgesagt fällt weg", () => {
@@ -53,4 +53,17 @@ test("Gattung in der Zugnummer wird getrennt", () => {
   assert.deepEqual([t.category, t.train], ["IR", "2028"]);
   const f = toTrip({ ...R[0], line_number: "", train_code: "TER96121", train_type: "" });
   assert.deepEqual([f.category, f.train], ["TER", "96121"]);
+});
+
+test("Viaduct: Gattung, Zugnummer und Linie auseinanderhalten", async () => {
+  const { service, lineBook, vehicleType } = await import("../../js/lib/viaduct.js");
+  const go = (...a) => { const v = service(...a); return [v.category, v.train, v.line].join("|"); };
+  assert.equal(go("DB S1", "", "DB"), "S|1|1");
+  assert.equal(go("IC 529", "529"), "IC|529|", "Zugnummer ist nicht die Linie");
+  assert.equal(go("L3", "TER23484"), "TER|23484|");
+  assert.equal(go("S N5", ""), "SN|5|5");
+  assert.equal(go("S15", "19569"), "S|19569|15");
+  const book = lineBook([{ category: "IC", train: "529", details: { line: "5" } }, { category: "IC", train: "700", details: { line: "1" } }, { category: "IC", train: "700", details: { line: "8" } }]);
+  assert.deepEqual([book.get("IC529"), book.get("IC700")], ["5", ""]);
+  assert.equal(vehicleType("SBB RABDe 502", "SBB").includes("Dosto"), true);
 });

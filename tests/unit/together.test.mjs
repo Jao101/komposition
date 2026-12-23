@@ -43,3 +43,10 @@ test("groupRides: gleiches Fahrzeug in eine Gruppe, eigene Fahrt vorne, private 
   assert.deepEqual(G.map((g) => g.map((t) => t.id)), [[141, 140], [9], [8], [7]]);
   assert.equal(groupMain(G[0], "me").id, 140);
 });
+
+test("Zusammen: eigener Check-in (Linie) und Import (Zugnummer) sind derselbe Zug", () => {
+  const own = t({ category: "S", train: "15", from_station: "Zürich HB", to_station: "Bubikon", details: { line: "15", ojp: { j: "ch:1:sjyid:100001:19569-001" } } });
+  const imp = t({ id: 2, user_id: "b", category: "S", train: "19569", from_station: "Zürich HB", to_station: "Rapperswil", details: { line: "15" } });
+  assert.ok(sameRide(own, imp)); assert.ok(sameRide(imp, own));
+  assert.ok(!sameRide(own, { ...imp, train: "19571" }), "anderer Zug derselben Linie");
+});
