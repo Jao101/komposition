@@ -6,6 +6,7 @@ import { isViaduct, service } from "../lib/viaduct.js";
 import { sameStation } from "../lib/trwl.js";
 import { CODE, modeOf } from "../lib/modes.js";
 import { parseCSV, parseDate, FIELDS, guessColumns, unCell } from "../lib/csv.js";
+import { normNr } from "../lib/types.js";
 import { pathKm } from "../lib/geo.js";
 import { toast } from "../ui.js";
 
@@ -46,7 +47,7 @@ export function bindCsv(main) {
         s.push(C[n]);
       }
       const v = service(g(r, "train"), ""), m = modeOf(v.category); // «IC 5», «Bus 880»: Gattung und Nummer trennen
-      const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => x.trim()).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
+      const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => normNr(x)).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
       if (have.has(key(t))) { dup++; continue; } have.add(key(t)); T.push(t);
     }
     if (T.length) { const { error } = await sb.from("trips").insert(T); if (error) { btn.disabled = false; btn.textContent = "Importieren"; return toast(error.message); } }
