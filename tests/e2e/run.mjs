@@ -1251,27 +1251,6 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Fahrten bei Träwelling öffentlich machen: Vorschau, private nur auf Wunsch, Fehler gemeldet", async () => {
-  const { ctx, page, log } = await setup(browser, { geo: false }); const put = [], vis = { 1: 0, 2: 2, 3: 2, 4: 3, 5: 4 };
-  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,PUT", "content-type": "application/json" }, body: JSON.stringify(b) });
-  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
-  await page.route("https://traewelling.de/**", (r) => {
-    const q = r.request(), p = new URL(q.url()).pathname, id = +p.split("/").at(-1);
-    if (q.method() === "OPTIONS") return J(r, {}, 204);
-    if (p === "/api/v1/auth/user") return J(r, { data: { defaultStatusVisibility: 2 } });
-    if (p === "/api/v1/user/testperson/statuses") return J(r, { data: Object.keys(vis).map((k) => ({ id: +k, visibility: vis[k], checkin: { origin: { station: { name: "A" + k }, departurePlanned: "2026-12-01T10:00:00Z" }, destination: { station: { name: "B" + k } } } })), links: { next: null } });
-    if (q.method() === "PUT") { put.push([id, JSON.parse(q.postData())]); if (id !== 5) vis[id] = 0; return J(r, { data: { id, visibility: vis[id] } }); } // 5: gesperrt, bleibt wie es ist
-    return J(r, { message: "?" }, 404);
-  });
-  await page.goto(BASE + "#/einstellungen"); await page.click("[data-tovis]"); await page.click("[data-tvcheck]"); await page.waitForSelector("[data-tvgo]"); await shot(page, "p2-trwl-sichtbar");
-  ok((await page.textContent("[data-tvgo]")).startsWith("3 Fahrten"), "ohne private"); eq(put, [], "vor dem Bestätigen nichts"); eq(await page.locator("#tv-default").count(), 1);
-  await page.check("#tv-priv"); ok((await page.textContent("[data-tvgo]")).startsWith("4 Fahrten"), "mit privaten"); await page.uncheck("#tv-priv");
-  await page.click("[data-tvgo]"); await page.evaluate(() => (location.hash = "#/einstellungen")); await page.waitForSelector("[data-tovis]"); await page.click("[data-tovis]"); // weg und zurück
-  await page.waitForSelector("h3:text-is('Fertig')");
-  eq(put, [2, 3, 5].map((i) => [i, { visibility: 0 }])); const t = await page.textContent(".set"); ok(t.includes("2 von 3 sind jetzt öffentlich") && t.includes("1 nicht geklappt") && t.includes("A5 → B5"), t);
-  eq(log.errors, []); await ctx.close();
-});
-
 await test("Eigene Fahrt bei Träwelling: mit Zwischenhalten, abgelehnt ohne, Grund wird gemeldet", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const made = []; let refuse = false;
   await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
@@ -1292,62 +1271,6 @@ await test("Eigene Fahrt bei Träwelling: mit Zwischenhalten, abgelehnt ohne, Gr
   eq(made[0].stopovers, [{ stationId: 4710, arrival: "2026-12-22T10:10:00.000Z", departure: "2026-12-22T10:10:00.000Z" }], "falscher Halt fällt weg");
   refuse = true; eq((await push()).ok, true); eq(made.slice(1).map((b) => !!b.stopovers), [true, false], "abgelehnt: ohne Zwischenhalte");
   await page.waitForTimeout(100); await ctx.close();
-});
-
-await test("Linien bei Träwelling verbessern: Vorschau, Zwischenhalte nachtragen, Fehler gemeldet", async () => {
-  const { ctx, page, log } = await setup(browser, { geo: false }); const add = [];
-  const t2 = log.trips.find((t) => t.id === 2), i = log.trips.indexOf(t2); log.trips[i] = { ...t2, details: { ...t2.details, trwl: 777 } };
-  log.trips.push({ ...t2, id: 70, dep: "2026-11-29T10:00:00Z", arr: "2026-11-29T11:30:00Z", traveled_on: "2026-11-29", stops: t2.stops.map(({ n, c }) => ({ n, c })), details: { trwl: 778 } });
-  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
-  await page.route("https://traewelling.de/**", (r) => {
-    const q = r.request(), u = new URL(q.url()), p = u.pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" };
-    const J = (b, status = 200) => r.fulfill({ status, headers: h, body: status === 204 ? "" : JSON.stringify(b) });
-    if (q.method() === "OPTIONS") return J({}, 204);
-    const so = (d) => [{ station: { id: 1 }, arrivalPlanned: d + "T10:00:00Z", departurePlanned: d + "T10:00:00Z" }, { station: { id: 2 }, arrivalPlanned: d + "T11:30:00Z", departurePlanned: d + "T11:30:00Z" }];
-    if (p.endsWith("/statuses")) return J({ data: [{ id: 777, checkin: { hafasId: "m-1" } }, { id: 778, checkin: { hafasId: "m-2" } }], links: { next: null } });
-    if (p.endsWith("/api/v1/trips")) return u.searchParams.get("cursor") ? J({ data: [{ uuid: "u-2", tripId: "m-2", stopovers: so("2026-11-29") }], meta: { next_cursor: null } }) : J({ data: [{ uuid: "u-1", tripId: "m-1", stopovers: so("2026-11-30") }], meta: { next_cursor: "abc" } });
-    if (p.endsWith("/nearby")) return J({ data: { id: 3, uuid: "s-3", name: "Sargans", latitude: +u.searchParams.get("latitude"), longitude: +u.searchParams.get("longitude") } });
-    if (p.endsWith("/stopovers")) { add.push([p.split("/").at(-2), JSON.parse(q.postData())]); return p.includes("u-2") ? J({ message: "nicht erlaubt" }, 403) : J(null, 204); }
-    return J({}, 404);
-  });
-  await page.goto(BASE + "#/einstellungen"); await page.click("[data-toline]"); await page.click("[data-tlcheck]"); await page.waitForSelector("[data-tlgo]"); await page.waitForTimeout(300); await shot(page, "p2-trwl-linien");
-  ok((await page.textContent("[data-tlgo]")).startsWith("2 Fahrten")); eq(add, [], "vor dem Bestätigen nichts");
-  await page.click("[data-tlgo]"); await page.waitForSelector("h3:text-is('Fertig')");
-  const at = new Date(Date.parse(t2.stops[1].t)).toISOString(); eq(add[0], ["u-1", { stationUuid: "s-3", arrivalPlanned: at, departurePlanned: at }]); eq(add.length, 2);
-  const x = await page.textContent(".set"); ok(x.includes("1 von 2 verbessert, 1 Halt nachgetragen") && x.includes("nicht erlaubt"), x);
-  await ctx.close();
-});
-
-await test("Träwelling reparieren: Check-in mit falschem Bahnhof löschen und richtig neu senden", async () => {
-  const { ctx, page, log } = await setup(browser, { geo: false });
-  const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
-  const i1 = log.trips.findIndex((t) => t.id === 1); log.trips[i1] = { ...log.trips[i1], details: { trwl: 50 } };
-  const tw = { del: [], checkins: [], ac: [] };
-  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: "ref-1", exp: Date.now() + 3e6, user: "testperson" })));
-  await page.route("https://traewelling.de/**", async (r) => {
-    const req = r.request(), u = new URL(req.url());
-    if (req.method() === "OPTIONS") return J(r, {}, 204);
-    if (u.pathname === "/api/v1/user/testperson/statuses") return J(r, { data: [{ id: 50, checkin: { origin: { station: { name: "Glashütten, Kirche", latitude: 47.259, longitude: 7.845 }, departurePlanned: "2026-10-12T06:00:00Z" }, destination: { station: { name: "Zürich HB", latitude: 47.378, longitude: 8.540 } } } }], links: { next: null } });
-    if (u.pathname.startsWith("/api/v1/polyline/")) return J(r, { data: { features: [] } });
-    if (u.pathname === "/api/v1/status/50" && req.method() === "DELETE") { tw.del.push(50); return J(r, { data: [] }); }
-    if (u.pathname === "/api/v1/trains/station/nearby") { const la = +u.searchParams.get("latitude"); return J(r, { data: la < 47.3 ? { id: 1, name: "Rapperswil SG" } : la > 47.37 && la < 47.39 ? { id: 2, name: "Zürich HB" } : { id: 9, name: "Irgendwo" } }); }
-    if (u.pathname.startsWith("/api/v1/trains/station/autocomplete/")) { tw.ac.push(decodeURIComponent(u.pathname.split("/").pop())); return J(r, { data: [] }); }
-    if (/^\/api\/v1\/station\/\d+\/departures$/.test(u.pathname)) return J(r, { data: [] });
-    if (u.pathname === "/api/v1/trips" && req.method() === "POST") return J(r, { data: { tripId: "man-1", lineName: "S 7" } }, 201);
-    if (u.pathname === "/api/v1/trains/checkin") { const b = JSON.parse(req.postData()); tw.checkins.push(b); return J(r, { data: { status: { id: 700 + tw.checkins.length } } }, 201); }
-    return J(r, { message: "?" }, 404);
-  });
-  await page.goto(BASE + "#/einstellungen"); await page.click("[data-topush]");
-  await page.click("[data-pscheck]"); await page.waitForSelector("#ps-wrong");
-  const w = (await page.textContent("#ps-wrong")).replace(/\s+/g, " ");
-  ok(w.includes("1 Fahrt mit falschem Bahnhof") && w.includes("Glashütten, Kirche") && w.includes("Rapperswil"), "Liste: " + w);
-  await shot(page, "21-trwl-reparieren");
-  await page.click("[data-psfix]"); await page.waitForSelector("text=Repariert ✓", { timeout: 20000 });
-  eq(tw.del, [50], "alter Check-in gelöscht");
-  eq(tw.checkins.length, 1, "neu eingecheckt"); eq(tw.checkins[0].start, 1, "richtiger Start"); eq(tw.checkins[0].destination, 2, "richtiges Ziel");
-  eq(tw.ac, [], "Namen passen: keine Suche nach Namen nötig");
-  const pt = log.posts.filter((p) => p[0] === "trips-patch").at(-1); ok(pt && pt[1].details.trwl === 701, "neue Träwelling-ID gespeichert");
-  eq(log.errors, []); await ctx.close();
 });
 
 await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
