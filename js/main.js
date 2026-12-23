@@ -65,7 +65,6 @@ const NAV = [
   { k: "checkin", href: "#/checkin", label: "Einchecken", ic: icon.plus, fab: true, sub: ["abf", "reise"] },
   { k: "feed", href: "#/", label: "Feed", ic: icon.feed, sub: ["rang", "sx"] },
   { k: "rang", href: "#/rangliste", label: "Rangliste", ic: icon.trophy, d: true },
-  { k: "abf", href: "#/abfahrten", label: "Abfahrten", ic: icon.clock, d: true },
   { k: "reise", href: "#/reise", label: "Reisen", ic: icon.cal, d: true },
   { k: "karte", href: "#/karte", label: "Karte", ic: icon.map },
   { k: "sx", href: "#/stoerungen", label: "Störungen", ic: icon.warn, d: true },

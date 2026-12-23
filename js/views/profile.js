@@ -1,6 +1,6 @@
 import { S, visibleTo } from "../store.js";
-import { html, count } from "../lib/util.js";
-import { summarize, years, badges, punctuality, DELAY_LIMITS, calendar, CAL_METRICS, lineKey } from "../lib/stats.js";
+import { html } from "../lib/util.js";
+import { summarize, years, badges, punctuality, calendar, CAL_METRICS } from "../lib/stats.js";
 import { num, zurichDate, dateDe } from "../lib/format.js";
 import { avatar, bars, emptyBox, icon, ic } from "../ui.js";
 import { profileOf, editProfile, inviteFriend } from "../profiles.js";
@@ -17,8 +17,6 @@ import { myPasses } from "../passes.js";
 import { spent, money } from "../lib/passes.js";
 
 let year = "";
-const LIM = "komposition-delay-limit";
-const limit = () => { const v = +localStorage.getItem(LIM); return DELAY_LIMITS.includes(v) ? v : 5; };
 const CALM = "komposition-cal-metric";
 const calMetric = () => { const v = localStorage.getItem(CALM); return CAL_METRICS.some((m) => m[0] === v) ? v : "n"; };
 const UNIT = { n: (v) => `${v} Fahrt${v === 1 ? "" : "en"}`, km: (v) => `${v} km`, min: (v) => `${v} Min.` };
@@ -31,12 +29,9 @@ function calendarCard(T, year) {
 }
 const nf = (v) => String(v); // Schweizer Schreibweise: Punkt
 function punctualityCard(T) {
-  const p = punctuality(T, limit()), max = Math.max(1, ...p.buckets.map((b) => b.value));
-  return html`<div class="card"><div class="row" style="flex-wrap:wrap;gap:4px 8px"><h3 style="white-space:nowrap;flex:1 0 auto">Pünktlichkeit</h3><span class="row" style="gap:6px;flex:none"><label class="mu" for="plim">Verspätet ab</label><select id="plim" data-plim style="width:auto">${DELAY_LIMITS.map((m) => html`<option value="${m}" ${m === limit() ? "selected" : ""}>${m} Min.</option>`)}</select></span></div>
-    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} ${p.n === 1 ? "Fahrt" : "Fahrten"} pünktlich, ${p.late} mit ${limit()} Min. oder mehr Verspätung.${p.measured ? html`<br>${p.measured} davon mit echter Ankunft aus den Live-Daten.` : ""}</div></div>
-    ${p.buckets.map((b) => html`<div style="margin:8px 0"><div class="row"><span class="grow">${b.label}</span><b>${b.value}</b></div><div class="meter"><i style="width:${Math.round(b.value / max * 100)}%"></i></div></div>`)}
-    ${p.lines.length ? html`<h3 style="margin-top:14px">Nach Linie</h3>${p.lines.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}
-    ${p.operators.length > 1 ? html`<h3 style="margin-top:14px">Nach Betreiber</h3>${p.operators.slice(0, 6).map((o) => html`<div class="row" style="margin:6px 0"><span class="grow ell">${o.name}</span><span class="mu">${o.n} ${o.n === 1 ? "Fahrt" : "Fahrten"} · Ø +${nf(o.avg)} min</span><b style="min-width:52px;text-align:right">${nf(o.score)} %</b></div>`)}` : ""}</div>`;
+  const p = punctuality(T);
+  return html`<div class="card"><h3>Pünktlichkeit</h3>
+    <div class="row" style="gap:16px;margin-top:8px"><div class="ring" style="--p:${p.score}" role="img" aria-label="${nf(p.score)} Prozent pünktlich"><b>${nf(p.score)} %</b></div><div class="grow mu">${p.n - p.late} von ${p.n} ${p.n === 1 ? "Fahrt" : "Fahrten"} mit weniger als 5 Min. Verspätung.</div></div></div>`;
 }
 
 let ptab = "ueb", lastUid = "";
@@ -80,10 +75,10 @@ function reviewCard(uid, isMe, T) {
   return html`<a class="li tap rv-cta" href="#/rueckblick/${y}${isMe ? "" : "/" + uid}"><div class="grow"><b>${isMe ? "Dein" : "Das"} Jahr ${y}</b><div class="mu">Jahresrückblick ansehen</div></div><span class="chev">›</span></a>`;
 }
 
-// «Schweiz freifahren»: Prozentzahl vom letzten Öffnen der Seite (das Netz wird hier nicht extra geladen)
-function netzCard(uid, isMe) {
+// «Schweiz freifahren» der anderen; die eigene Karte steht bei «Karte»
+function netzCard(uid) {
   const p = lastStand(uid)?.part;
-  return html`<a class="li tap nz-cta" href="#/netz${isMe ? "" : "/" + uid}"><div class="grow"><b>Schweiz freifahren</b><div class="mu">${p != null ? `${pct(p, 1)} vom Bahnnetz gefahren` : isMe ? "Wie viel vom Bahnnetz bist du schon gefahren?" : "Gefahrene Strecken im Bahnnetz"}</div></div><span class="chev">›</span></a>`;
+  return html`<a class="li tap nz-cta" href="#/netz/${uid}"><div class="grow"><b>Schweiz freifahren</b><div class="mu">${p != null ? `${pct(p, 1)} vom Bahnnetz gefahren` : "Gefahrene Strecken im Bahnnetz"}</div></div><span class="chev">›</span></a>`;
 }
 
 // Abos, Preise und Billette stehen auf einer eigenen Seite (costs.js)
@@ -117,7 +112,7 @@ function statistics(s, isMe) {
   const y = year ? " " + year : "";
   return html`${section("ueb", "Überblick" + y, html`${moreNumbers(s, isMe)}${punctualityCard(s.trips)}<div class="card"><h3>km pro Monat${y}</h3>${bars(s.perMonth)}</div>`, true)}
     ${section("kal", "Kalender", calendarCard(s.trips, year), true)}
-    ${section("rang", "Ranglisten", html`${rank("fz", "Fahrzeuge", s.vehicles, (k) => "#/fahrzeug/" + encodeURIComponent(k))}${rank("str", "Strecken", s.routes)}${rank("bhf", "Bahnhöfe", s.stations)}${rank("evu", "Betreiber", count(s.trips.map((t) => String(t.operator || "").replace(/-.*/, "")).filter(Boolean)))}${rank("lin", "Linien", count(s.trips.map(lineKey).filter(Boolean)))}`, false)}`;
+    ${section("rang", "Ranglisten", html`${rank("str", "Strecken", s.routes)}${rank("bhf", "Bahnhöfe", s.stations)}`, false)}`;
 }
 
 const emptyMe = () => html`<div class="card">${emptyBox(html`<b class="e-t">Noch keine Fahrten</b>Checke beim nächsten Zug ein. Hier siehst du danach deine Kilometer, Punkte, Abzeichen und Statistik.<br><a class="btn sm" style="margin-top:14px" href="#/checkin">Erste Fahrt einchecken</a><br><a class="mu" style="display:inline-block;margin-top:10px" href="#/checkin" data-late>oder eine Fahrt nachtragen</a><br><a class="mu" style="display:inline-block;margin-top:6px;text-decoration:underline" href="#/umzug">Schon bei Träwelling oder Viaduct? Fahrten übernehmen</a>`)}</div>`;
@@ -131,7 +126,7 @@ export function profileView(uid, isMe) {
     const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T));
     const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
-    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${netzCard(uid, isMe)}${isMe ? costRow() : ""}</div>`);
+    const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${isMe ? costRow() : netzCard(uid)}</div>`);
     return html`<div class="p-grid">
       <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
       <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>
@@ -156,7 +151,7 @@ export function profileView(uid, isMe) {
       bindCards(main);
       // «toggle» steigt nicht auf: in der Erfassungsphase mithören
       main.addEventListener("toggle", (e) => { const d = e.target; if (d.matches?.("details[data-sec]")) secOpen.set(d.dataset.sec, d.open); }, true);
-      main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } if (e.target.matches("[data-plim]")) { localStorage.setItem(LIM, e.target.value); redraw(main); } });
+      main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { localStorage.setItem(CALM, e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
         if (e.target.closest("[data-editprofile]")) return editProfile();
         if (e.target.closest("[data-invitef]")) return inviteFriend();

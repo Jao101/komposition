@@ -1,5 +1,5 @@
 import test from "node:test";
-import { parseTags, tagsOf, buildDetails, editDetails } from "../../js/lib/tags.js";
+import { tagsOf, buildDetails, editDetails } from "../../js/lib/tags.js";
 import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor, countryOf, normNr } from "../../js/lib/types.js";
@@ -144,12 +144,8 @@ test("Linie: Gattung nicht doppelt («SS 7»), Liniennummer statt Zugnummer", ()
 });
 
 test("Tags und Zusatzangaben", () => {
-  assert.deepEqual(parseTags("Pendeln, #Nachtzug  ferien;pendeln"), ["pendeln", "nachtzug", "ferien"]);
-  assert.deepEqual(parseTags(""), []); assert.deepEqual(parseTags(null), []);
-  assert.equal(parseTags("a b c d e f g h i j").length, 8);
-  assert.equal(parseTags("x".repeat(50))[0].length, 20);
   assert.deepEqual(tagsOf({ details: { tags: ["a", 3, "b"] } }), ["a", "b"]); assert.deepEqual(tagsOf({}), []);
-  assert.deepEqual(buildDetails({ seat: " 12 ", class: "", tags: "A, b", checked: true }), { seat: "12", tags: ["a", "b"], checked: true });
+  assert.deepEqual(buildDetails({ wagon: " 12 ", class: "", checked: true }), { wagon: "12", checked: true });
   assert.deepEqual(buildDetails({}), {});
 });
 
@@ -165,9 +161,6 @@ test("Pünktlichkeit mit eigener Schwelle", () => {
   const p5 = punctuality(T, 5), p1 = punctuality(T, 1);
   assert.equal(p5.late, 3); assert.equal(p5.score, 57.1);
   assert.equal(p1.late, 5); assert.equal(p1.score, 28.6);
-  assert.deepEqual(p5.buckets.map((b) => b.value), [2, 2, 1, 1, 0, 0, 1]);
-  assert.equal(p5.buckets.reduce((n, b) => n + b.value, 0), 7);
-  assert.deepEqual(p5.operators.map((o) => [o.name, o.n, o.late, o.score]), [["SBB", 4, 0, 100], ["SOB", 3, 3, 0]]);
   assert.equal(punctuality([], 5).score, null);
   assert.equal(punctuality([{ delay_min: -3 }, { delay_min: null }], 1).score, 100);
 });
@@ -312,15 +305,14 @@ test("Fahrzeuge aus Europa: Länderkürzel, Baureihe, Land", () => {
   assert.deepEqual(unitsOnRide({ formations: [{ formationVehicles: [v("918110160015", "Re"), v("738180900011", "Bt")] }] }, null, null), { units: ["A 1016 001"], coaches: 1, filtered: false });
 });
 
-import { punctuality as pun2, lineKey } from "../../js/lib/stats.js";
-test("Pünktlichkeit nach Linie und gemessene Fahrten", () => {
-  const t = (category, train, delay_min, rt) => ({ category, train, delay_min, operator: "SBB", details: rt ? { rt: { d: delay_min } } : {} });
-  assert.equal(lineKey({ category: "S", train: "7" }), "S 7"); assert.equal(lineKey({ category: "EC", train: "123" }), "EC 123"); assert.equal(lineKey({ category: "IC", train: "18566" }), "IC");
-  assert.equal(lineKey({ category: "S", train: "18566", details: { line: "5" } }), "S 5");
-  assert.equal(lineKey({ category: "B", train: "880" }), "B 880"); assert.equal(lineKey({ category: "S", train: "S 7" }), "S 7");
-  const p = pun2([t("S", "7", 0, 1), t("S", "7", 6, 1), t("IR", "36", 0), t("IR", "36", 1), t("IC", "5", 9)], 5);
-  assert.deepEqual(p.lines.map((l) => [l.name, l.score]), [["S 7", 50], ["IR 36", 100]]);
-  assert.equal(p.measured, 2);
+import { PUSH_GROUPS, groupOn, setGroup } from "../../js/lib/pushprefs.js";
+test("Mitteilungen: drei Schalter, die Arten dahinter bleiben erhalten", () => {
+  assert.deepEqual(PUSH_GROUPS.flatMap((g) => g[1]).sort(), ["checkin", "live", "social", "sx", "ticker"]);
+  assert.ok(PUSH_GROUPS.every((g) => groupOn({}, g[0]) && groupOn(null, g[0])), "nicht gesetzt = an");
+  const p = { checkin: true, social: false, ticker: false };
+  assert.ok(groupOn(p, "kollegen") && groupOn(p, "fahrt")); assert.ok(!groupOn({ sx: false }, "stoerung"));
+  assert.deepEqual(setGroup(p, "stoerung", false), { checkin: true, social: false, ticker: false, sx: false }, "andere unverändert");
+  assert.deepEqual(setGroup(p, "fahrt", false), { checkin: true, social: false, ticker: false, live: false });
 });
 
 import { operatorChoices } from "../../js/lib/types.js";
@@ -360,9 +352,9 @@ test("Neue Baureihen: SOB 526, SZU, RBS, AB und Seilbahn; Flottenalbum", async (
 });
 
 test("editDetails: Bearbeiten behält alle Angaben, auch unbekannte; nur Formularfelder ersetzt", () => {
-  const old = { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, wagon: "7", ticket: "GA", tags: ["x"], checked: true, via: [{ n: "Thalwil", c: [1, 2] }] };
-  assert.deepEqual(editDetails(old, { wagon: "", seat: "12", class: "", ticket: "GA", tags: "", checked: false }),
-    { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, ticket: "GA", seat: "12", via: [{ n: "Thalwil", c: [1, 2] }] });
+  const old = { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, wagon: "7", seat: "12", ticket: "GA", tags: ["x"], checked: true, via: [{ n: "Thalwil", c: [1, 2] }] };
+  assert.deepEqual(editDetails(old, { wagon: "", class: "", ticket: "GA", checked: false }),
+    { tr: { id: 1 }, rs: "tr", rv: 4, ojp: { j: "a" }, wpos: 2, neu: true, ticket: "GA", seat: "12", tags: ["x"], via: [{ n: "Thalwil", c: [1, 2] }] });
   const v = editDetails(old, {}, { via: [], viaChanged: true });
   assert.deepEqual([v.via, v.rv, v.rs, v.tr], [undefined, undefined, undefined, { id: 1 }]);
   assert.deepEqual(editDetails(null, { ticket: "Halbtax" }), { ticket: "Halbtax" });

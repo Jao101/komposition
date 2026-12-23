@@ -1057,7 +1057,7 @@ await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", asyn
   eq(log.errors.filter((e) => !/plans/.test(e)), []); await ctx.close();
 });
 
-await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Statistik nach Linie", async () => {
+await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-40)), st("Zürich HB", 47.3779, 8.5403, iso(-3))];
@@ -1069,9 +1069,9 @@ await test("Pünktlichkeit: echte Ankunft wird nach der Fahrt gespeichert, Stati
   for (let i = 0; i < 40 && !log.posts.some((q) => q[0] === "trips-patch"); i++) await page.waitForTimeout(250);
   const [, row] = log.posts.find((q) => q[0] === "trips-patch") || [, null];
   ok(row, "nicht gespeichert"); eq(row.delay_min, 2); eq(row.details.rt.d, 2); eq(row.details.ojp.j, "J1");
-  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("text=Nach Linie");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector(".ring");
   const card = (await page.locator(".card", { hasText: "Pünktlichkeit" }).first().textContent()).replace(/\s+/g, " ");
-  ok(card.includes("S 7") && card.includes("echter Ankunft"), "Statistik: " + card);
+  ok(card.includes("weniger als 5 Min."), "Statistik: " + card); eq(await page.locator("text=Nach Linie").count(), 0);
   eq(log.errors, []); await ctx.close();
 });
 
@@ -1153,7 +1153,7 @@ await test("Check-in: Suche → Abfahrt → Ausstieg → Fahrzeug wählen → sp
   ok((await page.textContent("#veh")).includes("FV-Dosto"), "Typ nicht erkannt");
   ok(!(await page.textContent("#veh")).includes("508"), "Wagen darf nicht als Fahrzeug erscheinen");
   await shot(page, "07-checkin-confirm");
-  await page.click("#more summary"); eq(await page.locator("#d-tags, #d-delay, #d-event, #d-evon").count(), 0, "nur das Nötige"); await page.check("#d-checked");
+  await page.click("#more summary"); eq(await page.locator("#d-tags, #d-seat, #d-delay, #d-event, #d-evon").count(), 0, "nur das Nötige"); await page.check("#d-checked");
   await page.click("[data-send]");
   await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
@@ -1298,15 +1298,11 @@ await test("Eigene Fahrt bei Träwelling: mit Zwischenhalten, abgelehnt ohne, Gr
   await page.waitForTimeout(100); await ctx.close();
 });
 
-await test("Pünktlichkeit: Karte im Profil, Schwelle wählbar; Soll/Ist-Ankunft in der Fahrt", async () => {
+await test("Pünktlichkeit: Karte im Profil; Soll/Ist-Ankunft in der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector("[data-plim]");
-  const label = () => page.getAttribute(".ring", "aria-label");
-  const a = await label(); await page.selectOption("[data-plim]", "1");
-  await page.waitForFunction((x) => document.querySelector(".ring")?.getAttribute("aria-label") !== x, a).catch(() => {});
-  ok((await page.evaluate(() => localStorage.getItem("komposition-delay-limit"))) === "1", "Schwelle nicht gespeichert");
-  ok(/Verspätet ab/.test(await page.textContent("main")) && (await page.textContent("main")).includes("pünktlich"), "Karte fehlt");
-  await page.locator("[data-plim]").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
+  await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector(".ring");
+  ok(/weniger als 5 Min\. Verspätung/.test(await page.textContent("main")), "Karte fehlt");
+  await page.locator(".ring").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
   await page.waitForSelector(".cal i"); ok((await page.locator(".cal i").count()) > 300, "Kalender-Raster fehlt");
   await page.selectOption("[data-calm]", "km"); await page.waitForSelector(".cal i[title*=' km']");
   ok((await page.evaluate(() => localStorage.getItem("komposition-cal-metric"))) === "km", "Anzeige nicht gespeichert");
@@ -1531,7 +1527,7 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   eq(await rows(), 5); ok((await page.textContent("[data-rank='bhf'] [data-allk]")).includes("Alle 6 zeigen"), "Knopf «Alle zeigen»");
   await page.click("[data-rank='bhf'] [data-allk]"); await page.waitForFunction(() => document.querySelectorAll("[data-rank='bhf'] .p-rk").length === 6);
   ok((await page.textContent("[data-rank='bhf'] [data-allk]")).includes("Weniger"), "Weniger zeigen");
-  ok(await page.isVisible("[data-rank='lin']"), "Linien fehlen"); eq(await page.locator("[data-rank='typ']").count(), 0); ok(!(await page.textContent(".p-main")).includes("Wochentag"));
+  eq(await page.locator("[data-rank]").count(), 2, "nur Strecken und Bahnhöfe"); ok(!(await page.textContent(".p-main")).includes("Wochentag"));
   // Neu zeichnen (andere Anzeige im Kalender) lässt Ranglisten offen
   await page.selectOption("[data-calm]", "min"); await page.waitForSelector(".cal i[title*=' Min.']");
   ok(await page.isVisible("[data-rank='bhf']"), "Ranglisten nach Neuzeichnen zu");
@@ -1606,13 +1602,13 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
   await page.click("[data-edit]"); await page.fill(".sheet [name=note]", "neu"); await page.fill(".sheet [name=price]", "");
-  await page.fill(".sheet [name=tags]", "Alltag"); await page.check(".sheet [name=checked]");
+  eq(await page.locator(".sheet [name=tags], .sheet [name=seat]").count(), 0); await page.check(".sheet [name=checked]");
   ok(await page.locator(".sheet #oplist option[value='BLS']").count() === 1, "Betreiber-Vorschläge fehlen");
   await page.fill(".sheet [name=op]", "BLS");
   await page.click(".sheet .btn");
   await page.waitForFunction(() => !document.querySelector(".sheet"));
   const patch = log.posts.find((p) => p[0] === "trips-patch")[1];
-  eq(patch.note, "neu"); eq(patch.operator, "BLS"); eq(patch.details.tags, ["alltag"]); eq(patch.details.checked, true); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
+  eq(patch.note, "neu"); eq(patch.operator, "BLS"); eq(patch.details.checked, true); eq(patch.vehicle_numbers, ["502 015", "502 004"]);
   await page.click("[data-del]"); await page.click(".sheet [data-y]");
   await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
@@ -1956,7 +1952,7 @@ await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahr
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
-  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 5, "Rangliste, Abfahrten, Reisen, Störungen, Einstellungen in der Leiste");
+  ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 4, "Rangliste, Reisen, Störungen, Einstellungen in der Leiste");
   ok(await page.isVisible("aside.side"), "rechte Spalte"); ok(!(await page.isVisible(".m-seg")), "keine Tabs oben");
   await page.click("nav.tabs a[href='#/rangliste']"); await page.waitForSelector(".meter"); ok(await page.isVisible("nav.tabs a[href='#/rangliste'].on"), "Rangliste aktiv");
   await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("#tmap");
@@ -2167,7 +2163,7 @@ await test("Check-in bestätigen: Schalter «Nur für mich», Nummer hinter Link
   await page.waitForSelector("[data-send]"); await page.waitForSelector("[data-u='502 015']");
   ok(await page.isVisible("#d-priv"), "Schalter muss ohne «Mehr Angaben» sichtbar sein");
   eq(await page.getAttribute("#d-priv", "role"), "switch");
-  ok(!(await page.isVisible("#nr")) && !(await page.isVisible("[data-raw]")), "Nummernfeld und Rohdaten gehören hinter den Link");
+  ok(!(await page.isVisible("#nr")), "Nummernfeld gehört hinter den Link");
   eq(await page.locator("main [data-back]").count(), 0, "kein Zurück-Knopf unten");
   // Knopf liegt über der Leiste unten, auch ganz oben auf der Seite
   const free = () => page.evaluate(() => { const b = document.querySelector("[data-send]").getBoundingClientRect(), n = document.querySelector("nav.tabs").getBoundingClientRect(); return b.bottom <= n.top - 20 && b.top >= 0 && b.bottom <= innerHeight; });
@@ -2335,8 +2331,7 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
   let id = 5000; const trips = (k, o) => ride(k).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", details: { rv: 5 }, ...o }));
   log.trips = [...trips("AI", {}), ...trips("NW", { is_private: true }), ...trips("UR", { category: "B" }).slice(0, 5), ...trips("ZG", { user_id: FRIEND, rider: "Mia" })];
-  await page.goto(BASE + "#/ich"); await page.waitForFunction(() => /0\.7 % vom Bahnnetz/.test(document.querySelector(".nz-cta")?.textContent)); // rechnet im Hintergrund, auch vor dem ersten Öffnen
-  await page.click(".nz-cta"); await page.waitForSelector(".nz-k");
+  await page.goto(BASE + "#/karte"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
   const rows = await page.locator(".nz-k").allTextContents(); eq(rows.length, 26, "alle Kantone");
   const row = (n) => rows.find((r) => r.includes(n));
   ok(/✓\s*100 %/.test(row("Appenzell Innerrhoden")) && /Komplett/.test(row("Appenzell Innerrhoden")), row("Appenzell Innerrhoden")); ok(/Komplett/.test(row("Nidwalden")), "private Fahrt zählt für mich"); ok(/^\s*Uri\s*0 %/.test(row("Uri")), "Bus zählt nicht: " + row("Uri"));
@@ -2345,8 +2340,9 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   // Nächstes Ziel antippen: Kanton gewählt, Karte zoomt dorthin, «Ganze Schweiz» geht zurück
   const goal = (await page.textContent(".nz-next b")).trim(); await page.click(".nz-next"); await page.waitForSelector(".nz-k.on"); ok((await page.textContent(".nz-k.on")).includes(goal), "Ziel gewählt");
   await page.waitForTimeout(500); await shot(page, "netz-kanton"); await page.click("[data-ch]"); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
-  // Prozent steht danach im Profil; bei anderen zählen nur öffentliche Fahrten
-  await page.goto(BASE + "#/ich"); await page.waitForSelector(".nz-cta"); ok(/0\.7 % vom Bahnnetz/.test(await page.textContent(".nz-cta")), await page.textContent(".nz-cta"));
+  // Prozent steht danach bei «Karte», unter «Ich» kein zweiter Link; bei anderen zählen nur öffentliche Fahrten
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".ko-cta"); eq(await page.locator(".nz-cta").count(), 0);
+  await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); ok(/0\.7 %/.test(await page.textContent(".nz-link")), await page.textContent(".nz-link"));
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".nz-cta"); await page.click(".nz-cta"); await page.waitForSelector(".nz-k"); ok(/Komplett/.test(await page.locator(".nz-k").filter({ hasText: "Zug" }).first().textContent()), "Mia: Zug komplett");
   ok(/nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis bei anderen");
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
@@ -2480,11 +2476,11 @@ await test("Nicht öffentlicher Check-in bei Träwelling: beim Öffnen öffentli
 
 await test("Check-in: Notiz und Schalter bleiben beim Zurückgehen", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); await toConfirm(page);
-  await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz"); await page.fill("#d-seat", "42"); await page.check("#d-priv");
+  await page.click("#more summary"); await page.fill("#d-note", "Fensterplatz"); await page.fill("#d-wagon", "42"); await page.check("#d-priv");
   await page.goBack(); await page.waitForSelector("#xq"); await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]");
-  eq([await page.inputValue("#d-note"), await page.inputValue("#d-seat"), await page.isChecked("#d-priv"), await page.isVisible("#d-note")], ["Fensterplatz", "42", true, true]);
+  eq([await page.inputValue("#d-note"), await page.inputValue("#d-wagon"), await page.isChecked("#d-priv"), await page.isVisible("#d-note")], ["Fensterplatz", "42", true, true]);
   await page.goBack(); await page.waitForSelector("#xq"); await page.goBack(); await page.waitForSelector("[data-j]"); await page.locator("[data-j]:not(.gone)").nth(2).click(); await page.waitForSelector("[data-x]"); await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]");
-  eq([await page.inputValue("#d-note"), await page.inputValue("#d-seat")], ["Fensterplatz", ""], "anderer Zug: Platz gilt nicht mehr");
+  eq([await page.inputValue("#d-note"), await page.inputValue("#d-wagon")], ["Fensterplatz", ""], "anderer Zug: Wagen gilt nicht mehr");
   await page.click("[data-send]"); await tick(600); const b = log.posts.find((x) => x[0] === "trips")[1]; eq([b.note, b.is_private], ["Fensterplatz", true]);
   await page.evaluate(() => (location.hash = "#/")); await tick(200); await toConfirm(page, 3); eq(await page.inputValue("#d-note"), "", "neue Fahrt beginnt leer"); eq(log.errors, []); await ctx.close();
 });

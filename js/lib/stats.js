@@ -78,31 +78,12 @@ export function badges(trips, netz = null, album = null) {
 }
 
 // ---- Pünktlichkeit ----
-export const DELAY_LIMITS = [1, 3, 5, 10, 15];
-const BUCKETS = [["Pünktlich", 0, 0], ["1–4 Min.", 1, 4], ["5–9 Min.", 5, 9], ["10–14 Min.", 10, 14], ["15–29 Min.", 15, 29], ["30–59 Min.", 30, 59], ["60+ Min.", 60, Infinity]];
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 
-/** Linie für die Statistik: «S 7», «IR 36»; lange Zugnummern (EC 123, Zug 18566) zählen nur mit der Gattung. */
-export const lineKey = (t) => { const c = String(t.category || "").trim(), n = lineNo(t); return c ? (n ? `${c} ${n}` : c) : ""; };
 /** Pünktlichkeits-Wert: Anteil der Fahrten, die weniger als `limit` Minuten Verspätung hatten. */
 export function punctuality(trips, limit = 5) {
-  const D = trips.map((t) => Math.max(0, +t.delay_min || 0));
-  const late = D.filter((d) => d >= limit).length;
-  const ops = new Map(), lines = new Map();
-  const add = (m, k, d) => { const o = m.get(k) || { name: k, n: 0, late: 0, sum: 0 }; o.n++; o.sum += d; if (d >= limit) o.late++; m.set(k, o); };
-  trips.forEach((t, i) => {
-    add(ops, String(t.operator || "").replace(/-.*/, "") || "Unbekannt", D[i]);
-    const ln = lineKey(t); if (ln) add(lines, ln, D[i]);
-  });
-  const fin = (m) => [...m.values()].map((o) => ({ ...o, score: pct(o.n - o.late, o.n), avg: Math.round((o.sum / o.n) * 10) / 10 }));
-  return {
-    n: trips.length, late, score: pct(trips.length - late, trips.length),
-    buckets: BUCKETS.map(([label, lo, hi]) => ({ label, value: D.filter((d) => d >= lo && d <= hi).length })),
-    operators: fin(ops).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
-    // Linien mit mindestens 2 Fahrten, die unpünktlichsten zuerst
-    lines: fin(lines).filter((o) => o.n >= 2).sort((a, b) => a.score - b.score || b.avg - a.avg || b.n - a.n),
-    measured: trips.filter((t) => t.details?.rt).length, // echte Ankunft automatisch gespeichert (Live-Daten)
-  };
+  const late = trips.filter((t) => (+t.delay_min || 0) >= limit).length;
+  return { n: trips.length, late, score: pct(trips.length - late, trips.length) };
 }
 
 // ---- Kalender-Raster (Aktivität pro Tag) ----

@@ -757,3 +757,4 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 @keyframes to-in{from{opacity:.3}}@keyframes to-roll{from{transform:translateX(110%)}}
 @media(min-width:700px) and (min-height:600px){.to{width:480px;height:min(760px,94dvh);border-radius:22px}}
 @media(max-height:620px){.to-pic{padding-top:46px;padding-bottom:12px}.to-logo.big{width:72px;height:72px}.to-body{min-height:0;padding-top:14px}.to-body h2{font-size:20px}.to-body p{font-size:var(--fs-md)}.to-train{margin-top:6px}}
+#pushbody .chk{padding:7px 0;align-items:flex-start}#pushbody .chk input{flex:none}

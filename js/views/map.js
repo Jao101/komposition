@@ -1,6 +1,8 @@
 import { S, mine } from "../store.js";
 import { html, esc } from "../lib/util.js";
 import { years } from "../lib/stats.js";
+import { pct } from "../lib/netz.js";
+import { lastStand } from "../netz.js";
 import { num, lineLabel } from "../lib/format.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
@@ -24,7 +26,7 @@ export function mapView(pre) {
   const controls = () => html`<div class="row" style="margin-bottom:10px"><div class="seg grow"><button class="${scope === "meine" ? "on" : ""}" data-s="meine">Meine</button><button class="${scope === "alle" ? "on" : ""}" data-s="alle">Alle</button><button class="${scope === "live" ? "on" : ""}" data-s="live">Unterwegs${liveTrips().length ? ` (${liveTrips().length})` : ""}</button><button class="${scope === "zuege" ? "on" : ""}" data-s="zuege">Züge</button></div></div>
     ${scope === "zuege" ? html`<div class="chips scroll" style="margin-bottom:10px">${KINDS.map(([k, n]) => html`<button class="chip ${kind === k ? "on" : ""}" data-k="${k}">${n}</button>`)}</div>` : ""}
     ${scope !== "live" && scope !== "zuege" && years(S.trips).length > 1 ? html`<div class="chips scroll" style="margin-bottom:10px"><button class="chip ${year === "" ? "on" : ""}" data-y="">Alle Jahre</button>${years(S.trips).map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
-    ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><b class="grow">Schweiz freifahren</b><span class="chev">›</span></a>` : ""}`;
+    ${scope === "meine" ? html`<a class="nz-link" href="#/netz"><b class="grow">Schweiz freifahren</b>${lastStand(S.me.id) ? html`<span class="mu">${pct(lastStand(S.me.id).part, 1)}</span>` : ""}<span class="chev">›</span></a>` : ""}`;
 
   let fit = true, liveLayer, locs = [], locsAt = 0, meDot = null;
   // Infokarte: erstes Tippen zeigt Name, Zug, Strecke und Ankunft, erst der Knopf öffnet die Fahrt.
