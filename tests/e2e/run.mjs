@@ -2796,7 +2796,8 @@ await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft lösc
   const { ctx, page, log } = await setup(browser, { share: false }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));
   await page.goto(BASE); await page.waitForSelector(".card.live"); await tick(1000); ok(!log.posts.some((p) => p[0] === "live-POST"), "ohne Zustimmung gesendet");
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare"); ok(!(await page.isChecked("#locshare")), "darf nicht an sein"); await page.check("#locshare"); await tick(1200); ok(log.posts.some((p) => p[0] === "live-POST"), "nach Zustimmung nicht gesendet");
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#locshare"); ok(!(await page.isChecked("#locshare")), "darf nicht an sein"); await page.check("#locshare"); await tick(300); await ctx.setGeolocation({ latitude: 47.2252, longitude: 8.8169 }); await tick(1200); // neuer GPS-Punkt: der simulierte Standort meldet sich sonst nur in den ersten Sekunden
+  ok(log.posts.some((p) => p[0] === "live-POST"), "nach Zustimmung nicht gesendet");
   // App war bei der Ankunft zu: beim nächsten Öffnen wird der Punkt gelöscht
   Object.assign(log.trips[0], { arr: iso(-1), updated_at: new Date(Date.now() + 5e3).toISOString() }); log.trips[0].stops[1].t = iso(-1); const n = log.posts.length; await page.goto(BASE + "#/"); await page.reload(); await page.waitForSelector(".trip"); await tick(1500);
   ok(log.posts.slice(n).some((p) => p[0] === "live-DELETE"), "Punkt bleibt liegen"); await ctx.close();
