@@ -23,6 +23,7 @@ import { planView } from "./views/plan.js";
 import { reviewView } from "./views/review.js";
 import { moveView } from "./views/move.js";
 import { finishConnect } from "./traewelling.js";
+import { sent, resend } from "./trwlsend.js";
 import { fillImported } from "./maps.js";
 import { pushView } from "./views/push.js";
 import { trwlVisView } from "./views/trwlvis.js";
@@ -334,9 +335,11 @@ async function show(session) {
   }
   if (invite) forgetInvite();
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
-  startLocShare(); startExitWatch();
+  catchUp(); startLocShare(); startExitWatch();
   setTimeout(() => fillImported().catch(() => {}), 4000);
 }
+// Bei Träwelling noch nicht angekommene Check-ins nachholen
+const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in bei Träwelling nachgeholt" : `${n} Check-ins bei Träwelling nachgeholt`); emit(); } }).catch(() => {});
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
@@ -354,7 +357,7 @@ const reload = async () => {
   if (S.name && !document.hidden && !document.querySelector(".sheet-bg") && !current?.busy?.()) load().catch(() => {});
 };
 setInterval(reload, 120000);
-document.addEventListener("visibilitychange", reload);
+document.addEventListener("visibilitychange", () => { reload(); if (S.name && S.loaded && !document.hidden) catchUp(); });
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
 
@@ -364,7 +367,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!had) return; // allererster Besuch
     if (performance.now() < 15e3 && !navigator.userActivation?.hasBeenActive) return location.reload();
-    toast("Neue Version der App ist da.", { label: "Laden", fn: () => location.reload() });
+    toast("Neue Version der App ist da.", { label: "Laden", fn: () => sent().then(() => location.reload()) });
   });
   navigator.serviceWorker.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - asked > 36e5) { asked = Date.now(); r.update().catch(() => {}); } })).catch(() => {});
 }

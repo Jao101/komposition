@@ -1191,6 +1191,32 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Träwelling: App startet während des Sendens neu, Check-in wird nachgeholt und nicht doppelt gemacht", async () => {
+  for (const arrived of [false, true]) {
+    const { ctx, page, log } = await setup(browser); let hang = true; const got = [];
+    await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "tok-1", refresh: null, exp: Date.now() + 3e6, user: "testperson" })));
+    await page.route("https://traewelling.de/**", (r) => {
+      const q = r.request(), u = new URL(q.url()), p = u.pathname, h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "content-type": "application/json" };
+      const J = (b, status = 200) => r.fulfill({ status, headers: h, body: JSON.stringify(b) }), row = log.posts.filter((x) => x[0] === "trips").at(-1)?.[1];
+      if (q.method() === "OPTIONS") return J({}, 204);
+      if (p.endsWith("/statuses")) return J({ data: arrived ? [{ id: 901, checkin: { origin: { station: { name: "Rapperswil" }, departurePlanned: row.dep }, destination: { station: { name: "Wattwil" }, arrivalPlanned: row.arr } } }] : [], links: { next: null } });
+      if (p.endsWith("/nearby")) return J({ data: { id: +u.searchParams.get("latitude") > 47.3 ? 22 : 11, name: "X" } });
+      if (p.endsWith("/departures")) return J({ data: [{ tripId: "t1", line: { name: "IR 32", fahrtNr: row.train }, plannedWhen: row.dep, when: row.dep }] });
+      if (p.endsWith("/trains/trip")) return J({ message: "x" }, 502);
+      if (p.endsWith("/checkin")) { got.push(JSON.parse(q.postData())); return hang ? undefined : J({ data: { status: { id: 902 } } }, 201); }
+      return J({}, 404);
+    });
+    await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+    await page.waitForSelector("[data-j]"); await page.click("[data-j='4']"); await page.waitForSelector("[data-x]"); await page.fill("#xq", "Wattw"); await page.waitForSelector("[data-x]"); await page.click("[data-x]");
+    await page.waitForSelector("[data-send]"); await page.click("[data-send]"); for (let i = 0; i < 50 && !got.length; i++) await page.waitForTimeout(100);
+    eq(got.length, 1, "Senden hat begonnen"); hang = false; await page.reload();
+    await page.waitForFunction(() => localStorage.getItem("komposition-trwl-wait") === null);
+    eq(got.length, arrived ? 1 : 2, arrived ? "schon angekommen: nur verknüpft" : "nochmals gesendet");
+    eq([...new Set(log.posts.filter((p) => p[0] === "trips-patch" && p[1].details?.trwl).map((p) => p[1].details.trwl))], [arrived ? 901 : 902]);
+    await page.reload(); await page.waitForTimeout(800); eq(got.length, arrived ? 1 : 2, "danach nichts mehr"); eq(log.errors, []); await ctx.close();
+  }
+});
+
 await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug oder eigene Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const J = (r, b, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(b) });
