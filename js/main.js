@@ -1,13 +1,13 @@
 import { sb, storedUser } from "./api.js";
 import { S, load, cached, on, flushQueue, emit, mine, pending, clearDevice } from "./store.js";
-import { html, str, deErr } from "./lib/util.js";
+import { html, str, raw, deErr } from "./lib/util.js";
 import { icon, toast, sheet, resetLayers, lineBadge, tieLabels } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
-import { leave, pullPages, slidePip } from "./motion.js";
+import { leave, alive, pullPages, slidePip } from "./motion.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect } from "./traewelling.js";
@@ -99,6 +99,7 @@ const band = document.createElement("a");
 band.id = "lband"; band.className = "lband"; band.hidden = true;
 document.body.insertBefore(band, tabs);
 const BAND_OFF = ["feed", "checkin"];
+const ring = (f, t) => `<svg class="lb-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" pathLength="1" stroke-dasharray="${Math.max(.02, f).toFixed(3)} 1"/><text x="22" y="26.5">${t}</text></svg>`;
 const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 export function bandText(t, now = Date.now()) {
   const own = ownPos(), gps = own?.trip_id === t.id ? { lat: own.lat, lon: own.lon, acc: own.acc, at: Date.parse(own.updated_at) } : null;
@@ -125,7 +126,9 @@ function paintBand() {
   if (!was) requestAnimationFrame(() => dispatchEvent(new Event("resize"))); // z.B. Kartenhöhe neu rechnen
   const h = `#/live/${t.id}`;
   if (band.getAttribute("href") !== h) band.setAttribute("href", h);
-  const txt = bandText(t), html0 = str(html`<i class="lvdot"></i>${lineBadge(t)}<span class="ell grow"><b>→ ${t.to_station}</b> · ${txt}</span><span class="lb-go" aria-hidden="true">›</span>`);
+  const now = Date.now(), own = ownPos(), p = progressOf(t, now, own?.trip_id === t.id ? { lat: own.lat, lon: own.lon, acc: own.acc, at: Date.parse(own.updated_at) } : null);
+  const min = Math.max(0, Math.round((p.eta[p.status === "before" ? 0 : p.status === "arrived" ? p.eta.length - 1 : p.next] - now) / 6e4));
+  const txt = bandText(t, now), html0 = str(html`${raw(ring(p.status === "arrived" ? 1 : p.f || 0, p.status === "arrived" ? "✓" : min > 99 ? "" : min))}<span class="grow lb-t"><b class="ell">${txt}</b><span class="lb-to">${lineBadge(t)}<span class="ell">→ ${t.to_station}</span></span></span><span class="lb-go" aria-hidden="true">›</span>`);
   if (band.dataset.h !== html0) { band.innerHTML = html0; band.dataset.h = html0; band.setAttribute("aria-label", `Live: ${t.to_station}, ${txt}`); }
   band.hidden = false;
 }
@@ -168,6 +171,8 @@ export function route() {
     curHash = h;
     current = make(m, views[file]);
     renderTabs(ktab);
+    // Statusleiste des Handys: auf der Live-Seite in der Farbe der grossen Fläche
+    document.querySelectorAll("meta[name=theme-color]").forEach((e) => { e.dataset.c ||= e.content; e.content = h.startsWith("#/live/") ? "#2b3c60" : e.dataset.c; });
     root.innerHTML = str(frame(current));
     // Vorlesehilfen: neue Seite ansagen (Titel und Fokus auf die Überschrift)
     const h1 = root.querySelector("header.top h1"); document.title = h1.textContent.trim() ? `${h1.textContent.trim()} · Komposition` : "Komposition";
@@ -179,7 +184,7 @@ export function route() {
     if (again) jump(scrollPos.get(h) || 0);
     else if (!current.keepScroll) jump(0);
     else if (!moved) jump(y0);
-    go();
+    go(); alive(root.querySelector("main"));
     return;
   }
   location.hash = "#/";
@@ -231,7 +236,7 @@ const FEATS = [
 ];
 function landing(form) {
   return html`<div class="land">
-    <header class="land-top"><span class="logo">${icon.logo}</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
+    <div class="land-night"><header class="land-top"><span class="logo">${icon.logo}</span><b class="grow">Komposition</b><a class="btn s sm" href="#login-card" data-tologin>Anmelden</a></header>
     <section class="land-hero">
       ${invite ? html`<p class="land-inv">Du bist eingeladen</p>` : ""}
       <h1>Jede Fahrt festhalten.</h1>
@@ -245,6 +250,7 @@ function landing(form) {
         <div class="ld-row ld-mu"><span>RABe 514 041</span><span class="grow"></span><span class="ld-late">+2'</span></div>
       </div>
     </section>
+    </div>
     <section class="land-feat">${FEATS.map(([t, d]) => html`<div class="lf"><b>${t}</b><p>${d}</p></div>`)}</section>
     <section class="land-move card">
       <h2>Schon bei Träwelling oder Viaduct?</h2>

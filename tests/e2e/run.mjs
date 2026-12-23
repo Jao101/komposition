@@ -853,6 +853,7 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   eq(log.errors, []); await ctx.close();
 });
 
+const still = (page) => page.waitForFunction(() => !document.getElementById("lband").getAnimations().length); // Kapsel ist hereingeflogen
 await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf den anderen Seiten, nach der Ankunft wieder «Einchecken»", async () => {
   const { ctx, page, log } = await setup(browser);
   await ctx.clock.install({ time: Date.now() });
@@ -867,6 +868,7 @@ await test("Live-Knopf und Live-Band: mittlerer Knopf wird «Live», Band auf de
   const bt = (await page.textContent("#lband")).replace(/\s+/g, " ");
   ok(bt.includes("S7") && bt.includes("→ Zürich HB") && /Meilen in \d+ Min\./.test(bt), "Band: " + bt);
   // Band verdeckt nichts: liegt über der Leiste, unten ist genug Platz
+  await still(page);
   const g = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { bb: b.bottom, bt: b.top, nt: n.top, pad: parseFloat(getComputedStyle(document.getElementById("root")).paddingBottom) }; });
   ok(g.nt - g.bb >= 0 && g.nt - g.bb <= 14 && g.pad >= (844 - g.bt) + 10, "Lage/Platz: " + JSON.stringify(g));
   await page.waitForFunction(() => document.querySelector("#map").getBoundingClientRect().bottom <= document.getElementById("lband").getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => {});
@@ -896,6 +898,7 @@ await test("Live-Knopf und Live-Band am PC: in der Seitenleiste", async () => {
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) }));
   await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector("nav.tabs a.fab.golive"); await page.waitForSelector("#lband:not([hidden])");
   eq(await page.$eval("nav.tabs a.fab.golive", (a) => a.innerText.trim()), "Live", "PC: Live-Knopf");
+  await still(page);
   const r = await page.evaluate(() => { const b = document.getElementById("lband").getBoundingClientRect(), n = document.getElementById("tabs").getBoundingClientRect(); return { l: b.left, r: b.right, nr: n.right, b: b.bottom }; });
   ok(r.l >= 0 && r.r <= r.nr && r.b <= 900, "Band in der Seitenleiste: " + JSON.stringify(r));
   await shot(page, "52-live-band-pc");
@@ -2254,6 +2257,23 @@ await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async
   const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.webmanifest"), "utf8"));
   ok(m.name && m.start_url && m.display === "standalone", "Felder");
   ok(m.icons.some((i) => i.sizes === "512x512") && m.icons.every((i) => fs.existsSync(path.join(ROOT, i.src))), "Symbole fehlen");
+});
+
+await test("Bewegung beim Einchecken: Strecke füllt sich, Haken im Knopf, Live-Seite, Kapsel mit Ring; Zahlen und Karte enden richtig", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, motion: true }); liveBoard(log);
+  const f = async (n) => { if (SHOTS) await shot(page, "flow-" + n); };
+  await page.goto(BASE + "#/abfahrten/Rapperswil"); await page.waitForSelector(".bd-row"); await page.waitForTimeout(700);
+  await page.tap("[data-j='0']"); await page.waitForSelector(".trk [data-x]"); await page.waitForTimeout(700); await f("1");
+  const box = await page.locator(".trk [data-x]").last().boundingBox(); await page.touchscreen.tap(box.x + 60, box.y + 20); await page.touchscreen.tap(box.x + 60, box.y + 20); // doppelt getippt zählt einmal
+  await page.waitForSelector(".trk-fill"); await page.waitForTimeout(120); await f("2");
+  await page.waitForSelector("[data-send]"); ok(await page.isVisible(".steps li.on >> text=Bestätigen")); await page.waitForTimeout(700); await f("3");
+  await page.tap("[data-send]"); await page.waitForSelector(".btn-done svg"); await page.waitForTimeout(250); await f("4"); ok(!(await page.$(".ck-find")), "Startseite blitzt nicht auf");
+  await page.waitForFunction(() => /^#\/live\/\d+$/.test(location.hash)); eq(log.posts.filter((q) => q[0] === "trips").length, 1, "einmal gespeichert"); await page.waitForTimeout(260); await f("5"); await page.waitForTimeout(1200); await f("6");
+  await page.evaluate(() => { location.hash = "#/ich"; }); await page.waitForSelector(".p-big b"); await page.waitForTimeout(250); await f("7");
+  await page.waitForTimeout(1500); await f("8"); ok(await page.isVisible("#lband .lb-ring"), "Ring in der Kapsel");
+  const km = await page.evaluate(async () => { const { mine } = await import("./js/store.js"), { num } = await import("./js/lib/format.js"); return num(mine().reduce((n, t) => n + t.km, 0)); }); eq((await page.textContent(".p-big b")).trim(), km, "Zahl endet genau");
+  await page.evaluate(() => { location.hash = "#/fahrt/2"; }); await page.waitForSelector("#tmap path.leaflet-interactive"); await page.waitForTimeout(700); await f("9"); await page.waitForTimeout(1600);
+  ok(!(await page.$("#tmap path[pathLength]")), "Linie ist fertig gezeichnet"); await ctx.close();
 });
 
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {

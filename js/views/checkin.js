@@ -17,7 +17,8 @@ import { sxAtStop, sxForJourney } from "../lib/sx.js";
 import { sxNow, sxLoad } from "../sx.js";
 import { previewPoints } from "../lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "../lib/modes.js";
-import { lineBadge, delayText, toast, confirmSheet, emptyBox, icon, pushLayer, dropLayer, ic, anAb } from "../ui.js";
+import { lineBadge, lineClass, delayText, toast, confirmSheet, emptyBox, icon, pushLayer, dropLayer, ic, anAb } from "../ui.js";
+import { stepIn, fillTrack, doneButton, growFrom } from "../motion.js";
 import { boardRow, inMin, LOAD, nearGroup, mergeBoards } from "../lib/board.js";
 import { coachLayout, sectorOrder, sectorBand, trainParts, sectorSpan } from "../lib/coaches.js";
 import { trainStrip, stripLegend, stripSummary, clsText } from "./formation.js";
@@ -60,7 +61,7 @@ const kind = (c) => { c = String(c).toUpperCase(); return ["IC", "ICE", "EC", "T
 export function checkinView(preStation, opts = {}) {
   // Android-Zurück: geht einen Check-in-Schritt zurück statt die Seite zu verlassen (ein Verlaufseintrag, solange nicht am Start).
   // Die Tafel, die beim Öffnen von selbst kam (GPS), ist der Anfang: Zurück verlässt dort den Check-in.
-  let layer = null;
+  let layer = null, left = false;
   const onCheckin = () => main?.isConnected && /^#\/(checkin|abfahrten)/.test(location.hash || "");
   const needLayer = () => ck.step !== "start" && !(ck.step === "board" && ck.auto);
   const syncLayer = () => {
@@ -68,7 +69,7 @@ export function checkinView(preStation, opts = {}) {
     else if (!needLayer() && layer) { const l = layer; layer = null; dropLayer(l); }
   };
   // Zurück zur Tafel: war die Abfahrt an einem anderen Halt der Nähe-Tafel, gilt wieder der Halt der Tafel
-  const go = (step) => { if (step === "board" && ck.boardSt) { ck.st = ck.boardSt; ck.boardSt = null; } ck.step = step; draw(); window.scrollTo(0, 0); syncLayer(); };
+  const go = (step) => { const ord = ["start", "board", "exit", "confirm"], dir = Math.sign(ord.indexOf(step) - ord.indexOf(ck.step)), seen = !!main?.querySelector(".steps,.ck-find"); if (step === "board" && ck.boardSt) { ck.st = ck.boardSt; ck.boardSt = null; } ck.step = step; draw(); window.scrollTo({ top: 0, behavior: "instant" }); syncLayer(); if (dir && seen && main) stepIn(main, dir); };
   const el = (s) => main.querySelector(s);
 
   // ---------- Schritt 1: Start (nur wenn kein Standort oder «Anderer Bahnhof») ----------
@@ -219,7 +220,7 @@ export function checkinView(preStation, opts = {}) {
     chooseJourney(j);
     const i = ck.P.findIndex((p, k) => k > 0 && p.n === to), my = ck;
     if (i < 1) return;
-    chooseExit(i);
+    await chooseExit(i, true);
     for (let k = 0; k < 25 && my.lookup === "busy"; k++) await sleep(100); // kurz auf die Fahrzeugnummer warten
     const b = el("[data-send]"); if (ck === my && ck.step === "confirm" && b) send(b, true);
   }
@@ -287,10 +288,14 @@ export function checkinView(preStation, opts = {}) {
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
       <div class="sec">Alle Halte</div>
-      ${stops.length ? html`<div class="card list">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
+      ${stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
-  function chooseExit(i) { ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm"); }
+  async function chooseExit(i, fast = false) { // fast: ohne Animation der Strecke
+    const j = ck.j; if (ck.going) return; ck.going = true;
+    try { if (!fast) await fillTrack(el(`.trk [data-x="${i}"]`)); } finally { ck.going = false; }
+    if (ck.j !== j || ck.step !== "exit" || !main.isConnected) return; // inzwischen zurück oder weg
+    ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm"); }
   // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
   function rideUnits() {
     if (!ck.found) return;
@@ -345,8 +350,8 @@ export function checkinView(preStation, opts = {}) {
     const j = ck.j, x = ck.exit, dep = j.stop.departure, arr = x.t, km = ((j.tr?.line || j.trLine) && cutLine(j.tr?.line || j.trLine, ck.P.slice(0, ck.exitI + 1))?.km) || pathKm(ck.P.slice(0, ck.exitI + 1));
     const pts = previewPoints({ category: j.category, km, dep, arr });
     const min = arr && dep ? Math.round((new Date(arr) - new Date(dep)) / 6e4) : 0;
-    return html`<div class="ck-fill">${steps()}${goneNote()}<div class="card"><div class="row">${lineBadge(jLine(j))}<b class="grow ell">${ck.st.name} → ${x.n}</b></div>
-        <div class="times row" style="margin-top:8px"><b>${hm(dep, ck.st.tz)}</b><span class="mu grow" style="text-align:center">${duration(min)} · ${km} km</span><b>${hm(arr, x.z)}</b></div>
+    return html`<div class="ck-fill">${steps()}${goneNote()}<div class="card"><div class="row" style="margin-bottom:12px">${lineBadge(jLine(j))}<span class="mu grow" style="text-align:right">${duration(min)} · ${km} km</span></div>
+        <div class="od big ${lineClass(j)}"><span class="rail"><i></i><i></i></span><span class="ell">${ck.st.name}</span><span class="t">${hm(dep, ck.st.tz)}</span><span class="ell">${x.n}</span><span class="t">${hm(arr, x.z)}</span></div>
         <div class="tags"><span class="tag pt">≈ ${pts} ${pts === 1 ? "Punkt" : "Punkte"}</span>${j.stop.platform ? html`<span class="tag">Gleis ${j.stop.platform}</span>` : ""}${x.d > 0 || j.stop.delay > 0 ? html`<span class="tag">${delayText(Math.max(x.d || 0, j.stop.delay || 0))}</span>` : ""}</div></div>
       <div id="tkbox"></div><div class="card" id="veh"></div>
       <div class="card"><details id="more"><summary style="font-weight:600;cursor:pointer">Mehr Angaben (optional)</summary>${extra()}</details></div>
@@ -467,17 +472,21 @@ export function checkinView(preStation, opts = {}) {
       if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
       const r = await insertTrip(row, g("d-price"), toTrwl), plan = ck.plan;
       let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
-      if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
       if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
       if (row.route && row.details?.rs === "tr" && r.id) import("../api.js").then((m) => m.harvestRoute(r.id));
       if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) location.hash = "#/"; return; }
-      if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
-      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ } }
       // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
       const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
-      const h = here(); if (ck === my) reset();
+      if (!r.priceError) try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ }
+      let h = here(); const big = h && btn.matches("[data-send]");
+      if (big) { await doneButton(btn, String(icon.check)); h = here(); } // erst der Haken, dann neu zeichnen
+      if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
+      else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); }
+      if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // erst nach der Meldung oben, sonst überschreibt sie jene von Träwelling; läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
+      left = h; if (ck === my) reset(); // left: diese Seite geht, nicht mehr neu zeichnen
       load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
       if (!h) { emit(); return; }
+      if (big) growFrom(btn);
       const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
       location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
       // Einmal fragen, ob der Standort während der Fahrt geteilt werden darf
@@ -647,7 +656,7 @@ export function checkinView(preStation, opts = {}) {
   return {
     title: opts.board ? "Abfahrten" : "Einchecken", noQueue: false,
     busy: () => ck.step === "confirm", // beim Bestätigen nicht im Hintergrund neu laden
-    refresh() { if (ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen
+    refresh() { if (!left && ck.step === "start" && !el("#q")?.value && !el("#late")?.open) draw(); }, // Zuletzt/Umsteigen nachladen, ohne Eingaben zu löschen
     html: () => html`<div class="stack" id="ck"></div>`,
     mount(m) {
       main = m;

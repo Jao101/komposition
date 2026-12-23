@@ -78,6 +78,66 @@ function rise(root, d0 = 60) {
     .forEach((e, i) => running.push(mv(e, [{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], 520, SO, d0 + i * 35)));
 }
 
+// ---- Schritte auf derselben Seite (Einchecken) ----
+/** Inhalt gleitet von rechts (dir 1) oder links (dir -1) herein. */
+export function stepIn(main, dir) {
+  if (calm() || wide()) return;
+  [...main.querySelectorAll(":scope > *")].flatMap((e) => (e.matches(".ck-fill") ? [...e.children] : [e])).filter((e) => !e.matches(".steps,.ck-send") && e.getBoundingClientRect().top < innerHeight).slice(0, 10)
+    .forEach((e, i) => mv(e, [{ opacity: 0, transform: `translateX(${32 * dir}px)` }, { opacity: 1, transform: "none" }], 440, SO, i * 28));
+  const bar = main.querySelector(".steps li.on"); if (bar && dir > 0) mv(bar, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }], 520);
+}
+/** Strecke füllt sich vom Einstieg bis zum gewählten Halt; danach geht es weiter. */
+export async function fillTrack(row) {
+  const list = row?.closest(".trk"); if (!list || calm()) return;
+  const b = list.getBoundingClientRect(), r = row.getBoundingClientRect(), i = document.createElement("i"); i.className = "trk-fill"; i.style.height = `${r.top + r.height / 2 - b.top}px`;
+  list.append(i); row.classList.add("end"); mv(i, [{ transform: "scaleY(0)" }, { transform: "none" }], 300);
+  await new Promise((ok) => setTimeout(ok, 300));
+}
+/** Knopf wird zum Kreis mit Haken: gespeichert. */
+export async function doneButton(btn, check) {
+  if (!btn?.isConnected || calm()) return;
+  const w = btn.offsetWidth, h = btn.offsetHeight; btn.innerHTML = check; btn.classList.add("btn-done");
+  mv(btn, [{ width: `${w}px` }, { width: `${h}px` }], 380, SO, 0, { fill: "both" });
+  const p = btn.querySelector("path"); if (p) { p.setAttribute("pathLength", 1); mv(p, [{ strokeDasharray: "0 1" }, { strokeDasharray: "1 1" }], 360, "ease-out", 160); }
+  await new Promise((ok) => setTimeout(ok, 560));
+}
+/** Text wechselt weich (neuer Halt auf der Live-Seite). */
+export function swapText(el) { if (el && !calm()) mv(el, [{ opacity: 0, transform: "translateY(.4em)", filter: "blur(5px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], 560); }
+/** Die nächste Seite wächst aus diesem Element (statt aus dem zuletzt angetippten). */
+export const growFrom = (el) => { tap = el ? { el, back: false, at: performance.now() } : null; };
+
+// ---- Zahlen, Balken und Linien werden lebendig, sobald man sie sieht (einmal pro Öffnen der Seite) ----
+function countUp(el) {
+  const n = el.firstChild, end = n?.nodeType === 3 ? n.data : "", m = end.trim().match(/^\d[\d'’]*(?:\.(\d+))?$/); if (!m) return;
+  const v = +end.replace(/['’\s]/g, ""), dec = m[1]?.length || 0, sep = end.match(/['’]/)?.[0] || "", t0 = performance.now(); if (v < 5) return;
+  const step = () => {
+    if (!n.isConnected) return; const k = Math.min(1, (performance.now() - t0) / 900), x = (v * (1 - (1 - k) ** 4)).toFixed(dec);
+    n.data = k === 1 ? end : sep ? x.replace(/\B(?=(\d{3})+(?!\d))/g, sep) : x; if (k < 1) requestAnimationFrame(step);
+  };
+  step();
+}
+let eye = null;
+export function alive(main) {
+  eye?.disconnect(); if (!main || calm() || !window.IntersectionObserver) return;
+  eye = new IntersectionObserver((L) => L.filter((x) => x.isIntersecting).forEach(({ target: e }, i) => {
+    eye.unobserve(e); const d = Math.min(i, 8) * 35;
+    if (e.matches("b")) countUp(e);
+    else if (e.matches(".ring")) mv(e, [{ "--p": 0 }, { "--p": getComputedStyle(e).getPropertyValue("--p") }], 1100, SO, 120);
+    else { const up = e.matches(".bars *"), bar = e.matches(".bars div") ? e.querySelector("i") : e.firstElementChild; if (bar) { bar.style.transformOrigin = up ? "50% 100%" : "0 50%"; mv(bar, [{ transform: up ? "scaleY(0)" : "scaleX(0)" }, { transform: "none" }], 800, SO, 100 + d); } }
+  }));
+  main.querySelectorAll(".p-big b,.nz-pct b,.kpi b,.ring,.bars div,.pbar,.meter").forEach((e) => eye.observe(e));
+}
+/** Linien auf der Karte zeichnen sich der Strecke entlang (gestrichelte und sehr viele blenden nur ein). */
+export function drawLines(lines, ms = 1300) {
+  if (calm()) return;
+  lines.forEach((l, i) => {
+    const p = l.getElement?.(); if (!p?.getTotalLength) return;
+    if (l.options.dashArray || lines.length > 80) return void mv(p, [{ opacity: 0 }, { opacity: 1 }], 500, "ease-out", 100);
+    p.setAttribute("pathLength", 1);
+    mv(p, [{ strokeDasharray: "0 1.1" }, { strokeDasharray: "1 1.1" }], ms, "cubic-bezier(.5,0,.15,1)", 200 + Math.min(i, 30) * 25).finished.then(() => p.removeAttribute("pathLength"), () => p.removeAttribute("pathLength"));
+  });
+}
+
 /**
  * Vor dem Seitenwechsel aufrufen, danach das Ergebnis: const go = leave(root, von, nach, zurück); … neue Seite zeichnen …; go();
  * Die neue Seite ist sofort da und bedienbar, nur die Darstellung bewegt sich.
@@ -182,5 +242,5 @@ export function slidePip(el, was) {
 document.addEventListener("click", (e) => {
   const seg = e.target.closest?.(".seg"), on = seg?.querySelector(".on"); if (!on || !e.target.closest("button,a")) return;
   const was = on.getBoundingClientRect(), i = [...document.querySelectorAll(".seg")].indexOf(seg);
-  requestAnimationFrame(() => { const n = document.querySelectorAll(".seg")[i]?.querySelector(".on"); if (n) { const r = n.getBoundingClientRect(); slidePip(n, { left: was.left, width: was.width, top: r.top }); } });
+  requestAnimationFrame(() => { const n = document.querySelectorAll(".seg")[i]?.querySelector(".on"); if (n) { const r = n.getBoundingClientRect(); slidePip(n, { left: was.left, width: was.width, top: r.top }); if (!n.closest(".lv-tabs")) alive(n.closest("main")); } });
 }, true);
