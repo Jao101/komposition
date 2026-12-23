@@ -35,8 +35,8 @@ function wrap(ctx, text, max) {
 }
 export function shareImage(r, who) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
-  const x = c.getContext("2d"), F = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
-  x.fillStyle = "#1b2a4a"; x.fillRect(0, 0, 1080, 1350);
+  const x = c.getContext("2d"), F = "Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+  x.fillStyle = "#2b3c60"; x.fillRect(0, 0, 1080, 1350);
   x.fillStyle = "#fff"; x.font = `700 44px ${F}`; x.fillText(`${who} · ${r.year}`, 80, 130);
   x.font = `800 150px ${F}`; x.fillText(`${num(r.km)} km`, 80, 320);
   x.font = `500 48px ${F}`; x.fillStyle = "rgba(255,255,255,.8)"; x.fillText(`${pl(r.n, "Fahrt", "Fahrten")} · ${num(r.hours, 1)} Stunden`, 80, 400);

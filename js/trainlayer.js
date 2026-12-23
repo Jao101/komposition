@@ -4,7 +4,7 @@ import { hm } from "./lib/format.js";
 import { onTheWay, lateLevel, lateText, summary } from "./lib/trains.js";
 import { loadTrains, loadDelays } from "./trains.js";
 
-const COL = { "": "#6b7280", ok: "#15803d", mid: "#d97706", bad: "#c60018" };
+const COL = { "": "#6b7280", ok: "#15803d", mid: "#d97706", bad: "#b91c1c" };
 export const KINDS = [["", "Alle"], ["fern", "Fernverkehr"], ["regio", "Regional"], ["late", "Verspätet"]];
 const shows = (k, x) => !k || (k === "late" ? x.late !== null && x.late >= 180 : (k === "fern") === x.r.T.far);
 

@@ -90,7 +90,7 @@ export function mapView(pre) {
       L.marker(pos, { icon, title: `Standort von ${g.items.map((i) => i.t.rider).join(", ")}`, keyboard: true, zIndexOffset: 500 }).addTo(liveLayer)
         .on("click", () => info(key, pos, content));
       keys.add(key); follow(key, pos, content);
-      if (n === 1 && g.items[0].r.acc > 50) L.circle(pos, { radius: g.items[0].r.acc, color: own ? "#c60018" : "#16a34a", weight: 1, fillOpacity: .08, interactive: false }).addTo(liveLayer);
+      if (n === 1 && g.items[0].r.acc > 50) L.circle(pos, { radius: g.items[0].r.acc, color: own ? "#40609f" : "#16a34a", weight: 1, fillOpacity: .08, interactive: false }).addTo(liveLayer);
     }
     // Offene Infokarte, deren Punkt verschwunden ist (Fahrt zu Ende, Gruppe beim Zoomen geteilt): schliessen
     if (popOpen() && !keys.has(popKey)) map.closePopup(pop);
@@ -111,7 +111,7 @@ export function mapView(pre) {
     navigator.geolocation.getCurrentPosition((g) => {
       if (!map) return;
       const c = [g.coords.latitude, g.coords.longitude];
-      meDot?.remove(); meDot = L.circleMarker(c, { radius: 7, color: "#fff", weight: 2, fillColor: "#2563eb", fillOpacity: 1, interactive: false }).addTo(map);
+      meDot?.remove(); meDot = L.circleMarker(c, { radius: 7, color: "#fff", weight: 2, fillColor: "#40609f", fillOpacity: 1, interactive: false }).addTo(map);
       map.setView(c, Math.max(map.getZoom(), 12));
     }, () => toast("Standort nicht gefunden. Ist er für Komposition erlaubt?"), { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   }
@@ -129,10 +129,10 @@ export function mapView(pre) {
     let km = 0;
     T.forEach((t) => {
       const line = lineOf(t); km += t.km;
-      if (line.length > 1) L.polyline(line, { color: t.user_id === S.me.id ? infoOf(t).color : "#2563eb", weight: 3.5, opacity: scope === "alle" ? .45 : .6, dashArray: infoOf(t).dash }).addTo(layer);
+      if (line.length > 1) L.polyline(line, { color: t.user_id === S.me.id ? infoOf(t).color : "#2f8a6f", weight: 3.5, opacity: scope === "alle" ? .45 : .6, dashArray: infoOf(t).dash }).addTo(layer);
       (t.stops || []).filter((s) => s.c && s.n && !s.x).forEach((s) => { (seen[s.n] ||= { c: s.c, n: 0 }).n++; });
     });
-    Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#c60018", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(`${name} · ${s.n}×`)).addTo(layer));
+    Object.entries(seen).forEach(([name, s]) => L.circleMarker(s.c, { radius: Math.min(4 + Math.sqrt(s.n), 11), color: "#40609f", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(`${name} · ${s.n}×`)).addTo(layer));
     const live = drawLive(); pullLocs();
     const pts = scope === "live" && live.length ? live : Object.values(seen).map((s) => s.c);
     if (pts.length && fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: scope === "live" ? 12 : 11, animate: false });

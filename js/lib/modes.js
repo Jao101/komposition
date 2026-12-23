@@ -3,12 +3,12 @@
 // ship = Fährlinien, null = Luftlinie zwischen den Stationen (Seilbahn).
 // Flugzeug gibt es bewusst nicht.
 export const MODES = {
-  rail: { label: "Zug", icon: "train", api: "train", route: "rail", color: "#c60018" },
-  tram: { label: "Tram", icon: "train", api: "tram", route: "rail", color: "#d9480f" },
-  metro: { label: "Metro", icon: "train", api: "tram", route: "rail", color: "#7b2cbf" },
-  bus: { label: "Bus", icon: "bus", api: "bus", route: "road", color: "#2b8a3e" },
-  ship: { label: "Schiff", icon: "ship", api: "ship", route: "ship", color: "#1971c2" },
-  cable: { label: "Seilbahn", icon: "cable", api: "cableway", route: null, color: "#6741d9", dash: "6 8" },
+  rail: { label: "Zug", icon: "train", api: "train", route: "rail", color: "#40609f" },
+  tram: { label: "Tram", icon: "train", api: "tram", route: "rail", color: "#a8512b" },
+  metro: { label: "Metro", icon: "train", api: "tram", route: "rail", color: "#6b4fa0" },
+  bus: { label: "Bus", icon: "bus", api: "bus", route: "road", color: "#9a602b" },
+  ship: { label: "Schiff", icon: "ship", api: "ship", route: "ship", color: "#2c7f9a" },
+  cable: { label: "Seilbahn", icon: "cable", api: "cableway", route: null, color: "#5c4f92", dash: "6 8" },
 };
 /** Auswahl im Check-in (Metro läuft beim Fahrplan unter «Tram»). */
 export const PICK = ["rail", "tram", "bus", "ship", "cable"];

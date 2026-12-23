@@ -1,5 +1,6 @@
 import { html, raw, str, esc, deErr } from "./lib/util.js";
 import { hue, initials, hm, dateShort, duration, minutes, num, ago, lineLabel, lineKind } from "./lib/format.js";
+import { modeOf } from "./lib/modes.js";
 import { typeFor, typeOf } from "./lib/types.js";
 
 const svg = (d, extra = "") => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`);
@@ -35,8 +36,10 @@ export const icon = {
 
 export const avatar = (name, cls = "", uid = "") => html`<span class="av ${cls}" ${uid ? raw(`data-uid="${esc(uid)}"`) : ""} style="background:hsl(${hue(name)} 28% 42%)">${initials(name)}</span>`;
 
+/** Farbklasse der Linie: ic, s, re, ir, bus oder leer. */
+export const lineClass = (t) => lineKind(t.category) || (modeOf(t.category) === "bus" ? "bus" : "");
 export function lineBadge(t) {
-  return html`<span class="ln ${lineKind(t.category)}">${lineLabel(t) || "Zug"}</span>`;
+  return html`<span class="ln ${lineClass(t)}">${lineLabel(t) || "Zug"}</span>`;
 }
 
 export const delayText = (d) => d > 0 ? html`<span class="${d >= 5 ? "bad" : "warn"}">+${d}'</span>` : html`<span class="ok">pünktlich</span>`;
