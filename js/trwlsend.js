@@ -17,7 +17,7 @@ export const sent = (ms = 8000) => Promise.race([Promise.allSettled([...active.v
 /** Nummer oder Grund zur Fahrt schreiben. Inzwischen kann die App oder der Server etwas ergänzt haben: nur diese Angabe ändern. */
 async function note(row, id, f) {
   const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
-  const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; if (f.trwl) delete x.trwlredo; return x; };
+  const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; if (f.trwl) { delete x.trwlredo; delete x.trwlfix; } return x; };
   const { error } = await sb.from("trips").update({ details: put(data?.details || local()?.details || row.details || {}) }).eq("id", id);
   if (!error && local()) local().details = put(local().details || {});
   return !error;
@@ -39,13 +39,21 @@ export function sendTrip(row, id) {
 let busy = false;
 /** Nicht fertig gesendete Check-ins nachholen (erst nach dem Laden der Fahrten aufrufen). → Anzahl */
 export async function resend() {
-  const redo = trwlLinked() ? mine().filter((t) => t.details?.trwlredo && !active.has(t.id)) : [];
+  const redo = trwlLinked() ? mine().filter((t) => (t.details?.trwlredo || t.details?.trwlfix) && !active.has(t.id)) : [];
   if (busy || !trwlLinked() || !(read().length || redo.length)) return 0;
   busy = true; let n = 0;
   try {
-    // Falsch eingecheckt (details.trwlredo): «ziel» = nur das Ziel dort ändern, sonst Nummer des falschen Check-ins: dort löschen und richtig neu einchecken
+    // Falsch eingecheckt. details.trwlfix { id, weg }: beim Check-in id nur das Ziel ändern, danach den doppelten (weg) löschen.
+    // details.trwlredo: Nummer des falschen Check-ins, dort löschen und richtig neu einchecken.
     for (const t of redo) {
-      if (t.details.trwlredo === "ziel") { const r = await syncDestination(t); if (r === "ok") n++; if (r !== "error" && r !== "logout") await note(t, t.id, { trwl: t.details.trwl }); continue; }
+      const fix = t.details.trwlfix;
+      if (fix) {
+        const r = await syncDestination({ ...t, details: { ...t.details, trwl: fix.id } }); if (r !== "ok" && r !== "same") continue; // nichts löschen, solange das Ziel nicht stimmt
+        if (fix.weg && fix.weg !== fix.id) await deleteStatus(fix.weg);
+        if (await note(t, t.id, { trwl: fix.id })) n++;
+        continue;
+      }
+      if (!/^\d+$/.test(t.details.trwlredo)) continue;
       await deleteStatus(t.details.trwlredo); if ((await sendTrip(t, t.id)).ok) n++;
     }
     for (const w of read()) {
