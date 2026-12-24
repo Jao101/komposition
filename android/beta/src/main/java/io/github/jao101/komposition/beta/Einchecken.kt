@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,11 +96,11 @@ fun EincheckenSeite(st: String, tafel: Boolean, sh: JSONObject, band: Boolean) {
 }
 
 // ---------- Teile ----------
-@Composable private fun Luft(h: Int) = Spacer(Modifier.height(h.dp))
+@Composable fun Luft(h: Int) = Spacer(Modifier.height(h.dp))
 @Composable private fun Abschnittstitel(t: String, top: Int = 26) = T(t, Modifier.padding(start = 4.dp, end = 4.dp, top = top.dp, bottom = 10.dp).semantics { heading() }, 17, 650, ls = -.015, lh = 1.2)
-@Composable private fun Kreisel() { val c = F.ln; val a = F.info; val r = if (bewegt()) rememberInfiniteTransition(label = "k").animateFloat(0f, 360f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Restart), label = "k").value else 0f
+@Composable fun Kreisel() { val c = F.ln; val a = F.info; val r = if (bewegt()) rememberInfiniteTransition(label = "k").animateFloat(0f, 360f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Restart), label = "k").value else 0f
   Canvas(Modifier.size(16.dp)) { val w = 2.dp.toPx(); val o = Offset(w / 2, w / 2); val s = Size(size.width - w, size.height - w); drawArc(c, 0f, 360f, false, o, s, style = Stroke(w)); drawArc(a, -135f + r, 90f, false, o, s, style = Stroke(w)) } }
-@Composable private fun Laden(t: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Kreisel(); Mu(t) }
+@Composable fun Laden(t: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Kreisel(); Mu(t) }
 @Composable private fun Leise(t: String, label: String = t, onClick: () -> Unit) = Box(Modifier.heightIn(min = 44.dp).clip(Pill).tap(onClick = onClick).semantics(true) { contentDescription = label }.padding(10.dp), Alignment.Center) { if (t == "x") Symbol("x", 18.dp, F.mu) else T(t, size = 14, weight = 600, color = F.mu) }
 /** Zeile, die man seitlich schieben kann, bis an den Rand */
 @Composable private fun Reihe(gap: Dp, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.ueber(16, 16, 0).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(gap), Alignment.CenterVertically, content)
@@ -128,9 +130,7 @@ fun EincheckenSeite(st: String, tafel: Boolean, sh: JSONObject, band: Boolean) {
 private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
   val kern = LocalKern.current; val weg = LocalWeg.current; var q by rememberSaveable { mutableStateOf("") }; val fr = remember { FocusRequester() }; LaunchedEffect(find) { if (find) { fr.requestFocus(); found() } }
   v.optJSONObject("err")?.let { Fehler(it); Luft(12) }
-  v.optJSONObject("plan")?.let { p -> Karte { Row { T(buildAnnotatedString { append("Deine Reise nach "); withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(p.getString("to")) } }, Modifier.weight(1f), 13, color = F.mu); Mu(p.getString("nr")) }
-    Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Linie(p.getJSONObject("badge")); Column(Modifier.weight(1f)) { Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { T(p.getString("t"), Modifier.weight(1f, false), weight = 700, lines = 1); Mu(p.getString("pl"), lines = 1) }; Mu(p.getString("sub"), lines = 1) } }
-    if (p.getBoolean("soon")) { Luft(10); Knopf("Einchecken") { kern.ck("plan", p.getInt("id"), p.getInt("i")) } } else Mu(p.getString("wait"), Modifier.padding(top = 8.dp)) }; Luft(12) }
+  v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.ck("plan", p.getInt("id"), p.getInt("i")) }; Luft(12) }
   v.optJSONObject("transfer")?.let { Umsteigen(it); Luft(12) }
   Karte {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Suche(q, "Bahnhof suchen", fr, Modifier.weight(1f), { kern.send("ckHit", JSONObject().put("i", 0).put("q", q)) }) { q = it; kern.send("ckSearch", JSONObject().put("q", it)) }; Knopf("In der Nähe", "s", true, Modifier.heightIn(min = 46.dp)) { kern.ck("gps") } }
@@ -145,7 +145,7 @@ private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
       Zwei({ Datum("Datum (leer = heute)", d) { d = it; at() } }, { Zeit("Zeit", t) { t = it; at() } }); Feld("Nach (optional)", to, { to = it.take(60); kern.ck("lateTo", to) }, hint = "z. B. Zürich HB")
       Mu("Der Fahrplan reicht etwa 7 Tage zurück. Ältere Fahrten oder Fahrten ohne Fahrplan:", Modifier.padding(top = 12.dp, bottom = 8.dp)); Knopf("Fahrt von Hand erfassen", "s") { kern.ck("manual") } } }
 }
-@Composable private fun Klappe(t: String, open: Boolean, size: Int = 16, color: Color = F.tx, onClick: () -> Unit) = Row(Modifier.ueber(0, 0, if (size == 16) 10 else 0, if (size == 16) 10 else 0).fillMaxWidth().heightIn(min = 44.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { if (size == 16) Dreieck(open, color); T(t, Modifier.weight(1f), size, 600, color) }
+@Composable fun Klappe(t: String, open: Boolean, size: Int = 16, color: Color = F.tx, onClick: () -> Unit) = Row(Modifier.ueber(0, 0, if (size == 16) 10 else 0, if (size == 16) 10 else 0).fillMaxWidth().heightIn(min = 44.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { if (size == 16) Dreieck(open, color); T(t, Modifier.weight(1f), size, 600, color) }
 @Composable private fun Dreieck(open: Boolean, c: Color) = Canvas(Modifier.padding(end = 7.dp).size(10.dp)) { val w = size.width; drawPath(androidx.compose.ui.graphics.Path().apply { if (open) { moveTo(0f, w * .1f); lineTo(w, w * .1f); lineTo(w / 2, w * .95f) } else { moveTo(w * .1f, 0f); lineTo(w * .95f, w / 2); lineTo(w * .1f, w) }; close() }, c) }
 
 // ---------- Abfahrtstafel ----------
@@ -215,28 +215,35 @@ private fun Haltliste(stops: List<JSONObject>, badge: JSONObject?, fill: JSONObj
       .padding(start = if (badge == null) 16.dp else 50.dp, end = 16.dp, top = 13.dp, bottom = 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(s.getString("n"), Modifier.weight(1f), weight = 700); Zeiten(s) } } } }
 @Composable private fun Zeiten(s: JSONObject) { val an = s.getString("an"); val ab = s.getString("ab"); val late = s.getString("late"); Column { listOf(Triple("an", an, late), Triple("ab", ab, if (an.isEmpty()) late else "")).forEach { (l, t, d) -> if (t.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { T(l, Modifier.width(17.dp), 13, color = F.mu, lh = 1.35); T(t, size = 14, lh = 1.35); if (d.isNotEmpty()) T(d, size = 14, weight = 600, color = F.bad, lh = 1.35) } } } }
 
+/** Gespeicherte Reise: nächster Zug (wie planCard in js/views/plan.js) */
+@Composable fun ReiseKarte(p: JSONObject, onGo: () -> Unit) = Karte(Modifier.border(1.dp, F.info.copy(.35f), RoundedCornerShape(24.dp))) { Row { T(buildAnnotatedString { append("Deine Reise nach "); withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(p.getString("to")) } }, Modifier.weight(1f), 13, color = F.mu); Mu(p.getString("nr")) }
+    Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Linie(p.getJSONObject("badge")); Column(Modifier.weight(1f)) { Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { T(p.getString("t"), Modifier.weight(1f, false), weight = 700, lines = 1); Mu(p.getString("pl"), lines = 1) }; Mu(p.getString("sub"), lines = 1) } }
+    if (p.getBoolean("soon")) { Luft(10); Knopf("Einchecken") { onGo() } } else Mu(p.getString("wait"), Modifier.padding(top = 8.dp)) }
+
 // ---------- Wagenreihung ----------
 @Composable private fun Titel2(t: String, modifier: Modifier = Modifier) = T(t, modifier.semantics { heading() }, 17, 650, ls = -.015, lh = 1.2)
-@Composable private fun Kasten(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(top = 4.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(F.soft).padding(10.dp, 8.dp), Arrangement.spacedBy(2.dp), content = content)
+@Composable fun Kasten(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(top = 4.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(F.soft).padding(10.dp, 8.dp), Arrangement.spacedBy(2.dp), content = content)
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Sektoren(l: List<String>) { if (l.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp, bottom = 2.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(2.dp)) { l.forEach { T(it, size = 14, weight = 600) } } }
+@Composable fun Sektoren(l: List<String>) { if (l.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp, bottom = 2.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(2.dp)) { l.forEach { T(it, size = 14, weight = 600) } } }
 @Composable private fun Fz(k: String, size: Dp, color: Color) { val ctx = LocalContext.current; val p = remember(k) { Symbole.get(ctx, "fz-$k") }; Canvas(Modifier.size(size)) { val s = this.size.width / 16; drawContext.transform.scale(s, s, Offset.Zero); p.forEach { drawPath(it, color, style = Stroke(1.6f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) } } }
 /** Leiste wie trainStrip in js/views/formation.js. onCar: Wagen antippen */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Wagenreihung(s: JSONObject, onCar: ((Int) -> Unit)? = null) { val dir = s.getString("dir"); val f = F
+fun Wagenreihung(s: JSONObject, legend: Boolean = true, onCar: ((Int) -> Unit)? = null) { val dir = s.getString("dir"); val f = F; val scroll = rememberScrollState(); val dens = LocalDensity.current
+  // eigener Wagen in die Mitte
+  LaunchedEffect(Unit) { val l = s.getJSONArray("cars").list(); val k = l.indexOfFirst { it.getBoolean("me") }; if (k >= 0) { val room = snapshotFlow { scroll.viewportSize to scroll.maxValue }.first { it.first > 0 && it.second < Int.MAX_VALUE }.first; val x = l.take(k).sumOf { it.getInt("w") + 2 + if (it.getBoolean("gap")) 6 else 0 } + l[k].getInt("w") / 2; scroll.scrollTo((x * dens.density - room / 2).toInt().coerceAtLeast(0)) } }
   if (dir.isNotEmpty()) T(if (dir == "left") "‹‹ Fahrtrichtung" else "Fahrtrichtung ››", Modifier.fillMaxWidth().padding(top = 8.dp), 12, 700, f.info, align = if (dir == "left") TextAlign.Start else TextAlign.End)
-  Column(Modifier.padding(top = 4.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+  Column(Modifier.padding(top = 4.dp).fillMaxWidth().horizontalScroll(scroll).padding(bottom = 6.dp)) {
     s.getJSONArray("to").list().let { l -> if (l.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp)) { l.forEach { x -> val t = x.getString("to"); Box(Modifier.width(x.getInt("w").dp).drawBehind { if (t.isNotEmpty()) drawRect(f.ac, Offset(2.dp.toPx(), size.height - 2.dp.toPx()), Size(size.width - 6.dp.toPx(), 2.dp.toPx())) }.padding(start = 4.dp, end = 4.dp, bottom = 3.dp)) { T(if (t.isEmpty()) "" else "→ $t", size = 12.5, weight = 600, lines = 1) } } } }
     Row(Modifier.padding(bottom = 4.dp)) { s.getJSONArray("band").list().forEachIndexed { i, b -> Box(Modifier.size(b.getInt("w").dp, 20.dp).drawBehind { if (i > 0) drawRect(f.ln, Offset.Zero, Size(1.dp.toPx(), size.height)) }, Alignment.Center) { T(b.getString("t"), size = 12, weight = 700, color = f.mu, lines = 1) } } }
     Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(2.dp)) { s.getJSONArray("cars").list().forEach { c -> Wagen(c, dir, onCar) } } }
-  s.getJSONArray("legend").list().let { l -> if (onCar == null && l.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(4.dp)) { l.forEach { x -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { val k = x.getString("k"); if (k == "cls1") Box(Modifier.size(14.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(f.card).border(1.5.dp, f.ln, RoundedCornerShape(3.dp)).drawBehind { drawRect(f.cls1, Offset.Zero, Size(size.width, 3.dp.toPx())) }) else Fz(k, 13.dp, f.mu); T(x.getString("t"), size = 12, color = f.mu) } } } }
+  s.getJSONArray("legend").list().let { l -> if (legend && l.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(4.dp)) { l.forEach { x -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { val k = x.getString("k"); if (k == "me") Box(Modifier.size(14.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(f.tx)) else if (k == "cls1") Box(Modifier.size(14.dp, 12.dp).clip(RoundedCornerShape(3.dp)).background(f.card).border(1.5.dp, f.ln, RoundedCornerShape(3.dp)).drawBehind { drawRect(f.cls1, Offset.Zero, Size(size.width, 3.dp.toPx())) }) else Fz(k, 13.dp, f.mu); T(x.getString("t"), size = 12, color = f.mu) } } } }
 }
 @Composable
 private fun Wagen(c: JSONObject, dir: String, onCar: ((Int) -> Unit)?) { val f = F; val me = c.getBoolean("me"); val lok = c.getBoolean("lok"); val closed = c.getBoolean("closed"); val fg = if (me) f.card else if (lok || closed) f.mu else f.tx; val bg = if (me) f.tx else if (lok || closed) f.soft else f.card
   val shape = remember(dir, c.getBoolean("front")) { val fr = c.getBoolean("front"); GenericShape { s, _ -> val d = 4f / 58 * s.height; val a = CornerRadius(d, d); val big = CornerRadius(20f / 58 * s.height, s.height / 2); val l = if (fr && dir == "left") big else a; val r = if (fr && dir == "right") big else a; addRoundRect(RoundRect(Rect(Offset.Zero, s), l, r, r, l)) } }
   val top = if (me) null else if (c.getBoolean("first")) f.cls1 else if (c.getBoolean("wr")) f.wr else null
-  Box(Modifier.padding(start = if (c.getBoolean("gap")) 6.dp else 0.dp), Alignment.TopCenter) { Column(Modifier.size(c.getInt("w").dp, 58.dp).graphicsLayer { alpha = if (c.getBoolean("short")) .45f else 1f }.clip(shape).background(bg).drawBehind { if (top != null) drawRect(top, Offset.Zero, Size(size.width, 4.dp.toPx())) }.border(1.dp, if (me) f.tx else f.ln, shape)
+  Box(Modifier.padding(start = if (c.getBoolean("gap")) 6.dp else 0.dp).drawBehind { if (c.getBoolean("sel")) { val u = 1.dp.toPx(); drawRoundRect(f.info, Offset(-3 * u, -3 * u), Size(size.width + 6 * u, size.height + 6 * u), CornerRadius(7 * u, 7 * u), style = Stroke(2 * u)) } }, Alignment.TopCenter) { Column(Modifier.size(c.getInt("w").dp, 58.dp).graphicsLayer { alpha = if (c.getBoolean("short")) .45f else 1f }.clip(shape).background(bg).drawBehind { if (top != null) drawRect(top, Offset.Zero, Size(size.width, 4.dp.toPx())) }.border(1.dp, if (me) f.tx else f.ln, shape)
     .then(if (onCar != null) Modifier.tap { onCar(c.getInt("pos")) } else Modifier).semantics(true) { contentDescription = c.getString("label") }.padding(2.dp, 4.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     if (c.getBoolean("wr")) Fz("dining", 18.dp, fg) else T(c.getString("t"), size = if (lok) 11 else 16, weight = if (lok) 600 else 700, color = fg, lh = 1.1, lines = 1)
     c.getString("small").let { if (it.isNotEmpty()) T(it, size = 10, color = if (me) fg.copy(.8f) else f.mu, lh = 1.0, lines = 1) }; val ic = c.getJSONArray("icons").strs(); if (ic.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { ic.forEach { Fz(it, 13.dp, if (me) fg.copy(.8f) else f.mu) } } }
@@ -256,7 +263,7 @@ private fun Bestaetigen(v: JSONObject, f: Angaben) { val kern = LocalKern.curren
     val neu = { co.launch { billettNeu(kern, all, v.getString("day")) }; Unit }; if (l.isEmpty()) Knopf("Billett gekauft? Hier erfassen", "s", true, onClick = neu) else Leise("Neues Billett erfassen", onClick = neu) } }
   Luft(10); Karte {
     v.optJSONObject("seat")?.let { s -> Titel("In welchem Wagen sitzt du?"); Mu("Antippen füllt Wagen, Klasse und Fahrzeug aus."); s.optJSONObject("part")?.let { p -> Kasten { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(p.getString("t")) }; append(" " + p.getString("at")) }) } }
-      Wagenreihung(s.getJSONObject("strip")) { kern.ck("car", it) }; s.getString("wrong").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 8.dp), weight = 600, color = F.bad) }
+      Wagenreihung(s.getJSONObject("strip"), false) { kern.ck("car", it) }; s.getString("wrong").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 8.dp), weight = 600, color = F.bad) }
       s.getString("sel").let { if (it.isNotEmpty()) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { T(it, Modifier.weight(1f), weight = 600); Leise("Wechseln") { kern.ck("noCar") } } }; Box(Modifier.padding(vertical = 14.dp)) { Strich() } }
     Titel("Fahrzeug"); if (v.getBoolean("busy")) Laden("Suche Fahrzeuge …"); val u = v.getJSONArray("units").list()
     if (u.isNotEmpty()) { Mu(v.getString("unitText"), Modifier.padding(bottom = 8.dp)); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { u.forEach { n -> Chip(n.getString("t"), n.getBoolean("on")) { kern.ck("unit", n.getString("t")) } }; Chip("Weiss nicht", v.getBoolean("dunno")) { kern.ck("unit", "") } }; v.getString("typ").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 8.dp)) } }

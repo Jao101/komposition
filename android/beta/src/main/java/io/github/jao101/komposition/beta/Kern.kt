@@ -36,6 +36,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,8 +59,13 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   /** Rückfragen des Kerns: { id, title, text, opts: [{ k, t }] }, Antwort mit call("answer", { id, k }) */
   val asks = MutableSharedFlow<JSONObject>(extraBufferCapacity = 4)
   val toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 8)
-  /** Der Kern will eine andere Seite zeigen («#/fahrt/3») */
+  /** Der Kern will eine andere Seite zeigen («#/fahrt/3»); mit «+» davor kommt sie zur jetzigen dazu */
   val gos = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+  /** Bildschirm anlassen (Live-Seite) */
+  val wach = MutableStateFlow(false)
+  /** Eigene Fahrten für die Live-Mitteilung, als JSON-Liste */
+  val fahrten = MutableStateFlow("")
 
   private val prefs = app.getSharedPreferences("speicher", Context.MODE_PRIVATE)
   private val dir = File(app.filesDir, "kv").apply { mkdirs() }
@@ -66,6 +73,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   private val calls = ConcurrentHashMap<Int, Call>()
   private val done = ConcurrentHashMap<Int, Pair<String, String>>()
   private val waiting = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
+  private val sockets = ConcurrentHashMap<Int, WebSocket>()
+  private val ruck by lazy { Bewegung(app) { post("__motion(${JSONObject.quote(it)})") } }
   private val ids = AtomicInteger()
 
   init { scope.launch { try { start(); ready.complete(Unit) } catch (e: Throwable) { Log.e(TAG, "Kern startet nicht", e); fehler.value = "${e.javaClass.simpleName}: ${e.message}".take(400); ready.completeExceptionally(e) } } }
@@ -90,6 +99,10 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       function("sha256") { a -> val h = a[0].toString(); hex(MessageDigest.getInstance("SHA-256").digest(ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() })) }
       function("geo") { a -> val id = num(a[0]).toInt(); val back = { r: JSONObject -> post("__geo($id,${JSONObject.quote(r.toString())})"); Unit }; if (ort == null) back(JSONObject().put("code", 2)) else ort.start(id, a[1] as Boolean, num(a[2]).toLong(), num(a[3]).toLong(), back); null }
       function("geostop") { a -> ort?.stop(num(a[0]).toInt()); null }
+      function("ws") { a -> open(num(a[0]).toInt(), a[1].toString()); null }
+      function("wssend") { a -> sockets[num(a[0]).toInt()]?.send(a[1].toString()); null }
+      function("wsclose") { a -> sockets.remove(num(a[0]).toInt())?.close(1000, null); null }
+      function("motion") { a -> ruck.on(a[0] as Boolean); null }
       function("zone") { a -> zone(a[0].toString(), num(a[1]).toLong()) }
       function("emit") { a -> event(a[0].toString(), a[1].toString()); null }
     }
@@ -105,6 +118,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       "change" -> changes.value++
       "toast" -> JSONObject(data).let { toasts.tryEmit(Toast(it.getString("text"), it.getString("label"), it.getInt("id"))) }
       "go" -> gos.tryEmit(data)
+      "awake" -> wach.value = data == "1"
+      "trips" -> fahrten.value = data
       "vibrate" -> vibrate(JSONArray(data))
       "ask" -> asks.tryEmit(JSONObject(data))
       "reply" -> JSONObject(data).let { waiting.remove(it.getInt("id"))?.complete(it.getJSONObject("r").put("failed", it.optBoolean("failed"))) }
@@ -123,7 +138,9 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
 
   fun online(on: Boolean) { post("__online($on)") }
   fun hidden(h: Boolean) { post("__hidden($h)") }
-  fun close() { scope.launch { timers.values.forEach { it.cancel() }; calls.values.forEach { it.cancel() }; lock.withLock { js.close() } } }
+  /** Darf die App den Standort lesen? */
+  fun place(on: Boolean) { post("__place($on)") }
+  fun close() { ruck.on(false); sockets.values.forEach { it.cancel() }; scope.launch { timers.values.forEach { it.cancel() }; calls.values.forEach { it.cancel() }; lock.withLock { js.close() } } }
 
   // ---- Netz ----
   private fun fetch(id: Int, url: String, o: JSONObject) {
@@ -142,6 +159,20 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
         override fun onResponse(call: Call, response: Response) { try { response.use { r -> end(JSONObject().put("status", r.code).put("statusText", r.message).put("url", url).put("headers", JSONObject(r.headers.toMap() as Map<*, *>)), r.body?.string() ?: "") } } catch (e: IOException) { fail(e) } }
       })
     } catch (e: IllegalArgumentException) { fail(e) }
+  }
+
+  /** Dauerhafte Verbindung (Standorte der anderen) */
+  private fun open(id: Int, url: String) {
+    fun tell(k: String, d: String) { post("__ws($id,${JSONObject.quote(k)},${JSONObject.quote(d)})") }
+    val f = http as? WebSocket.Factory ?: return tell("error", "keine Verbindung")
+    try {
+      sockets[id] = f.newWebSocket(Request.Builder().url(url).header("User-Agent", AGENT).build(), object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) = tell("open", "")
+        override fun onMessage(webSocket: WebSocket, text: String) = tell("text", text)
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); sockets.remove(id); tell("close", reason) }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { sockets.remove(id); tell("error", t.message ?: "") }
+      })
+    } catch (e: IllegalArgumentException) { tell("error", e.message ?: "") }
   }
 
   private fun vibrate(p: JSONArray) = try { app.getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createWaveform(LongArray(p.length() + 1) { if (it == 0) 0 else p.getLong(it - 1) }, -1)) } catch (e: RuntimeException) { Log.w(TAG, "Vibration", e) }

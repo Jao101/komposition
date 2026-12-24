@@ -5,23 +5,22 @@ import { S, mine } from "../../../js/store.js";
 import { halteLoad, halteNow, searchStations, source } from "../../../js/api.js";
 import { mergeHalte } from "../../../js/lib/halte.js";
 import { isTr, parseLine } from "../../../js/lib/transitous.js";
-import { hm, zurichDate, dateShort, duration, num, localInput } from "../../../js/lib/format.js";
+import { hm, zurichDate, duration, num } from "../../../js/lib/format.js";
 import { inMin, LOAD } from "../../../js/lib/board.js";
-import { sectorBand, sectorSpan } from "../../../js/lib/coaches.js";
-import { carIcons, clsText, FZ_ICON } from "../../../js/views/formation.js";
+import { sectorSpan } from "../../../js/lib/coaches.js";
+import { clsText } from "../../../js/views/formation.js";
 import { MODES, PICK } from "../../../js/lib/modes.js";
 import { typeFor, operatorChoices } from "../../../js/lib/types.js";
 import { fleetDefault, nrsOf } from "../../../js/views/fleetpick.js";
-import { activePlan, ms, prevTrip } from "../../../js/lib/plans.js";
-import { myPlans } from "../../../js/plans.js";
 import { suggested } from "../../../js/tripsave.js";
 import { abroad, openPass, endAfter, monthOf, today, PRESETS, AREAS } from "../../../js/lib/passes.js";
 import { myPasses, store } from "../../../js/passes.js";
 import { trwlLinked, mirrorOn } from "../../../js/traewelling.js";
 import { umLoad } from "../../../js/umsteig.js";
 import { sleep } from "../../../js/lib/util.js";
-import { toast } from "../../../js/ui.js";
-import { badge, tx } from "./teile.js";
+import { toast, confirmSheet } from "../../../js/ui.js";
+import { shareAsked, setShare } from "../../../js/locshare.js";
+import { badge, tx, stripData, planData, planPre } from "./teile.js";
 import { tickets } from "./fahrt.js";
 
 const redraw = () => __host.emit("change", ""), goTo = (h) => __host.emit("go", h);
@@ -44,19 +43,16 @@ attach({
   async fill(i, w) { ck.fillAt = [i, w]; redraw(); await sleep(300); ck.fillAt = null; },
   sending: redraw,
   async done() { ck.done = true; redraw(); await sleep(560); },
-  leave: (hash, id) => goTo(id ? "#/fahrt/" + id : hash), // Live-Seite kommt in Etappe 4, bis dann zur Fahrt
+  leave: goTo,
   home: () => goTo("#/"),
+  async after({ live, row }) { // einmal fragen, ob der Standort während der Fahrt geteilt werden darf
+    if (live && !row.is_private && !shareAsked()) { await sleep(700); setShare(await confirmSheet("Standort während der Fahrt teilen?", "Die anderen Mitglieder sehen dich dann auf der Karte, solange du eingecheckt bist und die App offen ist. Nie bei privaten Fahrten. Du kannst das in den Einstellungen jederzeit ändern.", "Ja, teilen", "Nein")); }
+  },
 });
 
 // ---------- Teile ----------
 const transferData = (t) => { const w = walkOf(t); return { id: t.id, to: t.to_station, walk: w ? { name: w.name, min: w.min } : null }; };
 const errData = (e) => { const [t, sub, btn] = errInfo(e); return { t, sub: e.k === "gps" && e.code === 1 ? "Komposition darf deinen Standort nicht sehen. Erlaube den Standort in den Einstellungen des Handys. Oder such den Bahnhof." : sub, btn, soft: e.code === 1, denied: e.k === "gps" && e.code === 1 }; };
-function planData(now = Date.now()) {
-  const a = activePlan(myPlans(), now); if (!a) return null;
-  const { plan, i, leg, soon } = a, n = plan.legs.length, dep = ms(leg.dep), day = (t) => (zurichDate(t) === zurichDate(now) ? "heute" : zurichDate(t) === zurichDate(now + 864e5) ? "morgen" : dateShort(new Date(t).toISOString()));
-  const m = Math.round((dep - now) / 6e4), rel = m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`;
-  return { id: plan.id, i, to: plan.to_station, nr: n > 1 ? `Zug ${i + 1} von ${n}` : "", badge: badge(leg), t: `${hm(dep)} ab ${leg.from.n}`, pl: leg.pl ? `· Gleis ${leg.pl}` : "", sub: `nach ${leg.to.n} · an ${hm(ms(leg.arr))}`, soon: !!soon, wait: `Abfahrt ${day(dep) === "heute" ? rel : `${day(dep)} ${hm(dep)}`} · Einchecken geht ab 60 Minuten vorher` };
-}
 const rideBadge = (c) => { const l = /^[A-Za-z]{1,5}\s*\d/.test(c.line) ? parseLine(c.line) : parseLine(c.line, "", c.mode); return badge({ category: l.category, line: l.number || l.trainNumber || c.line }); };
 function rideData() {
   const r = ck.ride; if (!r) return null;
@@ -66,20 +62,6 @@ function rideData() {
   if (r.loading) return { spin: true, t: "Halte werden geladen …", sub: "" };
   return { t: r.sure ? "Du fährst wohl mit" : "Fährst du mit einer dieser Fahrten?", sub: "", src: true, cands: (r.sure ? r.cands.slice(0, 1) : r.cands).map((c) => ({ badge: rideBadge(c), t: `${c.from} → ${c.to}`, sub: c.lag > 1 ? `etwa ${c.lag} Min. später als geplant` : "nach Fahrplan" })) };
 }
-/** Wagenreihung als Kästchen (Masse wie trainStrip in js/views/formation.js, 2.6 px pro Meter) */
-const PX = 2.6;
-function stripData(L, { mine = null, short = () => false, part = () => "" } = {}) {
-  const P = []; for (const c of L) { const to = part(c) || "", w = Math.round(c.len * PX) + (c.gapLeft ? 6 : 0), l = P.at(-1); if (l && l.to === to) l.w += w; else P.push({ to, w }); }
-  const front = L.dir === "right" ? L.length - 1 : L.dir === "left" ? 0 : -1, keys = [...new Set(L.flatMap(carIcons))];
-  return {
-    dir: L.dir || "", to: P.some((x) => x.to) ? P : [], band: sectorBand(L).map((b) => ({ t: b.s, w: Math.round(b.len * PX) })),
-    cars: L.map((c, i) => { const ic = carIcons(c); return { pos: c.pos, w: Math.round(c.len * PX) - 2, t: c.kind === "lok" ? "Lok" : c.cls === "WR" ? "" : c.closed ? "zu" : c.nr || c.cls || "", small: c.nr && c.kind !== "lok" && c.cls && c.cls !== "WR" ? `${c.cls}. Kl.` : "", wr: c.cls === "WR", first: c.cls === "1" || c.cls === "1/2", lok: c.kind === "lok",
-      front: i === front, me: c === mine, closed: !!c.closed, gap: !!c.gapLeft, short: !!short(c), icons: ic.filter((k) => !(k === "dining" && c.cls === "WR")),
-      label: `${c.nr ? `Wagen ${c.nr}, ` : ""}${clsText(c)}, Sektor ${c.sector || "unbekannt"}${ic.length ? ", " + ic.map((k) => FZ_ICON[k][0]).join(", ") : ""}${c.closed ? ", geschlossen" : ""}${c === mine ? ", dein Wagen" : ""}` }; }),
-    legend: [L.some((c) => c.cls === "1" || c.cls === "1/2") && { k: "cls1", t: "1. Klasse" }, ...keys.map((k) => ({ k, t: FZ_ICON[k][0] }))].filter(Boolean),
-  };
-}
-
 // ---------- Seiten ----------
 const STEPS = ["board", "exit", "confirm"];
 /** Zurück geht einen Schritt zurück; die Tafel, die von selbst kam, ist der Anfang */
@@ -172,7 +154,7 @@ export const checkinActions = {
       lateAt: () => { ck.when = joinWhen(a, b); ck.late = ck.whenOpen = true; redraw(); }, lateTo: () => { ck.to = String(v).trim(); ck.late = true; },
       car: () => { const c = pickCar(v); if (!c) return; ck.f = { ...ck.f, "d-wagon": c.wagon, ...(c.class ? { "d-class": c.class } : {}) }; ck.nrText = undefined; again(); }, noCar: () => { ck.wpos = 0; again(); },
       unit: () => { if (!v) return setPicked([]); const P = new Set(ck.picked); if (!P.delete(v)) P.add(v); setPicked(P); }, open: () => { ck.nrOpen = v; }, send: () => send(),
-      plan: () => { const p = myPlans().find((x) => x.id === v), leg = p?.legs[a]; if (!leg) return; open(leg.from.n, { gps: true, pre: { st: leg.from.n, when: localInput(ms(leg.dep) - 5 * 6e4), leg, plan: v, i: a, prev: prevTrip(p, a) } }); },
+      plan: () => { const pre = planPre(v, a); if (pre) open(pre.st, { gps: true, pre }); },
       ticket: () => { ck.f = { ...ck.f, "d-ticket": v }; if (a && !val("class")) ck.f["d-class"] = a; again(); },
     })[k]();
     return {};

@@ -8,15 +8,15 @@ android {
     applicationId "io.github.jao101.komposition.beta"
     minSdk 26
     targetSdk 35
-    versionCode 3
-    versionName "3.0-beta3"
+    versionCode 4
+    versionName "3.0-beta4"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
   buildFeatures { compose true }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
-  sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern") } }
+  sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern"); java.srcDirs += layout.buildDirectory.dir("dienst/java"); res.srcDirs += layout.buildDirectory.dir("dienst/res") } }
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
@@ -27,7 +27,14 @@ def kern = tasks.register("kern", Exec) {
   outputs.dir(layout.buildDirectory.dir("kern"))
   commandLine "sh", "-c", "[ -d node_modules/esbuild ] || npm i --silent --no-audit --no-fund; node bauen.mjs ../build/kern"
 }
-tasks.named("preBuild") { dependsOn kern }
+// Live-Mitteilung: gleicher Code wie in der heutigen App (:app), nur unter der Kennung der Beta
+def dienst = tasks.register("dienst", Sync) {
+  into layout.buildDirectory.dir("dienst")
+  from("../app/src/main/java/io/github/jao101/komposition") { include "Ride.java", "LiveService.java", "WakeReceiver.java"; into "java/io/github/jao101/komposition/beta"
+    filter { it.replace("package io.github.jao101.komposition;", "package io.github.jao101.komposition.beta;") } }
+  from("../app/src/main/res") { include "drawable-xxhdpi/ic_stat.png", "drawable/ic_tracker.xml"; into "res" }
+}
+tasks.named("preBuild") { dependsOn kern, dienst }
 
 // Tests laufen auf dem PC: QuickJS in der Fassung für die JVM
 configurations.configureEach { if (name.endsWith("UnitTestRuntimeClasspath")) { exclude group: "io.github.dokar3", module: "quickjs-kt-android" } }

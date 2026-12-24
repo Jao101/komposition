@@ -4,6 +4,11 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,17 +83,32 @@ private val NACHT = android.graphics.ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 2
   postConcat(android.graphics.ColorMatrix(floatArrayOf(.81f, 0f, 0f, 0f, 12.75f, 0f, .81f, 0f, 0f, 12.75f, 0f, 0f, .81f, 0f, 12.75f, 0f, 0f, 0f, 1f, 0f))) }.array
 
 private class Strecke(m: JSONObject) {
-  val color = Color(android.graphics.Color.parseColor(m.getString("color"))); val dash = m.getBoolean("dash")
+  val color = Color(android.graphics.Color.parseColor(m.getString("color"))); val dash = m.getBoolean("dash"); val live = m.optBoolean("live")
   private fun pts(a: JSONArray) = DoubleArray(a.length() * 2) { i -> a.getJSONArray(i / 2).let { p -> if (i % 2 == 0) weltX(p.getDouble(1)) else weltY(p.getDouble(0)) } }
   val line = pts(m.getJSONArray("line")); val dots = m.getJSONArray("dots").list().map { val p = it.getJSONArray("c"); Triple(weltX(p.getDouble(1)), weltY(p.getDouble(0)), it.getString("n")) }
 }
 
+/** Punkt, der sich bewegt: Zug (mit Symbol der Art) oder Person (icon «user») */
+class Nadel(val lat: Double, val lon: Double, val icon: String, val own: Boolean)
+@Composable
+private fun NadelBild(n: Nadel, a: Ausschnitt, size: IntSize, px: () -> Double) { val move = bewegt(); val x = weltX(n.lon); val y = weltY(n.lat); val man = n.icon == "user"
+  var from by remember { mutableStateOf(x to y) }; var to by remember { mutableStateOf(x to y) }; val k = remember { Animatable(1f) }
+  fun at() = (from.first + (to.first - from.first) * k.value) to (from.second + (to.second - from.second) * k.value)
+  // gleitet eine Sekunde lang zum neuen Punkt, springt bei grossem Abstand
+  LaunchedEffect(x, y) { val c = at(); from = if (!move || abs(c.first - x) > .05 / 360 || abs(c.second - y) > .05 / 360) x to y else c; to = x to y; k.snapTo(0f); k.animateTo(1f, tween(1000, easing = LinearEasing)) }
+  val puls = if (move && !man) rememberInfiniteTransition(label = "zug").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "zug") else null
+  val ring = if (n.own) F.ac else if (man) Color(0xFF1f7a4d) else Color(0xFF40609f)
+  Box(Modifier.layout { m, c -> val p = m.measure(c.copy(minWidth = 0, minHeight = 0)); layout(0, 0) { if (a.set && size.width > 0) { val (u, v) = at(); val w = px(); p.place(((u - a.x) * w + size.width / 2).roundToInt() - p.width / 2, ((v - a.y) * w + size.height / 2).roundToInt() - p.height / 2) } } }
+    .size(if (man) 26.dp else 30.dp).drawBehind { puls?.value?.let { drawCircle(ring.copy(.45f * (1 - it)), this.size.width / 2 + 12.dp.toPx() * it) } }.schatten(4.dp, 15.dp, alpha = .35f).clip(CircleShape)
+    .background(if (man) ring else F.card).border(if (man) 2.dp else 3.dp, if (man) Color.White else ring, CircleShape).semantics { contentDescription = if (man) "Standort" else "Zug" }, Alignment.Center) { Symbol(n.icon, if (man) 15.dp else 16.dp, if (man) (if (n.own) F.acTx else Color.White) else F.tx) }
+}
+
 /** Karte einer Fahrt: ziehen, zoomen mit zwei Fingern, Doppeltippen oder Knöpfen, Halt antippen zeigt den Namen */
 @Composable
-fun Landkarte(m: JSONObject, height: androidx.compose.ui.unit.Dp) {
+fun Landkarte(m: JSONObject, height: androidx.compose.ui.unit.Dp, shape: RoundedCornerShape = RoundedCornerShape(24.dp), zug: Nadel? = null, person: Nadel? = null) {
   val text = m.toString(); val s = remember(text) { Strecke(m) }; val a = remember { Ausschnitt() }; val tiles = LocalKacheln.current; val d = LocalDensity.current.density
   var size by remember { mutableStateOf(IntSize.Zero) }; var name by remember(text) { mutableStateOf<Int?>(null) }; val co = rememberCoroutineScope(); val go = offnen(); val dark = F.bg.luminance() < .5f; val move = bewegt()
-  val grow = remember { Animatable(if (move) 0f else 1f) }; LaunchedEffect(Unit) { if (move) grow.animateTo(1f, tween(1300, 200, CubicBezierEasing(.5f, 0f, .15f, 1f))) }
+  val grow = remember { Animatable(if (move && !s.live) 0f else 1f) }; LaunchedEffect(Unit) { if (move && !s.live) grow.animateTo(1f, tween(1300, 200, CubicBezierEasing(.5f, 0f, .15f, 1f))) }
   fun px() = 256.0 * d * 2.0.pow(a.z)
   LaunchedEffect(text, size) { if (size.width == 0) return@LaunchedEffect
     val L = if (s.line.size >= 4) s.line else s.dots.flatMap { listOf(it.first, it.second) }.toDoubleArray(); if (L.isEmpty()) return@LaunchedEffect
@@ -96,7 +117,7 @@ fun Landkarte(m: JSONObject, height: androidx.compose.ui.unit.Dp) {
     a.z = if (L.size < 4) 11.0 else floor(min(log2((size.width - 48 * d) / (256 * d) / max(w, 1e-9)), log2((size.height - 48 * d) / (256 * d) / max(h, 1e-9)))).coerceIn(2.0, 18.0); a.set = true }
   fun zoom(by: Double, at: Offset = Offset(size.width / 2f, size.height / 2f)) { val ox = (at.x - size.width / 2) / px(); val oy = (at.y - size.height / 2) / px(); val old = a.z; a.z = (a.z + by).coerceIn(2.0, 18.0); val k = 1 - 2.0.pow(old - a.z); a.x += ox * k; a.y += oy * k; a.clamp() }
   fun smooth(by: Double, at: Offset = Offset(size.width / 2f, size.height / 2f)) { val to = (round(a.z + by) - a.z); co.launch { if (!move) { zoom(to, at); return@launch }; var last = 0f; Animatable(0f).animateTo(1f, tween(250)) { zoom(to * (value - last), at); last = value } } }
-  Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(24.dp)).background(if (dark) Color(0xFF1c1c1f) else Color(0xFFdddddd)).semantics { contentDescription = "Karte" }) {
+  Box(Modifier.fillMaxWidth().height(height).clip(shape).background(if (dark) Color(0xFF1c1c1f) else Color(0xFFdddddd)).semantics { contentDescription = "Karte" }) {
     if (s.line.size < 4 && s.dots.isEmpty()) { Box(Modifier.fillMaxSize().background(F.card), Alignment.Center) { T("Keine Koordinaten.", color = F.mu) }; return@Box }
     val tz = round(a.z).toInt().coerceIn(2, 18); val n = 1 shl tz; val keys = remember(a.x, a.y, a.z, size) { if (!a.set || size.width == 0) emptySet() else { val w = px(); val ts = w / n; val x0 = a.x * w - size.width / 2; val y0 = a.y * w - size.height / 2
       buildSet { for (y in floor(y0 / ts).toInt()..floor((y0 + size.height) / ts).toInt()) for (x in floor(x0 / ts).toInt()..floor((x0 + size.width) / ts).toInt()) if (x in 0 until n && y in 0 until n) add("$tz/$x/$y") } } }
@@ -112,9 +133,12 @@ fun Landkarte(m: JSONObject, height: androidx.compose.ui.unit.Dp) {
       if (tiles != null) for (k in keys) { val (x, y) = k.split("/").drop(1).map { it.toInt() }; tiles.now(tz, x, y)?.let { tile(it, tz, x, y) } }
       if (s.line.size >= 4) { val p = Path().apply { for (i in s.line.indices step 2) { val x = (s.line[i] * w - ox).toFloat(); val y = (s.line[i + 1] * w - oy).toFloat(); if (i == 0) moveTo(x, y) else lineTo(x, y) } }
         val shown = if (grow.value >= 1f || s.dash) p else Path().also { q -> val g = PathMeasure(); g.setPath(p, false); g.getSegment(0f, g.length * grow.value, q, true) }
-        drawPath(shown, s.color.copy(.85f), style = Stroke(5 * d, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (s.dash) PathEffect.dashPathEffect(floatArrayOf(6 * d, 8 * d)) else null)) }
-      s.dots.forEachIndexed { i, (x, y, _) -> val c = Offset((x * w - ox).toFloat(), (y * w - oy).toFloat()); val r = if (i == 0 || i == s.dots.lastIndex) 7f else 3.5f; drawCircle(if (i == 0) s.color else Color.White, r * d, c); drawCircle(s.color, r * d, c, style = Stroke(2 * d)) }
+        drawPath(shown, s.color.copy(if (s.live) .8f else .85f), style = Stroke((if (s.live) 4 else 5) * d, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (s.dash) PathEffect.dashPathEffect(floatArrayOf(6 * d, 8 * d)) else null)) }
+      s.dots.forEachIndexed { i, (x, y, _) -> val c = Offset((x * w - ox).toFloat(), (y * w - oy).toFloat()); val r = if (!s.live && (i == 0 || i == s.dots.lastIndex)) 7f else 3.5f; drawCircle(if (i == 0 && !s.live) s.color else Color.White, r * d, c); drawCircle(s.color, r * d, c, style = Stroke(2 * d)) }
     }
+    zug?.let { NadelBild(it, a, size, ::px) }; person?.let { NadelBild(it, a, size, ::px) }
+    LaunchedEffect(zug?.lat, zug?.lon) { val t = zug ?: return@LaunchedEffect; if (!a.set) return@LaunchedEffect; val x = weltX(t.lon); val y = weltY(t.lat); val w = px() // Karte folgt, wenn der Zug an den Rand kommt
+      if (abs(x - a.x) * w > size.width * .35 || abs(y - a.y) * w > size.height * .35) { val x0 = a.x; val y0 = a.y; if (!move) { a.x = x; a.y = y } else Animatable(0f).animateTo(1f, tween(250)) { a.x = x0 + (x - x0) * value; a.y = y0 + (y - y0) * value } } }
     name?.let { i -> val w = px(); val p = s.dots[i]; val x = ((p.first - a.x) * w + size.width / 2).toFloat(); val y = ((p.second - a.y) * w + size.height / 2).toFloat()
       Box(Modifier.layoutAt(x, y - 14 * d).schatten(3.dp, 6.dp, alpha = .4f).clip(RoundedCornerShape(6.dp)).background(F.card).padding(8.dp, 4.dp)) { T(p.third, size = 13, weight = 600, lines = 1) } }
     Column(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 28.dp).border(2.dp, Color.Black.copy(.2f), RoundedCornerShape(4.dp)).padding(2.dp).clip(RoundedCornerShape(2.dp))) {

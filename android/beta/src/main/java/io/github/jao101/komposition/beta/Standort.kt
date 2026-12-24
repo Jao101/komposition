@@ -21,7 +21,7 @@ class Standort(private val ctx: Context) : Ort {
   private val m = ctx.getSystemService(LocationManager::class.java); private val h = Handler(Looper.getMainLooper())
   private val on = HashMap<Int, () -> Unit>(); private val wait = LinkedHashMap<Int, () -> Unit>()
   private fun may(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
-  private val allowed get() = may(Manifest.permission.ACCESS_FINE_LOCATION) || may(Manifest.permission.ACCESS_COARSE_LOCATION)
+  val allowed get() = may(Manifest.permission.ACCESS_FINE_LOCATION) || may(Manifest.permission.ACCESS_COARSE_LOCATION)
 
   override fun start(id: Int, watch: Boolean, timeout: Long, maxAge: Long, answer: (JSONObject) -> Unit) { h.post {
     val go = { if (allowed) run(id, watch, timeout, maxAge, answer) else answer(code(1)) }; val f = ask

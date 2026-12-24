@@ -34,3 +34,19 @@ test("Umgebung der nativen App: Zahlen, Adressen, Base64", () => {
   for (const s of ["", "a", "ab", "abc", "äÿ"]) { assert.equal(run(`btoa(${JSON.stringify(s)})`), btoa(s)); assert.equal(run(`atob("${btoa(s)}")`), s); }
   assert.equal(run(`["Zürich", "Aarau", "Zug", "Äsch"].sort((a, b) => a.localeCompare(b)).join()`), ["Zürich", "Aarau", "Zug", "Äsch"].sort((a, b) => a.localeCompare(b, "de")).join());
 });
+test("Umgebung der nativen App: Bewegungssensor läuft nur, solange jemand zuhört", () => {
+  const on = []; host.motion = (x) => on.push(x);
+  run(`var S = [], hear = (e) => S.push([e.accelerationIncludingGravity.z, e.timeStamp]); __motion("[[0,0,1,1]]"); window.addEventListener("devicemotion", hear); __motion("[[0,0,9.8,10.5],[0,1,9.7,27]]"); window.removeEventListener("devicemotion", hear); window.removeEventListener("devicemotion", hear); __motion("[[0,0,1,1]]")`);
+  assert.deepEqual(on, [true, false]); assert.equal(run("JSON.stringify(S)"), "[[9.8,10.5],[9.7,27]]"); assert.ok(run(`"DeviceMotionEvent" in window`));
+});
+test("Umgebung der nativen App: dauerhafte Verbindung öffnen, senden, empfangen, abbrechen", () => {
+  const log = []; Object.assign(host, { ws: (id, u) => log.push("auf " + u), wssend: (id, t) => log.push("send " + t), wsclose: () => log.push("zu") });
+  run(`var E = [], w = new WebSocket("wss://a.co/x"); for (const k of ["open", "message", "error", "close"]) w["on" + k] = (e) => E.push(k + (e.data || "")); w.send("zu früh"); __ws(w._id, "open", ""); w.send("hallo"); __ws(w._id, "text", "ja"); w.close(); __ws(w._id, "text", "zu spät")`);
+  assert.deepEqual(log, ["auf wss://a.co/x", "send hallo", "zu"]); assert.equal(run("E.join()"), "open,messageja,close");
+  run(`E = []; w = new WebSocket("wss://a.co/x"); w.onerror = () => E.push("error"); w.onclose = (e) => E.push(e.code); __ws(w._id, "error", "weg")`); assert.equal(run("E.join()"), "error,1006"); assert.equal(run("w.readyState"), 3);
+});
+test("Umgebung der nativen App: Standort-Erlaubnis und Bildschirm anlassen", async () => {
+  const out = []; host.emit = (t, d) => out.push(t + d);
+  await run(`(async () => { var p = await navigator.permissions.query({ name: "geolocation" }); P = [p.state]; p.onchange = () => P.push(p.state); __place(true); __place(true); const l = await navigator.wakeLock.request("screen"); await l.release(); })()`);
+  assert.equal(run("P.join()"), "prompt,granted"); assert.deepEqual(out, ["awake1", "awake0"]);
+});
