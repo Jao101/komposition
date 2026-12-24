@@ -1411,7 +1411,8 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
-  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  const asked = page.waitForResponse((r) => r.url().includes("completion.json")); // erste Treffer kommen vom Gerät, der Dienst ergänzt sie
+  await page.fill("#q", "Rapperswil"); await asked; await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-j]");
   ok((await page.textContent("main")).includes("Ersatz-Fahrplan"), "Hinweis auf den Ersatzdienst fehlt");
   ok(hits.some((h) => h.endsWith("completion.json")) && hits.some((h) => h.endsWith("stationboard.json")), "Ersatzdienst nicht benutzt: " + hits.join(","));
