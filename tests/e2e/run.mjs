@@ -1655,6 +1655,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
   log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", category: "IC", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin");
   await page.evaluate(() => document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))); // die Schrift kann nach der Karte kommen und die Kopfzeile verändern
+  await page.waitForFunction(() => { const g = document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom; return g >= 0 && g < 24; }, null, { timeout: 2000 }).catch(() => {}); // Endlage zählt: Die Anpassung kommt ein Bild nach der Schrift
   const r = await page.evaluate(() => ({ map: document.querySelector("#map").getBoundingClientRect().bottom, nav: document.querySelector("nav.tabs").getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }));
   ok(r.map <= r.nav && r.nav - r.map < 24 && r.over <= 1, "Karte nicht bis zur Leiste: " + JSON.stringify(r));
   await page.click(".livepin"); await page.waitForSelector(".mapinfo");
