@@ -2358,7 +2358,7 @@ await test("Mitteilungen: Kachel, Fahrt als Bild und Knöpfe; kaputte Daten zeig
   const w = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
   const look = (d) => w.evaluate((x) => self.notiLook(x), d);
   const pic = (o) => ({ l: "RE1", k: "re", h: "Nächster Halt Kandersteg", ht: "10:40", z: "10:51", zt: "Ankunft Goppenstein", d: 0, n: 6, i: 4, a: ["Bern", "09:39"], b: ["Goppenstein", "10:51"], ...o });
-  const all = { fahrt: { tile: ["Gleis", "1"], pic: pic(), acts: [["Anschlüsse", "./#/live/1/conn"], ["Halte", "./#/live/1/stops"], ["Zu viel", "./"]] },
+  const all = { fahrt: { tile: ["Ankunft", "10:51"], pic: pic({ f: .8 }), acts: [["Anschlüsse", "./#/live/1/conn"], ["Halte", "./#/live/1/stops"], ["Zu viel", "./"]] },
     lang: { tile: ["Gleis", "21/22 A-D", "warn"], pic: pic({ l: "S 12", k: "s", h: "Nächster Halt Yverdon-les-Bains, Champ-Pittet", zt: "Ankunft La Chaux-de-Fonds-Grenier", d: 12, n: 20, i: 0, b: ["La Chaux-de-Fonds-Grenier", "10:51"] }) },
     da: { tile: ["Ankunft", "10:51", "ok"], pic: pic({ h: "Angekommen in Goppenstein", ht: "", n: 6, i: 6 }) }, stoerung: { tile: ["Störung", "!", "bad"] }, person: { av: "test" } };
   for (const [k, d] of Object.entries(all)) {
@@ -2372,8 +2372,14 @@ await test("Mitteilungen: Kachel, Fahrt als Bild und Knöpfe; kaputte Daten zeig
   const n = await w.evaluate((d) => new Promise((done, no) => { // der Testbrowser zeigt keine Mitteilungen: Aufruf abfangen
     self.registration.showNotification = async (t, o) => done({ t, icon: o.icon.slice(0, 10), badge: o.badge, data: o.data }); setTimeout(() => no(new Error("keine Mitteilung")), 6000);
     self.dispatchEvent(new PushEvent("push", { data: JSON.stringify(d) }));
-  }), { title: "Kandersteg 10:40, Gleis 1", body: "Ankunft", url: "./#/live/1", tag: "t", silent: true, ...all.fahrt });
+  }), { title: "Kandersteg 10:40, Gleis 1", body: "Ankunft", url: "./#/live/1", tag: "t", silent: true, quiet: "https://x.test/live-push?quiet=1.a", ...all.fahrt });
   eq([n.t, n.icon, n.badge.split("/").at(-1), n.data.acts[0][1]], ["Kandersteg 10:40, Gleis 1", "data:image", "badge-96.png", "./#/live/1/conn"]);
+  // Weggewischt: der Server erfährt es (sonst käme sie jede Minute wieder); andere Mitteilungen melden nichts
+  const off = await w.evaluate((data) => { const got = [], f = self.fetch; self.fetch = async (u, o) => { got.push([u, o.method]); return new Response(""); };
+    for (const d of [data, { url: "./" }]) { const e = new Event("notificationclose"); e.notification = { data: d }; e.waitUntil = () => {}; self.dispatchEvent(e); } self.fetch = f; return got; }, n.data);
+  eq(off, [["https://x.test/live-push?quiet=1.a", "POST"]]);
+  // Der Punkt wandert zwischen zwei Halten
+  const at = []; for (const f of [.1, .9]) at.push((await look({ pic: pic({ f }) })).image); ok(at[0] !== at[1], "Punkt bleibt stehen");
   eq(log.errors, []); await ctx.close();
 });
 

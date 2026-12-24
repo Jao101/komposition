@@ -2,8 +2,8 @@
 // Der Server schickt neben title/body/url/tag:
 //   tile = [klein, gross, Farbe]     Kachel rechts, z. B. ["Gleis", "7", "warn"]; Farbe: Status oder Linie (TONE), sonst Nacht
 //   av   = "Name"                    Kachel mit dem Anfangsbuchstaben in der Farbe des Mitglieds (wie avatar in js/ui.js)
-//   pic  = { l, k, h, ht, z, zt, d, n, i, a: [Name, Zeit], b: [Name, Zeit] }  Fahrt als Bild: Linie, Farbe, Kopfzeile mit Zeit, Ankunft mit Text,
-//          Verspätung (Min.), Anzahl Halte, nächster Halt (0 = noch nicht abgefahren, n = angekommen), Ein- und Ausstieg
+//   pic  = { l, k, h, ht, z, zt, d, n, i, f, a: [Name, Zeit], b: [Name, Zeit] }  Fahrt als Bild: Linie, Farbe, Kopfzeile mit Zeit, Ankunft mit Text,
+//          Verspätung (Min.), Anzahl Halte, nächster Halt (0 = noch nicht abgefahren, n = angekommen), Weg bis dorthin (0 bis 1), Ein- und Ausstieg
 //   acts = [[Text, Adresse], …]      höchstens zwei Knöpfe
 // Fehlt etwas oder geht das Zeichnen nicht, bleibt das Logo.
 (() => {
@@ -51,7 +51,7 @@
     if (p.d > 0) { g.font = `700 40px ${F}`; const s = `+${p.d} Min.`, w = g.measureText(s).width + 44; g.fillStyle = TONE.warn; g.beginPath(); g.roundRect(zx, 206, w, 66, 18); g.fill(); text(g, s, zx + w / 2, 253, 40, 700, w, { align: "center" }); zx += w + 28; }
     text(g, p.zt, zx, 268, 46, 500, R - zx, { min: 32, alpha: .85 });
     // Linie mit Halten; der Zug steht zwischen dem letzten und dem nächsten Halt
-    const n = Math.max(2, p.n | 0), i = Math.min(n, Math.max(0, p.i | 0)), X = (k) => L + 16 + (k * (R - L - 32)) / (n - 1), Y = 410, at = i === 0 ? X(0) : i >= n ? X(n - 1) : (X(i - 1) + X(i)) / 2;
+    const n = Math.max(2, p.n | 0), i = Math.min(n, Math.max(0, p.i | 0)), X = (k) => L + 16 + (k * (R - L - 32)) / (n - 1), Y = 410, at = i === 0 ? X(0) : i >= n ? X(n - 1) : X(i - 1) + (X(i) - X(i - 1)) * Math.min(1, Math.max(0, p.f ?? .5));
     const line = (a, b, o) => { g.globalAlpha = o; g.strokeStyle = "#fff"; g.lineWidth = 16; g.lineCap = "round"; g.beginPath(); g.moveTo(a, Y); g.lineTo(b, Y); g.stroke(); g.globalAlpha = 1; };
     line(X(0), X(n - 1), .3); if (at > X(0)) line(X(0), at, 1);
     const r = n > 24 ? 0 : n > 14 ? 11 : 16;

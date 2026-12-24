@@ -81,7 +81,7 @@ export function connWatch({ t, n, ae, de, plA, plB, prev, um = null, alts = [], 
 }
 
 /**
- * Live-Mitteilung (Ticker): ein Text, der sich bei jedem Halt ersetzt. Von 10 Min. vor der Abfahrt bis zur Ankunft,
+ * Live-Mitteilung (Ticker): ein Text mit Countdown, der sich jede Minute ersetzt. Von 10 Min. vor der Abfahrt bis zur Ankunft,
  * danach einmal «Angekommen». Gibt { key, title, body, tile, pic, acts } oder null zurück; senden nur, wenn key sich ändert.
  */
 export function tickerOf(trip, live, now = Date.now()) {
@@ -94,17 +94,19 @@ export function tickerOf(trip, live, now = Date.now()) {
   if (!Number.isFinite(depEst) || !Number.isFinite(arrEst) || now < depEst - 10 * MIN || now > arrEst + 15 * MIN) return null;
   const L = lineName(trip), arr = hm(arrEst, zb), plus = (d) => (d > 0 ? ` (+${d})` : ""), gleis = (q) => (q ? `, Gleis ${q}` : "");
   const way = calls.slice(iA, iB + 1).filter((c, i, x) => !i || i === x.length - 1 || !c.notServiced); // Halte der Fahrt
-  let title, body, i, tile, h, ht = "";
+  const left = (ms) => Math.max(0, Math.floor(ms / MIN) - Math.floor(now / MIN)); // ganze Minuten wie auf der Uhr
+  const span = (m) => (m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ""}`);
+  let title, body, i, tile, h, ht = "", f = 0;
   if (now >= arrEst) { i = way.length; title = `Angekommen in ${b}`; body = `Um ${arr}${dB > 0 ? `, ${mins(dB)} später als geplant` : ""}`; tile = ["Ankunft", arr, "ok"]; h = title; }
   else if (now < depEst) {
-    i = 0; const dA = late(A.dep, A.depEst) ?? 0, t = hm(depEst, za);
-    title = `Abfahrt ${t}${plus(dA)}${gleis(A.quay)}`; body = `${L || "Zug"} ab ${a}, Ankunft in ${b} um ${arr}`; tile = A.quay ? ["Gleis", A.quay] : ["Abfahrt", t]; h = `Abfahrt${A.quay ? ` ab Gleis ${A.quay}` : ""}`; ht = t;
+    i = 0; const dA = late(A.dep, A.depEst) ?? 0, t = hm(depEst, za), m = left(depEst);
+    title = `${m ? `Abfahrt in ${span(m)}` : "Abfahrt jetzt"}${gleis(A.quay)}`; body = `${L || "Zug"} ab ${a} um ${t}${plus(dA)}, Ankunft in ${b} um ${arr}`; tile = A.quay ? ["Gleis", A.quay] : ["Abfahrt", t]; h = `Abfahrt${A.quay ? ` ab Gleis ${A.quay}` : ""}`; ht = t;
   } else {
     i = way.findIndex((c, k) => k > 0 && (est(c, "arr") || est(c, "dep")) > now); if (i < 0) i = way.length - 1;
-    // Kachel: Gleis, ohne Gleis (Bus) die Linie
-    const n = way[i], t = hm(est(n, "arr") || est(n, "dep"), S.find((x) => x.n === n.name)?.z), dN = late(n.arr, n.arrEst) ?? 0, end = i === way.length - 1;
-    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : lineTile(trip) === L ? ["Linie", L || "Zug", lineTone(trip)] : [L.split(" ")[0], lineTile(trip), lineTone(trip)]; h = `Nächster Halt ${n.name}`; ht = t;
+    const n = way[i], e = est(n, "arr") || est(n, "dep"), t = hm(e, S.find((x) => x.n === n.name)?.z), dN = late(n.arr, n.arrEst) ?? 0, end = i === way.length - 1, m = left(arrEst);
+    const s = est(way[i - 1], "dep") || est(way[i - 1], "arr"); f = e > s ? Math.round(Math.min(1, Math.max(0, (now - s) / (e - s))) * 100) / 100 : 0; // wie weit zwischen den zwei Halten
+    title = m ? `Noch ${span(m)} bis ${b}` : `Gleich in ${b}`; body = end ? `Nächster Halt, Ankunft um ${t}${plus(dN)}${gleis(n.quay)}` : `Nächster Halt ${n.name} um ${t}${plus(dN)}`; tile = end && n.quay ? ["Gleis", n.quay] : ["Ankunft", arr]; h = `Nächster Halt ${n.name}`; ht = t;
   }
-  const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, a: [a, hm(depEst, za)], b: [b, arr] };
+  const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, f, a: [a, hm(depEst, za)], b: [b, arr] };
   return { key: `${title}|${body}`, title, body, tile, pic, acts: trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`], ["Halte", `./#/live/${trip.id}/stops`]] : [] };
 }
