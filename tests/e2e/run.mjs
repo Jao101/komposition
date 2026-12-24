@@ -2314,6 +2314,16 @@ await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang
   log.link = null; await page.reload(); await has(page, null); await ctx.close();
 });
 
+await test("Bewegung am PC: Kacheln auf «Ich» springen nicht, wenn die Seite im Hintergrund fertig rechnet", async () => {
+  const { ctx, page } = await setup(browser, { motion: true }); await page.setViewportSize({ width: 1200, height: 800 }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(1800);
+  await page.evaluate(() => localStorage.setItem("komp-netz:" + "11111111-1111-4111-8111-111111111111", JSON.stringify({ part: .5, full: 9 }))); // alter Stand: die Seite zeichnet sich einmal neu
+  const r = await page.evaluate(() => new Promise((ok) => {
+    [...document.querySelectorAll("nav.tabs a")].find((a) => a.getAttribute("href") === "#/ich").click(); let first = null, cut = false; const t0 = performance.now();
+    const f = () => { const e = document.querySelector(".p-head"); if (e) { first ||= e; if (e !== first && !cut) cut = performance.now() - t0; } performance.now() - t0 < 1800 ? requestAnimationFrame(f) : ok({ cut }); }; requestAnimationFrame(f);
+  }));
+  ok(r.cut === false || r.cut > 450, "mitten in der Bewegung neu gezeichnet: " + JSON.stringify(r)); ok(r.cut !== false, "Seite wird danach noch aktualisiert"); await ctx.close();
+});
+
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, motion: true });
   const cdp = await ctx.newCDPSession(page); await cdp.send("Animation.enable"); const speed = (r) => cdp.send("Animation.setPlaybackRate", { playbackRate: r });

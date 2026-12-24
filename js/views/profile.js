@@ -11,6 +11,7 @@ import { reviewYear } from "../lib/review.js";
 import { albumOf } from "../lib/album.js";
 import { pct } from "../lib/netz.js";
 import { lastStand, standOf } from "../netz.js";
+import { settled } from "../motion.js";
 import { myAbos } from "../fares.js";
 import { hasAbo, aboText } from "../lib/fares.js";
 import { myPasses } from "../passes.js";
@@ -138,7 +139,7 @@ export function profileView(uid, isMe) {
   // «Schweiz freifahren» im Hintergrund rechnen: Prozentzahl und Abzeichen, neu zeichnen nur bei einer Änderung
   async function netz(main) {
     if (!visibleTo(uid).length) return;
-    const old = JSON.stringify(lastStand(uid)); await standOf(uid).catch(() => {});
+    const old = JSON.stringify(lastStand(uid)); await standOf(uid).catch(() => {}); await settled();
     if (main.isConnected && !gone && JSON.stringify(lastStand(uid)) !== old) redraw(main);
   }
   let gone = false;
