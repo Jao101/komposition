@@ -1,4 +1,5 @@
 import { searchStations, stationboard, trTrip, ojpLive, sb } from "./api.js";
+import { joinLive } from "./lib/wings.js";
 import { infoOf } from "./lib/modes.js";
 import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
 import { liveProgress } from "./lib/liveprog.js";
@@ -65,7 +66,8 @@ export async function refreshDelay(t, done, gap = 6e4) {
   const oj = t.details?.ojp;
   if (oj?.j && oj?.d) {
     try {
-      const L = await ojpLive(oj.j, oj.d);
+      const o2 = t.details.ojp2, [L1, L2] = await Promise.all([ojpLive(oj.j, oj.d), o2?.j && o2.d ? ojpLive(o2.j, o2.d).catch(() => null) : null]);
+      const L = joinLive(L1, L2); // Flügelzug: ab dem Trennbahnhof ein eigener Zug
       if (L?.calls?.length) {
         const late = (plan, est) => (plan && est ? Math.max(0, Math.round((Date.parse(est) - Date.parse(plan)) / 6e4)) : null);
         let from = 0;

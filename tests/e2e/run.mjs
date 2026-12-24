@@ -1520,6 +1520,29 @@ await test("Offizielle Schnittstelle (OJP) liefert die Abfahrtstafel", async () 
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Flügelzug: RE 1 ab Bern, Ausstieg im Zugteil nach Zweisimmen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const iso = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const z = (category, number, j, ...S) => ({ name: category + number, category, number, trainNumber: "4169", operator: "BLS", to: S.at(-1)[0], ojp: { j, d: today }, stop: { departure: iso(S[0][1]), platform: "9", delay: 0, prognosis: {} },
+    passList: S.map(([name, m, x, y], i) => ({ station: { name, coordinate: { type: "WGS84", x, y } }, arrival: i ? iso(m) : null, departure: i < S.length - 1 ? iso(m) : null, delay: 0, platform: null })) });
+  const SP = ["Spiez", 41, 46.6864, 7.6801], S2 = ["Spiez", 43, 46.6864, 7.6801];
+  log.ojp = (stop) => ({ stationboard: stop === "8507483" ? [z("RE", "1", "JB", S2, ["Kandersteg", 70, 46.495, 7.6717], ["Brig", 110, 46.3194, 7.9881]), z("R", "11", "JZ", S2, ["Wimmis", 52, 46.676, 7.6397], ["Zweisimmen", 90, 46.5533, 7.3733])]
+    : [z("RE", "1", "JA", ["Bern", 10, 46.9488, 7.4391], ["Thun", 30, 46.7549, 7.6296], SP)] });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.fill("#q", "Bern"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j='0']"); await page.waitForSelector("[data-w='1']");
+  const txt = (await page.textContent("main")).replace(/\s+/g, " ");
+  ok(txt.includes("Bis Spiez zusammen") && txt.includes("Zugteil nach Brig") && txt.includes("Zugteil nach Zweisimmen"), "Zugteile: " + txt);
+  await shot(page, "50-fluegelzug");
+  await page.click("[data-w='0'] >> nth=1"); await page.waitForSelector("[data-send]"); ok((await page.textContent("main")).includes("Brig"), "Brig gewählt");
+  await page.click("[data-back], [data-gostep='exit']"); await page.waitForSelector("[data-w='1']"); // zurück: beide Zugteile wieder da
+  await page.click("[data-w='1'] >> nth=1"); await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  const [, row] = log.posts.find((q) => q[0] === "trips");
+  eq(row.to_station, "Zweisimmen"); eq(row.stops.map((s) => s.n), ["Bern", "Thun", "Spiez", "Wimmis", "Zweisimmen"]);
+  eq(row.details.ojp.j, "JA"); eq(row.details.ojp2.j, "JZ");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in per Standort", async () => {
   const { ctx, page } = await setup(browser);
   await page.goto(BASE + "#/checkin"); await page.click("[data-gps]");
