@@ -46,7 +46,10 @@
   const geoStop = (id) => { if (geo.delete(id)) H.geostop(id); };
   g.__geo = (id, r) => { const x = geo.get(id); if (!x) return; if (!x.watch) geo.delete(id); r = JSON.parse(r); try { if (r.code) x.err?.(r); else x.ok(r); } catch (e) { console.error(e); } };
   g.navigator = { onLine: true, userAgent: "KompositionBeta", language: "de-CH", vibrate: (p) => { H.emit("vibrate", JSON.stringify([].concat(p))); return true; },
-    geolocation: { getCurrentPosition: (ok, err, o) => { locate(ok, err, o, false); }, watchPosition: (ok, err, o) => locate(ok, err, o, true), clearWatch: geoStop } };
+    geolocation: { getCurrentPosition: (ok, err, o) => { locate(ok, err, o, false); }, watchPosition: (ok, err, o) => locate(ok, err, o, true), clearWatch: geoStop },
+    permissions: { query: async () => place }, wakeLock: { request: async () => { H.emit("awake", "1"); return { addEventListener() {}, release: async () => H.emit("awake", "0") }; } } };
+  const place = { state: "prompt", onchange: null }; // Standort erlaubt? Meldet die App beim Start und nach jeder Antwort
+  g.__place = (on) => { const s = on ? "granted" : "prompt"; if (place.state !== s) { place.state = s; place.onchange?.(); } };
   g.__online = (on) => { if (navigator.onLine === on) return; navigator.onLine = on; dispatchEvent(new Event(on ? "online" : "offline")); };
   g.__hidden = (h) => { if (doc.hidden === h) return; doc.hidden = h; doc.visibilityState = h ? "hidden" : "visible"; doc.dispatchEvent(new Event("visibilitychange")); };
 
@@ -124,8 +127,22 @@
     H.fetch(id, String(u?.url || u), JSON.stringify({ method: o.method || "GET", headers: Object.fromEntries(new Headers(o.headers)), body: o.body == null ? null : String(o.body) }));
   });
   g.__done = (id) => { const r = { ...JSON.parse(H.meta(id)), body: H.body(id) }; F.get(id)?.(r); };
-  // Echtzeit-Verbindung kommt mit der Live-Etappe
-  g.WebSocket = class { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; readyState = 3; send() {} close() {} addEventListener() {} removeEventListener() {} };
+  // Echtzeit-Verbindung (Standorte der anderen)
+  const W = new Map(); let wid = 0;
+  g.WebSocket = class {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; readyState = 0; binaryType = "blob"; onopen = null; onmessage = null; onerror = null; onclose = null;
+    constructor(u) { this.url = String(u); this._id = ++wid; W.set(this._id, this); H.ws(this._id, this.url); }
+    send(t) { if (this.readyState === 1) H.wssend(this._id, String(t)); }
+    close(c, r) { if (this.readyState > 1) return; this.readyState = 2; H.wsclose(this._id); this._end(c || 1000, r || ""); }
+    _end(code, reason) { if (this.readyState === 3) return; this.readyState = 3; W.delete(this._id); this.onclose?.({ type: "close", code, reason, wasClean: code === 1000 }); }
+  };
+  g.__ws = (id, k, d) => { const w = W.get(id); if (!w) return; try { if (k === "open") { w.readyState = 1; w.onopen?.({ type: "open" }); } else if (k === "text") w.onmessage?.({ type: "message", data: d }); else { if (k === "error") w.onerror?.({ type: "error", message: d }); w._end(k === "error" ? 1006 : 1000, d); } } catch (e) { console.error(e); } };
+  // Bewegungssensor (Laufruhe): läuft nur, solange jemand zuhört; Werte kommen gesammelt [[x, y, z, ms], …]
+  g.DeviceMotionEvent = class extends g.Event {};
+  const add = g.addEventListener, rem = g.removeEventListener, ears = new Set();
+  g.addEventListener = (t, f, o) => { add(t, f, o); if (t === "devicemotion") { ears.add(f); if (ears.size === 1) H.motion(true); } };
+  g.removeEventListener = (t, f) => { rem(t, f); if (t === "devicemotion" && ears.delete(f) && !ears.size) H.motion(false); };
+  g.__motion = (L) => { for (const [x, y, z, timeStamp] of JSON.parse(L)) dispatchEvent(new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x, y, z }, timeStamp })); };
 
   // ---- Datum und Zahlen (QuickJS kennt kein Intl): nur die Formen, die js/ braucht. tests: kern.test.mjs vergleicht mit dem echten Intl ----
   const off = new Map(), z = (ms, tz) => { const k = tz + Math.floor(ms / 9e5); let r = off.get(k); if (!r) { r = H.zone(tz, ms); if (!r) throw new RangeError("Invalid time zone: " + tz); off.set(k, (r = r.split("|"))); if (off.size > 4000) off.clear(); } return { min: +r[0], ab: r[1] }; };

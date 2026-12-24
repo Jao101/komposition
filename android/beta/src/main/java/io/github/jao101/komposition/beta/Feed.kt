@@ -40,13 +40,14 @@ private fun Oben(on: String) { val weg = LocalWeg.current; Auswahl(listOf("feed"
 fun FeedSeite(sh: JSONObject, band: Boolean) {
   val kern = LocalKern.current; val weg = LocalWeg.current
   var scope by rememberSaveable { mutableStateOf("alle") }; var shown by rememberSaveable { mutableIntStateOf(20) }
-  val d = ansicht("feed", JSONObject().put("scope", scope).put("shown", shown), 60_000); val l = ansicht("live", tick = 2000)
+  val d = ansicht("feed", JSONObject().put("scope", scope).put("shown", shown), 60_000); val l = ansicht("live", tick = 2000); val o = ansicht("oben", tick = 60_000)
   val life = LocalLifecycleOwner.current; LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { kern.send("tick"); delay(10_000) } } }
   Seite("Feed", sh, band) {
     Oben("feed")
     val mine = l?.optJSONObject("mine"); val others = l?.optJSONArray("others").list()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { mine?.let { LiveKarte(it) }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
-    if (mine != null || others.isNotEmpty()) Spacer(Modifier.height(12.dp))
+    val ex = o?.optJSONObject("exit"); val plan = o?.optJSONObject("plan")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ex?.let { AusstiegKarte(it) }; mine?.let { LiveKarte(it) }; plan?.let { p -> ReiseKarte(p) { kern.send("planGo", JSONObject().put("id", p.getInt("id")).put("i", p.getInt("i"))) } }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
+    if (mine != null || others.isNotEmpty() || ex != null || plan != null) Spacer(Modifier.height(12.dp))
     l?.optJSONObject("sx")?.let { x -> val me = x.getBoolean("mine")
       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(F.card).tap { weg.go("#/stoerungen") }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Symbol("warn", 17.dp, if (me) F.warn else F.mu); T(x.getString("text"), Modifier.weight(1f), size = 14, weight = if (me) 700 else 400, lines = 1); Mu(x.getString("side"), lines = 1) }; Spacer(Modifier.height(8.dp)) }
     Row(Modifier.padding(start = 2.dp, bottom = 4.dp), Arrangement.spacedBy(18.dp)) { (listOf("alle" to "Alle", "meine" to "Nur meine") + if (d?.optBoolean("follows") == true) listOf("folge" to "Folge ich") else emptyList()).forEach { (k, t) -> val a = k == scope; val line = F.ac
