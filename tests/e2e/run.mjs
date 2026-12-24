@@ -1580,12 +1580,20 @@ await test("Karte «Züge»: alle Züge mit Verspätung, Filter, Infokarte, ohne
   log.trains = null; await page.reload(); await page.waitForFunction(() => /konnten nicht geladen werden/.test(document.querySelector("#msum")?.textContent));
   await ctx.close();
 });
+await test("Karte: Schrift kommt erst nach der Karte, die Höhe passt sich an", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-tile-pane", { state: "attached" }); await page.waitForTimeout(500);
+  const gap = () => page.evaluate(() => Math.round(document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom)); const g = await gap();
+  for (const d of [-14, 9]) { await page.evaluate((d) => { const e = document.querySelector("header.top"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand zur Leiste"); }
+  await ctx.close();
+});
+
 await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf mich, Alles zeigen, Höhe bis zur Leiste", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const bern = { traveled_on: today, dep: iso(-5), arr: iso(25), route: [[46.949, 7.439], [46.75, 7.63]], stops: [st("Bern", 46.949, 7.439, iso(-5)), st("Thun", 46.755, 7.629, iso(25))] };
   log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", category: "IC", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin");
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))); // die Schrift kann nach der Karte kommen und die Kopfzeile verändern
   const r = await page.evaluate(() => ({ map: document.querySelector("#map").getBoundingClientRect().bottom, nav: document.querySelector("nav.tabs").getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }));
   ok(r.map <= r.nav && r.nav - r.map < 24 && r.over <= 1, "Karte nicht bis zur Leiste: " + JSON.stringify(r));
   await page.click(".livepin"); await page.waitForSelector(".mapinfo");
