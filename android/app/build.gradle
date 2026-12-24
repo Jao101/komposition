@@ -7,8 +7,8 @@ android {
     applicationId "io.github.jao101.komposition"
     minSdk 26
     targetSdk 35
-    versionCode 5
-    versionName "2.3"
+    versionCode 6
+    versionName "2.4"
   }
   buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
   testOptions { unitTests { includeAndroidResources = true; all { systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2") } } }
