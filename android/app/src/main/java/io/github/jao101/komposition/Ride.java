@@ -22,7 +22,6 @@ final class Ride {
   /** Inhalt der Mitteilung. */
   static final class Look {
     String title, text, tileSmall, tileBig;
-    long target;        // bis wann der Countdown läuft (0 = keiner)
     int progress;       // 0 bis 1000
     boolean cancelled, arrived;
     List<Integer> points = new ArrayList<>(); // Zwischenhalte auf dem Balken
@@ -86,14 +85,14 @@ final class Ride {
     if (now >= arr) { k.arrived = true; k.title = "Angekommen in " + b.name; k.text = "Um " + hm(arr) + (b.late() > 0 ? ", " + span(b.late()) + " später als geplant" : ""); k.progress = 1000; k.tileSmall = "Ankunft"; k.tileBig = hm(arr); k.chip = "Da"; return k; }
     for (int i = 1; i < stops.size() - 1; i++) { long t = stops.get(i).at(); if (t > dep && t < arr) k.points.add((int) ((t - dep) * 1000 / (arr - dep))); }
     if (now < dep) {
-      long m = left(dep, now); k.target = dep;
+      long m = left(dep, now);
       k.title = (m > 0 ? "Abfahrt in " + span(m) : "Abfahrt jetzt") + quay(a.quay);
       k.text = line + " ab " + a.name + " um " + hm(dep) + plus(diff(a.depPlan, a.dep)) + ", Ankunft in " + b.name + " um " + hm(arr);
       if (a.quay.isEmpty()) { k.tileSmall = "Abfahrt"; k.tileBig = hm(dep); } else { k.tileSmall = "Gleis"; k.tileBig = a.quay; }
       k.chip = "ab " + hm(dep); return k;
     }
     Stop n = b; for (int i = 1; i < stops.size(); i++) if (stops.get(i).at() > now) { n = stops.get(i); break; }
-    long m = left(arr, now); k.target = arr;
+    long m = left(arr, now);
     k.progress = arr > dep ? (int) Math.min(1000, (now - dep) * 1000 / (arr - dep)) : 0;
     k.title = m > 0 ? "Noch " + span(m) + " bis " + b.name : "Gleich in " + b.name;
     k.text = n == b ? "Nächster Halt, Ankunft um " + hm(arr) + plus(b.late()) + quay(b.quay) : "Nächster Halt " + n.name + " um " + hm(n.at()) + plus(n.late());
