@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitOf, wingsOf, joinLive, partOfCars } from "../../js/lib/wings.js";
+import { splitOf, wingsOf, joinLive, partOfCars, sureStops } from "../../js/lib/wings.js";
 
 const T = (hm) => `2026-12-24T${hm}:00+0100`;
 const tr = (category, number, ...stops) => ({ category, number, to: stops.at(-1)[0], stop: { departure: T(stops[0][1]) },
@@ -27,6 +27,23 @@ test("Wolhusen: RE 7 und S 6 ab Luzern haben zwei Zugteile, RE 7 ab Bern einen",
   const C = [tr("S", "6", ["Wolhusen", "12:44"], ["Langnau i.E.", "13:21"]), tr("RE", "7", ["Wolhusen", "12:45"], ["Luzern", "13:03"]), tr("S", "6", ["Wolhusen", "12:46"], ["Langenthal", "13:38"])];
   assert.deepEqual(find(tr("S", "6", ["Luzern", "12:16"], ["Wolhusen", "12:40"]), C).map((w) => w.to), ["Langnau i.E.", "Langenthal"]);
   assert.deepEqual(find(tr("RE", "7", ["Bern", "11:36"], ["Langnau i.E.", "12:10"], ["Wolhusen", "12:43"]), C).map((w) => w.to), ["Luzern"]);
+});
+test("Halteliste hört vor dem Ziel auf: Weiterlauf mit gleicher Linie oder bis zum Ziel", () => {
+  const to = (j, t, operator = "SBB") => ({ ...j, to: t, operator });
+  const ZH = [to(tr("IC", "3", ["Zürich HB", "14:55"], ["Sargans", "15:50"], ["Chur", "16:15"]), "Chur"), to(tr("ICE", "277", ["Zürich HB", "14:57"], ["Basel SBB", "15:50"], ["Berlin", "22:00"]), "Berlin"), to(tr("IC", "3", ["Zürich HB", "14:59"], ["Basel SBB", "15:53"]), "Basel SBB"), to(tr("IR", "13", ["Zürich HB", "15:08"], ["Buchs SG", "16:20"], ["Sargans", "16:40"]), "Sargans")];
+  assert.deepEqual(find(to(tr("IC", "3", ["Chur", "13:38"], ["Sargans", "14:00"], ["Zürich HB", "14:53"]), "Basel SBB"), ZH).map((w) => w.to), ["Basel SBB"]);
+  assert.deepEqual(find(to(tr("IR", "70", ["Luzern", "14:09"], ["Zürich HB", "14:51"]), "Sargans"), ZH).map((w) => w.to), ["Sargans"]); // andere Linie, endet am Ziel
+  assert.deepEqual(find(to(tr("IR", "70", ["Luzern", "14:09"], ["Zürich HB", "14:51"]), "Sargans", "BLS"), ZH), []); // anderer Betreiber
+  assert.deepEqual(find(to(tr("IC", "3", ["Chur", "13:38"], ["Sargans", "14:00"], ["Zürich HB", "14:53"]), "Chur"), [ZH[0]]), []); // nur Rückweg
+  const ring = to(tr("S", "11", ["Oensingen", "12:44"], ["Niederbipp", "12:50"], ["Langenthal", "13:10"]), "Langenthal");
+  assert.deepEqual(find(to(tr("S", "11", ["Solothurn", "12:16"], ["Niederbipp", "12:35"], ["Oensingen", "12:41"]), "Langenthal"), [ring]).map((w) => w.to), ["Langenthal"]); // Spitzkehre
+  assert.equal(splitOf(to(tr("IR", "36", ["Zürich HB", "12:00"], ["Zürich Flughafen", "12:10"]), "Zürich Flughafen, Bahnhof")), null); // nur anders geschrieben
+  assert.equal(splitOf(to(tr("RE", "1", ["Kandersteg", "12:00"], ["Brig", "12:40"]), "Brig | Brig")), null);
+});
+test("Sichere Halte für die Suche bei Träwelling: Trennbahnhof, dann der letzte vor dem Ausstieg", () => {
+  const h = (n) => ({ n, ab: "x" }), stops = [{ n: "Bern" }, h("Thun"), h("Spiez"), h("Kandersteg"), { n: "Brig" }], of = (details) => sureStops({ stops, details }).map((s) => s.n);
+  assert.deepEqual(of({ ojp2: { j: "a" } }), ["Spiez", "Kandersteg"]); assert.deepEqual(of({ ojp2: { j: "a", n: "Thun" } }), ["Thun", "Kandersteg"]); assert.deepEqual(of({}), ["Kandersteg"]);
+  assert.deepEqual(sureStops({ stops: [stops[0], stops[4]] }), []);
 });
 test("Andere Züge und Einstieg am Trennbahnhof: nichts", () => {
   assert.equal(splitOf(tr("IC", "8", ["Bern", "12:07"], ["Spiez", "12:36"], ["Brig", "13:11"])), null);

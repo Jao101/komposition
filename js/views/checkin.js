@@ -1,4 +1,4 @@
-import { mergeHalte } from "../lib/halte.js";
+import { mergeHalte, findHalte } from "../lib/halte.js";
 import { sb, searchStations, halteLoad, halteNow, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets, ridesNear, trTrip } from "../api.js";
 import { ticketField, suggested } from "../ticketpick.js";
 import { editPass } from "../passes.js";
@@ -255,7 +255,7 @@ export function checkinView(preStation, opts = {}) {
     ck.j = j; ck.P = baseP(j); ck.wing = null; ck.wingP = null; ck.trLoading = false; ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0; ck.ser = null; ck.nrOpen = null;
     startLookup(j); if (ck.f) for (const k of ["d-wagon", "d-class", "d-ticket"]) delete ck.f[k]; // gilt nur für den alten Zug
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
-    else if (!j.tr && !j.wings && splitOf(j)) ck.wingP = loadWings(j, splitOf(j)); // Flügelzug: Halte der Zugteile dazuholen
+    else if (!j.tr && !j.wings && !j.ext && modeOf(j.category) === "rail" && splitOf(j)) ck.wingP = loadWings(j, splitOf(j)); // Halteliste hört vor dem Ziel auf oder Flügelzug: Rest dazuholen
     else if (!j.tr && !j.wings && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
     go("exit");
   }
@@ -264,7 +264,16 @@ export function checkinView(preStation, opts = {}) {
   async function loadWings(j, split) {
     ck.trLoading = true;
     let W = [];
-    try { W = wingsOf(j, split, await stationboard(split.id, zurichLocalInput(split.arr), "train", "Europe/Zurich")); } catch { /* Halte bis zum Trennbahnhof reichen */ }
+    try {
+      const named = (L) => L?.find((s) => s.name === split.n)?.id;
+      split.id ||= named(findHalte(await halteLoad(), split.n)) || named(await searchStations(split.n));
+      if (split.id) W = wingsOf(j, split, await stationboard(split.id, zurichLocalInput(split.arr), "train", "Europe/Zurich"));
+    } catch { /* Halte bis zum Trennbahnhof reichen */ }
+    if (split.open && W.length < 2 && !/^S/i.test(j.category || "")) { // vielleicht fährt er ins Ausland: die längere Liste zählt
+      const x = await extendAbroad(j, ck.st).catch(() => null);
+      if (x && x.passList.length > (W[0]?.passList.length || 0)) { W = []; j.ext = j.extended = true; j.passList = x.passList; j.trLine = x.line; j.trTrip = x.trip; j.to = x.passList.at(-1).station.name; }
+    }
+    if (split.open && !W.length && !j.extended) { j.ext = true; j.short = split.n; } // Rest unbekannt: sagen statt verschweigen
     if (W.length) { j.split = split; j.wings = W; }
     if (W.length > 1) loadParts(j);
     if (ck.j !== j) return;
@@ -326,6 +335,7 @@ export function checkinView(preStation, opts = {}) {
       ${!stops.length && parts.some((x) => x.stops.length) ? "" : stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
       ${stops.length && ck.wingP && ck.trLoading ? html`<p class="mu" style="margin:10px 2px"><span class="spin"></span> Weitere Halte werden geladen …</p>` : ""}
       ${parts.filter((x) => x.stops.length).map((x) => html`<div class="sec">${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}${x.at ? html`<div class="mu ck-part">${x.at}</div>` : ""}</div><div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${x.stops.map(row)}</div>`)}
+      ${j.short ? html`<p class="mu" style="margin:10px 2px">Angeschrieben ist der Zug bis ${j.to}. Die Halte nach ${j.short} fehlen im Fahrplan.</p>` : ""}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
   async function chooseExit(i, fast = false, w = -1) { // fast: ohne Animation der Strecke; w: Zugteil (Flügelzug)
@@ -499,7 +509,7 @@ export function checkinView(preStation, opts = {}) {
           previous_id: ck.prev, traveled_on: localDate(j.stop.departure, ck.st.tz), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
         if (lineNo(j) && lineNo(j) !== row.train) row.details = { ...row.details, line: lineNo(j) }; // Linie («S7»), wenn die Zugnummer sie nicht enthält
         if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
-        const o2 = ck.wing?.j.ojp; if (o2?.j && o2.d && o2.j !== j.ojp?.j) row.details = { ...row.details, ojp2: { j: o2.j, d: o2.d } }; // Zugteil ab dem Trennbahnhof (Live-Daten)
+        const o2 = ck.wing?.j.ojp; if (o2?.j && o2.d && o2.j !== j.ojp?.j) row.details = { ...row.details, ojp2: { j: o2.j, d: o2.d, n: j.split.n } }; // Zug ab dem Trennbahnhof n (Live-Daten)
         if (ck.lookup === "ok" && realNo(j)) row.details = { ...row.details, fz: { evu: ck.evu, no: realNo(j), date: zurichDate(j.stop.departure) } }; // Wagenreihung später (Live-Seite)
         if (ck.wpos) row.details = { ...row.details, wpos: ck.wpos }; // gewählter Wagen (Position), auch ohne Wagennummer
         if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt

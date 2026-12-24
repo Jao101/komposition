@@ -2680,6 +2680,23 @@ await test("Ohne Netz eingecheckt: wird später auch zu Träwelling geschickt", 
   eq(got.length, 1, "bei Träwelling"); ok(log.posts.some((x) => x[0] === "trips-patch" && x[1].details?.trwl === 903), "Nummer gespeichert"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Zug hört im Fahrplan vor dem Ziel auf: Rest kommt dazu, sonst steht ein Hinweis", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.route(/api\.transitous/, (r) => jsonX(r, {}, 404));
+  const iso = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const z = (number, to, j, ...L) => ({ name: "IC" + number, category: "IC", number, operator: "SBB", to, ojp: { j, d: today }, stop: { departure: iso(L[0][1]), platform: "9", delay: 0, prognosis: {} },
+    passList: L.map(([name, m, x, y], i) => ({ station: { name, coordinate: { type: "WGS84", x, y } }, arrival: i ? iso(m) : null, departure: i < L.length - 1 ? iso(m) : null, delay: 0, platform: null })) });
+  const CH = ["Chur", 10, 46.8534, 9.529], ZH = (m) => ["Zürich HB", m, 47.3779, 8.5403];
+  log.ojp = (stop) => ({ stationboard: stop === "8503000" ? [z("3", "Chur", "J0", ZH(87), ["Chur", 160, 46.8534, 9.529]), z("3", "Basel SBB", "J2", ZH(91), ["Basel SBB", 145, 47.5476, 7.5897])]
+    : [z("3", "Basel SBB", "J1", CH, ZH(85)), z("8", "Romanshorn", "J3", CH, ZH(86))] });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q"); await page.fill("#q", "Chur"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j='1']"); await page.waitForSelector("text=Die Halte nach Zürich HB fehlen im Fahrplan"); await page.click("main .btn[data-back]");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j='0']"); await page.waitForSelector("[data-w='0']"); ok((await page.textContent("main")).includes("Weiter nach Basel SBB"), "Weiterlauf");
+  await page.click("[data-w='0']"); await page.waitForSelector("[data-send]"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  const [, row] = log.posts.find((q) => q[0] === "trips"); eq(row.stops.map((s) => s.n), ["Chur", "Zürich HB", "Basel SBB"]); eq(row.details.ojp2, { j: "J2", d: today, n: "Zürich HB" });
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Träwelling, Flügelzug: Zugteil nach Brig über den Trennbahnhof gefunden, keine eigene Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
   const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString();

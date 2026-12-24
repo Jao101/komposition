@@ -1,36 +1,53 @@
-// Flügelzüge (BLS): Zugteile, die unterwegs getrennt oder vereint werden. Im Fahrplan endet der erste Zug am Trennbahnhof,
-// danach ist jeder Teil ein eigener Zug. Darum stehen hier die Trennbahnhöfe und welche Linie dort als welche weiterfährt.
+// Züge, die im Fahrplan unterwegs aufhören, obwohl sie weiterfahren: Flügelzüge (Zugteile werden getrennt oder vereint) und
+// durchgehende Züge mit neuer Zugnummer (z. B. IC 3 Chur–Zürich–Basel). Man merkt es am Ziel: Es ist nicht der letzte Halt.
+// SPLIT: Trennbahnhöfe, an denen ein Zugteil unter anderer Linie weiterfährt; das lässt sich aus den Daten nicht ablesen.
 const SPLIT = [
   { id: "8507483", n: "Spiez", go: { RE1: ["RE1", "R11"], R11: ["RE1"] } },
   { id: "8508215", n: "Wolhusen", go: { RE7: ["RE7", "S7"], S7: ["RE7"], S6: ["S6"] } },
+  { id: "8509068", n: "Klosters Platz", go: { RE13: ["RE3", "RE1"], RE24: ["RE4", "RE2"], RE3: ["RE13"], RE1: ["RE13"], RE4: ["RE24"], RE2: ["RE24"] } }, // RhB
 ];
-const MAX = 10 * 6e4; // so lange steht der Zug höchstens am Trennbahnhof
+const MAX = 10 * 6e4, WAIT = 25 * 6e4; // so lange steht der Zug höchstens: am Trennbahnhof, sonst
 const lineOf = (j) => `${j?.category || ""}${j?.number || ""}`.replace(/\s/g, "").toUpperCase();
 const nameOf = (p) => p?.station?.name || "";
+const plain = (s) => String(s || "").replace(/\(.*?\)/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const alike = (a, b) => { const x = plain(a), y = plain(b); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
+const goals = (j) => String(j?.to || "").split("|").map((s) => s.trim()).filter(Boolean); // «Brig | Zweisimmen»
 
-/** Fährt der Zug über einen Trennbahnhof? { id, n, i (Stelle in der Halteliste), arr } oder null. */
+/**
+ * Fährt der Zug über einen Trennbahnhof, oder hört seine Halteliste vor dem angeschriebenen Ziel auf?
+ * { id (null = über den Namen suchen), n, i (Stelle in der Halteliste), arr } oder null.
+ */
 export function splitOf(j) {
   for (const s of SPLIT) {
     if (!s.go[lineOf(j)]) continue;
     const i = (j.passList || []).findIndex((p, k) => k > 0 && nameOf(p) === s.n), arr = i > 0 && j.passList[i].arrival;
     if (arr) return { id: s.id, n: s.n, i, arr };
   }
-  return null;
+  const i = (j.passList || []).length - 1, L = j.passList?.[i], n = nameOf(L), G = goals(j);
+  return i > 0 && n && L.arrival && G.length && !G.every((g) => alike(g, n)) ? { id: L.station.id || null, n, i, arr: L.arrival, open: true } : null;
 }
 
 /**
  * Zugteile ab dem Trennbahnhof: [{ to, j, passList }], passList = ganze Fahrt ab dem Einstieg.
  * board = Abfahrten am Trennbahnhof ab der Ankunft. Züge, die dorthin fahren, wo man herkommt, zählen nicht.
+ * Ohne Eintrag in SPLIT (split.open): gleiche Linie, oder ein Zug desselben Betreibers bis zum angeschriebenen Ziel (nur der erste).
  */
 export function wingsOf(j, split, board) {
-  const go = SPLIT.find((s) => s.id === split.id).go[lineOf(j)], own = j.passList.slice(0, split.i), here = j.passList[split.i];
+  const go = split.open ? null : SPLIT.find((s) => s.id === split.id).go[lineOf(j)], own = j.passList.slice(0, split.i), here = j.passList[split.i];
   const been = new Set(own.map(nameOf).filter(Boolean)), t0 = Date.parse(split.arr), out = [];
   for (const w of [...(board || [])].sort((a, b) => Date.parse(a.stop?.departure) - Date.parse(b.stop?.departure))) {
-    const wait = Date.parse(w.stop?.departure) - t0, rest = (w.passList || []).slice(1);
-    if (!(wait >= 0 && wait <= MAX) || !go.includes(lineOf(w)) || !rest.length || rest.some((p) => been.has(nameOf(p)))) continue;
+    const wait = Date.parse(w.stop?.departure) - t0, rest = (w.passList || []).slice(1); let isAim = false;
+    if (!(wait >= 0 && wait <= (go ? MAX : WAIT)) || !rest.length) continue;
+    if (go) { if (!go.includes(lineOf(w)) || rest.some((p) => been.has(nameOf(p)))) continue; } else {
+      const same = lineOf(w) === lineOf(j), end = nameOf(rest.at(-1)), aim = goals(j).some((g) => (same ? rest.some((p) => alike(g, nameOf(p))) : w.operator === j.operator && alike(g, end)));
+      // Zum Ziel darf eine Ringlinie Halte nochmals anfahren, aber nicht nur die (das wäre der Rückweg)
+      if (!(aim ? rest.some((p) => !been.has(nameOf(p))) : same && wait <= MAX && !rest.some((p) => been.has(nameOf(p))))) continue;
+      if (aim && out.some((o) => o.aim)) continue;
+      isAim = aim;
+    }
     const to = nameOf(rest.at(-1));
     if (out.some((o) => o.to === to)) continue;
-    out.push({ to, j: w, passList: [...own, { ...here, departure: w.stop.departure }, ...rest] });
+    out.push({ to, j: w, aim: isAim, passList: [...own, { ...here, departure: w.stop.departure }, ...rest] });
   }
   return out;
 }
@@ -68,5 +85,11 @@ export function partOfCars(cars, atSplit, wings, split) {
   return out;
 }
 
-/** Trennbahnhof einer gespeicherten Fahrt, die danach in einem Zugteil weiterfährt (details.ojp2): { n, c, ab } oder null. */
-export const splitStop = (t) => (t?.details?.ojp2 && (t.stops || []).slice(1, -1).find((s) => s.ab && SPLIT.some((x) => x.n === s.n))) || null;
+/**
+ * Halte { n, c, ab }, an denen der richtige Zug einer gespeicherten Fahrt sicher zu finden ist, falls er am Einstieg anders heisst:
+ * der Trennbahnhof (details.ojp2) und der letzte Halt vor dem Ausstieg (dort ist nur noch der eigene Zugteil unterwegs).
+ */
+export function sureStops(t) {
+  const M = (t?.stops || []).slice(1, -1).filter((s) => s.ab), o = t?.details?.ojp2;
+  return [...new Set([o && M.find((s) => (o.n ? s.n === o.n : SPLIT.some((x) => x.n === s.n))), M.at(-1)])].filter(Boolean);
+}
