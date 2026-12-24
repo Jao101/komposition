@@ -40,7 +40,13 @@
   doc.hidden = false; doc.visibilityState = "visible"; doc.querySelector = () => null; doc.querySelectorAll = () => []; doc.getElementById = () => null; doc.getElementsByTagName = () => []; doc.currentScript = { tagName: "SCRIPT", src: "https://jao101.github.io/komposition/vendor/supabase.js" }; g.document = doc;
   g.location = { href: "https://jao101.github.io/komposition/", origin: "https://jao101.github.io", pathname: "/komposition/", hostname: "jao101.github.io", protocol: "https:", host: "jao101.github.io", search: "", hash: "" };
   g.history = { state: null, replaceState() {}, pushState() {}, back() {}, go() {} };
-  g.navigator = { onLine: true, userAgent: "KompositionBeta", language: "de-CH" };
+  // Standort: Die App fragt das Recht ab und meldet jede Position mit __geo(id, …)
+  const geo = new Map(); let gn = 0;
+  const locate = (ok, err, o, watch) => { const id = ++gn; geo.set(id, { ok, err, watch }); H.geo(id, watch, Math.round(o?.timeout ?? 0), Math.round(o?.maximumAge ?? 0)); return id; };
+  const geoStop = (id) => { if (geo.delete(id)) H.geostop(id); };
+  g.__geo = (id, r) => { const x = geo.get(id); if (!x) return; if (!x.watch) geo.delete(id); r = JSON.parse(r); try { if (r.code) x.err?.(r); else x.ok(r); } catch (e) { console.error(e); } };
+  g.navigator = { onLine: true, userAgent: "KompositionBeta", language: "de-CH", vibrate: (p) => { H.emit("vibrate", JSON.stringify([].concat(p))); return true; },
+    geolocation: { getCurrentPosition: (ok, err, o) => { locate(ok, err, o, false); }, watchPosition: (ok, err, o) => locate(ok, err, o, true), clearWatch: geoStop } };
   g.__online = (on) => { if (navigator.onLine === on) return; navigator.onLine = on; dispatchEvent(new Event(on ? "online" : "offline")); };
   g.__hidden = (h) => { if (doc.hidden === h) return; doc.hidden = h; doc.visibilityState = h ? "hidden" : "visible"; doc.dispatchEvent(new Event("visibilitychange")); };
 

@@ -634,7 +634,8 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
   await page.fill(".sheet [name=date]", "2025-03-03");
   log.trips = log.trips.map((x) => (x.id === 60 ? { ...x, traveled_on: "2025-03-03", dep: "2025-03-03T08:10:00Z", arr: "2025-03-03T09:05:00Z", updated_at: new Date(Date.now() + 5000).toISOString() } : x)); // die Testdatenbank übernimmt Änderungen nicht selbst
   await page.click(".sheet form .btn:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet"));
-  await page.goBack(); await page.waitForFunction(() => location.hash === "#/umzug" && !document.querySelector(".mv-clash"));
+  // erst weiter, wenn die Umzugsseite wirklich da ist und die berichtigte Fahrt kennt (vorher ist noch die Fahrt-Seite zu sehen, auch ohne Hinweis)
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#/umzug" && !document.querySelector(".mv-clash") && (document.querySelector("#mv-form") || /Willkommen in Komposition/.test(document.querySelector("main")?.textContent || "")));
   await page.evaluate(() => { location.hash = "#/ich"; }); await page.waitForSelector(".p-head");
   // nochmals: alles schon da
   await page.evaluate(() => { location.hash = "#/umzug"; });
