@@ -67,3 +67,6 @@ export function partOfCars(cars, atSplit, wings, split) {
   if (out.size && open.length === 1 && !wings[open[0]].cars?.length) fill(() => open[0]);
   return out;
 }
+
+/** Trennbahnhof einer gespeicherten Fahrt, die danach in einem Zugteil weiterfährt (details.ojp2): { n, c, ab } oder null. */
+export const splitStop = (t) => (t?.details?.ojp2 && (t.stops || []).slice(1, -1).find((s) => s.ab && SPLIT.some((x) => x.n === s.n))) || null;

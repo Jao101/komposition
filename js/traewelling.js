@@ -1,5 +1,6 @@
 // Verbindung zu Träwelling (OAuth mit PKCE, ohne Geheimnis): Login bei Träwelling, Token liegt auf dem Gerät und im eigenen Konto (Tabelle trwl_link).
 // Damit: Check-ins gleichzeitig bei Träwelling, und der Umzug holt auch private Fahrten.
+import { splitStop } from "./lib/wings.js";
 import { sb } from "./api.js";
 import { S } from "./store.js";
 import { TRWL, departuresFor, legOnTrip, newDestination, statusUrl, trwlCheckinBody, manualTripBody, midStops, kmBetween, fetchStatuses, sameStation } from "./lib/trwl.js";
@@ -185,6 +186,17 @@ async function realTrains(t, from) {
 }
 
 /**
+ * Flügelzug: Die Tafel am Einstieg kennt nur einen Zugteil. Am Trennbahnhof steht jeder für sich, und seine Halte reichen
+ * zurück bis zum Einstieg. Darum dort alle Abfahrten zur gleichen Zeit nehmen; welche passt, entscheiden die Halte (legOnTrip).
+ */
+async function wingTrains(t, cache) {
+  const s = splitStop(t), at = s && (await stationFor(s, cache)), dep = s && Date.parse(s.ab);
+  if (!at) return [];
+  const L = (await api(`/station/${at.id}/departures?when=${encodeURIComponent(new Date(dep - 5 * 6e4).toISOString())}`))?.data || [];
+  return L.filter((d) => !d.cancelled && Math.abs(Date.parse(d.plannedWhen || d.when) - dep) <= 60e3).slice(0, 5).map((d) => ({ ...d, wing: true }));
+}
+
+/**
  * Eine gespeicherte Fahrt bei Träwelling einchecken: erst den echten Zug suchen, sonst dort eine eigene Fahrt anlegen.
  * @returns { ok: true, id, how: "zug" | "eigen", note } (note: warum es kein echter Zug wurde) oder { ok: false, why: "there" | "nostation" | "logout" | "error", msg }
  */
@@ -196,6 +208,7 @@ export async function pushTrip(t, cache, tries = 3) {
     const checkin = async (d, a, b, arrival) => (await api("/trains/checkin", { method: "POST", body: { ...trwlCheckinBody(t, d, a, b), arrival: arrival || new Date(t.arr).toISOString() } }))?.data?.status?.id || null;
     let D = [], note = "kein Zug zur Abfahrtszeit";
     try { D = await realTrains(t, from); } catch (e) { if (stop(e)) throw e; note = "Abfahrten: " + e.message; } // Abfahrten nicht verfügbar: eigene Fahrt
+    try { D = [...D, ...(await wingTrains(t, cache))]; } catch (e) { if (stop(e)) throw e; }
     for (const d of D) {
       try {
         let S = null;
@@ -204,7 +217,7 @@ export async function pushTrip(t, cache, tries = 3) {
         if (S?.length) {
           const leg = legOnTrip(S, t); note = "Halte oder Zeiten passen nicht";
           if (leg) return { ok: true, id: await checkin({ ...d, plannedWhen: leg.departure }, leg.from, leg.to, leg.arrival), how: "zug" };
-        } else if (D.length === 1 && (to = await stationFor(t.stops?.at(-1), cache))) return { ok: true, id: await checkin(d, from, to), how: "zug" }; // Halte nicht verfügbar
+        } else if (D.length === 1 && !d.wing && (to = await stationFor(t.stops?.at(-1), cache))) return { ok: true, id: await checkin(d, from, to), how: "zug" }; // Halte nicht verfügbar
       } catch (e) { if (stop(e)) throw e; note = "Einchecken: " + e.message; } // Ziel nicht auf dem Zug o. ä.: nächster Zug, sonst eigene Fahrt
     }
     to ||= await stationFor(t.stops?.at(-1), cache);
