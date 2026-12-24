@@ -1,7 +1,7 @@
 // Fahrt als Bild teilen (eigene Gestaltung, 1080 × 1350): Strecke, Linie, Kennzahlen, Fahrzeug
 import { fitLine, cardText } from "../lib/tripcard.js";
-import { pct } from "../lib/netz.js";
-import { dateDe, hm, num } from "../lib/format.js";
+import { netImage } from "../netzseite.js";
+import { dateDe, hm } from "../lib/format.js";
 import { toast } from "../ui.js";
 
 export const F = "Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
@@ -58,27 +58,22 @@ export async function shareTrip(t, line) {
 
 /** «Schweiz freifahren» als Bild: Bahnnetz, gefahrene Strecken, Prozent. st: Stand nur aus öffentlichen Fahrten. */
 export async function shareNet(st, name, uid) {
-  const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
+  const c = document.createElement("canvas"), D = netImage(st, name, uid); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d");
   x.fillStyle = "#2b3c60"; x.fillRect(0, 0, 1080, 1350);
   const text = (s, px, y, size, w, col) => { x.fillStyle = col; x.fillText(fitText(x, s, 1000 - px, size, w), px, y); };
-  text(name, 80, 120, 40, 600, "rgba(255,255,255,.75)");
-  text(pct(st.part, 1), 80, 290, 170, 800, "#fff");
-  text("vom Schweizer Bahnnetz gefahren", 80, 360, 48, 600, "#dfe7fb");
-  // Alle Linien gemeinsam einpassen, danach wieder in Stücke teilen
-  const P = fitLine(st.net.segs.flatMap((s) => s.line), { x: 60, y: 400, w: 960, h: 620, pad: 10 });
-  let at = 0; const L = st.net.segs.map((s) => P.slice(at, (at += s.line.length)));
+  text(D.head, 80, 120, 40, 600, "rgba(255,255,255,.75)");
+  text(D.pct, 80, 290, 170, 800, "#fff");
+  text(D.text, 80, 360, 48, 600, "#dfe7fb");
   x.lineJoin = x.lineCap = "round";
   for (const [done, w, col] of [[false, 2.5, "rgba(255,255,255,.32)"], [true, 14, "rgba(223,231,251,.2)"], [true, 6, "#dfe7fb"]]) {
     x.strokeStyle = col; x.lineWidth = w; x.beginPath();
-    L.forEach((l, i) => { if (st.done.has(i) === done) l.forEach(([a, b], j) => (j ? x.lineTo(a, b) : x.moveTo(a, b))); });
+    D.lines.forEach((l) => { if (l.done === done) l.p.forEach(([a, b], j) => (j ? x.lineTo(a, b) : x.moveTo(a, b))); });
     x.stroke();
   }
-  [["Gefahren", `${num(st.km)} km`], ["Bahnnetz", `${num(st.total)} km`], ["Kantone komplett", `${st.full} von ${st.cantons.length}`]].forEach(([k, v], i) => {
-    text(k, 80 + i * 300, 1100, 32, 500, "rgba(255,255,255,.6)"); text(v, 80 + i * 300, 1158, 48, 700, "#fff");
-  });
+  D.stats.forEach(([k, v], i) => { text(k, 80 + i * 300, 1100, 32, 500, "rgba(255,255,255,.6)"); text(v, 80 + i * 300, 1158, 48, 700, "#fff"); });
   x.fillStyle = "rgba(255,255,255,.7)"; x.font = `700 36px ${F}`; x.fillText("Komposition", 80, 1290);
-  x.font = `400 24px ${F}`; x.textAlign = "right"; x.fillText("Schienennetz: BAV", 1000, 1290);
+  x.font = `400 24px ${F}`; x.textAlign = "right"; x.fillText(D.foot, 1000, 1290);
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
-  return shareImage(blob, "komposition-schweiz-freifahren.png", { title: "Schweiz freifahren", text: `${name}: ${pct(st.part, 1)} vom Schweizer Bahnnetz gefahren\n${location.origin + location.pathname}#/netz/${uid}` });
+  return shareImage(blob, D.name, { title: D.title, text: D.share });
 }

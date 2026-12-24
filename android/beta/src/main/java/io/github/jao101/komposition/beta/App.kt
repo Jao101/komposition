@@ -124,6 +124,9 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
         h.startsWith("#/checkin") || h.startsWith("#/abfahrten") -> EincheckenSeite(Uri.decode(h.removePrefix("#/checkin").removePrefix("#/abfahrten").removePrefix("/")), h.startsWith("#/abf"), sh, band)
         h.startsWith("#/live/") -> h.removePrefix("#/live/").split("/").let { p -> LiveSeite(p[0].toIntOrNull() ?: 0, p.getOrElse(1) { "" }, sh) }
         h == "#/rangliste" -> RangSeite(sh, band)
+        h == "#/karte" || h == "#/karte/zuege" -> KarteSeite(h.endsWith("/zuege"), sh, band)
+        h.startsWith("#/netz") -> NetzSeite(h.removePrefix("#/netz").removePrefix("/"), sh, band)
+        h == "#/stoerungen" -> StoerungenSeite(sh, band)
         else -> KommtNoch(h, sh, band)
       }
     }
@@ -138,7 +141,7 @@ private class Punkt(val href: String, val label: String, val icon: String)
 private val PUNKTE = listOf(Punkt("#/", "Feed", "feed"), Punkt("#/karte", "Karte", "map"), Punkt("#/fahrzeuge", "Fahrzeuge", "train"), Punkt("#/ich", "Ich", "user"))
 @Composable
 private fun Menu(h: String, live: JSONObject?, weg: Weg) = Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp)) {
-  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (base == "#/rangliste") 0 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
+  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (base == "#/rangliste") 0 else if (h.startsWith("#/karte") || h.startsWith("#/netz")) 1 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
   BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().schatten(30.dp, 32.dp, 8.dp, .14f).clip(RoundedCornerShape(32.dp)).background(F.pill).padding(5.dp)) {
     val w = maxWidth / 4; val x by animateDpAsState(w * on, if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
     if (!fabOn) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))
@@ -159,17 +162,19 @@ private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifie
   T("›", size = 20, color = F.tx.copy(.7f))
 } }
 
-/** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel */
+/** Platz für den Inhalt einer Seite, zwischen Kopfzeile und Menü */
+val LocalPlatz = staticCompositionLocalOf { 600.dp }
+/** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel; eng: Inhalt geht bis knapp über das Menü (Karte) */
 @Composable
-fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, eng: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
   val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0
-  Box(Modifier.fillMaxSize()) {
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back) 66.dp else 61.dp
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + (if (band) 76.dp else 0.dp) + if (foot != null) fh + 22.dp else 0.dp)) {
+  BoxWithConstraints(Modifier.fillMaxSize()) { val ganz = maxHeight
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back) 66.dp else 61.dp; val low = nav + (if (eng) 82.dp else 100.dp) + if (band) 76.dp else 0.dp
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = low + if (foot != null) fh + 22.dp else 0.dp)) {
       val n = sh.optInt("pending")
       if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
       if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
-      Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp), content = content)
+      Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
     }
     if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }
     Row(Modifier.fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -190,8 +195,7 @@ private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp
 /** Seiten, die es in der Beta noch nicht gibt: sagen, was kommt, und zur heutigen App führen */
 @Composable
 private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) {
-  val (t, what) = when { h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
-    h.startsWith("#/fahrzeug") || h.startsWith("#/album") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h == "#/reise" -> "Reise planen" to "Etappe 7"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
+  val (t, what) = when { h.startsWith("#/fahrzeug") || h.startsWith("#/album") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h == "#/reise" -> "Reise planen" to "Etappe 7"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
   val go = heutigeApp(); val kern = LocalKern.current; var sure by remember { mutableStateOf(false) }
   Seite(t, sh, band, back = h !in Weg.TABS) {
     Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {

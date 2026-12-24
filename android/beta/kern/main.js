@@ -10,6 +10,7 @@ import { feedPage, livePart, rankPage, feedActions } from "./feed.js";
 import { tripPage, editPage, fleetPage, ticketPage, tripActions } from "./fahrt.js";
 import { checkinPage, passPage, checkinActions } from "./einchecken.js";
 import { livePage, liveNow, feedTop, liveActions, startNotify } from "./live.js";
+import { mapPage, mapLines, mapPins, mapTrains, netPage, netLines, netPart, sxSeite, mapActions } from "./karte.js";
 import { startLocShare } from "../../../js/locshare.js";
 import { startExitWatch } from "../../../js/checkout.js";
 import { shell, avatars } from "./shell.js";
@@ -76,13 +77,13 @@ const api = {
   async refresh() { await load(); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
   async answer(a) { answer(a); return {}; },
-  ...feedActions, ...tripActions, ...checkinActions, ...liveActions,
+  ...feedActions, ...tripActions, ...checkinActions, ...liveActions, ...mapActions,
 };
 globalThis.__call = (id, name, args) => {
   Promise.resolve().then(() => api[name](JSON.parse(args || "{}"))).then((r) => __host.emit("reply", JSON.stringify({ id, r: r ?? {} })), (e) => { console.error(e); __host.emit("reply", JSON.stringify({ id, r: say(e), failed: true })); });
 };
 // ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
-const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage, fahrtlive: livePage, jetzt: liveNow, oben: feedTop };
+const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage, fahrtlive: livePage, jetzt: liveNow, oben: feedTop, karte: mapPage, kartelinien: mapLines, kartepunkte: mapPins, zuege: mapTrains, netz: netPage, netzlinien: netLines, netzstueck: netPart, stoerungen: sxSeite };
 globalThis.__view = (name, args) => {
   if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? shell() : {}) });
   if (name === "avatars") return JSON.stringify(avatars());

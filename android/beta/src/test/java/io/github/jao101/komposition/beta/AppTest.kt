@@ -58,7 +58,7 @@ class AppTest {
     c.waitUntilAtLeastOneExists(hasContentDescription("Gefällt mir, 2"), 8_000); c.waitUntil(8_000) { s.log.any { it.startsWith("POST /rest/v1/likes") && it.contains("\"trip_id\":3") } }
     c.onNodeWithContentDescription("Gefällt mir, 2").performClick(); c.waitUntil(8_000) { s.log.any { it.startsWith("DELETE /rest/v1/likes") && it.contains("trip_id=eq.3") } } }
   @Test fun rangliste() { s.fill(); start(); see("Oberdeck!"); tap("Rangliste"); see("30 Tage"); see("1."); shot("rang") }
-  @Test fun menuUndKommtNoch() { s.fill(); start(); see("Oberdeck!"); tap("Karte"); see("Kommt noch"); see("Meilen"); shot("karte"); tap("Ich"); see("Angemeldet als"); shot("ich")
+  @Test fun menuUndKommtNoch() { s.fill(); start(); see("Oberdeck!"); tap("Fahrzeuge"); see("Kommt noch"); see("Meilen"); shot("kommt"); tap("Ich"); see("Angemeldet als"); shot("ich")
     c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); c.onNodeWithContentDescription("Zurück").performClick(); see("Angemeldet als") }
   @Test fun abmelden() { s.fill(false); start(); see("Oberdeck!"); tap("Ich"); see("Angemeldet als"); tap("Abmelden"); see("In der Beta abmelden?"); tap("Ja, abmelden"); see("Jede Fahrt festhalten.")
     assertTrue(s.log.any { it.startsWith("POST /auth/v1/logout scope=local") }) }
@@ -115,6 +115,27 @@ class AppTest {
   @Test fun billettErfassen() { tafel(); runBlocking { kern.call("passSave", JSONObject("""{"f":{"name":"Testpass","price":"40","currency":"CHF","area":"all","from":"2020-01-01","to":"2099-01-01","class":"2. Klasse","days":""}}""")) }; tap("Winterthur"); see("Wo steigst du aus?"); tap("Meilen"); see("Testpass"); tap("Neues Billett erfassen"); see("Gültig von"); shot("ck-billett"); type("Name", "Tageskarte"); type("Preis", "50"); tap("Speichern"); logged("POST /rest/v1/passes", "Tageskarte"); gone("Gültig von"); tap("Einchecken"); logged("POST /rest/v1/trips", "Tageskarte") }
   @Test fun fahrtErkennen() { fahrend = true; tafel(); see("Du fährst wohl mit"); shot("ck-erkennen"); tap("Rapperswil SG → Rüti ZH"); see("Wo bist du eingestiegen?"); see("Schmerikon"); shot("ck-einstieg"); c.onAllNodes(hasText("Rapperswil SG") and hasClickAction()).onFirst().performClick(); see("Wo steigst du aus?"); see("Rüti ZH") }
   @Test fun fahrtNichtErkannt() { s.fill(false); start(at = "#/checkin"); see("Winterthur"); fahrend = true; s.leer = true; tap("Fahrt erkennen"); see("Keine Fahrt erkannt"); c.onNodeWithContentDescription("Schliessen").performClick(); gone("Keine Fahrt erkannt") }
+
+  // ---- Karte, Züge, Bahnnetz, Störungen ----
+  private fun karteAuf(at: String = "#/karte", dark: Boolean = false, live: Boolean = true) { s.fill(live).karte(); start(at = at, dark = dark) }
+  private fun warte(d: String) = c.waitUntilAtLeastOneExists(hasContentDescription(d, substring = true), 8_000)
+  private fun tapOn(d: String) = c.onNodeWithContentDescription(d, substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+  @Test fun karte() { karteAuf(); see("Schweiz freifahren"); see("Fahrten · "); warte("Dilan unterwegs"); Thread.sleep(1500); daten("daten-ka"); shot("ka-meine"); tapOn("Legende"); see("je grösser, desto öfter"); shot("ka-legende"); tapOn("Legende"); gone("je grösser")
+    tap("Alle"); see("Bahnhöfe"); Thread.sleep(600); shot("ka-alle"); tap("Unterwegs (2)"); see("2 Fahrten gerade unterwegs"); warte("Standort von Mia"); Thread.sleep(2500); shot("ka-live"); tapOn("Mia unterwegs"); see("Fahrt öffnen"); see("Bern → Zürich HB"); Thread.sleep(500); shot("ka-info")
+    c.onNodeWithContentDescription("Infokarte schliessen").performClick(); gone("Fahrt öffnen"); tapOn("Standort von Mia"); see("±80 m"); tap("Fahrt öffnen"); see("Kommentare"); c.onNodeWithContentDescription("Zurück").performClick(); see("2 Fahrten gerade unterwegs") }
+  @Test fun karteDunkel() { karteAuf(dark = true); see("Schweiz freifahren"); warte("Dilan unterwegs"); Thread.sleep(1500); shot("ka-meine-dunkel") }
+  @Test fun karteLeer() { start(at = "#/karte"); see("Noch keine Fahrten."); tap("Unterwegs"); see("Gerade ist niemand unterwegs."); tap("Züge"); see("konnten nicht geladen werden") }
+  @Test fun karteAufMich() { karteAuf(live = false); see("Schweiz freifahren"); tap("Auf mich"); Thread.sleep(800); shot("ka-mich"); code = 1; tap("Auf mich"); see("Standort nicht gefunden"); tap("Alles zeigen") }
+  @Test fun karteZuege() { karteAuf("#/karte/zuege"); see("2 Züge unterwegs"); see("Fernverkehr"); gone("ohne Echtzeit"); Thread.sleep(500); shot("ka-zuege"); val v = JSONObject(view("zuege", """{"z":12,"box":[45.8,5.9,47.9,10.6],"sel":1}""")); assertEquals(12, v.getJSONArray("t").length()); assertEquals("IC3", v.getJSONArray("t").getString(5)); assertEquals("+7 Min.", v.getJSONObject("sel").getString("late"))
+    // IC antippen: Ort auf dem Bild ausrechnen wie die Karte
+    val m = c.onNodeWithContentDescription("Karte"); val q = m.fetchSemanticsNode().size; val a = Ausschnitt().apply { size = q; d = c.density.density; fit(doubleArrayOf(weltX(5.95), weltY(45.8), weltX(10.5), weltY(47.82)), 0) }
+    m.performTouchInput { val t = JSONObject(view("zuege", """{"z":7,"box":[45.8,5.9,47.9,10.6],"sel":0}""")).getJSONArray("t"); click(androidx.compose.ui.geometry.Offset(a.sx(weltX(t.getInt(2) / 1e5)), a.sy(weltY(t.getInt(1) / 1e5)))) }; see("Mitte → Chur"); see("Zug 1"); see("Ziel: Chur an"); Thread.sleep(500); shot("ka-zug")
+    tap("Verspätet"); see("1 von 2 Züge"); tap("Regional"); see("1 von 2"); gone("Mitte → Chur") }
+  @Test fun netzKarte() { karteAuf("#/netz", live = false); see("vom Schweizer Bahnnetz"); see("Nächstes Ziel"); Thread.sleep(800); shot("nz-oben"); assertTrue(JSONObject(view("netz")).getJSONObject("st").getDouble("part") > 0); tap("Zürich"); see("Ganze Schweiz"); c.onNodeWithText("Kantone").performScrollTo(); shot("nz-kanton"); tap("Ganze Schweiz"); gone("Ganze Schweiz")
+    val d = runBlocking { kern.call("netShare") }; assertTrue(d.getString("share").contains("vom Schweizer Bahnnetz gefahren")); if (bilder.isNotEmpty()) File(bilder, "nz-teilen.png").outputStream().use { netzBild(ctx, d).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+  @Test fun netzFremd() { karteAuf("#/netz/$TIM", live = false); see("Schweiz freifahren: Tim"); see("Kantone"); c.onNodeWithText("Als Bild teilen").assertDoesNotExist() }
+  @Test fun stoerungen() { karteAuf("#/stoerungen"); see("Meine (1)"); see("Geplant (3)"); see("Einschränkung Rapperswil"); daten("daten-ka"); shot("sx-meine"); tap("Details"); see("Ersatzbusse"); see("Mehr beim Betreiber"); tap("Geplant (3)"); see("Baustelle Brig"); see("Lifte ausser Betrieb"); shot("sx-geplant"); tap("Lifte ausser Betrieb"); see("Lift in Brig")
+    type("Bahnhof, Linie oder Betreiber", "s15"); gone("Baustelle Brig"); see("Einschränkung Rapperswil"); type("Bahnhof, Linie oder Betreiber", "xyz"); see("Keine Störungen gefunden.") }
 
   // ---- Live ----
   private fun live(at: String = "#/live/9", dark: Boolean = false, anschluss: Boolean = true, ausfall: Boolean = false, halt: Boolean = false) { s.live(anschluss, ausfall, halt); start(at = at, dark = dark); see("Ziel Zürich HB") }

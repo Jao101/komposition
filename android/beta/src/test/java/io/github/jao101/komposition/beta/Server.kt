@@ -91,7 +91,26 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   @Volatile var leer = false
   private fun unterwegs() = if (leer) JSONArray() else JSONArray().put(JSONObject().put("trips", JSONArray().put(JSONObject().put("tripId", "t15").put("routeShortName", "S15"))).put("mode", "METRO").put("from", halt("Rapperswil SG", 3110, -6)).put("to", halt("Rüti ZH", 3111, 6)).put("departure", iso(-6)).put("arrival", iso(6)).put("scheduledDeparture", iso(-6)).put("scheduledArrival", iso(6)).put("realTime", true).put("polyline", poly(47.2249, 8.8067, 47.2249, 8.8267)))
   private fun ganzeFahrt() = JSONObject().put("legs", JSONArray().put(JSONObject().put("from", halt("Schmerikon", 3112, -20)).put("intermediateStops", JSONArray().put(halt("Rapperswil SG", 3110, -6))).put("to", halt("Rüti ZH", 3111, 6))))
-  fun daten() = JSONObject().put("orte", orte).put("fahrplan", fahrplan).put("formation", formation).put("echt", echt).put("hb", hb).put("hbOrt", hbOrt).put("now", now).put("trips", trips).put("likes", likes).put("comments", comments).put("follows", follows).put("kachel", java.util.Base64.getEncoder().encodeToString(kachel))
+  // ---- Karte: Züge (erfundener Fahrplan), Verspätungen, Störungen, geteilter Standort ----
+  @Volatile var zuege: String? = null; @Volatile var spaet: String? = null; @Volatile var standorte = JSONArray()
+  private val heute = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Europe/Zurich"))
+  /** Seelinie Stäfa – Küsnacht aus dem Bahnnetz (data/netz.json) */
+  private fun see(): JSONArray { val a = listOf("Männedorf|Stäfa", "Uetikon|Männedorf", "Meilen|Uetikon", "Feldmeilen Wendeanlage|Meilen", "Herrliberg-Feldmeilen|Feldmeilen Wendeanlage", "Winkel am Zürichsee|Herrliberg-Feldmeilen", "Erlenbach ZH|Winkel am Zürichsee", "Küsnacht ZH|Erlenbach ZH")
+    val s = JSONObject(java.io.File("../../data/netz.json").readText()).getJSONArray("s"); val by = (0 until s.length()).map { s.getJSONArray(it) }.associateBy { it.getString(2) + "|" + it.getString(3) }; val out = JSONArray()
+    a.forEach { k -> val t = by.getValue(k).getString(4); val p = ArrayList<JSONArray>(); var i = 0; val v = IntArray(2); while (i < t.length) { for (n in 0..1) { var r = 0; var sh = 0; do { val c = t[i++].code - 63; r = r or ((c and 31) shl sh); sh += 5 } while (c >= 32); v[n] += if (r and 1 == 1) (r shr 1).inv() else r shr 1 }; p += JSONArray(listOf(v[0] / 1e5, v[1] / 1e5)) }; p.reversed().forEach { out.put(it) } }; return out }
+  /** Drei Züge ab Mitte: IC nach Chur (7 Min. zu spät), S-Bahn, einer fällt aus */
+  fun karte() = apply { find(8)?.put("stops", JSONArray(listOf(stop("Bern", 46.949, 7.439, -20), stop("Olten", 47.352, 7.908, 6), stop("Zürich HB", 47.378, 8.540, 36))))
+    find(6)!!.put("route", see()); val m = heute.hour * 60 + heute.minute; val mitten = if (m < 60) m + 1440 else m; val tag = if (m < 60) heute.toLocalDate().minusDays(1) else heute.toLocalDate()
+    fun z(id: String, nr: String, line: String, cat: Int, to: Int, ziel: String, vor: Int, dauer: Int) = """["$id","$nr","$line",$cat,0,"$ziel",1,${mitten - vor},[0,$to,$dauer,0],"t$nr"]"""
+    zuege = """{"v":"1","days":["$tag"],"ops":["SBB"],"cats":["IC","S"],"stops":[["Mitte",46.81,8.225],["Bern",46.949,7.439],["Chur",46.853,9.529]],"geo":{},"trips":[${z("sj:1", "1", "3", 0, 2, "Chur", 20, 60)},${z("sj:2", "2", "7", 1, 1, "Bern", 10, 40)},${z("sj:3", "3", "8", 1, 1, "Bern", 10, 40)}]}"""
+    val d = tag.toString().replace("-", ""); spaet = """{"at":1,"v":"1","t":[["$d","sj:1","t1",0,[1,420]],["$d","sj:3","t3",1,[]]]}"""
+    standorte = JSONArray().put(JSONObject().put("user_id", MIA).put("trip_id", 8).put("lat", 47.17).put("lon", 7.9).put("acc", 80).put("updated_at", iso(0))) }
+  /** Geplante Störungen im Format der stündlichen Datei */
+  val geplant by lazy { fun p(id: String, t: String, h: String, lift: Boolean) = JSONObject().put("id", id).put("title", t).put("planned", true).put("resolved", false).put("lift", lift).put("operator", "SBB").put("causeText", if (lift) "" else "Bauarbeiten").put("consequence", if (lift) "" else "Ersatzbusse zwischen Rapperswil und Uster.").put("lines", JSONArray(if (lift) emptyList<String>() else if (id == "a") listOf("S5", "S15") else listOf("RE1"))).put("journeys", JSONArray()).put("from", now - 3_600_000L).put("to", now + 7_200_000L).put("link", if (lift) "" else "https://www.sbb.ch/x")
+      .put("stops", JSONArray(listOf(JSONObject().put("n", h).put("u", "")))).put("periods", JSONArray(listOf(JSONArray(listOf(now - 3_600_000L, now + 7_200_000L)))))
+    JSONObject().put("list", JSONArray(listOf(p("a", "Einschränkung Rapperswil – Uster", "Rapperswil", false), p("b", "Baustelle Brig", "Brig", false), p("c", "Lift in Brig", "Brig", true)))) }
+
+  fun daten() = JSONObject().put("zuege", zuege).put("spaet", spaet).put("standorte", standorte).put("geplant", geplant).put("orte", orte).put("fahrplan", fahrplan).put("formation", formation).put("echt", echt).put("hb", hb).put("hbOrt", hbOrt).put("now", now).put("trips", trips).put("likes", likes).put("comments", comments).put("follows", follows).put("kachel", java.util.Base64.getEncoder().encodeToString(kachel))
 
   val session get() = JSONObject().put("access_token", token()).put("refresh_token", "r").put("token_type", "bearer").put("expires_in", 3600).put("expires_at", 4102444800).put("user", JSONObject("""{"id":"$ME","aud":"authenticated","role":"authenticated","email":"test@example.invalid","app_metadata":{},"user_metadata":{},"created_at":"2026-01-01T00:00:00Z"}"""))
   private fun token(): String {
@@ -113,6 +132,10 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (r.url.host == "api.transitous.org" && p.endsWith("/map/trips")) return json(unterwegs())
     if (r.url.host == "api.transitous.org" && p.endsWith("/v5/trip")) return json(ganzeFahrt())
     if (p == "/functions/v1/formation") return json(formation)
+    if (p.endsWith("/trains-data/trains.json")) return zuege?.let { json(it) } ?: json("", 404)
+    if (p.endsWith("/sx-data/sx-planned.json")) return json(geplant)
+    if (p.endsWith("/siri_sx-unplanned-latest-prod.xml")) return json("""<?xml version="1.0"?><Siri xmlns="http://www.siri.org.uk/siri"></Siri>""")
+    if (p == "/functions/v1/trains") return spaet?.let { json(it) } ?: json("""{"error":"x"}""", 503)
     if (!r.url.host.endsWith("supabase.co")) return json("{}", 404)
     if (m != "GET") log += "$m $p ${r.url.encodedQuery ?: ""} $body"
     return when {
@@ -137,6 +160,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       p == "/rest/v1/follows" -> json(follows)
       p == "/rest/v1/profiles" -> json("[]")
       p == "/rest/v1/plans" -> json(plans)
+      p == "/rest/v1/live_positions" -> json(standorte)
       p.startsWith("/rest/v1/") -> json("[]")
       else -> json("""{"error":"x"}""", 502)
     }
