@@ -78,6 +78,7 @@ export function settingsView() {
       <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
 
     <h2 class="sec">Über</h2>
+    <div class="card" id="appver" hidden></div>
     <button class="card tap set-tour" data-tour><span class="grow"><b>Einführung ansehen</b><span class="mu" style="display:block">Was Komposition alles kann</span></span><span class="chev">›</span></button>
     <div class="card"><p class="mu" style="margin:0">Komposition ist freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
       <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Landesgrenze: swisstopo. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). Bahnhöfe und Kürzel: DiDok über data.sbb.ch. «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo.</p></div></div>`;
@@ -89,7 +90,8 @@ export function settingsView() {
       const pushBody = async () => {
         const box = main.querySelector("#pushbody"); if (!box) return;
         if (window.KompApp) {
-          const { nativeState } = await import("../native.js"), on = nativeState().notify;
+          const { nativeState, newerApp } = await import("../native.js"), on = nativeState().notify, v = main.querySelector("#appver");
+          newerApp().then((n) => { if (!nativeState().name) return; v.hidden = false; v.innerHTML = String(html`<b>App-Version ${nativeState().name}</b><p class="mu" style="margin:4px 0 0">${n ? `Version ${n.name} ist da.` : "Das ist die neuste Version."}</p>${n ? html`<button class="btn" data-appupdate style="margin-top:8px">Aktualisieren</button>` : ""}`); });
           box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? html`<button class="btn s sm" data-apptest>Test anzeigen</button>` : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
           return;
         }
@@ -139,6 +141,7 @@ export function settingsView() {
         }
         else if (d.delacc !== undefined) deleteAccount();
         else if (d.appnotify !== undefined) (await import("../native.js")).askNotify();
+        else if (d.appupdate !== undefined) (await import("../native.js")).updateApp();
         else if (d.apptest !== undefined) { (await import("../native.js")).testRide(); toast("Test läuft 5 Minuten"); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }

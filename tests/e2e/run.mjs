@@ -2407,6 +2407,13 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   // Test: erfundene Fahrt nur an die App, nichts zum Server
   const p0 = log.posts.length; await page.click("[data-apptest]"); await page.waitForSelector("text=Test läuft 5 Minuten");
   const d = await page.evaluate(() => got.findLast((m) => m.t === "trips").list); eq([d.length, d[0].l, d[0].b, d[0].s.length, d[0].k], [1, "Test", "Olten", 4, ""]); ok(d[0].dep < Date.now() && d[0].arr > Date.now()); eq(log.posts.length, p0);
+  // Neue App-Datei: alte Apps (v 2) bleiben still, neuere bekommen den Hinweis beim Öffnen und den Knopf in den Einstellungen
+  ok(!(await page.isVisible("#appver")));
+  await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
+  const p2 = await ctx.newPage(); await p2.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
+  await p2.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: true, v: 5, name: "2.3" }) })); } }; });
+  await p2.goto(BASE + "#/einstellungen"); await p2.click("text=App-Version 9.1 ist da >> button"); eq(await p2.evaluate(() => got.filter((m) => m.t === "update").length), 1);
+  await p2.waitForSelector("text=App-Version 2.3"); await p2.click("[data-appupdate]"); await p2.waitForFunction(() => got.filter((m) => m.t === "update").length === 2); await p2.close();
   eq(log.errors, []); await ctx.close();
 });
 

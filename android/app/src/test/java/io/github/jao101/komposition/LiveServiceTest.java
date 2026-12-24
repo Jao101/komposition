@@ -56,5 +56,10 @@ public class LiveServiceTest {
     assertTrue(shadowOf(c.get()).isStoppedBySelf()); c.destroy();
   }
 
+  @Test public void updateNurEchteDatei() throws Exception {
+    java.io.File f = new java.io.File(app.getCacheDir(), "x.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("keine App".getBytes()); }
+    assertFalse(Updater.valid(app, f)); assertFalse(Updater.valid(app, new java.io.File("fehlt")));
+  }
+
   @Test public void fenster() { assertNotNull(Robolectric.buildActivity(MainActivity.class).setup().get()); }
 }

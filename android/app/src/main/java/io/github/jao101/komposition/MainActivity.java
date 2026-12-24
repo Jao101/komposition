@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
   private void message(JSONObject m) throws JSONException {
     switch (m.optString("t")) {
       case "hello": state(); break;
+      case "update": Updater.start(this); break;
       case "trips": {
         String l = m.getJSONArray("list").toString(); LiveService.save(this, l);
         if (l.length() > 2 && !asked) { asked = true; if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); }
@@ -135,7 +136,7 @@ public class MainActivity extends Activity {
       default:
     }
   }
-  private void state() { if (reply != null) reply.postMessage("{\"v\":2,\"notify\":" + NotificationManagerCompat.from(this).areNotificationsEnabled() + "}"); }
+  private void state() { if (reply != null) reply.postMessage("{\"v\":" + Updater.code(this) + ",\"name\":\"" + Updater.name(this) + "\",\"notify\":" + NotificationManagerCompat.from(this).areNotificationsEnabled() + "}"); }
   private void bar(int c) { bar.setBackgroundColor(c); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightStatusBars(Color.luminance(c) > .5f); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightNavigationBars(Color.luminance(getColor(R.color.bg)) > .5f); }
 
   private static String safe(String n) { n = n.replaceAll("[^A-Za-z0-9äöüÄÖÜ._-]", "_"); return n.isEmpty() || n.startsWith(".") ? "datei" : n; }
@@ -163,7 +164,7 @@ public class MainActivity extends Activity {
   @Override protected void onActivityResult(int code, int res, Intent d) { if (code == FILE && picking != null) { picking.onReceiveValue(res == RESULT_OK && d != null && d.getData() != null ? new Uri[] { d.getData() } : null); picking = null; } }
   @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
-  @Override protected void onResume() { super.onResume(); web.onResume(); state(); LiveService.kick(this); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); state(); Updater.resume(this); LiveService.kick(this); }
   @Override protected void onPause() { web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 }
