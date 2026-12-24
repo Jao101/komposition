@@ -8,6 +8,7 @@ test("Server-Kopien von js/lib sind gleich wie das Original", () => {
   assert.equal(readFileSync("supabase/functions/route/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "ojp.js");
   assert.equal(readFileSync("supabase/functions/live-push/ojp.js", "utf8"), readFileSync("supabase/functions/timetable/ojp.js", "utf8"), "live-push/ojp.js");
   assert.equal(readFileSync("supabase/functions/live-push/connections.js", "utf8"), readFileSync("js/lib/connections.js", "utf8"), "live-push/connections.js");
+  assert.equal(readFileSync("supabase/functions/live-push/joinlive.js", "utf8"), readFileSync("js/lib/joinlive.js", "utf8"), "live-push/joinlive.js");
   assert.equal(readFileSync("supabase/functions/disruptions/sx.js", "utf8"), readFileSync("js/lib/sx.js", "utf8"), "disruptions/sx.js");
 });
 

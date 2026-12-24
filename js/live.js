@@ -1,5 +1,5 @@
 import { searchStations, stationboard, trTrip, ojpLive, sb } from "./api.js";
-import { joinLive } from "./lib/wings.js";
+import { joinLive } from "./lib/joinlive.js";
 import { infoOf } from "./lib/modes.js";
 import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
 import { liveProgress } from "./lib/liveprog.js";

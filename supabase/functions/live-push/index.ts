@@ -13,6 +13,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf } from './watch.js';
 import { nextTrip } from './connections.js';
+import { joinLive } from './joinlive.js';
 
 const MIN = 60_000;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
@@ -44,15 +45,20 @@ Deno.serve(async () => {
   let checked = 0, sent = 0, saved = 0;
   // OJP-Live pro Fahrt, höchstens einmal pro Lauf
   const cache = new Map<number, ReturnType<typeof parseTripLive>>();
-  const liveOf = async (t: { id: number; details?: { ojp?: { j?: string; d?: string } } }) => {
+  type Ref = { j?: string; d?: string };
+  const journey = async (oj?: Ref) => {
+    if (!oj?.j || !oj?.d) return null;
+    try {
+      const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripLiveXML(oj.j, oj.d), signal: AbortSignal.timeout(8000) });
+      if (r.ok) return parseTripLive(await r.text());
+    } catch { /* nächstes Mal */ }
+    return null;
+  };
+  const liveOf = async (t: { id: number; details?: { ojp?: Ref; ojp2?: Ref } }) => {
     if (cache.has(t.id)) return cache.get(t.id);
-    const oj = t.details?.ojp; let live = null;
-    if (oj?.j && oj?.d) {
-      try {
-        const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripLiveXML(oj.j, oj.d), signal: AbortSignal.timeout(8000) });
-        if (r.ok) live = parseTripLive(await r.text());
-      } catch { /* nächstes Mal */ }
-    }
+    const o2 = t.details?.ojp2, [a, b] = await Promise.all([journey(t.details?.ojp), journey(o2)]);
+    // Weiterlauf ab dem Trennbahnhof (ojp2) anhängen. Fehlt er nur diesmal, auslassen: sonst ginge der Zustand am Ziel verloren und Meldungen kämen doppelt.
+    const live = o2?.j && !b?.calls?.length && prevOf.get(t.id)?.hasB ? null : joinLive(a, b);
     cache.set(t.id, live); return live;
   };
   // Umsteigezeiten und Fusswege aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
