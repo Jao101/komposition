@@ -60,11 +60,13 @@ test("Live-Mitteilung: vor Abfahrt, unterwegs, angekommen", () => {
   const tr = { ...trip, category: "S", train: "7" };
   assert.equal(tickerOf(tr, live(0), T - 20 * 6e4), null);
   const b = tickerOf(tr, live(0), T - 5 * 6e4);
-  assert.match(b.title, /^Abfahrt \d\d:\d\d, Gleis 1$/); assert.match(b.body, /^S7 ab Rapperswil, Ankunft in Zürich HB um \d\d:\d\d$/); assert.equal(b.pic.i, 0);
+  assert.match(b.title, /^Abfahrt in 5 Min\., Gleis 1$/); assert.match(b.body, /^S7 ab Rapperswil um \d\d:\d\d, Ankunft in Zürich HB um \d\d:\d\d$/); assert.equal(b.pic.i, 0);
   const r = tickerOf(tr, live(4), T + 10 * 6e4);
-  assert.match(r.title, /^Meilen \d\d:\d\d \(\+4\), Gleis 1$/); assert.match(r.body, /^Ankunft in Zürich HB um \d\d:\d\d \(\+4\)$/);
-  assert.deepEqual(r.tile, ["Gleis", "1"]); assert.deepEqual([r.pic.l, r.pic.k, r.pic.n, r.pic.i, r.pic.d], ["S7", "s", 3, 1, 4]);
-  assert.match(tickerOf(tr, live(4), T + 25 * 6e4).title, /^Zürich HB \d\d:\d\d \(\+4\), Gleis 1$/);
+  assert.match(r.title, /^Noch 24 Min\. bis Zürich HB$/); assert.match(r.body, /^Nächster Halt Meilen um \d\d:\d\d \(\+4\)$/);
+  assert.equal(r.tile[0], "Ankunft"); assert.ok(r.pic.f > 0 && r.pic.f < 1);
+  const r1 = tickerOf(tr, live(4), T + 11 * 6e4); assert.notEqual(r1.key, r.key); assert.match(r1.title, /^Noch 23 Min/); assert.ok(r1.pic.f > r.pic.f, "Punkt wandert"); assert.deepEqual([r.pic.l, r.pic.k, r.pic.n, r.pic.i, r.pic.d], ["S7", "s", 3, 1, 4]);
+  const z = tickerOf(tr, live(4), T + 25 * 6e4); assert.equal(z.title, "Noch 9 Min. bis Zürich HB"); assert.match(z.body, /^Nächster Halt, Ankunft um \d\d:\d\d \(\+4\), Gleis 1$/); assert.deepEqual(z.tile, ["Gleis", "1"]);
+  assert.equal(tickerOf(tr, live(4), T + 33.99 * 6e4).title, "Noch 1 Min. bis Zürich HB");
   const e = tickerOf(tr, live(4), T + 36 * 6e4); assert.equal(e.title, "Angekommen in Zürich HB"); assert.match(e.body, /^Um \d\d:\d\d, 4 Minuten später als geplant$/); assert.equal(e.pic.i, 3);
   // Ein Halt fällt aus: er fehlt im Bild, die Nachricht passt sicher in die Grenze von Web Push (4 KB)
   const g = live(0); g.calls[1].notServiced = true; const q = tickerOf({ ...tr, id: 5 }, g, T + 10 * 6e4); assert.deepEqual([q.pic.n, q.pic.i], [2, 1]); assert.ok(JSON.stringify(q).length < 1500);
@@ -72,11 +74,10 @@ test("Live-Mitteilung: vor Abfahrt, unterwegs, angekommen", () => {
   assert.equal(tickerOf(tr, live(4), T + 60 * 6e4), null);
 });
 
-test("Live-Mitteilung im Bus: Kachel mit Linie; Verspätung passt zu den angezeigten Zeiten", () => {
+test("Live-Mitteilung im Bus: Verspätung passt zu den angezeigten Zeiten", () => {
   const L = live(0); L.calls.forEach((c) => { c.quay = c.quayPlan = null; c.arrEst = c.depEst = new Date(Date.parse(c.arr) + 160e3).toISOString(); });
   const r = tickerOf({ ...trip, category: "B", train: "591" }, L, T + 10 * 6e4);
-  assert.deepEqual(r.tile, ["Bus", "591", "bus"]); assert.equal(r.pic.d, 2); assert.match(r.pic.h, /^Nächster Halt ./); assert.match(r.pic.ht, /^\d\d:\d\d$/); assert.match(r.title, /17 \(\+2\)$/);
-  assert.deepEqual(tickerOf({ ...trip, category: "S", train: "7" }, L, T + 10 * 6e4).tile, ["Linie", "S7", "s"]);
+  assert.equal(r.pic.d, 2); assert.match(r.pic.h, /^Nächster Halt ./); assert.match(r.pic.ht, /^\d\d:\d\d$/); assert.match(r.body, /17 \(\+2\)$/);
 });
 import { lineText, lineName, lineTone } from "../../supabase/functions/live-push/watch.js";
 test("live-push: Linie wie in der App (details.line, keine Zugnummer)", () => {
@@ -99,7 +100,7 @@ test("live-push: Verspätung und Ankunft auch nach dem Trennbahnhof (details.ojp
   assert.equal(r.state.hasB, true); assert.deepEqual(r.msgs, []);
   const L = joinLive(a, b(6, { quay: "4", quayPlan: "3" })); r = liveEvents(t, L, r.state, T + 40 * 6e4);
   assert.deepEqual(r.msgs.map((m) => m.kind).sort(), ["delay", "platform"]);
-  assert.match(tickerOf(t, L, T + 40 * 6e4).title, /^Brig .*\(\+6\)/);
+  assert.match(tickerOf(t, L, T + 40 * 6e4).body, /\(\+6\)/); assert.match(tickerOf(t, L, T + 40 * 6e4).title, /bis Brig$/);
   r = liveEvents(t, L, r.state, T + 94 * 6e4); assert.deepEqual(r.msgs.map((m) => m.kind), ["near"]);
   assert.equal(joinLive(null, b(0)), null);
 });
@@ -111,7 +112,7 @@ test("live-push im Ausland: Transitous wie OJP, Ortszeit des Halts, selten frage
   const t = { from_station: "Wien Meidling", to_station: "London", stops: [{ n: "Wien Meidling", c: [48.17, 16] }, { n: "Mitte", c: [48.5, 16] }, { n: "London", c: [51, 16], z: "Europe/London" }], dep: at(0), arr: at(30), details: { tr: { trip: "x" } } };
   const r = liveEvents(t, callsFromTr(data(6, { track: "5" }), t.stops), null, T + 5 * 6e4);
   assert.deepEqual(r.msgs.map((m) => [m.kind, m.body]), [["platform", "Ankunft in London um 10:36"], ["delay", "Neue Ankunft in London: 10:36"]]);
-  assert.match(tickerOf(t, callsFromTr(data(6), t.stops), T + 5 * 6e4).key, /^Mitte 11:21 \(\+6\), Gleis 3\|Ankunft in London um 10:36/);
+  assert.match(tickerOf(t, callsFromTr(data(6), t.stops), T + 5 * 6e4).key, /bis London\|Nächster Halt Mitte um 11:21 \(\+6\)$/);
   const plan = data(6); plan.legs[0].realTime = false; assert.equal(liveEvents(t, callsFromTr(plan, t.stops), null, T).state.liveB, false);
   assert.equal(callsFromTr(data(0), [{ n: "Bern", c: [46.9, 7.4] }, t.stops[2]]), null); assert.equal(callsFromTr(null, t.stops), null);
   assert.equal(abroadOf(t), "x"); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [46.9, 7.4] }] }), ""); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [48.2, 16] }] }), "x"); assert.equal(abroadOf({ details: {} }), "");

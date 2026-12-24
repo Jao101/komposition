@@ -5,7 +5,8 @@
 // - jede Meldung nur einmal pro Änderung (Zustand in live_watch)
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
-// Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text, der sich bei jedem Halt ersetzt.
+// Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text mit Countdown, der sich jede Minute ersetzt.
+//   Weggewischt: der Service Worker ruft ?quiet=<Fahrt>.<Zufallswert> auf, dann bleibt sie für diese Fahrt weg.
 // Pünktlichkeit: nach der Ankunft die echte Verspätung am Ziel in die Fahrt schreiben (delay_min, details.rt), auch ohne Gerät.
 // Secrets (setzt der Besitzer selbst): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, OTD_OJP_KEY (oder OTD_API_KEY).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -20,18 +21,25 @@ const MIN = 60_000;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const hm = (ms: number) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
 const nn = (n: string) => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-type Out = { to: Sub[]; p: Record<string, unknown>; urgency: 'high' | 'normal' };
+type Out = { to: Sub[]; p: Record<string, unknown>; urgency: 'high' | 'normal'; topic?: string };
 type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string; prefs: Record<string, boolean> | null };
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const now = Date.now();
+  // Live-Mitteilung weggewischt: für diese Fahrt nicht mehr senden. Der Zufallswert steht nur in der eigenen Mitteilung.
+  const quiet = /^(\d{1,15})\.([0-9a-f-]{36})$/.exec(new URL(req.url).searchParams.get('quiet') ?? '');
+  if (quiet) {
+    const { data: w } = await db.from('live_watch').select('state').eq('trip_id', +quiet[1]).maybeSingle();
+    if (w?.state?.q === quiet[2]) await db.from('push_sent').insert({ key: `quiet:${quiet[1]}` });
+    return json({ ok: true });
+  }
   // Sperre: höchstens ein Lauf pro 50 s, egal wer aufruft
   if ((await db.from('push_sent').insert({ key: `liverun:${Math.floor(now / 50_000)}` })).error) return json({ skip: 'busy' });
   const pub = Deno.env.get('VAPID_PUBLIC_KEY'), priv = Deno.env.get('VAPID_PRIVATE_KEY'), key = Deno.env.get('OTD_OJP_KEY') ?? Deno.env.get('OTD_API_KEY');
   if (!pub || !priv || !key) return json({ skip: 'not_configured' });
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'https://github.com/Jao101/komposition', pub, priv);
-  if (Math.floor(now / 50_000) % 60 === 0) await db.from('push_sent').delete().like('key', 'liverun:%').lt('sent_at', new Date(now - 864e5).toISOString()); // alte Sperren aufräumen
+  if (Math.floor(now / 50_000) % 60 === 0) await db.from('push_sent').delete().or('key.like.liverun:%,key.like.quiet:%').lt('sent_at', new Date(now - 864e5).toISOString()); // alte Sperren aufräumen
 
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)
   const { data: all } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,category,previous_id,details')
@@ -41,9 +49,10 @@ Deno.serve(async () => {
   if (!trips.length) return json({ trips: 0 });
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', [...new Set(trips.map((t) => t.user_id))]);
   const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false || s.prefs?.ticker !== false);
-  const { data: watch } = await db.from('live_watch').select('trip_id,state,updated_at').in('trip_id', trips.map((t) => t.id));
+  const { data: watch } = await db.from('live_watch').select('trip_id,state').in('trip_id', trips.map((t) => t.id));
   const prevOf = new Map((watch ?? []).map((w: { trip_id: number; state: Record<string, unknown> }) => [w.trip_id, w.state]));
-  const seenAt = new Map((watch ?? []).map((w: { trip_id: number; updated_at: string }) => [w.trip_id, Date.parse(w.updated_at)]));
+  const { data: qk } = await db.from('push_sent').select('key').in('key', trips.map((t) => `quiet:${t.id}`));
+  const quietOf = new Set((qk ?? []).map((x: { key: string }) => x.key));
   let checked = 0, sent = 0, saved = 0;
   // OJP-Live pro Fahrt, höchstens einmal pro Lauf
   const cache = new Map<number, ReturnType<typeof parseTripLive>>();
@@ -92,16 +101,21 @@ Deno.serve(async () => {
     } catch { return []; }
   };
   for (const t of trips.slice(0, 25)) {
-    const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean; tk?: string } | undefined;
+    const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean; tk?: string; q?: string; at?: number; cl?: ReturnType<typeof parseTripLive>; conn?: unknown } | undefined;
     if (prev?.done) continue; // auch ohne Gerät: für die echte Ankunft (Pünktlichkeit)
     const oj = t.details?.ojp, tr = abroadOf(t);
-    if (tr ? !trDue(prev, seenAt.get(t.id), now) : !oj?.j || !oj?.d) continue;
-    const live = await liveOf(t);
+    if (!tr && (!oj?.j || !oj?.d)) continue;
+    // Ohne neue Daten (Ausland nur alle 3 Min., Dienst antwortet nicht) läuft der Countdown mit den letzten weiter, höchstens 10 Min.
+    const fresh = !tr || trDue(prev, prev?.at, now) ? await liveOf(t) : null;
+    const live = fresh ?? (prev?.at && now - prev.at < 10 * MIN ? prev.cl : null);
     if (!live) continue;
     checked++;
     const { state, msgs } = liveEvents(t, live, prev ?? null, now);
+    const q = prev?.q ?? crypto.randomUUID();
+    Object.assign(state, { q, at: fresh ? now : prev?.at, cl: { cancelled: live.cancelled, calls: live.calls } });
+    if (!fresh) { state.done = false; (state as Record<string, unknown>).conn = prev?.conn; } // «fertig» nur mit frischen Daten
     // Anschluss-Wächter: eingecheckte Folgefahrt, solange der Zubringer noch nicht da ist (höchstens 60 Min. voraus)
-    const n = nextTrip(t, all ?? [], (all ?? []).some((o) => o.user_id === t.user_id && o.id !== t.id) ? await umOf() : null);
+    const n = fresh && nextTrip(t, all ?? [], (all ?? []).some((o) => o.user_id === t.user_id && o.id !== t.id) ? await umOf() : null);
     if (n && state.ae > now && state.ae - now < 60 * MIN) {
       const ln = await liveOf(n);
       if (ln) {
@@ -124,11 +138,11 @@ Deno.serve(async () => {
       if (ue) console.log('RT_FAIL', ue.message.slice(0, 120)); else saved++;
     }
     const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));
-    if (tk && tk.key !== prev?.tk) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, tile: tk.tile, pic: tk.pic, acts: tk.acts, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true }, urgency: 'normal' });
+    if (tk && tk.key !== prev?.tk && !quietOf.has(`quiet:${t.id}`)) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, tile: tk.tile, pic: tk.pic, acts: tk.acts, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true, quiet: `${Deno.env.get('SUPABASE_URL')}/functions/v1/live-push?quiet=${t.id}.${q}` }, urgency: 'normal', topic: `ticker-${t.id}` });
     for (const m of out) {
       await Promise.all(m.to.map(async (s) => {
         try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(m.p), { TTL: 600, urgency: m.urgency });
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(m.p), { TTL: m.topic && !tk?.title.startsWith('Angekommen') ? 120 : 600, urgency: m.urgency, ...(m.topic ? { topic: m.topic } : {}) });
           sent++;
         } catch (e) {
           const code = (e as { statusCode?: number }).statusCode;

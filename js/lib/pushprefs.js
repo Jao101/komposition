@@ -1,6 +1,6 @@
 // Schalter für Mitteilungen: drei auf der Seite, dahinter die fünf Arten, die der Server kennt (prefs in push_subscriptions).
 export const PUSH_GROUPS = [
-  ["fahrt", ["live", "ticker"], "Meine Fahrt", "Nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da"],
+  ["fahrt", ["live", "ticker"], "Meine Fahrt", "Live mit Countdown, Verspätung, Gleisänderung, Ausfall, gleich da"],
   ["stoerung", ["sx"], "Störungen", "Auf meiner Fahrt und an meinen Bahnhöfen"],
   ["kollegen", ["checkin", "social"], "Kollegen", "Check-ins von Leuten, denen ich folge, Likes und Kommentare"],
 ];
