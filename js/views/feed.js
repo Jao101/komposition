@@ -2,7 +2,7 @@ import { pct } from "../lib/netz.js";
 import { netRanking } from "../netz.js";
 import { S, mine } from "../store.js";
 import { html, uniq } from "../lib/util.js";
-import { avatar, emptyBox, lineBadge, icon, ic } from "../ui.js";
+import { avatar, emptyBox, lineBadge, icon, ic, toast } from "../ui.js";
 import { hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
@@ -14,6 +14,7 @@ import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
 import { planCard } from "./plan.js";
 import { exitCard } from "./exitcard.js";
+import { askSave, saveLater, saveLink } from "../traewelling.js";
 
 let tab = "feed", scope = "alle", period = 30, shown = 20;
 
@@ -136,12 +137,16 @@ function sideBlock() {
     <div class="card"><h3>Rangliste · 30 Tage</h3>${R.length ? R.map((x, i) => html`<a class="rank" href="#/profil/${x.id}"><span style="width:24px">${i + 1 + "."}</span>${avatar(x.r, "", x.id)}<b class="grow ell">${x.r}</b><b>${x.p} P.</b></a>`) : html`<div class="mu">Noch keine Fahrten.</div>`}<a class="mu" href="#/rangliste">Ganze Rangliste →</a></div>`;
 }
 
+// Träwelling ist nur in diesem Browser verbunden: Speichern im Konto empfehlen
+const trwlHint = () => askSave() ? html`<div class="card" id="trwlhint"><b>Träwelling im Konto speichern</b><div class="mu">Deine Verbindung gilt nur in diesem Browser und geht beim Abmelden verloren. Im Konto gespeichert, bleibt sie auf allen deinen Geräten.</div>
+  <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-trwlsave>Speichern</button><button class="btn s sm" data-trwllater>Später</button></div></div>` : "";
+
 const TAB_HASH = { feed: "#/", rang: "#/rangliste" };
 
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div><div class="card f-top">${sxBlock()}</div><div>${feedList()}</div>` : rankList();
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${trwlHint()}<div class="card f-top">${sxBlock()}</div><div>${feedList()}</div>` : rankList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   const calcNet = async (main) => {
@@ -159,6 +164,8 @@ export function feedView(initial = "feed") {
         if (e.target.closest("[data-invitef]")) return inviteFriend();
         const t = e.target.closest("button");
         if (!t) return;
+        if (t.dataset.trwllater !== undefined) { saveLater(); redraw(); return toast("Geht jederzeit in den Einstellungen bei Träwelling."); }
+        if (t.dataset.trwlsave !== undefined) { t.disabled = true; const ok = await saveLink().catch(() => false); if (main.isConnected) redraw(); return toast(ok ? "Im Konto gespeichert" : "Speichern hat nicht geklappt. Bitte nochmals versuchen."); }
         if (t.dataset.tab) { location.hash = TAB_HASH[t.dataset.tab]; }
         else if (t.dataset.scope) { scope = t.dataset.scope; redraw(); }
         else if (t.dataset.more !== undefined) { shown += 20; redraw(); }

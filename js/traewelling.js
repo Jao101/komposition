@@ -33,6 +33,10 @@ export async function saveLink() {
   jset(KEY, error ? { ...b, save: true } : { ...b, saved: true, save: undefined });
   return !error;
 }
+// Hinweis im Feed: verbunden, aber nur in diesem Browser. Erst wenn klar ist, dass im Konto nichts steht. «Später» gilt zwei Wochen.
+const LATER = "komposition-trwl-later"; let onlyHere = false;
+export const askSave = () => { const a = trwlAccount(); return onlyHere && !!a?.access && !a.saved && !a.save && Date.now() > (+localStorage.getItem(LATER) || 0); };
+export const saveLater = () => { try { localStorage.setItem(LATER, Date.now() + 14 * 864e5); } catch { /* */ } };
 /** Verbindung aus dem Konto holen. Gibt true zurück, wenn sich auf diesem Gerät etwas geändert hat. */
 export async function pullLink() {
   const id = S.me?.id; if (!id) return false;
@@ -40,7 +44,8 @@ export async function pullLink() {
   const { data, error } = await row().select("access,refresh,exp,username,mirror").eq("user_id", id).limit(1);
   if (error || !Array.isArray(data) || !same(id)) return false;
   const a = trwlAccount(), d = data[0];
-  if (!d) { if (!a?.saved) return false; jset(KEY, null); return true; } // auf einem anderen Gerät getrennt
+  if (!d && a && !a.saved) { const was = askSave(); onlyHere = true; return askSave() !== was; } // bisherige Verbindung: nicht ungefragt speichern, aber empfehlen
+  if (!d) { if (!a) return false; jset(KEY, null); return true; } // auf einem anderen Gerät getrennt
   if (a?.save || (a?.saved && a.access === d.access)) return false;
   jset(KEY, { access: d.access, refresh: d.refresh, exp: d.exp, user: d.username, saved: true }); pref(d.mirror);
   return true;

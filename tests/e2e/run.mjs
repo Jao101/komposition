@@ -2350,6 +2350,19 @@ await test("Bewegung am Handy: Menü und Live-Kapsel bleiben beim Tabwechsel ste
   await ctx.close();
 });
 
+await test("Träwelling-Hinweis im Feed: nur wer verbunden, aber nicht gespeichert hat; speichern, später, Störung", async () => {
+  const { ctx, page, log } = await setup(browser); const link = { access: "tok-9", refresh: "r-9", exp: Date.now() + 3e6, user: "testperson" };
+  const again = async (a) => { await page.evaluate((a) => (a ? localStorage.setItem("komposition-trwl", JSON.stringify(a)) : localStorage.removeItem("komposition-trwl")), a); await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(500); };
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(500); eq(await page.locator("#trwlhint").count(), 0, "nicht verbunden: kein Hinweis");
+  await again(link); await page.waitForSelector("#trwlhint"); eq(log.link, undefined, "nicht ungefragt gespeichert"); await shot(page, "99-trwl-hinweis");
+  await page.setViewportSize({ width: 340, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.setViewportSize({ width: 390, height: 844 });
+  await page.click("[data-trwllater]"); await page.waitForFunction(() => !document.querySelector("#trwlhint")); await again(link); eq(await page.locator("#trwlhint").count(), 0, "später: zwei Wochen Ruhe");
+  await page.evaluate(() => localStorage.setItem("komposition-trwl-later", Date.now() - 1000)); await again(link); await page.waitForSelector("#trwlhint");
+  await page.click("[data-trwlsave]"); await page.waitForFunction(() => !document.querySelector("#trwlhint") && document.querySelector("#toast").textContent.includes("Im Konto gespeichert")); eq(log.link.access, "tok-9");
+  await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(500); eq(await page.locator("#trwlhint").count(), 0, "gespeichert: kein Hinweis");
+  log.link = null; log.linkDown = true; await again(link); eq(await page.locator("#trwlhint").count(), 0, "Störung: kein Hinweis"); await ctx.close();
+});
+
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, motion: true });
   const cdp = await ctx.newCDPSession(page); await cdp.send("Animation.enable"); const speed = (r) => cdp.send("Animation.setPlaybackRate", { playbackRate: r });
