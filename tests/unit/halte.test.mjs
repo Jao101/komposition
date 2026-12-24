@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findHalte, mergeHalte, codeFirst } from "../../js/lib/halte.js";
+import { findHalte, mergeHalte, codeFirst, nearHalte } from "../../js/lib/halte.js";
 const D = JSON.parse(readFileSync(new URL("../../data/halte.json", import.meta.url)));
 const names = (q) => findHalte(D, q).map((x) => x.name);
 
@@ -21,4 +21,9 @@ test("Treffer vom Gerät und vom Dienst zusammen: Reihenfolge bleibt, nichts dop
   const ulm = [{ id: "9", name: "Beispiel", code: "ULM" }], r = [{ id: "tr:1", name: "Ulm Hbf" }];
   assert.equal(codeFirst(ulm, r, "Ulm")[0].name, "Ulm Hbf"); assert.equal(codeFirst(ulm, r, "ULM")[0].name, "Beispiel");
   assert.equal(codeFirst(ulm, [{ id: "2", name: "ULM" }], "ULM")[0].id, "2");
+});
+test("Bahnhöfe in der Nähe ohne Netz: nächster zuerst, mit Abstand; weit weg nichts", () => {
+  const L = nearHalte(D, 47.2249, 8.8167);
+  assert.equal(L[0].name, "Rapperswil SG"); assert.ok(L[0].distance < 500); assert.ok(L.length <= 6 && L.every((x, i) => !i || x.distance >= L[i - 1].distance));
+  assert.deepEqual(nearHalte(D, 48.8, 2.3), []); assert.deepEqual(nearHalte(null, 47, 8), []);
 });
