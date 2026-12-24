@@ -118,3 +118,10 @@ test("live-push im Ausland: Transitous wie OJP, Ortszeit des Halts, selten frage
   assert.equal(abroadOf(t), "x"); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [46.9, 7.4] }] }), ""); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [48.2, 16] }] }), "x"); assert.equal(abroadOf({ details: {} }), "");
   assert.equal(trDue(null, 0, T), true); assert.equal(trDue({ ae: T + 30 * 6e4 }, T - 6e4, T), false); assert.equal(trDue({ ae: T + 30 * 6e4 }, T - 3 * 6e4, T), true); assert.equal(trDue({ ae: T + 5 * 6e4 }, T - 6e4, T), true);
 });
+
+import { appView } from "../../supabase/functions/live-push/watch.js";
+test("Android-App: Halte der eigenen Fahrt mit Plan und Echtzeit, ausgelassene Halte fehlen", () => {
+  const v = appView(trip, live(4)); assert.equal(v.x, false); assert.equal(v.s.length, 3); assert.equal(v.s.at(-1).ae - v.s.at(-1).ap, 4 * 6e4); assert.equal(v.s[0].q, "1");
+  const g = live(0); g.calls[1].notServiced = true; assert.equal(appView(trip, g).s.length, 2);
+  assert.equal(appView({ ...trip, to_station: "Weit weg", stops: [] }, live(0)), null); assert.equal(appView(trip, null), null);
+});

@@ -110,3 +110,12 @@ export function tickerOf(trip, live, now = Date.now()) {
   const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, f, a: [a, hm(depEst, za)], b: [b, arr] };
   return { key: `${title}|${body}`, title, body, tile, pic, acts: trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`], ["Halte", `./#/live/${trip.id}/stops`]] : [] };
 }
+
+/** Fahrt für die Android-App (android/): { x: fällt aus, s: [{ n, ap, ae, dp, de, q }] } mit Zeiten in ms (geplant, echt) oder null. Sie rechnet Countdown und Balken selbst. */
+export function appView(trip, live) {
+  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station, calls = live?.calls || [];
+  const iA = calls.findIndex((c) => norm(c.name) === norm(a)), iB = calls.findIndex((c, i) => i > iA && norm(c.name) === norm(b));
+  if (iA < 0 || iB < 0) return null;
+  const t = (x) => Date.parse(x || "") || 0;
+  return { x: !!live.cancelled, s: calls.slice(iA, iB + 1).filter((c, i, x) => !i || i === x.length - 1 || !c.notServiced).map((c) => ({ n: c.name, ap: t(c.arr), ae: t(c.arrEst || c.arr), dp: t(c.dep), de: t(c.depEst || c.dep), q: c.quay || "" })) };
+}

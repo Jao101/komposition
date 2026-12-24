@@ -267,6 +267,9 @@ function landing(form) {
   </div>`;
 }
 
+// Android-App: Live-Mitteilung und was dem eingebauten Browser fehlt (js/native.js)
+if (window.KompApp) import("./native.js").catch(() => {});
+
 // ---- Anmeldung ----
 let uid = null;
 function authView(kind) {

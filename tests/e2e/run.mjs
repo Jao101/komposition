@@ -2383,6 +2383,27 @@ await test("Mitteilungen: Kachel, Fahrt als Bild und Knöpfe; kaputte Daten zeig
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelöscht verschwindet sie; Teilen, Speichern, Einstellungen", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.trips.unshift(mk({ id: 31, category: "B", train: "591", from_station: "Goppenstein, Bahnhof", to_station: "Gampel, Dorf", traveled_on: today, dep: iso(-5), arr: iso(10), stops: [st("Goppenstein, Bahnhof", 46.36, 7.75, iso(-5)), st("Gampel, Dorf", 46.31, 7.74, iso(10))] }));
+  await page.route("https://yxqvgmqafgfdzpvdlvhe.supabase.co/functions/v1/live-push**", (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json" }, body: JSON.stringify({ k: { 31: "abc" } }) }));
+  await page.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: window.erlaubt || false, v: 2 }) })); if (m.t === "perm") { window.erlaubt = true; KompApp.onmessage({ data: JSON.stringify({ notify: true }) }); } } }; });
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.waitForFunction(() => got.some((m) => m.t === "trips" && m.list[0]?.k === "abc"));
+  const t = await page.evaluate(() => got.findLast((m) => m.t === "trips")); eq(t.list.length, 1); eq([t.list[0].id, t.list[0].l, t.list[0].c, t.list[0].b, t.list[0].s.length], [31, "Bus 591", "bus", "Gampel, Dorf", 2]);
+  const n = await page.evaluate(() => got.filter((m) => m.t === "trips").length);
+  await page.evaluate(async () => { const s = await import("./js/store.js"); s.emit(); s.emit(); }); await page.waitForTimeout(200);
+  eq(await page.evaluate(() => got.filter((m) => m.t === "trips").length), n, "Gleiches nicht nochmals senden");
+  await page.evaluate(async () => { const { S, emit } = await import("./js/store.js"); S.trips = S.trips.filter((x) => x.id !== 31); emit(); });
+  await page.waitForFunction(() => got.findLast((m) => m.t === "trips").list.length === 0);
+  // Teilen und Speichern gehen an die App
+  await page.evaluate(async () => { await navigator.share({ title: "T", files: [new File(["abc"], "x.png", { type: "image/png" })] }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["a;b"], { type: "text/csv" })); a.download = "f.csv"; a.click(); });
+  await page.waitForFunction(() => got.some((m) => m.t === "save"));
+  eq(await page.evaluate(() => got.filter((m) => m.t === "share" || m.t === "save").map((m) => [m.t, m.name, m.type, atob(m.data)])), [["share", "x.png", "image/png", "abc"], ["save", "f.csv", "text/csv", "a;b"]]);
+  await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-appnotify]"); await page.waitForSelector("text=Live-Mitteilung deiner Fahrt ist an");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async () => {
   const m = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.webmanifest"), "utf8"));
   ok(m.name && m.start_url && m.display === "standalone", "Felder");
