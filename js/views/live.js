@@ -18,6 +18,8 @@ import { keepAwake } from "../wakelock.js";
 import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { swapText } from "../motion.js";
+import { ruheStart, ruheStop, ruheRest, ruheCard, ruheKnopf, ruheSenden } from "../laufruhe.js";
+import { typeFor } from "../lib/types.js";
 import { sameStop } from "../lib/types.js";
 import { ridesWith } from "../lib/together.js";
 import { sxForTrip } from "../lib/sx.js";
@@ -190,7 +192,7 @@ export function liveView(id) {
       km: `${p.status === "running" ? p.km.toFixed(1) : Math.round(p.km)} von ${Math.round(p.total)} km`,
       left: p.status === "arrived" ? "–" : inMin(arr, now).replace("in ", ""),
       fresh: v != null ? `${v} km/h` : "",
-      stale: staleOf(x, p, now),
+      stale: staleOf(x, p, now), ruhe: ruheRest(),
       bar: `${(p.f * 100).toFixed(1)}%`, key: `${p.status}|${p.next}|${p.src}|${S0.length}|${phaseOf(p, arr, now)}`,
     };
   };
@@ -270,7 +272,8 @@ export function liveView(id) {
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
     // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
     const nx = own && activePlan(myPlans(), now), planHere = nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station });
-    const foot = html`${own ? exitCard(x) : ""}${planHere ? planCard(now) : ""}<div class="lv-acts">${own ? html`${walkTo(umData(), x.to_station) ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${walkTo(umData(), x.to_station).name}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
+    const ruhe = own && infoOf(x).route === "rail"; // Versuch: Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
+    const foot = html`${ruhe ? ruheCard(x, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type) : ""}${own ? exitCard(x) : ""}${planHere ? planCard(now) : ""}<div class="lv-acts">${ruhe && running ? ruheKnopf() : ""}${own ? html`${walkTo(umData(), x.to_station) ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${walkTo(umData(), x.to_station).name}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 
@@ -353,7 +356,7 @@ export function liveView(id) {
       const tick = async () => {
         const x = t(); if (stop || document.hidden || !x) return;
         keepAwake(isActive(x));
-        refreshDelay(x, paint0, 3e4); saveRealDelay(x);
+        refreshDelay(x, paint0, 3e4); saveRealDelay(x); ruheSenden().then((ok) => ok && !stop && paint0());
         const p = progressOf(x, Date.now(), gpsOf(x)), arr = p.eta.at(-1);
         loadFz(x).then((ch) => ch && !stop && paint0());
         umLoad().then((ch) => ch && !stop && paint0());
@@ -376,6 +379,8 @@ export function liveView(id) {
         if (fs) { fz.sel = +fs.dataset.fzs; fz.car = null; return paint0(); }
         if (car) { fz.car = fz.car === +car.dataset.car ? null : +car.dataset.car; return paint0(); }
         const x = t();
+        if (e.target.closest("[data-ruhestop]")) return ruheStop();
+        if (e.target.closest("[data-ruhe]") && x) return void ruheStart(x.id, () => { const g = gpsOf(x); return g?.v != null && Date.now() - g.at < 2e4 ? g.v * 3.6 : null; }, () => !stop && paint0());
         const cont = e.target.closest("[data-cont]");
         if (cont && x) { // Umsteigen: Check-in ab dem Ziel, Abfahrten ab der (echten) Ankunft
           const arr = progressOf(x, Date.now(), gpsOf(x)).eta.at(-1);
@@ -404,7 +409,7 @@ export function liveView(id) {
       const sxTick = () => { if (!document.hidden) sxLoad().then(() => !stop && paint0()); };
       sxTick(); const ivSx = setInterval(sxTick, 60e3);
       const ivf = setInterval(() => { if (!stop && !document.hidden) fast(main); }, 1000);
-      return () => { stop = true; clearInterval(iv); clearInterval(ivf); clearInterval(ivSx); offRt(); offOwn(); keepAwake(false); map?.remove(); map = null; trainM = gpsM = null; };
+      return () => { stop = true; ruheStop(); clearInterval(iv); clearInterval(ivf); clearInterval(ivSx); offRt(); offOwn(); keepAwake(false); map?.remove(); map = null; trainM = gpsM = null; };
     },
   };
 }

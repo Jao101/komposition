@@ -1,7 +1,8 @@
 import { S, mine } from "../store.js";
 import { html, raw, uniq, count } from "../lib/util.js";
 import { dateDe, num } from "../lib/format.js";
-import { typeOf, countryOf } from "../lib/types.js";
+import { typeOf, typeFor, countryOf } from "../lib/types.js";
+import { ruheTyp } from "../laufruhe.js";
 
 // Ohne bekannte Baureihe wenigstens das Land zeigen (nur Ausland)
 const label = (n, op, fallback) => typeOf(n, op) || (countryOf(n) && countryOf(n) !== "Schweiz" ? `Fahrzeug aus ${countryOf(n)}` : fallback);
@@ -90,14 +91,14 @@ export function vehicleView(n) {
   const page = () => {
     const T = S.trips.filter((t) => (t.vehicle_numbers || []).includes(n)).sort((a, b) => b.traveled_on.localeCompare(a.traveled_on) || b.id - a.id);
     const typ = typeOf(n, T[0]?.operator) || T.find((t) => t.vehicle_type)?.vehicle_type || label(n, "", "");
-    const land = countryOf(n);
+    const land = countryOf(n), ruhe = ruheTyp(typ, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type);
     const km = T.reduce((s, t) => s + t.km, 0), riders = count(T.map((t) => t.rider)), first = T[T.length - 1], last = T[0];
     const myN = T.filter((t) => t.user_id === S.me.id).length;
     // Link aufs Profil der Person (eigene Fahrten: «Ich»)
     const who = (name) => { const t = T.find((x) => x.rider === name); return t?.user_id === S.me.id ? "#/ich" : "#/profil/" + t?.user_id; };
     const max = riders[0]?.[1] || 1;
     return html`<div class="stack">
-      <div class="card"><div class="row"><span class="ln" style="font-size:20px;padding:8px 12px">${n}</span><div class="grow"><b style="font-size:20px">${typ || "Fahrzeug"}</b><div class="mu">${land && land !== "Schweiz" ? `${land} · ` : ""}${T.length ? (myN ? `Du bist ${myN === 1 ? "einmal" : `${myN}-mal`} mitgefahren` : "Du bist noch nicht mitgefahren") : "Noch niemand ist damit gefahren"}</div></div></div>
+      <div class="card"><div class="row"><span class="ln" style="font-size:20px;padding:8px 12px">${n}</span><div class="grow"><b style="font-size:20px">${typ || "Fahrzeug"}</b><div class="mu">${land && land !== "Schweiz" ? `${land} · ` : ""}${T.length ? (myN ? `Du bist ${myN === 1 ? "einmal" : `${myN}-mal`} mitgefahren` : "Du bist noch nicht mitgefahren") : "Noch niemand ist damit gefahren"}</div>${ruhe ? html`<div class="mu">${ruhe}</div>` : ""}</div></div>
         ${first ? html`<div class="v-when"><div><span class="mu">Zum ersten Mal</span><b>${dateDe(first.traveled_on)}</b><span class="mu ell">${first.rider}</span></div>${T.length > 1 ? html`<div><span class="mu">Zuletzt</span><b>${dateDe(last.traveled_on)}</b><span class="mu ell">${last.rider}</span></div>` : ""}</div>` : ""}
         <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${T.length}</b><span>${T.length === 1 ? "Fahrt" : "Fahrten"}</span></div><div class="kpi"><b>${num(km)}</b><span>km</span></div><div class="kpi"><b>${riders.length}</b><span>${riders.length === 1 ? "Person" : "Personen"}</span></div></div></div>
       ${riders.length >= 3 ? html`<div class="card"><h3>Wer ist damit gefahren</h3>${riders.map(([k, v]) => html`<div style="margin:8px 0"><div class="row"><a class="grow ell" href="${who(k)}">${k}</a><b>${trips(v)}</b></div><div class="meter"><i style="width:${Math.round(v / max * 100)}%"></i></div></div>`)}</div>`
