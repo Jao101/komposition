@@ -1,0 +1,12 @@
+# Komposition Beta (nativ)
+
+Komplett native Android-App (Kotlin, Jetpack Compose), eigene Kennung neben der heutigen App. Wird noch niemandem angeboten.
+
+- `kern/`: Daten, Regeln und Texte kommen aus `js/` der Website. `bauen.mjs` bündelt sie zu `kern.js`, das in QuickJS läuft. `umgebung.js` ersetzt den Browser, `ersatz/` die Dateien, die eine Webseite brauchen.
+- `Kern.kt` verbindet beides, die übrigen Dateien zeichnen nur. `Stil.kt` hat die Farben und Masse aus `css/app.css`.
+- Tests: `gradle :beta:testDebugUnitTest`, mit `-Dbilder=<Ordner>` auch Bilder. `node vergleich.mjs <Ordner>` stellt sie neben die Website.
+- Datei: `gradle :beta:assembleRelease`
+
+Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt · 3 Einchecken · 4 Live · 5 Karte · 6 Ich und Fahrzeuge · 7 Rest · 8 Abschluss
+
+Fremdes: Onest (SIL Open Font License 1.1), quickjs-kt, OkHttp, AndroidX (Apache-2.0), QuickJS (MIT).

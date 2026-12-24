@@ -1,0 +1,191 @@
+package io.github.jao101.komposition.beta
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+const val WEB = "https://jao101.github.io/komposition/"
+
+/** Farben hell oder dunkel und passende Symbole in der Statusleiste */
+@Composable
+fun Rahmen(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = CompositionLocalProvider(LocalFarben provides if (dark) Dunkel else Hell, content = content)
+@Composable
+fun Statusleiste(light: Boolean) {
+  val v = LocalView.current; val w = (LocalContext.current as? android.app.Activity)?.window ?: return
+  SideEffect { androidx.core.view.WindowCompat.getInsetsController(w, v).isAppearanceLightStatusBars = light }
+}
+
+/** Offene Seiten, benannt wie auf der Website («#/fahrt/3»). Unten liegt immer der Feed. */
+class Weg(start: List<String> = listOf("#/")) {
+  val stack = mutableStateListOf<String>().apply { addAll(start) }
+  val top get() = stack.last()
+  fun go(h: String) { if (h == top) return; if (h in TABS) { stack.clear(); stack.add("#/"); if (h != "#/") stack.add(h) } else stack.add(h) }
+  fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+  companion object { val TABS = setOf("#/", "#/karte", "#/fahrzeuge", "#/ich", "#/rangliste"); val Saver = listSaver<Weg, String>({ it.stack.toList() }, { Weg(it) }) }
+}
+val LocalWeg = staticCompositionLocalOf { Weg() }
+val LocalKern = staticCompositionLocalOf<Kern> { error("kein Kern") }
+
+/** Ansicht aus dem Kern: neu, wenn sich etwas ändert, und alle tick ms */
+@Composable
+fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSONObject? {
+  val kern = LocalKern.current; val n by kern.changes.collectAsState(); val a = args.toString()
+  var s by remember(name) { mutableStateOf<String?>(null) }
+  LaunchedEffect(name, a, n) { while (true) { try { s = kern.view(name, JSONObject(a)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) }; if (tick <= 0) break; delay(tick) } }
+  return remember(s) { s?.takeIf { it != "null" }?.let { JSONObject(it) } }
+}
+
+@Composable
+fun App(kern: Kern, bilder: Bilder?) {
+  val weg = rememberSaveable(saver = Weg.Saver) { Weg() }
+  CompositionLocalProvider(LocalKern provides kern, LocalBilder provides bilder, LocalWeg provides weg) {
+    val sh = ansicht("shell", tick = 5000); val profile = ansicht("avatars")
+    var toast by remember { mutableStateOf<Toast?>(null) }
+    LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }
+    LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
+    CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject())) {
+      Box(Modifier.fillMaxSize().background(F.bg)) {
+        when (sh?.getString("screen")) {
+          null, "start" -> Box(Modifier.fillMaxSize().background(Board), Alignment.Center) { Statusleiste(false); val err by kern.fehler.collectAsState(); if (err.isEmpty()) Logo(173.dp, Color.White) else Column(Modifier.padding(28.dp)) { T("Die Beta startet nicht", size = 22, weight = 700, color = Color.White); T("Mach bitte ein Bildschirmfoto davon. Die heutige App funktioniert weiter.", Modifier.padding(vertical = 10.dp), color = Color.White); T(err, size = 13, color = Color.White.copy(.78f)) } }
+          "app" -> Angemeldet(sh, weg)
+          else -> Anmeldung(sh)
+        }
+        val band = sh?.getString("screen") == "app"
+        Meldung(toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (band) 88.dp else 20.dp)) { t -> toast = null; kern.send("toast", JSONObject().put("id", t.id)) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Meldung(t: Toast?, modifier: Modifier, onAction: (Toast) -> Unit) {
+  var last by remember { mutableStateOf(t) }; if (t != null) last = t
+  AnimatedVisibility(t != null, modifier, enter = slideInVertically { it / 2 } + fadeIn(), exit = fadeOut()) { val x = last ?: return@AnimatedVisibility
+    Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 572.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(F.tx).padding(18.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+      T(x.text, Modifier.weight(1f), weight = 500, color = F.bg); if (x.label.isNotEmpty()) T(x.label, Modifier.tap { onAction(x) }.padding(start = 12.dp), weight = 700, color = F.bg) } }
+}
+
+@Composable
+private fun Angemeldet(sh: JSONObject, weg: Weg) {
+  Statusleiste(!isSystemInDarkTheme()); BackHandler(weg.stack.size > 1) { weg.back() }
+  val live = sh.optJSONObject("live"); val h = weg.top; val holder = rememberSaveableStateHolder()
+  val band = live != null && h != "#/" && !h.startsWith("#/live") && !h.startsWith("#/checkin")
+  Box(Modifier.fillMaxSize()) {
+    holder.SaveableStateProvider(h) {
+      when {
+        h == "#/" -> FeedSeite(sh, band)
+        h == "#/rangliste" -> RangSeite(sh, band)
+        else -> KommtNoch(h, sh, band)
+      }
+    }
+    Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).widthIn(max = 480.dp)) {
+      if (band) { LiveKapsel(live!!) { weg.go("#/live/" + live.getInt("id")) }; Spacer(Modifier.height(10.dp)) }
+      Menu(h, live, weg)
+    }
+  }
+}
+
+private class Punkt(val href: String, val label: String, val icon: String)
+private val PUNKTE = listOf(Punkt("#/", "Feed", "feed"), Punkt("#/karte", "Karte", "map"), Punkt("#/fahrzeuge", "Fahrzeuge", "train"), Punkt("#/ich", "Ich", "user"))
+@Composable
+private fun Menu(h: String, live: JSONObject?, weg: Weg) = Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp)) {
+  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (base == "#/rangliste") 0 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
+  BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().schatten(30.dp, 32.dp, 8.dp, .14f).clip(RoundedCornerShape(32.dp)).background(F.pill).padding(5.dp)) {
+    val w = maxWidth / 4; val x by animateDpAsState(w * on, if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
+    if (!fabOn) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))
+    Row(Modifier.fillMaxSize()) { PUNKTE.forEachIndexed { i, p -> val a = i == on && !fabOn; val col = if (a) F.tx else F.mu
+      Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(27.dp)).tap(role = androidx.compose.ui.semantics.Role.Tab) { weg.go(p.href) }.semanticsOn(a), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Symbol(p.icon, 24.dp, col); T(p.label, size = 12, weight = 500, color = col, lines = 1) } } }
+  }
+  val go = live != null && !h.startsWith("#/live")
+  Column(Modifier.size(64.dp).schatten(24.dp, 32.dp, 8.dp, .24f).clip(CircleShape).background(Board).tap { weg.go(if (go) "#/live/" + live!!.getInt("id") else "#/checkin") }.semantics { contentDescription = if (go) "Live: deine Fahrt läuft" else "Einchecken" }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    if (go) { Spacer(Modifier.height(5.dp)); Puls(Color.White, 8.dp); T("Live", size = 13, weight = 700, color = Color.White, lh = 1.0) } else Symbol("plus", 28.dp, Color.White) }
+}
+
+@Composable
+private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifier.fillMaxWidth().height(66.dp).schatten(30.dp, 33.dp, 10.dp, .24f).clip(RoundedCornerShape(33.dp)).background(Board).tap(onClick = onClick).padding(start = 10.dp, end = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+  val f = l.getDouble("f").toFloat()
+  Box(Modifier.size(48.dp), Alignment.Center) { Canvas(Modifier.fillMaxSize()) { val k = size.width / 44; val r = 19 * k; val o = Offset(center.x - r, center.y - r); drawCircle(Color.White.copy(.25f), r, style = Stroke(4 * k)); drawArc(Color.White, -90f, 360 * maxOf(.02f, f), false, o, Size(r * 2, r * 2), style = Stroke(4 * k, cap = StrokeCap.Round)) }; T(l.getString("ring"), size = 14, weight = 700) }
+  Column(Modifier.weight(1f)) { T(l.getString("text"), size = 17, weight = 700, ls = -.02, lh = 1.25, lines = 1)
+    Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Linie(l.getJSONObject("badge"), 12, 0.dp, 6.dp, 0.dp, 6.dp); Mu("→ " + l.getString("to"), lines = 1) } }
+  T("›", size = 20, color = F.tx.copy(.7f))
+} }
+
+/** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel */
+@Composable
+fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+  val weg = LocalWeg.current; val scroll = rememberScrollState()
+  Box(Modifier.fillMaxSize()) {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back) 66.dp else 61.dp
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + if (band) 76.dp else 0.dp)) {
+      val n = sh.optInt("pending")
+      if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
+      if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
+      Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp), content = content)
+    }
+    Row(Modifier.fillMaxWidth().height(head).background(F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+      if (back) Box(Modifier.size(44.dp).clip(CircleShape).background(F.card).tap { weg.back() }.semantics { contentDescription = "Zurück" }, Alignment.Center) { Symbol("back", 20.dp) }
+      T(title, Modifier.weight(1f).semantics { heading() }, size = if (back) 22 else 32, weight = 700, ls = if (back) -.025 else -.035, lh = 1.2, lines = 1)
+    }
+  }
+}
+@Composable
+private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(F.warn.copy(.14f)).padding(16.dp, 11.dp)) { T(t, size = 14) }
+
+@Composable fun offnen(): (String) -> Unit { val ctx = LocalContext.current; return { u -> try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "Keine App dafür gefunden", android.widget.Toast.LENGTH_SHORT).show() } } }
+
+/** Seite in der heutigen App öffnen (Schnellzugriff «hash»), ohne sie im Browser */
+@Composable private fun heutigeApp(): (String) -> Unit { val ctx = LocalContext.current; val web = offnen(); return { h ->
+  try { ctx.startActivity(Intent().setClassName("io.github.jao101.komposition", "io.github.jao101.komposition.MainActivity").putExtra("hash", h).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { web(WEB + h) } } }
+
+/** Seiten, die es in der Beta noch nicht gibt: sagen, was kommt, und zur heutigen App führen */
+@Composable
+private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) {
+  val (t, what) = when { h.startsWith("#/checkin") -> "Einchecken" to "Etappe 3"; h.startsWith("#/live") -> "Live" to "Etappe 4"; h.startsWith("#/fahrt/") -> "Fahrt" to "Etappe 2"; h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
+    h.startsWith("#/fahrzeug") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
+  val go = heutigeApp(); val kern = LocalKern.current; var sure by remember { mutableStateOf(false) }
+  Seite(t, sh, band, back = h !in Weg.TABS) {
+    Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      T("Kommt noch", size = 17, weight = 700); Spacer(Modifier.height(6.dp)); T("Diese Seite kommt in $what. Bis dann gibt es sie in der heutigen App.", color = F.mu, align = TextAlign.Center)
+      Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) } } }
+    if (h == "#/ich") { Spacer(Modifier.height(12.dp)); Karte { Mu("Angemeldet als"); T(sh.getString("name"), weight = 700); Mu("Komposition Beta ${BuildInfo.version(LocalContext.current)}", Modifier.padding(top = 6.dp)); Spacer(Modifier.height(12.dp))
+      if (!sure) Knopf("Abmelden", "s") { sure = true } else { T("In der Beta abmelden? Die heutige App bleibt angemeldet." + if (sh.optInt("pending") > 0) " Noch nicht gesendete Check-ins gehen verloren." else "", size = 15); Spacer(Modifier.height(10.dp)); Knopf("Ja, abmelden") { kern.send("logout") }; Spacer(Modifier.height(8.dp)); Knopf("Abbrechen", "s") { sure = false } } } }
+  }
+}
+object BuildInfo { fun version(c: android.content.Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" }

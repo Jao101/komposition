@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="night">#2B3C60</color>
+  <style name="Base" parent="android:Theme.DeviceDefault.Light.NoActionBar"><item name="android:windowBackground">@color/night</item></style>
+  <style name="App" parent="Base" />
+</resources>

@@ -1,0 +1,87 @@
+// Einstieg der nativen App: Anmeldung, Laden im Hintergrund und eine Ansicht (Daten zum Zeichnen) je Seite.
+// Ablauf wie in js/main.js der Website; Daten, Regeln und Texte kommen aus js/.
+import { sb, storedUser } from "../../../js/api.js";
+import { S, load, cached, on, emit, flushQueue, pending, clearDevice } from "../../../js/store.js";
+import { deErr } from "../../../js/lib/util.js";
+import { toast, actions } from "../../../js/ui.js";
+import { feedPage, livePart, rankPage, feedActions } from "./feed.js";
+import { shell, avatars } from "./shell.js";
+
+const NAME = "komposition-name", UID = "komposition-uid", INV = "einladung";
+let uid = null, booting = null, screen = "start"; // start | login | retry | pending | join | app
+const invite = () => localStorage.getItem(INV) || "";
+const setScreen = (s) => { screen = s; tell(); };
+let told = false; // mehrere Änderungen kurz nacheinander nur einmal melden
+const tell = () => { if (told) return; told = true; queueMicrotask(() => { told = false; __host.emit("change", ""); }); };
+on(tell);
+
+function begin(u, name) {
+  Object.assign(S, { me: u, name, trips: [], likes: [], comments: [], syncAt: null, loaded: false, partial: false });
+  return (booting = cached().catch(() => {}).then(() => { if (S.me?.id === u.id && S.name) setScreen("app"); }));
+}
+async function show(session) {
+  await booting;
+  const u = session?.user || null;
+  if (!u && storedUser()) { if (!S.name) setScreen("retry"); return; }
+  if (!u) { uid = null; Object.assign(S, { me: null, name: "", trips: [], syncAt: null, loaded: false }); return setScreen("login"); }
+  if (u.id === uid) { S.me = u; return; }
+  uid = u.id;
+  const same = localStorage.getItem(UID) === u.id, known = same ? localStorage.getItem(NAME) : "";
+  if (localStorage.getItem(UID) && !same) await clearDevice(); // andere Person an diesem Gerät
+  if (S.me?.id === u.id && S.name) S.me = u; else if (known) await begin(u, known); else Object.assign(S, { me: u, name: "" });
+  let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
+  if (uid !== u.id) return;
+  if (r.error) { if (!S.name) { uid = null; return setScreen("retry"); } }
+  else if (!r.data?.display_name) { S.name = ""; localStorage.removeItem(NAME); return setScreen(invite() ? "join" : "pending"); }
+  else {
+    localStorage.setItem(NAME, r.data.display_name); localStorage.setItem(UID, u.id);
+    if (S.name) S.name = r.data.display_name; else await begin(u, r.data.display_name);
+  }
+  localStorage.removeItem(INV);
+  try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); }
+}
+async function sendPending() {
+  const n = await flushQueue().catch(() => 0);
+  if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet" : `${n} vorgemerkte Check-ins gesendet`);
+  return n;
+}
+const reload = async () => { if (!S.name || document.hidden) return; if (await sendPending()) return; await load().catch(() => {}); };
+
+// ---- Was die App aufrufen kann: call(id, name, args) → Antwort über emit("reply") ----
+const say = (e, good) => ({ msg: deErr(e), good: !!good });
+const back = () => location.origin + location.pathname + (invite() ? "?einladung=" + encodeURIComponent(invite()) : "");
+const codeOf = (v) => { v = String(v || "").trim(); const c = /[?&]einladung=([^&#\s]+)/.exec(v)?.[1] || v; try { return decodeURIComponent(c); } catch { return c; } };
+const api = {
+  async login({ mode, email, password }) {
+    if (mode === "link") { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: back(), shouldCreateUser: !!invite() } }); return error ? say(error) : say("Der Link in der Mail öffnet die Website. Setz dort unter Einstellungen ein Passwort und melde dich damit hier an.", true); }
+    if (String(password).length < 8) return say("Bitte ein Passwort mit mindestens 8 Zeichen eingeben.");
+    const { data, error } = mode === "up" ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: back() } }) : await sb.auth.signInWithPassword({ email, password });
+    if (error) return say(error);
+    return mode === "up" && !data.session ? say("Fast fertig: Bestätige deine E-Mail mit dem Link in deinem Postfach.", true) : {};
+  },
+  async join({ name }) { const { error } = await sb.rpc("redeem_invite", { invite_code: invite(), display: name }); if (error) return say(error); localStorage.removeItem(INV); uid = null; const { data: { session } } = await sb.auth.getSession(); await show(session); return {}; },
+  async invite({ link }) { const c = codeOf(link); if (!c) return say("Bitte den Einladungslink einfügen."); localStorage.setItem(INV, c); setScreen(S.me ? "join" : "login"); return {}; },
+  async retry() { const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); await show(data?.session || null); return {}; },
+  async logout() { await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Die heutige App bleibt angemeldet
+  async refresh() { await load(); return {}; },
+  async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
+  ...feedActions,
+};
+globalThis.__call = (id, name, args) => {
+  Promise.resolve().then(() => api[name](JSON.parse(args || "{}"))).then((r) => __host.emit("reply", JSON.stringify({ id, r: r ?? {} })), (e) => { console.error(e); __host.emit("reply", JSON.stringify({ id, r: say(e), failed: true })); });
+};
+// ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
+const pages = { feed: feedPage, live: livePart, rang: rankPage };
+globalThis.__view = (name, args) => {
+  if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? shell() : {}) });
+  if (name === "avatars") return JSON.stringify(avatars());
+  if (screen !== "app") return "null";
+  return JSON.stringify(pages[name](JSON.parse(args || "{}")));
+};
+
+{ const u = storedUser(), n = u && localStorage.getItem(UID) === u.id ? localStorage.getItem(NAME) : ""; if (n) begin(u, n); }
+sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
+setInterval(reload, 120000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) sb.auth.stopAutoRefresh(); else { sb.auth.startAutoRefresh(); reload(); } });
+window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
+window.addEventListener("offline", () => { S.offline = true; emit(); });

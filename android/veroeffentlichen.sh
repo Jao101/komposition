@@ -3,7 +3,7 @@
 # Danach app/ einchecken; sobald es live ist, bietet die App das Update an. Zusätzliche Gradle-Optionen als Argumente.
 set -e
 cd "$(dirname "$0")"
-gradle --console=plain "$@" testReleaseUnitTest assembleRelease
+gradle --console=plain "$@" :app:testReleaseUnitTest :app:assembleRelease
 mkdir -p ../app
 cp app/build/outputs/apk/release/app-release.apk ../app/komposition.apk
 code=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle); name=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' app/build.gradle)
