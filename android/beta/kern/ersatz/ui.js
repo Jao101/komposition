@@ -10,4 +10,10 @@ export const lineClass = (t) => lineKind(t.category) || (modeOf(t.category) === 
 export const lineText = (t) => lineLabel(t) || "Zug";
 export const vtype = (t) => t.vehicle_type || typeFor(t.vehicle_numbers || [], t.operator);
 export const icon = new Proxy({}, { get: () => "" });
-export const sheet = web("sheet"), confirmSheet = web("confirmSheet"), avatar = web("avatar"), lineBadge = web("lineBadge"), vehicleLinks = web("vehicleLinks"), emptyBox = web("emptyBox"), ic = web("ic"), pushLayer = web("pushLayer"), dropLayer = web("dropLayer"), tieLabels = web("tieLabels"), anAb = web("anAb"), bars = web("bars"), topList = web("topList"), delayText = web("delayText");
+export const sheet = web("sheet"), avatar = web("avatar"), lineBadge = web("lineBadge"), vehicleLinks = web("vehicleLinks"), emptyBox = web("emptyBox"), ic = web("ic"), pushLayer = web("pushLayer"), dropLayer = web("dropLayer"), tieLabels = web("tieLabels"), anAb = web("anAb"), bars = web("bars"), topList = web("topList"), delayText = web("delayText");
+
+/** Rückfrage: opts [[Antwort, Beschriftung]], "" = abbrechen. Die App zeigt ein Fenster und antwortet mit answer({ id, k }). */
+const asks = new Map();
+export const ask = (title, text, opts) => new Promise((ok) => { const id = ++n; asks.set(id, ok); __host.emit("ask", JSON.stringify({ id, title, text, opts: opts.map(([k, t]) => ({ k, t })) })); });
+export const answer = ({ id, k }) => { asks.get(id)?.(k); asks.delete(id); };
+export const confirmSheet = (title, body, yes = "Ja", no = "Abbrechen") => ask(title, body, [["1", yes], ["", no]]).then((k) => k === "1");

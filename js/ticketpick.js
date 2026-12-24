@@ -1,15 +1,12 @@
 // Billett auswählen: Feld (Einchecken, Bearbeiten), Fenster für eine Fahrt und für viele Fahrten auf einmal.
-import { sb } from "./api.js";
 import { S, mine, load } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast } from "./ui.js";
-import { upgradeOn, suggest, abroad } from "./lib/passes.js";
-import { myPasses, setUpgrade, saveTickets } from "./passes.js";
+import { upgradeOn, abroad } from "./lib/passes.js";
+import { myPasses, saveTickets } from "./passes.js";
+import { suggested, saveTicket } from "./tripsave.js";
 import { dateShort } from "./lib/format.js";
 import { TICKETS as ALL, ticketOf, ticketName, pickTrips } from "./lib/tickets.js";
-
-/** Zur Fahrt passende eigene Billette: [{ p, auto }] */
-export const suggested = (t) => suggest(t, myPasses(), mine());
 
 /** Auswahl mit «Anderes …». Der Wert steht immer im Textfeld (id bzw. name), sichtbar ist es nur bei «Anderes». */
 export function ticketField(value = "", { id = "", name = "ticket", more = [], trip = null } = {}) { // more: Namen eigener Billette, die an diesem Tag gelten, zuerst
@@ -40,15 +37,8 @@ export function editTicket(t) {
   const form = s.el.querySelector("form");
   form.addEventListener("change", (e) => { if (e.target.name !== "up") return; form.querySelector("[data-uprow]").hidden = !e.target.checked; if (e.target.checked) { form.elements.class.value = "1. Klasse"; form.elements.upprice.focus(); } });
   form.onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target), upp = String(f.get("upprice") || "").trim();
-    if (f.get("up") && upp === "") return toast("Preis des Upgrades eintragen.");
-    const price = String(f.get("price") || "").trim(), btn = e.target.querySelector("button:not([type=button])"); btn.disabled = true;
-    try {
-      await saveTickets([t.id], String(f.get("ticket") || "").trim(), String(f.get("class") || ""));
-      const r = price === String(t.price ?? "") ? {} : price === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +price });
-      if (r.error) throw new Error(r.error.message);
-      if (S.passesOk) await setUpgrade(t.traveled_on, f.get("up") ? +upp : null);
-    } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
+    e.preventDefault(); const btn = e.target.querySelector("button:not([type=button])"); btn.disabled = true;
+    const err = await saveTicket(t, Object.fromEntries(new FormData(e.target))); if (err) { btn.disabled = false; return toast(err); }
     s.close(); toast("Gespeichert"); await load();
   };
 }

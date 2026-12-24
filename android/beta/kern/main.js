@@ -3,8 +3,11 @@
 import { sb, storedUser } from "../../../js/api.js";
 import { S, load, cached, on, emit, flushQueue, pending, clearDevice } from "../../../js/store.js";
 import { deErr } from "../../../js/lib/util.js";
-import { toast, actions } from "../../../js/ui.js";
+import { toast, actions, answer } from "../../../js/ui.js";
+import { pullLink } from "../../../js/traewelling.js";
+import { fillImported } from "../../../js/maps.js";
 import { feedPage, livePart, rankPage, feedActions } from "./feed.js";
+import { tripPage, editPage, fleetPage, ticketPage, tripActions } from "./fahrt.js";
 import { shell, avatars } from "./shell.js";
 
 const NAME = "komposition-name", UID = "komposition-uid", INV = "einladung";
@@ -39,6 +42,8 @@ async function show(session) {
   }
   localStorage.removeItem(INV);
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); }
+  pullLink().then((neu) => neu && emit()).catch(() => {}); // Träwelling-Verbindung aus dem Konto
+  setTimeout(() => fillImported().catch(() => {}), 4000);
 }
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
@@ -65,18 +70,19 @@ const api = {
   async logout() { await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Die heutige App bleibt angemeldet
   async refresh() { await load(); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
-  ...feedActions,
+  async answer(a) { answer(a); return {}; },
+  ...feedActions, ...tripActions,
 };
 globalThis.__call = (id, name, args) => {
   Promise.resolve().then(() => api[name](JSON.parse(args || "{}"))).then((r) => __host.emit("reply", JSON.stringify({ id, r: r ?? {} })), (e) => { console.error(e); __host.emit("reply", JSON.stringify({ id, r: say(e), failed: true })); });
 };
 // ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
-const pages = { feed: feedPage, live: livePart, rang: rankPage };
+const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage };
 globalThis.__view = (name, args) => {
   if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? shell() : {}) });
   if (name === "avatars") return JSON.stringify(avatars());
   if (screen !== "app") return "null";
-  return JSON.stringify(pages[name](JSON.parse(args || "{}")));
+  return JSON.stringify(pages[name](JSON.parse(args || "{}")) ?? null);
 };
 
 { const u = storedUser(), n = u && localStorage.getItem(UID) === u.id ? localStorage.getItem(NAME) : ""; if (n) begin(u, n); }

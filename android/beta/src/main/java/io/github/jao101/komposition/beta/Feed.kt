@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -111,7 +110,7 @@ fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern
     t.getString("note").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 8.dp), 15) }
     t.getString("mates").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 8.dp)) }
     t.optJSONObject("with")?.let { w -> FlowRow(Modifier.padding(top = 8.dp)) { Mu("mit "); val l = w.getJSONArray("list").list(); l.forEachIndexed { i, o -> T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append(o.getString("t")) } }, Modifier.tap { weg.go("#/fahrt/" + o.getInt("id")) }, 13, color = F.mu); if (i < l.lastIndex) Mu(", ") }; Mu(w.getString("end")) } }
-    Row(Modifier.padding(top = 4.dp).layoutShrink(8), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 4.dp).ueber(0, 0, 8), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
       FlowRow(Modifier.weight(1f), Arrangement.spacedBy(9.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         t.getJSONArray("tags").list().forEach { g -> val v = g.optString("v"); Etikett(g.getString("t"), if (v.isEmpty()) null else ({ weg.go("#/fahrzeug/" + android.net.Uri.encode(v)) })); g.optString("more").let { if (it.isNotEmpty()) Etikett(it) } }
         if (t.getString("arr").isEmpty() && t.getInt("late") > 0) Spaet(t.getInt("late")) }
@@ -119,12 +118,10 @@ fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern
         Zahl("heart", t.getInt("likes"), if (liked) F.ac else F.mu, "Gefällt mir, ${t.getInt("likes")}", liked) { kern.send("like", JSONObject().put("id", id)) }
         Zahl("chat", t.getInt("comments"), F.mu, "Kommentare, ${t.getInt("comments")}", false) { weg.go("#/fahrt/$id") } } }
   } }
-/** Unten überstehen lassen wie margin-bottom: -8px */
-private fun Modifier.layoutShrink(px: Int) = layout { m, c -> val p = m.measure(c); layout(p.width, p.height - px.dp.roundToPx()) { p.place(0, 0) } }
 @Composable
 private fun Etikett(t: String, onClick: (() -> Unit)? = null) = Box(if (onClick != null) Modifier.heightIn(min = 44.dp).tap(onClick = onClick) else Modifier, Alignment.Center) { T(t, size = 13, weight = 500, color = F.mu, lines = 1) }
 @Composable
-private fun Zahl(icon: String, n: Int, color: Color, label: String, on: Boolean, onClick: () -> Unit) = Row(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).tap(onClick = onClick).semantics(true) { contentDescription = label }.padding(10.dp, 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Symbol(icon, 20.dp, color); T("$n", size = 14, weight = if (on) 700 else 400, color = color) }
+private fun Zahl(icon: String, n: Int, color: Color, label: String, on: Boolean, onClick: () -> Unit) = Row(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).tap(onClick = onClick).semantics(true) { contentDescription = label }.padding(10.dp, 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Symbol(icon, 18.dp, color, fill = on); T("$n", size = 14, weight = if (on) 700 else 400, color = color) }
 
 @Composable
 fun RangSeite(sh: JSONObject, band: Boolean) {

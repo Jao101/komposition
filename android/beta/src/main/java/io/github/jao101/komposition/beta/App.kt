@@ -73,11 +73,14 @@ fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSON
 }
 
 @Composable
-fun App(kern: Kern, bilder: Bilder?) {
-  val weg = rememberSaveable(saver = Weg.Saver) { Weg() }
-  CompositionLocalProvider(LocalKern provides kern, LocalBilder provides bilder, LocalWeg provides weg) {
+fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "#/") {
+  val blaetter = remember { Blaetter() }
+  val weg = rememberSaveable(saver = Weg.Saver) { Weg(listOf("#/", start).distinct()) }
+  CompositionLocalProvider(LocalKern provides kern, LocalBilder provides bilder, LocalWeg provides weg, LocalKacheln provides kacheln, LocalBlaetter provides blaetter) {
     val sh = ansicht("shell", tick = 5000); val profile = ansicht("avatars")
     var toast by remember { mutableStateOf<Toast?>(null) }
+    LaunchedEffect(Unit) { kern.asks.collect { a -> blaetter.ask(a.getString("title"), a.getString("text"), a.getJSONArray("opts").list().map { it.getString("k") to it.getString("t") }) { k -> kern.send("answer", JSONObject().put("id", a.getInt("id")).put("k", k)) } } }
+    LaunchedEffect(sh?.getString("screen")) { if (sh?.getString("screen") != "app") blaetter.list.clear() }
     LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
     CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject())) {
@@ -87,6 +90,7 @@ fun App(kern: Kern, bilder: Bilder?) {
           "app" -> Angemeldet(sh, weg)
           else -> Anmeldung(sh)
         }
+        BlattRahmen(blaetter)
         val band = sh?.getString("screen") == "app"
         Meldung(toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (band) 88.dp else 20.dp)) { t -> toast = null; kern.send("toast", JSONObject().put("id", t.id)) }
       }
@@ -111,6 +115,7 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
     holder.SaveableStateProvider(h) {
       when {
         h == "#/" -> FeedSeite(sh, band)
+        h.startsWith("#/fahrt/") -> FahrtSeite(h.removePrefix("#/fahrt/").toIntOrNull() ?: 0, sh, band)
         h == "#/rangliste" -> RangSeite(sh, band)
         else -> KommtNoch(h, sh, band)
       }
@@ -153,7 +158,7 @@ fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, c
   val weg = LocalWeg.current; val scroll = rememberScrollState()
   Box(Modifier.fillMaxSize()) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back) 66.dp else 61.dp
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + if (band) 76.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + if (band) 76.dp else 0.dp)) {
       val n = sh.optInt("pending")
       if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
       if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
@@ -177,8 +182,8 @@ private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp
 /** Seiten, die es in der Beta noch nicht gibt: sagen, was kommt, und zur heutigen App führen */
 @Composable
 private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) {
-  val (t, what) = when { h.startsWith("#/checkin") -> "Einchecken" to "Etappe 3"; h.startsWith("#/live") -> "Live" to "Etappe 4"; h.startsWith("#/fahrt/") -> "Fahrt" to "Etappe 2"; h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
-    h.startsWith("#/fahrzeug") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
+  val (t, what) = when { h.startsWith("#/checkin") -> "Einchecken" to "Etappe 3"; h.startsWith("#/live") -> "Live" to "Etappe 4"; h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
+    h.startsWith("#/fahrzeug") || h.startsWith("#/album") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
   val go = heutigeApp(); val kern = LocalKern.current; var sure by remember { mutableStateOf(false) }
   Seite(t, sh, band, back = h !in Weg.TABS) {
     Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {

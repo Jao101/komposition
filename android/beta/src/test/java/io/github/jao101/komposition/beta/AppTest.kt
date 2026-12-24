@@ -36,9 +36,9 @@ class AppTest {
   @Before fun prep() { Settings.Global.putFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f) }
   @After fun end() { k?.close() }
 
-  private fun start(login: Boolean = true, dark: Boolean = false) {
+  private fun start(login: Boolean = true, dark: Boolean = false, at: String = "#/") {
     if (login) ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit()
-    kern = Kern(ctx, s.client()); k = kern; c.setContent { Rahmen(dark) { App(kern, null) } }
+    kern = Kern(ctx, s.client()); k = kern; c.setContent { Rahmen(dark) { App(kern, null, Kacheln(s.client()), at) } }
   }
   private fun see(t: String, sub: Boolean = true) = c.waitUntilAtLeastOneExists(hasText(t, substring = sub), 8_000)
   private fun tap(t: String) { c.onAllNodes(hasText(t) and hasClickAction() or (hasClickAction() and hasAnyDescendant(hasText(t)))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
@@ -69,4 +69,30 @@ class AppTest {
   @Test fun einladung() { s.fill(false); s.member = false; start(); see("Noch nicht freigeschaltet"); c.onNodeWithContentDescription("Einladungslink").performTextInput("https://jao101.github.io/komposition/?einladung=abc123"); tap("Weiter"); see("Dein Vorname"); shot("beitreten")
     c.onNodeWithContentDescription("Dein Vorname (für Feed und Rangliste)").performTextInput("Dilan"); tap("Beitreten"); see("Oberdeck!"); assertTrue(s.log.any { it.contains("redeem_invite") && it.contains("abc123") }) }
   @Test fun netz() { s.fill(false); start(); see("Oberdeck!"); tap("Rangliste"); see("Schweiz"); tap("Schweiz"); see("Noch keine öffentlichen Zugfahrten") }
+
+  private fun gone(t: String) = c.waitUntil(8_000) { c.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isEmpty() }
+  private fun type(label: String, t: String) = c.onNodeWithContentDescription(label).performTextReplacement(t)
+  private fun wahl(label: String, option: String) { c.onNodeWithContentDescription("$label: ", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see(option); shot("wahl-$label"); c.onAllNodes(hasText(option, substring = true) or (hasClickAction() and hasAnyDescendant(hasText(option, substring = true)))).filter(hasClickAction()).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
+  private fun logged(vararg t: String) = c.waitUntil(8_000) { s.log.any { l -> t.all { it in l } } }
+
+  @Test fun fahrt() { s.fill(); start(at = "#/fahrt/6"); see("Zusammen unterwegs"); see("Rapperswil → Zürich HB"); see("+3' Verspätung"); see("Halte · 3"); see("Voll heute"); see("Feierabend"); see("Ticket kontrolliert"); see("Anschluss von"); Thread.sleep(700); shot("fahrt-hell")
+    c.onNodeWithText("Halte · 3").performScrollTo(); shot("fahrt-mitte"); c.onNodeWithText("Fahrt löschen").performScrollTo(); shot("fahrt-unten")
+    assertTrue(s.hosts.contains("tile.openstreetmap.org")) }
+  @Test fun fahrtDunkel() { s.fill(); start(dark = true, at = "#/fahrt/6"); see("Voll heute"); Thread.sleep(700); shot("fahrt-dunkel") }
+  @Test fun fahrtFremd() { s.fill(); start(at = "#/fahrt/3"); see("Oberdeck!"); see("Schön"); c.onNodeWithText("Bearbeiten").assertDoesNotExist(); c.onNodeWithText("Fahrt löschen").assertDoesNotExist(); c.onNodeWithText("Billett").assertDoesNotExist() }
+  @Test fun fahrtFehlt() { s.fill(); start(at = "#/fahrt/999"); see("gibt es nicht oder sie ist privat") }
+  @Test fun kommentar() { s.fill(); start(at = "#/fahrt/6"); see("Voll heute"); type("Kommentar schreiben", "Bis morgen"); tap("Senden"); logged("POST /rest/v1/comments", "Bis morgen"); see("Bis morgen")
+    c.onAllNodesWithContentDescription("Kommentar löschen").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("endgültig gelöscht"); shot("frage"); tap("Löschen"); logged("DELETE /rest/v1/comments"); gone("endgültig gelöscht") }
+  @Test fun loeschen() { s.fill(); start(at = "#/fahrt/6"); see("Fahrt löschen"); tap("Fahrt löschen"); see("wird endgültig gelöscht"); tap("Abbrechen"); gone("wird endgültig"); assertTrue(s.log.none { it.startsWith("DELETE") })
+    tap("Fahrt löschen"); see("wird endgültig gelöscht"); tap("Löschen"); logged("DELETE /rest/v1/trips", "id=eq.6"); see("Rangliste") ; gone("Mit Mia") }
+  @Test fun bearbeiten() { s.fill(); start(at = "#/fahrt/6"); see("Mit Mia"); tap("Bearbeiten"); see("Fahrt bearbeiten"); see("Baureihe"); shot("bearbeiten")
+    type("Notiz", "Mit Mia und Tim"); type("Verspätung (Min.)", "7"); type("Wagen", "5"); type("Preis CHF (nur du)", "4,50")
+    c.onNodeWithContentDescription("Schliessen").performClick(); see("Änderungen verwerfen?"); tap("Abbrechen"); gone("Änderungen verwerfen?")
+    tap("Nur für mich sichtbar"); tap("Speichern"); logged("PATCH /rest/v1/trips", "Mit Mia und Tim"); see("Gespeichert"); gone("Fahrt bearbeiten"); see("+7' Verspätung"); see("privat")
+    val t = s.find(6)!!; assertEquals("5", t.getJSONObject("details").getString("wagon")); assertTrue(t.getBoolean("is_private")); assertEquals("Rapperswil", t.getString("from_station")); assertEquals(4.5, s.prices.getJSONObject(0).getDouble("price"), 0.0) }
+  @Test fun kuerzer() { s.fill(); start(at = "#/fahrt/6"); see("Mit Mia"); tap("Bearbeiten"); see("Baureihe"); type("Nach", "Mei"); see("Meilen"); tap("Meilen"); tap("Speichern"); logged("PATCH /rest/v1/trips", "\"to_station\":\"Meilen\""); see("Rapperswil → Meilen"); assertEquals(2, s.find(6)!!.getJSONArray("stops").length()) }
+  @Test fun fahrzeug() { s.fill(); start(at = "#/fahrt/6"); see("Mit Mia"); tap("Bearbeiten"); see("Baureihe"); wahl("Aus Liste wählen", "DTZ"); see("042"); shot("bearbeiten-fz"); tap("042"); c.waitUntil(8_000) { c.onAllNodes(hasSetTextAction() and hasText("514 041, 514 042")).fetchSemanticsNodes().isNotEmpty() }; tap("Speichern"); logged("PATCH /rest/v1/trips", "514 042") }
+  @Test fun billettAendern() { s.fill(); start(at = "#/fahrt/6"); see("Ändern"); tap("Ändern"); see("Selbst bezahlt"); shot("billett"); c.onNodeWithContentDescription("Billett: Wie meine Abos", substring = true).assertExists(); wahl("Billett", "Anderes …"); see("Name des Billetts"); type("Name des Billetts", "Testbillett"); type("Selbst bezahlt, CHF (freiwillig)", "12"); tap("Speichern"); logged("set_trip_tickets", "Testbillett"); logged("POST /rest/v1/trip_prices", "12"); see("Testbillett") }
+  @Test fun teilenBild() { s.fill(); start(); see("Oberdeck!"); val d = runBlocking { kern.call("share", JSONObject().put("id", 6)) }; assertTrue(d.getString("share").contains("Rapperswil")); val b = fahrtBild(ctx, d); assertEquals(1350, b.height); if (bilder.isNotEmpty()) File(bilder, "teilen.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+  }
 }
