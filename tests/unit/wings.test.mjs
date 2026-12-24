@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitOf, wingsOf, joinLive } from "../../js/lib/wings.js";
+import { splitOf, wingsOf, joinLive, partOfCars } from "../../js/lib/wings.js";
 
 const T = (hm) => `2026-12-24T${hm}:00+0100`;
 const tr = (category, number, ...stops) => ({ category, number, to: stops.at(-1)[0], stop: { departure: T(stops[0][1]) },
@@ -37,4 +37,17 @@ test("Live-Daten beider Zugteile verbinden", () => {
   const L = joinLive(a, b);
   assert.deepEqual(L.calls.map((c) => c.name), ["Bern", "Spiez", "Zweisimmen"]); assert.deepEqual([L.calls[1].arr, L.calls[1].dep, L.situations.length], [1, 3, 1]);
   assert.equal(joinLive(a, null), a);
+});
+
+test("Wagen den Zugteilen zuordnen: Nummer, Ziel, Sektoren, Rest", () => {
+  const j = tr("RE", "1", ["Bern", "11:39"], ["Spiez", "12:10"]), s = splitOf(j), W = wingsOf(j, s, SPIEZ); // 0 = Brig, 1 = Zweisimmen
+  const C = (pos, unit, to = "", sectors = []) => ({ pos, unit, to, sectors, kind: "wagen" }), of = (cars, at, w = W) => [...partOfCars(cars, at, w, s)];
+  const two = [C(1, "515 001"), C(2, "515 001"), C(3, "515 002")];
+  assert.deepEqual(of(two, [], [{ ...W[0], cars: [C(1, "515 002")] }, { ...W[1], cars: [C(1, "515 001")] }]), [[1, 1], [2, 1], [3, 0]]);
+  assert.deepEqual(of(two, [], [{ ...W[0], cars: [C(1, "515 002")] }, W[1]]), [[3, 0], [1, 1], [2, 1]]); // Rest
+  assert.deepEqual(of([C(1, "", "Brig"), C(2, "", "Zweisimmen"), C(3, "", "Spiez")], []), [[1, 0], [2, 1]]); // Spiez: endet dort
+  const pl = [{ ...W[0], j: { ...W[0].j, stop: { platform: "2E-H" } } }, { ...W[1], j: { ...W[1].j, stop: { platform: "2A-D" } } }];
+  assert.deepEqual(of([C(1, ""), C(2, ""), C(3, "")], [C(1, "", "", ["B"]), C(2, "", "", ["D", "E"]), C(3, "", "", ["F"])], pl), [[1, 1], [3, 0]]); // über beide Sektoren: offen
+  assert.deepEqual(of(two, []), []);
+  const both = [C(1, "515 001"), C(2, "515 002")]; assert.deepEqual(of(two, [], W.map((w) => ({ ...w, cars: both }))), []); // beide melden alles: nichts behaupten
 });

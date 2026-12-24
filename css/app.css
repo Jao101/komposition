@@ -498,6 +498,10 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pf-parts { display: grid; gap: 2px; margin: 4px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
 .pf-wrap { overflow-x: auto; margin: 4px -4px 0; padding: 0 4px 6px; -webkit-overflow-scrolling: touch; }
 .pf { position: relative; }
+.pf-to { display: flex; margin-bottom: 4px; }
+.pf-to span { flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 12.5px; padding: 0 4px 3px; box-sizing: border-box; }
+.pf-to span.on { background: linear-gradient(var(--ac), var(--ac)) 2px 100% / calc(100% - 6px) 2px no-repeat; }
+.ck-part { font-size: 13px; font-weight: 500; }
 .pf-band { display: flex; height: 20px; margin-bottom: 4px; }
 .pf-band span { flex: 0 0 auto; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--mu); border-left: 1px solid var(--ln); }
 .pf-band span:first-child { border-left: 0; }
