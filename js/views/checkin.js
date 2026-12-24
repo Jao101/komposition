@@ -1,4 +1,5 @@
-import { sb, searchStations, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets, ridesNear, trTrip } from "../api.js";
+import { mergeHalte } from "../lib/halte.js";
+import { sb, searchStations, halteLoad, halteNow, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets, ridesNear, trTrip } from "../api.js";
 import { ticketField, suggested } from "../ticketpick.js";
 import { editPass } from "../passes.js";
 import { abroad } from "../lib/passes.js";
@@ -529,15 +530,23 @@ export function checkinView(preStation, opts = {}) {
       const first = el("[data-hit]");
       if (first) first.click(); else if (q.value.trim().length >= 2) pick(q.value.trim());
     };
-    q.oninput = debounce(async () => {
-      const k = ++seq, v = q.value.trim(), hits = el("#hits");
-      if (v.length < 2) { hits.innerHTML = ""; return; }
-      try {
-        const L = (await searchStations(v)).slice(0, 6); if (k !== seq) return;
-        hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><b class="grow">${x.name}</b>${x.country ? html`<span class="tag">${x.country}</span>` : ""}</button>`));
-        hits.querySelectorAll("button").forEach((b) => (b.onclick = () => setStation(L[b.dataset.hit])));
-      } catch { toast("Bahnhofsuche geht gerade nicht."); }
+    halteLoad();
+    const show = (L) => {
+      const hits = el("#hits"); if (!hits) return;
+      if (!L.length) { hits.innerHTML = ""; return; }
+      hits.className = "list card"; hits.innerHTML = String(L.map((x, i) => html`<button class="li tap" data-hit="${i}"><b class="grow">${x.name}</b>${x.code ? html`<span class="tag">${x.code}</span>` : ""}${x.country ? html`<span class="tag">${x.country}</span>` : ""}</button>`));
+      hits.querySelectorAll("button").forEach((b) => (b.onclick = () => setStation(L[b.dataset.hit])));
+    };
+    const ask = debounce(async (k, v) => {
+      if (k !== seq) return;
+      try { const R = await searchStations(v); if (k === seq) show(mergeHalte(halteNow(v), R).slice(0, 7)); }
+      catch { if (k === seq) toast("Bahnhofsuche geht gerade nicht."); }
     }, 250);
+    q.oninput = () => { // Schweizer Bahnhöfe sofort vom Gerät, Haltestellen und Ausland kommen vom Dienst dazu
+      const k = ++seq, v = q.value.trim(), L = v.length < 2 ? [] : halteNow(v);
+      if (L.length || v.length < 2) show(L);
+      if (v.length >= 2) ask(k, v);
+    };
   }
 
   // Standort suchen und gleich die Tafel des nächsten Bahnhofs zeigen; weitere Bahnhöfe in der Nähe als Chips.

@@ -1,3 +1,4 @@
+import { findHalte, codeFirst } from "./lib/halte.js";
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
@@ -47,6 +48,15 @@ const trGet = (path, params) => getJSON(TR_API + path + "?" + params, { signal: 
 const swiss = (x) => /^85\d{5}$/.test(String(x.id)); // UIC-Nummern der Schweiz beginnen mit 85
 /** Bahnhöfe: Schweiz wie bisher, Ausland aus Transitous. Ausländische Treffer der Schweizer Dienste nur, wenn Transitous nichts liefert. */
 export async function searchStations(q) {
+  const D = await halteLoad(), L = findHalte(D, q, 8);
+  try { return codeFirst(L, await searchRemote(q), q); } catch (e) { if (L.length) return L; throw e; } // Dienst weg oder ohne Netz: Schweizer Bahnhöfe vom Gerät
+}
+let halte = null, halteBusy = null;
+/** Liste der Schweizer Bahnhöfe (gehört zur App-Hülle, also auch ohne Netz da). */
+export const halteLoad = () => (halte ? Promise.resolve(halte) : halteBusy ||= fetch("data/halte.json").then((r) => (r.ok ? r.json() : null)).then((d) => (halte = Array.isArray(d) ? d : null)).catch(() => null).finally(() => { halteBusy = null; }));
+/** Sofortige Treffer vom Gerät (leer, solange die Liste nicht geladen ist). */
+export const halteNow = (q) => findHalte(halte, q);
+async function searchRemote(q) {
   const [ch, tr] = await Promise.allSettled([searchCH(q), trGet("v1/geocode", new URLSearchParams({ text: q, type: "STOP" }))]);
   const C = ch.status === "fulfilled" ? ch.value : [], T = tr.status === "fulfilled" ? stationsFromTr(tr.value) : [];
   if (ch.status === "rejected" && tr.status === "rejected") throw ch.reason;

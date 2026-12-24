@@ -99,3 +99,21 @@ test("SBB liefert nur Start und Ziel (IC 1 Zürich–Bern): Strecke wird geroute
   assert.equal(needsRoute({ ...t, category: "BAT", route: air }), false, "Schiff fährt wirklich gerade");
   assert.equal(needsRoute({ ...t, route: air, details: { ...t.details, rs: "tr" } }), false, "Linie aus Transitous bleibt");
 });
+
+test("Importierte gerade Linie (rs tr) wird einmal selber gerechnet; Umweg oder Seilbahn bleibt gerade", async () => {
+  const a = { n: "Arth-Goldau", c: [47.0487, 8.5494] }, b = { n: "Biberbrugg", c: [47.1544, 8.7222] };
+  const t = { id: 3, category: "", km: 17.8, stops: [a, b], route: [a.c, b.c], details: { rs: "tr" } };
+  assert.ok(needsRoute(t));
+  assert.ok(!needsRoute({ ...t, category: "BAT" }) && !needsRoute({ ...t, category: "GB" }));
+  const many = Array.from({ length: 40 }, (_, i) => [47.0487 + i * 0.0027, 8.5494 + i * 0.0044]);
+  assert.ok(!needsRoute({ ...t, route: many }));
+  const io = (km, failed = 0) => ({ track: async () => null, route: async () => ({ km, line: many, failed }) });
+  const f = saveFields(t, await computeLine(t, [], io(22)));
+  assert.equal(f.details.rs, undefined); assert.equal(f.details.rv, ROUTE_VERSION); assert.equal(f.km, 22); assert.ok(!needsRoute({ ...t, ...f }));
+  const u = saveFields(t, await computeLine(t, [], io(60)));
+  assert.deepEqual(u.route, t.route); assert.equal(u.km, 17.8); assert.equal(u.details.rs, "tr"); assert.ok(!needsRoute({ ...t, ...u }));
+  assert.equal(await computeLine(t, [], io(17.8, 1)), null);
+  const s = { ...t, category: "H", km: 1, stops: [a, { n: "Berg", c: [47.0560, 8.5550] }], route: [a.c, [47.0560, 8.5550]] };
+  const g = saveFields(s, await computeLine(s, [], io(1, 1)));
+  assert.deepEqual(g.route, s.route); assert.ok(!needsRoute({ ...s, ...g }));
+});

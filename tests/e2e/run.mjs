@@ -380,6 +380,19 @@ await test("Check-in im Ausland (Transitous): Wien Meidling → RJX → Flughafe
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Bahnhofsuche: Kürzel findet den Bahnhof, auch wenn der Fahrplan-Dienst nicht antwortet", async () => {
+  const { ctx, page, log } = await setup(browser);
+  for (const u of ["https://transport.opendata.ch/**", "https://search.ch/**", "https://api.transitous.org/**"]) await page.route(u, (r) => r.abort());
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.evaluate(async () => { await (await import("./js/api.js")).halteLoad(); });
+  await page.fill("#q", "ZUE"); await page.waitForSelector("[data-hit]");
+  ok(/Zürich HB\s*ZUE/.test(await page.textContent("[data-hit='0']")), "Kürzel ZUE nicht oben: " + await page.textContent("#hits")); await shot(page, "33-kuerzel");
+  await page.fill("#q", "Zürich"); await page.waitForFunction(() => document.querySelectorAll("[data-hit]").length > 2);
+  eq((await page.textContent("[data-hit='0'] b")).trim(), "Zürich HB");
+  await page.waitForTimeout(700); eq((await page.textContent("[data-hit='0'] b")).trim(), "Zürich HB"); // bleibt stehen, auch ohne Dienst
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Zug ins Ausland ab der Tafel: Halte bis Wien, Linie aus dem Laufweg, ohne grobes Routing", async () => {
   const { ctx, page, log } = await setup(browser);
   // Schweizer Quelle: RJX 569 ab Feldkirch, endet (wie in echt) kurz nach der Grenze in Bludenz
@@ -1398,7 +1411,8 @@ await test("Fahrplan-Dienst down: Check-in läuft über den Ersatzdienst", async
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
   });
   await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
-  await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  const asked = page.waitForResponse((r) => r.url().includes("completion.json")); // erste Treffer kommen vom Gerät, der Dienst ergänzt sie
+  await page.fill("#q", "Rapperswil"); await asked; await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-j]");
   ok((await page.textContent("main")).includes("Ersatz-Fahrplan"), "Hinweis auf den Ersatzdienst fehlt");
   ok(hits.some((h) => h.endsWith("completion.json")) && hits.some((h) => h.endsWith("stationboard.json")), "Ersatzdienst nicht benutzt: " + hits.join(","));
