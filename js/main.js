@@ -350,6 +350,7 @@ async function show(session) {
   try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
   linkUp().then(catchUp); startLocShare(); startExitWatch(); offerTour(u.id);
   setTimeout(() => fillImported().catch(() => {}), 4000);
+  setTimeout(() => { try { if (localStorage.getItem("komp-ruhe-wart")) import("./laufruhe.js").then((m) => m.ruheSenden()).catch(() => {}); } catch { /* privat */ } }, 5000);
 }
 // Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
 let tourFor = "";

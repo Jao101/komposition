@@ -7,6 +7,7 @@ import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { drawLines } from "../motion.js";
 import { bindCards } from "./cards.js";
+import { ruheZeile } from "../laufruhe.js";
 import { tagsOf, editDetails } from "../lib/tags.js";
 import { plausibleVia } from "../lib/via.js";
 import { pathKm } from "../lib/geo.js";
@@ -74,7 +75,7 @@ export function tripView(id) {
     const mates = ridesWith(x, S.trips);
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"]].filter(Boolean);
+    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">

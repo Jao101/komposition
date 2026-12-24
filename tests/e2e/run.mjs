@@ -408,6 +408,38 @@ await test("In der Nähe ohne Netz: Bahnhof kommt vom Gerät, von Hand erfassen 
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Laufruhe messen (Versuch): nur freigeschaltet sichtbar, Wert kommt zur Fahrt, Vergleich nach Typ", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  log.trips.unshift(mk({ id: 31, category: "IC", vehicle_type: "FV-Dosto", traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { line: "7" } }),
+    mk({ id: 32, category: "IC", vehicle_type: "IC 2000", dep: "2026-11-30T10:00:00Z", arr: "2026-11-30T11:30:00Z", details: { ruhe: [{ v: 0.1, at: "a" }] } }));
+  await page.goto(BASE + "#/live/31"); await page.waitForSelector(".lv-acts [data-cont]");
+  eq(await page.locator("[data-ruhe]").count(), 0, "Versuch ist für andere sichtbar");
+  await page.evaluate(() => localStorage.setItem("komp-ruhe", "1")); await page.reload();
+  await page.waitForSelector("[data-ruhe]");
+  await page.click("[data-ruhe]"); await page.waitForSelector("[data-ruhecard][role=alert]"); ok((await page.textContent("[data-ruhecard]")).includes("nicht erlaubt"), "Hinweis ohne Erlaubnis fehlt");
+  await ctx.grantPermissions(["accelerometer", "gyroscope"]); await page.click("[data-ruhe]"); await page.waitForSelector("[data-ruhestop]");
+  ok(/Noch \d+ Sekunden/.test(await page.textContent("[data-ruhecard]")), "Restzeit fehlt"); await shot(page, "35-laufruhe-misst");
+  const fire = (tilt) => page.evaluate((tilt) => { // 63 s Bewegungsdaten mit 2 Hz Schaukeln auf einmal
+    const d = Date.now; let i = 0;
+    for (let t = 0; t <= 63000; t += 1000 / 60, i++) {
+      const w = t > 20000 ? tilt : 0, e = new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x: 9.81 * Math.sin(w) + 0.6 * Math.sin((4 * Math.PI * t) / 1000), y: 0, z: 9.81 * Math.cos(w) } });
+      Object.defineProperty(e, "timeStamp", { value: 1e6 + t }); window.dispatchEvent(e);
+    }
+    if (!tilt) { Date.now = () => d() + 64000; setTimeout(() => { Date.now = d; }, 1500); }
+  }, tilt);
+  await fire(0.8); await page.waitForSelector("[data-ruhecard][role=alert]"); ok((await page.textContent("[data-ruhecard]")).includes("bewegt"), "Hinweis bewegt fehlt");
+  await page.click("[data-ruhe]"); await page.waitForSelector("[data-ruhestop]"); await fire(0);
+  await page.waitForFunction(() => document.querySelector("[data-ruhecard]")?.textContent.includes("IC 2000"));
+  const T = (await page.textContent("[data-ruhecard]")).replace(/\s+/g, " "); ok(/unruhig \(0,4\d m\/s²\)/.test(T) && T.includes("FV-Dosto"), "Ergebnis: " + T); await shot(page, "36-laufruhe-ergebnis");
+  const P = log.posts.filter((q) => q[0] === "trips-patch" && q[1].details?.ruhe).at(-1)?.[1];
+  ok(P?.details.ruhe.length === 1 && P.details.ruhe[0].v > 0.4 && P.details.ruhe[0].v < 0.45 && P.details.line === "7", "gespeichert: " + JSON.stringify(P));
+  eq(await page.evaluate(() => localStorage.getItem("komp-ruhe-wart")), null);
+  await page.goto(BASE + "#/fahrt/31"); await page.waitForFunction(() => document.querySelector(".t-info")?.textContent.includes("Laufruhe"));
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Zug ins Ausland ab der Tafel: Halte bis Wien, Linie aus dem Laufweg, ohne grobes Routing", async () => {
   const { ctx, page, log } = await setup(browser);
   // Schweizer Quelle: RJX 569 ab Feldkirch, endet (wie in echt) kurz nach der Grenze in Bludenz
