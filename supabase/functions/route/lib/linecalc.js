@@ -2,7 +2,7 @@
 // Routing und SBB-Verlauf werden hineingereicht: route(points[], kind) → { km, line, failed }, track(journey, day, coords[]) → { line } | null.
 import { pathKm, lineKm, despike, roundKm, dist } from "./geo.js";
 import { insertVia, viaFor, withSchlaufe } from "./via.js";
-import { planHybrid, joinLines } from "./hybrid.js";
+import { planHybrid, joinLines, coarse } from "./hybrid.js";
 import { infoOf, modeOf } from "./modes.js";
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten die neue Linie.
@@ -10,7 +10,8 @@ export const ROUTE_VERSION = 5;
 // rs = "tr": Linie stammt aus dem Laufweg der Fahrplanquelle im Ausland (Transitous) und bleibt auch bei einer neuen Version.
 // rs = "trx": Zug ab der Schweiz ins Ausland, vorläufig ganz mit dem Laufweg aus Transitous gespeichert. Die App rechnet die Linie
 //   neu: Schweizer Teil mit dem SBB-Verlauf, der Rest aus diesem Laufweg. Danach rs = "mix" (gespeicherte Linie dient weiter als Vorlage).
-export const needsRoute = (t) => !t.route || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr");
+// Früher übernommene Luftlinien der SBB (siehe coarse) werden auch neu berechnet. Schiffe fahren wirklich so.
+export const needsRoute = (t) => !t.route || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
 
 const r5 = (c) => c.map((v) => +v.toFixed(5));
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
@@ -70,7 +71,7 @@ export async function computeLine(t, trips, { route, track, trains }) {
     const o = t.details?.ojp;
     let tr = null;
     if (o?.j && o?.d) { try { tr = await track(o.j, o.d, S0.map((s) => s.c)); } catch { /* weiter mit Vorlage oder Routing */ } }
-    const plan = tr?.line?.length > 1 ? planHybrid(tr.line, P) : base;
+    const plan = tr?.line?.length > 1 ? planHybrid(tr.line, P, undefined, true) : base;
     if (plan) {
       let failed = 0;
       const parts = [];
