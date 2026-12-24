@@ -31,9 +31,9 @@ export function pushText({ sx, trip }) {
   const more = sx.consequence || sx.duration || sx.reason || sx.text || "";
   return {
     title: sx.title,
-    body: trip ? `Betrifft deine Fahrt ${trip.from_station} → ${trip.to_station}.${more ? " " + more : ""}` : `${sx.operator ? sx.operator + ": " : ""}${more || "Details in der App."}`,
+    body: trip ? `Deine Fahrt ${trip.from_station} → ${trip.to_station}${more ? ": " + more : ""}` : `${sx.operator ? sx.operator + ": " : ""}${more || "Details in der App."}`,
     url: trip ? `./#/live/${trip.id}` : "./#/stoerungen",
-    tag: `sx-${sx.id}`,
+    tag: `sx-${sx.id}`, tile: ["Störung", "!", trip ? "bad" : "warn"], acts: trip ? [["Nächste Abfahrten", `./#/abfahrten/${encodeURIComponent(trip.from_station)}`], ["Alle Störungen", "./#/stoerungen"]] : [],
   };
 }
 
@@ -62,5 +62,5 @@ export function eveningPlan(planned, trips, now = Date.now()) {
 /** Text der Vorabend-Mitteilung. */
 export function eveningText({ sx, at }) {
   const more = sx.consequence || sx.reason || sx.text || "";
-  return { title: `Morgen: ${sx.title}`, body: `Ab ${hmZ(at)}${sx.operator ? " · " + sx.operator : ""}.${more ? " " + more : ""}`, url: "./#/stoerungen", tag: `sxp-${sx.id}` };
+  return { title: `Morgen: ${sx.title}`, body: `Ab ${hmZ(at)}${sx.operator ? " · " + sx.operator : ""}.${more ? " " + more : ""}`, url: "./#/stoerungen", tag: `sxp-${sx.id}`, tile: ["ab", hmZ(at), "warn"] };
 }

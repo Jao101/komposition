@@ -2,7 +2,7 @@ import { connStatus, needTrip } from "./connections.js";
 
 // Was hat sich an einer laufenden Fahrt geändert? Reine Funktion (getestet in tests/unit/livewatch.test.mjs).
 // trip = { from_station, to_station, stops: [{ n }], dep, arr }, live = Antwort von parseTripLive, prev = letzter Zustand (oder null).
-// Gibt { state, msgs: [{ kind, title, body }] } zurück. Meldet nur Änderungen, nie zweimal dasselbe.
+// Gibt { state, msgs: [{ kind, title, body, tile, acts? }] } zurück. Meldet nur Änderungen, nie zweimal dasselbe.
 const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
 const late = (plan, est) => (plan && est ? Math.max(0, Math.round((Date.parse(est) - Date.parse(plan)) / 6e4)) : null);
 const MIN = 6e4;
@@ -15,6 +15,14 @@ export function lineText(t) {
   if (c && l.toUpperCase().startsWith(c.toUpperCase())) l = l.slice(c.length).trim();
   return [c, l.replace(/\s+/g, "")].filter(Boolean).join(" ");
 }
+// Fürs Aussehen der Mitteilung (gezeichnet in js/noti.js): Name («S7», «Bus 880»), Kurzform für die Kachel, Farbe der Linie, Adresse der Abfahrtstafel
+const BUS = { B: "Bus", T: "Tram", NFB: "Bus", BUS: "Bus", TRAM: "Tram", BAT: "Schiff", GB: "Seilbahn" };
+const parts = (t) => { const [c = "", l = ""] = lineText(t).split(" "); return [c, l]; };
+export const lineName = (t) => { const [c, l] = parts(t), w = BUS[c.toUpperCase()]; return w ? [w, l].filter(Boolean).join(" ") : c + l; };
+const lineTile = (t) => { const [c, l] = parts(t); return (BUS[c.toUpperCase()] && l) || c + l || "Zug"; };
+export const lineTone = (t) => { const c = parts(t)[0].toUpperCase(); return BUS[c] ? "bus" : ["RE", "PE"].includes(c) ? "re" : ["IR", "IRE"].includes(c) ? "ir" : c.startsWith("S") ? "s" : ""; };
+export const boardUrl = (n) => `./#/abfahrten/${encodeURIComponent(n)}`;
+const mins = (d) => `${d} Minute${d === 1 ? "" : "n"}`;
 const hm = (ms, tz) => new Date(ms).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: tz || "Europe/Zurich" }); // tz: Ortszeit des Halts (stops[].z)
 
 export function liveEvents(trip, live, prev, now = Date.now()) {
@@ -32,18 +40,19 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
     plA: A?.quay || null, plB: B?.quay || null, near: !!p.near, done: now > arrEst + 5 * MIN,
     ae: arrEst, de: depEst, refA: A?.ref || null, hasB: !!B, liveB: !!(B?.arrEst || B?.depEst),
   };
-  if (state.cancelled && !p.cancelled) msgs.push({ kind: "cancel", title: "Zug fällt aus", body: `${trip.from_station} → ${trip.to_station}. Prüfe deine Verbindung.` });
+  const L = lineName(trip) || "Zug", stops = trip.id ? [["Halte", `./#/live/${trip.id}/stops`]] : [], conns = trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`]] : [];
+  if (state.cancelled && !p.cancelled) msgs.push({ kind: "cancel", title: `${L} fällt aus`, body: `${trip.from_station} → ${trip.to_station}`, tile: ["fällt aus", lineTile(trip), "bad"], acts: [["Nächste Abfahrten", boardUrl(trip.from_station)]] });
   if (!state.cancelled) {
-    if (state.goneA && !p.goneA && now < depEst) msgs.push({ kind: "gone", title: `Halt ${a} fällt aus`, body: "Der Zug hält nicht an deinem Einstieg." });
-    if (state.goneB && !p.goneB) msgs.push({ kind: "gone", title: `Halt ${b} fällt aus`, body: "Der Zug hält nicht an deinem Ziel." });
+    if (state.goneA && !p.goneA && now < depEst) msgs.push({ kind: "gone", title: `Kein Halt in ${a}`, body: `${L} hält nicht an deinem Einstieg`, tile: ["kein Halt", lineTile(trip), "bad"], acts: [["Nächste Abfahrten", boardUrl(trip.from_station)]] });
+    if (state.goneB && !p.goneB) msgs.push({ kind: "gone", title: `Kein Halt in ${b}`, body: `${L} hält nicht an deinem Ziel`, tile: ["kein Halt", lineTile(trip), "bad"], acts: stops });
     // Gleisänderung: geplantes Gleis ≠ neues Gleis, und noch nicht gemeldet
-    if (A && now < depEst && A.quayPlan && A.quay && A.quay !== A.quayPlan && A.quay !== p.plA) msgs.push({ kind: "platform", title: `Gleisänderung in ${a}`, body: `Neu Gleis ${A.quay} (statt ${A.quayPlan}), Abfahrt ${hm(depEst, za)}.` });
-    if (B && now < arrEst && B.quayPlan && B.quay && B.quay !== B.quayPlan && B.quay !== p.plB) msgs.push({ kind: "platform", title: `Gleisänderung in ${b}`, body: `Ankunft neu auf Gleis ${B.quay} (statt ${B.quayPlan}).` });
+    if (A && now < depEst && A.quayPlan && A.quay && A.quay !== A.quayPlan && A.quay !== p.plA) msgs.push({ kind: "platform", title: `Neu Gleis ${A.quay} statt ${A.quayPlan}`, body: `${L} ab ${a} um ${hm(depEst, za)}`, tile: ["Gleis", A.quay, "warn"] });
+    if (B && now < arrEst && B.quayPlan && B.quay && B.quay !== B.quayPlan && B.quay !== p.plB) msgs.push({ kind: "platform", title: `Neu Gleis ${B.quay} statt ${B.quayPlan}`, body: `Ankunft in ${b} um ${hm(arrEst, zb)}`, tile: ["Gleis", B.quay, "warn"], acts: conns });
     // Verspätung am Ziel: ab 3 Min. Unterschied zur letzten Meldung
     const told = p.told ?? 0;
-    if (B && now < arrEst && Math.abs(d - told) >= 3) msgs.push({ kind: "delay", title: d > 0 ? `+${d}' Verspätung` : "Wieder pünktlich", body: `Ankunft ${b} ${hm(arrEst, zb)}${d > 0 ? ` (statt ${hm(arrPlan, zb)})` : ""}.` });
+    if (B && now < arrEst && Math.abs(d - told) >= 3) msgs.push({ kind: "delay", title: d > told ? `${mins(d)} später` : d > 0 ? `Nur noch ${mins(d)} später` : "Wieder pünktlich", body: `${d > 0 ? "Neue Ankunft" : "Ankunft"} in ${b}: ${hm(arrEst, zb)}`, tile: d > 0 ? ["Min.", `+${d}`, "warn"] : ["Ankunft", hm(arrEst, zb), "ok"], acts: conns });
     // Kurz vor der Ankunft
-    if (B && !p.near && arrEst - now <= 3.5 * MIN && arrEst > now) { state.near = true; msgs.push({ kind: "near", title: `Gleich in ${b}`, body: `Ankunft ${hm(arrEst, zb)}${B.quay ? `, Gleis ${B.quay}` : ""}.` }); }
+    if (B && !p.near && arrEst - now <= 3.5 * MIN && arrEst > now) { state.near = true; msgs.push({ kind: "near", title: `Gleich aussteigen: ${b}`, body: `Ankunft um ${hm(arrEst, zb)}${B.quay ? ` auf Gleis ${B.quay}` : ""}`, tile: B.quay ? ["Gleis", B.quay, "ok"] : ["Ankunft", hm(arrEst, zb), "ok"], acts: conns }); }
   }
   state.told = msgs.some((m) => m.kind === "delay") ? d : p.told ?? 0;
   if (state.plA === null) state.plA = p.plA ?? null;
@@ -61,19 +70,19 @@ export function connWatch({ t, n, ae, de, plA, plB, prev, um = null, alts = [], 
   const need = needTrip(um, t, n, plB, plA);
   const plan = Math.floor((Date.parse(n.dep) - Date.parse(t.arr)) / MIN), buf = Math.floor((de - ae) / MIN);
   const s = connStatus(buf, Number.isFinite(plan) ? plan : 5, need), msgs = [];
-  const label = `${lineText(n)} nach ${n.to_station}`.trim(), at = n.from_station;
-  const gl = plB && plA ? ` (Gleis ${plB} → ${plA})` : plA ? ` (ab Gleis ${plA})` : "";
+  const label = `${lineName(n) || "Zug"} nach ${n.to_station}`, at = n.from_station;
+  const gl = plB && plA ? ` (Gleis ${plB} → ${plA})` : plA ? ` (ab Gleis ${plA})` : "", acts = [["Alle Abfahrten", boardUrl(at)]];
   if (now < ae && s !== (prev?.s ?? "ok")) {
-    if (s === "knapp") msgs.push({ kind: "conn", title: `Anschluss knapp: ${label}`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}${need > buf ? `, üblich sind ${need}` : ""}.` });
-    if (s === "weg") msgs.push({ kind: "conn", title: `Anschluss weg: ${label}`, body: alts.length ? `Alternative ab ${at}: ${alts.join(" · ")}` : `Prüfe die nächsten Abfahrten in ${at}.` });
-    if (s === "ok") msgs.push({ kind: "conn", title: `Anschluss wieder sicher: ${label}`, body: `${buf} Min. zum Umsteigen in ${at}${gl}.` });
+    if (s === "knapp") msgs.push({ kind: "conn", title: `${label} wird knapp`, body: `Noch ${buf} Min. zum Umsteigen in ${at}${gl}${need > buf ? `, üblich sind ${need}` : ""}`, tile: ["knapp", lineTile(n), "warn"], acts });
+    if (s === "weg") msgs.push({ kind: "conn", title: `${label} verpasst`, body: alts.length ? `Nächster: ${alts.join(", danach ")}` : `Schau die nächsten Abfahrten in ${at} an`, tile: ["weg", lineTile(n), "bad"], acts });
+    if (s === "ok") msgs.push({ kind: "conn", title: `${label} klappt wieder`, body: `${buf} Min. zum Umsteigen in ${at}${gl}`, tile: ["klappt", lineTile(n), "ok"], acts });
   }
   return { conn: { s: now < ae ? s : prev?.s ?? s, buf, id: n.id }, msgs };
 }
 
 /**
  * Live-Mitteilung (Ticker): ein Text, der sich bei jedem Halt ersetzt. Von 10 Min. vor der Abfahrt bis zur Ankunft,
- * danach einmal «Angekommen». Gibt { key, title, body } oder null zurück; senden nur, wenn key sich ändert.
+ * danach einmal «Angekommen». Gibt { key, title, body, tile, pic, acts } oder null zurück; senden nur, wenn key sich ändert.
  */
 export function tickerOf(trip, live, now = Date.now()) {
   const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station, za = S[0]?.z, zb = S.at(-1)?.z;
@@ -83,15 +92,18 @@ export function tickerOf(trip, live, now = Date.now()) {
   const A = calls[iA], B = calls[iB], est = (c, k) => Date.parse(c[k + "Est"] || c[k]);
   const depEst = est(A, "dep"), arrEst = est(B, "arr") || est(B, "dep"), dB = late(B.arr, B.arrEst) ?? 0;
   if (!Number.isFinite(depEst) || !Number.isFinite(arrEst) || now < depEst - 10 * MIN || now > arrEst + 15 * MIN) return null;
-  const title = `${lineText(trip) || "Fahrt"} → ${b}`;
-  const lateTxt = (c, k) => { const d = late(c[k], c[k + "Est"]); return d > 0 ? ` (+${d}')` : ""; };
-  let body;
-  if (now >= arrEst) body = `Angekommen in ${b} ${hm(arrEst, zb)}${dB > 0 ? ` (+${dB}')` : ""}`;
-  else if (now < depEst) body = `Abfahrt ${hm(depEst, za)}${lateTxt(A, "dep")} ab ${a}${A.quay ? `, Gleis ${A.quay}` : ""} · Ankunft ${hm(arrEst, zb)}`;
-  else {
-    const k = calls.findIndex((c, i) => i > iA && i <= iB && !c.notServiced && (est(c, "arr") || est(c, "dep")) > now);
-    const n = calls[k] ?? B, t = est(n, "arr") || est(n, "dep");
-    body = `Nächster Halt ${n.name} ${hm(t, S.find((x) => x.n === n.name)?.z)}${lateTxt(n, "arr")}${n.quay ? ` · Gleis ${n.quay}` : ""}${k !== iB ? ` · Ankunft ${b} ${hm(arrEst, zb)}${dB > 0 ? ` (+${dB}')` : ""}` : ""}`;
+  const L = lineName(trip), arr = hm(arrEst, zb), plus = (d) => (d > 0 ? ` (+${d})` : ""), gleis = (q) => (q ? `, Gleis ${q}` : "");
+  const way = calls.slice(iA, iB + 1).filter((c, i, x) => !i || i === x.length - 1 || !c.notServiced); // Halte der Fahrt
+  let title, body, i, tile, h, ht = "";
+  if (now >= arrEst) { i = way.length; title = `Angekommen in ${b}`; body = `Um ${arr}${dB > 0 ? `, ${mins(dB)} später als geplant` : ""}`; tile = ["Ankunft", arr, "ok"]; h = title; }
+  else if (now < depEst) {
+    i = 0; const dA = late(A.dep, A.depEst) ?? 0, t = hm(depEst, za);
+    title = `Abfahrt ${t}${plus(dA)}${gleis(A.quay)}`; body = `${L || "Zug"} ab ${a}, Ankunft in ${b} um ${arr}`; tile = A.quay ? ["Gleis", A.quay] : ["Abfahrt", t]; h = `Abfahrt${A.quay ? ` ab Gleis ${A.quay}` : ""}`; ht = t;
+  } else {
+    i = way.findIndex((c, k) => k > 0 && (est(c, "arr") || est(c, "dep")) > now); if (i < 0) i = way.length - 1;
+    const n = way[i], t = hm(est(n, "arr") || est(n, "dep"), S.find((x) => x.n === n.name)?.z), dN = late(n.arr, n.arrEst) ?? 0, end = i === way.length - 1;
+    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : ["Halt um", t]; h = `Nächster Halt ${n.name}`; ht = t;
   }
-  return { key: body, title, body };
+  const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, a: [a, hm(depEst, za)], b: [b, arr] };
+  return { key: `${title}|${body}`, title, body, tile, pic, acts: trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`], ["Halte", `./#/live/${trip.id}/stops`]] : [] };
 }

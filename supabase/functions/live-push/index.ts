@@ -11,7 +11,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
-import { liveEvents, connWatch, tickerOf } from './watch.js';
+import { liveEvents, connWatch, tickerOf, lineName } from './watch.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -88,7 +88,7 @@ Deno.serve(async () => {
         .filter((j) => j.ojp?.j !== n.details?.ojp?.j && j.passList.slice(1).some((p: { station: { name: string } }) => nn(p.station.name) === nn(n.to_station)))
         .map((j) => ({ j, dep: Date.parse(j.stop.departure) + (j.stop.delay || 0) * MIN })).filter((x) => x.dep >= ae + 2 * MIN)
         .sort((a, b) => a.dep - b.dep).slice(0, 2)
-        .map(({ j, dep }) => `${j.name} ${hm(dep)}${j.stop.platform ? `, Gleis ${j.stop.platform}` : ''}`);
+        .map(({ j, dep }) => `${lineName({ category: j.category, train: j.number }) || j.name} um ${hm(dep)}${j.stop.platform ? ` ab Gleis ${j.stop.platform}` : ''}`);
     } catch { return []; }
   };
   for (const t of trips.slice(0, 25)) {
@@ -123,8 +123,8 @@ Deno.serve(async () => {
       const { error: ue } = await db.from('trips').update({ delay_min: state.d, details: { ...(t.details || {}), rt: { d: state.d, arr: new Date(state.ae).toISOString(), src: tr ? 'tr' : 'ojp' } } }).eq('id', t.id);
       if (ue) console.log('RT_FAIL', ue.message.slice(0, 120)); else saved++;
     }
-    const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));
-    if (tk && tk.key !== prev?.tk) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true }, urgency: 'normal' });
+    const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));
+    if (tk && tk.key !== prev?.tk) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, tile: tk.tile, pic: tk.pic, acts: tk.acts, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true }, urgency: 'normal' });
     for (const m of out) {
       await Promise.all(m.to.map(async (s) => {
         try {

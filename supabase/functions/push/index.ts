@@ -13,9 +13,15 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const admin = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const MIN = 60_000;
+// Linie wie in der App: details.line, sonst train; reine Zugnummern (ab drei Ziffern) bei Schweizer Zügen weglassen
+const lineName = (t: { category?: string; train?: string; details?: { line?: string } }) => {
+  const c = String(t.category ?? '').trim(), n = String(t.details?.line || t.train || '').trim(), bus = ({ B: 'Bus ', T: 'Tram ' } as Record<string, string>)[c.toUpperCase()];
+  const l = !t.details?.line && /^\d{3,}$/.test(n) && !bus && ['S', 'SN', 'R', 'RE', 'PE', 'IR', 'IRE', 'IC'].includes(c.toUpperCase()) ? '' : n;
+  return ((bus ?? (l.toUpperCase().startsWith(c.toUpperCase()) ? '' : c)) + l).replace(/^([A-Z]+) (\d)/, '$1$2').trim();
+};
 
 type Sub = { id: number; endpoint: string; p256dh: string; auth: string; prefs: Record<string, boolean> | null };
-type Msg = { title: string; body: string; url: string; tag: string };
+type Msg = { title: string; body: string; url: string; tag: string; tile?: string[]; av?: string; pic?: Record<string, unknown>; acts?: string[][] }; // Aussehen: js/noti.js
 
 async function send(db: ReturnType<typeof admin>, subs: Sub[], msg: Msg) {
   let sent = 0;
@@ -54,18 +60,18 @@ Deno.serve(async (req: Request) => {
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'https://github.com/Jao101/komposition', pub, priv);
 
   const db = admin(), ev = q.get('event') ?? '', id = Number(q.get('id'));
-  if (ev === 'test') return json({ sent: await send(db, await subsOf(db, [me.user_id]), { title: 'Komposition', body: 'Mitteilungen funktionieren ✓', url: './#/einstellungen', tag: 'test' }) });
+  if (ev === 'test') return json({ sent: await send(db, await subsOf(db, [me.user_id]), { title: 'Mitteilungen funktionieren', body: 'So sieht eine Fahrt aus (Beispiel)', url: './#/einstellungen', tag: 'test', tile: ['Gleis', '1'], pic: { l: 'RE1', k: 're', h: 'Nächster Halt Kandersteg', ht: '10:40', z: '10:51', zt: 'Ankunft Goppenstein', d: 0, n: 6, i: 4, a: ['Bern', '09:39'], b: ['Goppenstein', '10:51'] } }) });
   if (!Number.isInteger(id) || id <= 0) return json({ error: 'bad_request' }, 400);
 
   if (ev === 'checkin') {
-    const { data: t } = await db.from('trips').select('id,user_id,is_private,from_station,to_station,train,rider,dep,arr').eq('id', id).maybeSingle();
+    const { data: t } = await db.from('trips').select('id,user_id,is_private,from_station,to_station,train,category,details,rider,dep,arr').eq('id', id).maybeSingle();
     if (!t || t.user_id !== me.user_id || t.is_private || !t.dep || !t.arr) return json({ sent: 0, skip: 'not_allowed' });
     const now = Date.now();
     if (now < +new Date(t.dep) - 60 * MIN || now > +new Date(t.arr) + 10 * MIN) return json({ sent: 0, skip: 'not_live' }); // nachgetragen: keine Mitteilung
     if (!(await once(db, `checkin:${id}`))) return json({ sent: 0, skip: 'dup' });
     const { data: f } = await db.from('follows').select('follower_id').eq('followee_id', me.user_id);
     const subs = await subsOf(db, (f ?? []).map((x: { follower_id: string }) => x.follower_id), 'checkin');
-    return json({ sent: await send(db, subs, { title: `${t.rider || me.display_name} ist eingecheckt`, body: `${t.train ? t.train + ' · ' : ''}${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${id}`, tag: `checkin-${id}` }) });
+    return json({ sent: await send(db, subs, { title: `${t.rider || me.display_name} ist eingecheckt`, body: `${lineName(t) ? lineName(t) + ' ab ' : ''}${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${id}`, tag: `checkin-${id}`, av: t.rider || me.display_name, acts: [['Live ansehen', `./#/live/${id}`]] }) });
   }
   if (ev === 'like') {
     const { data: t } = await db.from('trips').select('id,user_id,is_private,from_station,to_station').eq('id', id).maybeSingle();
@@ -73,7 +79,7 @@ Deno.serve(async (req: Request) => {
     const { data: l } = await db.from('likes').select('trip_id').eq('trip_id', id).eq('user_id', me.user_id).limit(1);
     if (!l?.length) return json({ sent: 0, skip: 'no_like' });
     if (!(await once(db, `like:${id}:${me.user_id}`))) return json({ sent: 0, skip: 'dup' });
-    return json({ sent: await send(db, await subsOf(db, [t.user_id], 'social'), { title: `${me.display_name} gefällt deine Fahrt`, body: `${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${id}`, tag: `like-${id}` }) });
+    return json({ sent: await send(db, await subsOf(db, [t.user_id], 'social'), { title: `${me.display_name} gefällt deine Fahrt`, body: `${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${id}`, tag: `like-${id}`, av: me.display_name }) });
   }
   if (ev === 'comment') {
     const { data: c } = await db.from('comments').select('id,trip_id,user_id,body,created_at').eq('id', id).maybeSingle();
@@ -82,7 +88,7 @@ Deno.serve(async (req: Request) => {
     if (!t || t.user_id === me.user_id) return json({ sent: 0, skip: 'own_trip' });
     if (!(await once(db, `comment:${id}`))) return json({ sent: 0, skip: 'dup' });
     const body = String(c.body ?? '').slice(0, 120);
-    return json({ sent: await send(db, await subsOf(db, [t.user_id], 'social'), { title: `${me.display_name} hat deine Fahrt kommentiert`, body: `«${body}» · ${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${t.id}`, tag: `comment-${t.id}` }) });
+    return json({ sent: await send(db, await subsOf(db, [t.user_id], 'social'), { title: `${me.display_name} hat kommentiert`, body: `«${body}»\n${t.from_station} → ${t.to_station}`, url: `./#/fahrt/${t.id}`, tag: `comment-${t.id}`, av: me.display_name, acts: [['Antworten', `./#/fahrt/${t.id}`]] }) });
   }
   return json({ error: 'bad_event' }, 400);
 });

@@ -803,6 +803,7 @@ await test("Live: im Bus die Züge am Bahnhof nebenan (Fussweg), Tippen checkt e
   const row = (name, num, to, m) => ({ name, category: "S", number: num, operator: "11", to, stop: { departure: isoS(m), platform: "1", delay: 0, prognosis: {} },
     passList: [{ station: { name: "Rüti ZH" }, arrival: null, departure: isoS(m), delay: 0, platform: "1" }, { station: { name: to }, arrival: isoS(m + 30), departure: null, delay: 0, platform: null }] });
   log.ojp = { stationboard: [row("S 15", "15", "Verpasst", 7), row("S 5", "5", "Zug", 12), row("S 26", "26", "Winterthur", 20)] };
+  await page.goto(BASE + "#/live/21/conn"); await page.waitForSelector("[data-tab='conn'].on", { timeout: 8000 }); await page.goto(BASE + "#/live/21/stops"); await page.waitForSelector("[data-tab='stops'].on"); await page.evaluate(() => sessionStorage.clear()); await page.goto(BASE + "#/"); // Knöpfe der Mitteilung
   await page.goto(BASE + "#/live/21"); await page.waitForSelector("[data-tab='conn']", { timeout: 8000 }); await page.click("[data-tab='conn']");
   await page.waitForSelector(".lv-conn [data-cn]", { timeout: 8000 });
   const txt = (await page.textContent(".lv-conn")).replace(/\s+/g, " ");
@@ -2334,6 +2335,31 @@ await test("Service Worker: installiert und speichert die ganze App-Hülle", asy
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const want = [...sw.match(/const SHELL = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).length;
   eq(r.n, want, "gecachte Dateien"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Mitteilungen: Kachel, Fahrt als Bild und Knöpfe; kaputte Daten zeigen das Logo", async () => {
+  const { ctx, page, log } = await setup(browser, { sw: true });
+  await page.goto(BASE); await page.waitForSelector(".trip"); await page.evaluate(() => navigator.serviceWorker.ready);
+  const w = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
+  const look = (d) => w.evaluate((x) => self.notiLook(x), d);
+  const pic = (o) => ({ l: "RE1", k: "re", h: "Nächster Halt Kandersteg", ht: "10:40", z: "10:51", zt: "Ankunft Goppenstein", d: 0, n: 6, i: 4, a: ["Bern", "09:39"], b: ["Goppenstein", "10:51"], ...o });
+  const all = { fahrt: { tile: ["Gleis", "1"], pic: pic(), acts: [["Anschlüsse", "./#/live/1/conn"], ["Halte", "./#/live/1/stops"], ["Zu viel", "./"]] },
+    lang: { tile: ["Gleis", "21/22 A-D", "warn"], pic: pic({ l: "S 12", k: "s", h: "Nächster Halt Yverdon-les-Bains, Champ-Pittet", zt: "Ankunft La Chaux-de-Fonds-Grenier", d: 12, n: 20, i: 0, b: ["La Chaux-de-Fonds-Grenier", "10:51"] }) },
+    da: { tile: ["Ankunft", "10:51", "ok"], pic: pic({ h: "Angekommen in Goppenstein", ht: "", n: 6, i: 6 }) }, stoerung: { tile: ["Störung", "!", "bad"] }, person: { av: "test" } };
+  for (const [k, d] of Object.entries(all)) {
+    const r = await look(d); ok(/^data:image\/png/.test(r.icon), k + ": Kachel fehlt"); eq(!!r.image, !!d.pic, k + ": Bild"); eq(r.actions.length, Math.min(2, d.acts?.length || 0));
+    const size = await page.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); return [i.width, i.height]; }, r.image || r.icon); eq(size, d.pic ? [1200, 600] : [192, 192]);
+    if (SHOTS) for (const n of ["icon", "image"]) if (r[n]) fs.writeFileSync(path.join(SHOTS, `noti-${k}-${n}.png`), Buffer.from(r[n].split(",")[1], "base64"));
+  }
+  eq(await w.evaluate(() => self.fonts.size), 2, "Schrift der App geladen");
+  eq((await look({ pic: { l: "S7" } })).image, undefined); eq((await look({})).icon, undefined);
+  // Ganzer Weg: Push-Ereignis -> Mitteilung mit allem
+  const n = await w.evaluate((d) => new Promise((done, no) => { // der Testbrowser zeigt keine Mitteilungen: Aufruf abfangen
+    self.registration.showNotification = async (t, o) => done({ t, icon: o.icon.slice(0, 10), badge: o.badge, data: o.data }); setTimeout(() => no(new Error("keine Mitteilung")), 6000);
+    self.dispatchEvent(new PushEvent("push", { data: JSON.stringify(d) }));
+  }), { title: "Kandersteg 10:40, Gleis 1", body: "Ankunft", url: "./#/live/1", tag: "t", silent: true, ...all.fahrt });
+  eq([n.t, n.icon, n.badge.split("/").at(-1), n.data.acts[0][1]], ["Kandersteg 10:40, Gleis 1", "data:image", "badge-96.png", "./#/live/1/conn"]);
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Manifest: installierbar (Name, Symbole, Startseite, Anzeige)", async () => {
