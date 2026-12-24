@@ -92,3 +92,17 @@ test("live-push: Verspätung und Ankunft auch nach dem Trennbahnhof (details.ojp
   r = liveEvents(t, L, r.state, T + 94 * 6e4); assert.deepEqual(r.msgs.map((m) => m.kind), ["near"]);
   assert.equal(joinLive(null, b(0)), null);
 });
+
+import { abroadOf, callsFromTr, trDue } from "../../supabase/functions/live-push/abroad.js";
+test("live-push im Ausland: Transitous wie OJP, Ortszeit des Halts, selten fragen", () => {
+  const stop = (name, lat, m, l, o) => ({ name, lat, lon: 16, scheduledArrival: at(m), arrival: at(m + l), scheduledDeparture: at(m), departure: at(m + l), scheduledTrack: "3", track: "3", ...o });
+  const data = (l, o) => ({ legs: [{ realTime: true, cancelled: false, from: stop("Start", 47, -20, 0), intermediateStops: [stop("Wien Meidling Bahnhof", 48.17, 0, 0), stop("Mitte", 48.5, 15, l)], to: stop("London", 51, 30, l, o) }] });
+  const t = { from_station: "Wien Meidling", to_station: "London", stops: [{ n: "Wien Meidling", c: [48.17, 16] }, { n: "Mitte", c: [48.5, 16] }, { n: "London", c: [51, 16], z: "Europe/London" }], dep: at(0), arr: at(30), details: { tr: { trip: "x" } } };
+  const r = liveEvents(t, callsFromTr(data(6, { track: "5" }), t.stops), null, T + 5 * 6e4);
+  assert.deepEqual(r.msgs.map((m) => [m.kind, m.body]), [["platform", "Ankunft neu auf Gleis 5 (statt 3)."], ["delay", "Ankunft London 10:36 (statt 10:30)."]]);
+  assert.match(tickerOf(t, callsFromTr(data(6), t.stops), T + 5 * 6e4).body, /^Nächster Halt Mitte 11:21 \(\+6'\) · Gleis 3 · Ankunft London 10:36/);
+  const plan = data(6); plan.legs[0].realTime = false; assert.equal(liveEvents(t, callsFromTr(plan, t.stops), null, T).state.liveB, false);
+  assert.equal(callsFromTr(data(0), [{ n: "Bern", c: [46.9, 7.4] }, t.stops[2]]), null); assert.equal(callsFromTr(null, t.stops), null);
+  assert.equal(abroadOf(t), "x"); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [46.9, 7.4] }] }), ""); assert.equal(abroadOf({ details: { ojp: { j: "a" }, tr: { trip: "x" } }, stops: [{ c: [48.2, 16] }] }), "x"); assert.equal(abroadOf({ details: {} }), "");
+  assert.equal(trDue(null, 0, T), true); assert.equal(trDue({ ae: T + 30 * 6e4 }, T - 6e4, T), false); assert.equal(trDue({ ae: T + 30 * 6e4 }, T - 3 * 6e4, T), true); assert.equal(trDue({ ae: T + 5 * 6e4 }, T - 6e4, T), true);
+});

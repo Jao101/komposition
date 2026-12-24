@@ -1,4 +1,5 @@
 import { sb, searchStations } from "../api.js";
+import { rideOn } from "../weiter.js";
 import { S, tripById, load, mine, flushQueue } from "../store.js";
 import { html, esc, uniq } from "../lib/util.js";
 import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, arrTz } from "../lib/format.js";
@@ -225,11 +226,13 @@ function edit(t) {
       } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
     }
     const upd = {}, drop = new Set();
-    let stops = st0, newRoute = viaChanged;
+    let stops = st0, newRoute = viaChanged, more = null;
     // Bahnhöfe: innerhalb des Laufwegs → Teilstück; sonst neu suchen (dann gilt die alte Fahrplan-Fahrt nicht mehr)
     const from = v("from"), to = v("to");
     if (from !== (t.from_station ?? "") || to !== (t.to_station ?? "")) {
-      const part = sliceStops(st0, from, to);
+      let part = sliceStops(st0, from, to); const at = (n) => st0.findIndex((x) => x?.n === n), cut = part && d.ojp2 ? at(d.ojp2.n) : -1;
+      if (!part) { more = await rideOn(t, to); part = more && sliceStops(more.stops, from, to); if (!part) more = null; } // weitergefahren: Halte aus dem Fahrplan
+      if (more || (cut >= 0 && at(part.at(-1).n) <= cut)) drop.add("ojp2"); // Ausstieg vor oder am Trennbahnhof
       if (part) { stops = part; drop.add("rt"); if (part[0].t) upd.dep = part[0].t; if (part.at(-1).t) upd.arr = part.at(-1).t; } // Zeiten der neuen Halte
       else {
         try {
@@ -239,7 +242,7 @@ function edit(t) {
             return { n: x.name, c: [x.coordinate.x, x.coordinate.y] };
           }));
         } catch (er) { return toast(/nicht gefunden/.test(er.message) ? er.message : "Orte konnten nicht gesucht werden (kein Netz?)."); }
-        ["ojp", "tr", "rt", "fz", "wpos", "sc"].forEach((k) => drop.add(k));
+        ["ojp", "ojp2", "tr", "rt", "fz", "wpos", "sc"].forEach((k) => drop.add(k));
       }
       Object.assign(upd, { from_station: stops[0].n, to_station: stops.at(-1).n, stops, km: pathKm(stops) }); newRoute = true;
     }
@@ -256,7 +259,7 @@ function edit(t) {
     if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
     const det = editDetails(d, { wagon: v("wagon"), class: v("class"), ticket: v("ticket"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
     if (v("line")) det.line = v("line"); else delete det.line;
-    drop.forEach((k) => delete det[k]);
+    drop.forEach((k) => delete det[k]); if (more?.ojp2) det.ojp2 = more.ojp2;
     const nrs = nrsOf(v("nr"), v("op"));
     // Nur nachfragen, was gerade geändert wurde
     const q = doubt({ ...t, ...upd, category: v("cat"), operator: v("op"), vehicle_numbers: nrs, delay_min: parseInt(v("delay")) || 0 }, mine(), { times: "dep" in upd || "arr" in upd, nrs: nrs.join() !== nrs0.join() });

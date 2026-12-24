@@ -69,3 +69,9 @@ test("Wagen den Zugteilen zuordnen: Nummer, Ziel, Sektoren, Rest", () => {
   assert.deepEqual(of(two, []), []);
   const both = [C(1, "515 001"), C(2, "515 002")]; assert.deepEqual(of(two, [], W.map((w) => ({ ...w, cars: both }))), []); // beide melden alles: nichts behaupten
 });
+
+test("Kerzers: Wer mit der S5 nach Bern fährt, bekommt Avenches nicht angeboten", () => {
+  const to = (j, t) => ({ ...j, to: t, operator: "BLS" }), K = [to(tr("S", "5", ["Kerzers", "12:30"], ["Gümmenen", "12:36"], ["Bern", "12:53"]), "Bern"), to(tr("S", "5", ["Kerzers", "12:35"], ["Murten/Morat", "12:45"], ["Avenches", "12:55"]), "Avenches"), to(tr("S", "5", ["Kerzers", "12:31"], ["Ins", "12:38"], ["Neuchâtel", "12:52"]), "Neuchâtel")];
+  assert.deepEqual(find(to(tr("S", "5", ["Neuchâtel", "12:04"], ["Ins", "12:18"], ["Kerzers", "12:27"]), "Bern"), K).map((w) => w.to), ["Bern"]);
+  assert.deepEqual(find(to(tr("S", "5", ["Bern", "12:08"], ["Gümmenen", "12:22"], ["Kerzers", "12:30"]), "Neuchâtel"), K).map((w) => w.to).sort(), ["Avenches", "Neuchâtel"]); // hier trennt er sich wirklich
+});

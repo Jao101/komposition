@@ -1,4 +1,4 @@
-// Edge Function «live-push»: Mitteilungen während der eigenen Fahrt (Schweiz, OJP-Echtzeit).
+// Edge Function «live-push»: Mitteilungen während der eigenen Fahrt (Schweiz: OJP-Echtzeit, Ausland: Transitous).
 // Wird jede Minute von pg_cron aufgerufen (Migration 20261219180000_live_push.sql). Ohne JWT aufrufbar, darum:
 // - tut nur etwas, wenn seit dem letzten Lauf 50 s vergangen sind (Sperre über push_sent), sonst sofort fertig
 // - meldet nur an die Besitzer laufender Fahrten mit Gerät und passender Einstellung (Standard: an)
@@ -14,6 +14,7 @@ import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf } from './watch.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
+import { abroadOf, callsFromTr, trDue } from './abroad.js';
 
 const MIN = 60_000;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
@@ -35,13 +36,14 @@ Deno.serve(async () => {
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)
   const { data: all } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,category,previous_id,details')
     .lte('dep', new Date(now + 150 * MIN).toISOString()).gte('arr', new Date(now - 60 * MIN).toISOString())
-    .not('details->ojp->>j', 'is', null).limit(60);
+    .or('details->ojp->>j.not.is.null,details->tr->>trip.not.is.null').limit(60);
   const trips = (all ?? []).filter((t) => Date.parse(t.dep) <= now + 30 * MIN);
   if (!trips.length) return json({ trips: 0 });
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', [...new Set(trips.map((t) => t.user_id))]);
   const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false || s.prefs?.ticker !== false);
-  const { data: watch } = await db.from('live_watch').select('trip_id,state').in('trip_id', trips.map((t) => t.id));
+  const { data: watch } = await db.from('live_watch').select('trip_id,state,updated_at').in('trip_id', trips.map((t) => t.id));
   const prevOf = new Map((watch ?? []).map((w: { trip_id: number; state: Record<string, unknown> }) => [w.trip_id, w.state]));
+  const seenAt = new Map((watch ?? []).map((w: { trip_id: number; updated_at: string }) => [w.trip_id, Date.parse(w.updated_at)]));
   let checked = 0, sent = 0, saved = 0;
   // OJP-Live pro Fahrt, höchstens einmal pro Lauf
   const cache = new Map<number, ReturnType<typeof parseTripLive>>();
@@ -54,8 +56,20 @@ Deno.serve(async () => {
     } catch { /* nächstes Mal */ }
     return null;
   };
-  const liveOf = async (t: { id: number; details?: { ojp?: Ref; ojp2?: Ref } }) => {
+  // Ausland: Transitous, pro Zug höchstens einmal pro Lauf
+  const trCache = new Map<string, Promise<unknown>>();
+  const trTrip = (id: string) => {
+    if (!trCache.has(id)) trCache.set(id, fetch('https://api.transitous.org/api/v5/trip?' + new URLSearchParams({ tripId: id }), { headers: { 'User-Agent': 'komposition (github.com/Jao101/komposition)' }, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    return trCache.get(id)!;
+  };
+  // deno-lint-ignore no-explicit-any
+  const liveOf = async (t: { id: number; stops?: any[]; details?: { ojp?: Ref; ojp2?: Ref; tr?: { trip?: string } } }) => {
     if (cache.has(t.id)) return cache.get(t.id);
+    const tr = abroadOf(t);
+    if (tr) {
+      const x = callsFromTr(await trTrip(tr), t.stops);
+      if (x || !t.details?.ojp?.j || prevOf.get(t.id)?.hasB) { cache.set(t.id, x); return x; }
+    }
     const o2 = t.details?.ojp2, [a, b] = await Promise.all([journey(t.details?.ojp), journey(o2)]);
     // Weiterlauf ab dem Trennbahnhof (ojp2) anhängen. Fehlt er nur diesmal, auslassen: sonst ginge der Zustand am Ziel verloren und Meldungen kämen doppelt.
     const live = o2?.j && !b?.calls?.length && prevOf.get(t.id)?.hasB ? null : joinLive(a, b);
@@ -80,8 +94,8 @@ Deno.serve(async () => {
   for (const t of trips.slice(0, 25)) {
     const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean; tk?: string } | undefined;
     if (prev?.done) continue; // auch ohne Gerät: für die echte Ankunft (Pünktlichkeit)
-    const oj = t.details?.ojp;
-    if (!oj?.j || !oj?.d) continue;
+    const oj = t.details?.ojp, tr = abroadOf(t);
+    if (tr ? !trDue(prev, seenAt.get(t.id), now) : !oj?.j || !oj?.d) continue;
     const live = await liveOf(t);
     if (!live) continue;
     checked++;
@@ -106,7 +120,7 @@ Deno.serve(async () => {
     await db.from('live_watch').upsert({ trip_id: t.id, state, updated_at: new Date().toISOString() });
     // Angekommen: echte Verspätung am Ziel in die Fahrt schreiben (einmal, nur mit Echtzeit am Ziel)
     if (state.done && state.hasB && state.liveB && !t.details?.rt) {
-      const { error: ue } = await db.from('trips').update({ delay_min: state.d, details: { ...(t.details || {}), rt: { d: state.d, arr: new Date(state.ae).toISOString(), src: 'ojp' } } }).eq('id', t.id);
+      const { error: ue } = await db.from('trips').update({ delay_min: state.d, details: { ...(t.details || {}), rt: { d: state.d, arr: new Date(state.ae).toISOString(), src: tr ? 'tr' : 'ojp' } } }).eq('id', t.id);
       if (ue) console.log('RT_FAIL', ue.message.slice(0, 120)); else saved++;
     }
     const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));

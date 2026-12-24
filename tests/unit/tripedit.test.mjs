@@ -35,3 +35,12 @@ test("Abfahrten der Zwischenhalte: Einstieg nimmt die Abfahrt, Ausstieg die Anku
   assert.deepEqual(sliceStops(L, "B", "D"), [{ n: "B", t: L[1].ab }, L[2], { n: "D", t: L[3].t }]);
   const r = applyTimes({ traveled_on: "2026-12-18", dep: L[0].t, stops: L }, { date: "2026-12-18", dep: "10:00", arr: "10:40" }); assert.equal(r.stops[1].ab, "2026-12-18T09:12:00.000Z"); assert.equal("ab" in r.stops[4], false);
 });
+
+test("applyTimes: Nacht der Zeitumstellung, Halte nach der Uhr", () => {
+  const t = { traveled_on: "2026-10-23", dep: "2026-10-23T21:30:20.000Z", stops: [{ n: "A", t: "2026-10-23T21:30:20.000Z" }, { n: "B", t: "2026-10-23T22:30:00.000Z", ab: "2026-10-23T22:35:00.000Z" }, { n: "C", t: "2026-10-24T03:00:00.000Z" }] }; // 23:30, 00:30, 05:00
+  const r = applyTimes(t, { date: "2026-10-24", dep: "23:30", arr: "05:00" }); // Winterzeit ab 3 Uhr
+  assert.equal(r.arr, "2026-10-25T04:00:00.000Z"); assert.equal(r.stops[2].t, "2026-10-25T03:59:40.000Z"); assert.equal(r.stops[1].ab, "2026-10-24T22:34:40.000Z"); assert.equal(r.stops[0].t, r.dep);
+  const s = applyTimes(t, { date: "2027-03-27", dep: "23:30", arr: "05:00" }); // Sommerzeit ab 2 Uhr
+  assert.equal(s.arr, "2027-03-28T03:00:00.000Z"); assert.equal(s.stops[2].t, "2027-03-28T02:59:40.000Z");
+  const same = applyTimes(t, { date: "2026-10-22", dep: "23:30", arr: "05:00" }); assert.equal(same.stops[2].t, "2026-10-23T02:59:40.000Z"); // normale Nacht wie bisher
+});

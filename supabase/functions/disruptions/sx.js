@@ -102,15 +102,15 @@ export const sxAtStop = (list, stop, { lift = false } = {}) => list.filter((x) =
  * Störungen, die eine Fahrt betreffen: derselbe Zug; oder zwei Halte der Fahrt sind betroffen (Strecke);
  * oder Ein-/Ausstieg ist betroffen bei einer Störung mit höchstens zwei Halten (z. B. Haltestelle verschoben, Lift);
  * oder gleiche Linie beim gleichen Betreiber (Bus, Tram).
- * trip: { stops: [{ n, ref? }], from_station, to_station, details: { ojp: { j } }, category, train, operator, line? }
+ * trip: { stops: [{ n, ref? }], from_station, to_station, details: { ojp: { j }, ojp2 (Zug ab dem Trennbahnhof) }, category, train, operator, line? }
  */
 export function sxForTrip(list, trip, line = "") {
   const S = (trip?.stops || []).filter((s) => s?.n);
   const ends = [S[0] || { n: trip?.from_station }, S.at(-1) || { n: trip?.to_station }].filter((s) => s.n);
-  const j = trip?.details?.ojp?.j, op = key(trip?.operator);
+  const J = [trip?.details?.ojp?.j, trip?.details?.ojp2?.j].filter(Boolean), op = key(trip?.operator);
   return list.filter((x) => {
     if (x.resolved) return false;
-    if (j && x.journeys.includes(j)) return true;
+    if (J.some((j) => x.journeys.includes(j))) return true;
     if (x.lift) return hits(x, ends).length > 0;
     if (S.length >= 2 && hits(x, S).length >= 2) return true;
     if (x.stops.length <= 2 && hits(x, ends).length) return true;

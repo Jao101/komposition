@@ -28,7 +28,8 @@ import { planCard } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { matchLeg } from "../lib/plans.js";
 import { walkTo } from "../lib/connections.js";
-import { splitOf, wingsOf, partOfCars } from "../lib/wings.js";
+import { splitOf, partOfCars } from "../lib/wings.js";
+import { wingsFor } from "../weiter.js";
 import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
 import { trwlLinked, mirrorOn, deleteStatus } from "../traewelling.js";
@@ -263,12 +264,7 @@ export function checkinView(preStation, opts = {}) {
   const baseP = (j) => { const P = stopsOf(j, ck.st); return j.wings ? P.slice(0, j.split.i + 1) : P; };
   async function loadWings(j, split) {
     ck.trLoading = true;
-    let W = [];
-    try {
-      const named = (L) => L?.find((s) => s.name === split.n)?.id;
-      split.id ||= named(findHalte(await halteLoad(), split.n)) || named(await searchStations(split.n));
-      if (split.id) W = wingsOf(j, split, await stationboard(split.id, zurichLocalInput(split.arr), "train", "Europe/Zurich"));
-    } catch { /* Halte bis zum Trennbahnhof reichen */ }
+    let W = await wingsFor(j, split);
     if (split.open && W.length < 2 && !/^S/i.test(j.category || "")) { // vielleicht fährt er ins Ausland: die längere Liste zählt
       const x = await extendAbroad(j, ck.st).catch(() => null);
       if (x && x.passList.length > (W[0]?.passList.length || 0)) { W = []; j.ext = j.extended = true; j.passList = x.passList; j.trLine = x.line; j.trTrip = x.trip; j.to = x.passList.at(-1).station.name; }
