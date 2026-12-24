@@ -1,0 +1,9 @@
+<!-- Logo für das Startbild, 288 dp wie von Android vorgegeben, damit es beim Übergang nicht springt -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="432" android:viewportHeight="432">
+  <group android:pivotX="216" android:pivotY="216" android:scaleX="0.6" android:scaleY="0.6">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="34" android:pathData="M163,156L163,303" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="23" android:pathData="M163,128m-28.5,0a28.5,28.5 0,1 1,57 0a28.5,28.5 0,1 1,-57 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M163,303m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="34" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M292,128L197,216L292,303" />
+  </group>
+</vector>

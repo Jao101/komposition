@@ -34,6 +34,9 @@ final class Updater {
 
   static String name(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return ""; } }
 
+  /** Schon einmal aktualisiert, also nicht frisch installiert? */
+  static boolean updated(Context c) { try { PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return p.lastUpdateTime > p.firstInstallTime; } catch (PackageManager.NameNotFoundException e) { return false; } }
+
   static void start(Activity a) {
     if (busy) return;
     if (!a.getPackageManager().canRequestPackageInstalls()) {

@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -14,6 +15,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.RenderProcessGoneDetail;
@@ -24,6 +26,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import androidx.core.app.NotificationManagerCompat;
@@ -52,6 +56,8 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> picking;
   private GeolocationPermissions.Callback placing;
   private boolean asked;
+  View cover; // Startbild, bis die Seite da ist
+  private int barColor;
 
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
@@ -59,7 +65,10 @@ public class MainActivity extends Activity {
     getWindow().setStatusBarColor(Color.TRANSPARENT); getWindow().setNavigationBarColor(Color.TRANSPARENT);
     LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(getColor(R.color.bg));
     bar = new View(this); web = new WebView(this); web.setBackgroundColor(getColor(R.color.bg));
-    root.addView(bar, new LinearLayout.LayoutParams(-1, 0)); root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(root);
+    root.addView(bar, new LinearLayout.LayoutParams(-1, 0)); root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+    FrameLayout all = new FrameLayout(this); all.addView(root); setContentView(all);
+    ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.ic_logo); logo.setScaleType(ImageView.ScaleType.CENTER); logo.setBackgroundColor(getColor(R.color.night)); logo.setClickable(true);
+    all.addView(cover = logo, new FrameLayout.LayoutParams(-1, -1)); logo.postDelayed(this::uncover, 6000); // spätestens dann, auch ohne Antwort der Seite
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, in) -> {
       Insets s = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()), k = in.getInsets(WindowInsetsCompat.Type.ime());
       v.setPadding(s.left, 0, s.right, Math.max(s.bottom, k.bottom)); bar.getLayoutParams().height = s.top; bar.requestLayout();
@@ -75,6 +84,7 @@ public class MainActivity extends Activity {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) { if (ours(q.getUrl())) return false; if (q.isForMainFrame()) external(q.getUrl()); return true; }
       @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) {
         if (!q.isForMainFrame()) return;
+        uncover();
         v.loadDataWithBaseURL(BASE, "<meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><body style='font:17px system-ui;text-align:center;padding:30vh 24px'><b>Keine Verbindung</b><p>Komposition braucht beim ersten Start Internet.</p><a href='" + BASE + "' style='display:inline-block;padding:14px 26px;border-radius:26px;background:#2b3c60;color:#fff;text-decoration:none'>Nochmals versuchen</a>", "text/html", "utf-8", BASE);
       }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
@@ -104,21 +114,36 @@ public class MainActivity extends Activity {
     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { Toast.makeText(this, "Keine App dafür gefunden", Toast.LENGTH_SHORT).show(); }
   }
 
-  private static String target(Intent i) {
+  /** Seite ist da: Startbild ausblenden. */
+  void uncover() {
+    if (cover == null) return;
+    View c = cover; cover = null; bar(barColor);
+    c.animate().alpha(0).setDuration(200).withEndAction(() -> { if (c.getParent() != null) ((ViewGroup) c.getParent()).removeView(c); });
+  }
+
+  /** Schnellzugriff «Live»: die laufende oder nächste Fahrt, sonst die Startseite. */
+  static String hash(Context c, Intent i) {
+    String h = i == null ? null : i.getStringExtra("hash"); if (h == null || !h.startsWith("#/")) return "";
+    if (!h.equals("#/live")) return h;
+    Ride r = Ride.current(Ride.list(LiveService.prefs(c).getString("list", "[]")), System.currentTimeMillis());
+    if (r != null) return "#/live/" + r.id;
+    Toast.makeText(c, "Gerade keine Fahrt", Toast.LENGTH_SHORT).show(); return "#/";
+  }
+  private String target(Intent i) {
     if (i != null && i.getData() != null && ours(i.getData())) return i.getData().toString(); // Link, z. B. Einladung
-    String h = i == null ? null : i.getStringExtra("hash"); return BASE + (h != null && h.startsWith("#/") ? h : "");
+    return BASE + hash(this, i);
   }
   @Override protected void onNewIntent(Intent i) {
     super.onNewIntent(i); setIntent(i);
     if (i.getData() != null && ours(i.getData())) { web.loadUrl(target(i)); return; }
-    String h = i.getStringExtra("hash"); if (h == null || !h.startsWith("#/")) return;
+    String h = hash(this, i); if (h.isEmpty()) return;
     if (web.getUrl() != null && web.getUrl().startsWith(BASE)) web.evaluateJavascript("location.hash=" + JSONObject.quote(h), null); else web.loadUrl(BASE + h);
   }
 
   // ---- Nachrichten der Web-App ----
   private void message(JSONObject m) throws JSONException {
     switch (m.optString("t")) {
-      case "hello": state(); break;
+      case "hello": state(); web.postDelayed(this::uncover, 150); break;
       case "update": Updater.start(this); break;
       case "trips": {
         String l = m.getJSONArray("list").toString(); LiveService.save(this, l);
@@ -136,8 +161,8 @@ public class MainActivity extends Activity {
       default:
     }
   }
-  private void state() { if (reply != null) reply.postMessage("{\"v\":" + Updater.code(this) + ",\"name\":\"" + Updater.name(this) + "\",\"notify\":" + NotificationManagerCompat.from(this).areNotificationsEnabled() + "}"); }
-  private void bar(int c) { bar.setBackgroundColor(c); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightStatusBars(Color.luminance(c) > .5f); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightNavigationBars(Color.luminance(getColor(R.color.bg)) > .5f); }
+  private void state() { if (reply != null) reply.postMessage("{\"v\":" + Updater.code(this) + ",\"name\":\"" + Updater.name(this) + "\",\"up\":" + Updater.updated(this) + ",\"notify\":" + NotificationManagerCompat.from(this).areNotificationsEnabled() + "}"); }
+  private void bar(int c) { barColor = c; bar.setBackgroundColor(c); if (cover != null) c = getColor(R.color.night); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightStatusBars(Color.luminance(c) > .5f); WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightNavigationBars(cover == null && Color.luminance(getColor(R.color.bg)) > .5f); }
 
   private static String safe(String n) { n = n.replaceAll("[^A-Za-z0-9äöüÄÖÜ._-]", "_"); return n.isEmpty() || n.startsWith(".") ? "datei" : n; }
   private Uri cached(JSONObject m) throws java.io.IOException {

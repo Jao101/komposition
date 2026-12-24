@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">Komposition</string></resources>
+<resources>
+  <string name="app_name">Komposition</string>
+  <string name="go_checkin">Einchecken</string>
+  <string name="go_live">Live</string>
+</resources>
