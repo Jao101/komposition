@@ -77,3 +77,18 @@ test("live-push: Linie wie in der App (details.line, keine Zugnummer)", () => {
   assert.equal(lineText({ category: "EC", train: "164" }), "EC 164");
   assert.equal(lineText({}), "");
 });
+
+import { joinLive } from "../../supabase/functions/live-push/joinlive.js";
+test("live-push: Verspätung und Ankunft auch nach dem Trennbahnhof (details.ojp2)", () => {
+  const t = { from_station: "Bern", to_station: "Brig", category: "RE", details: { line: "1" }, stops: [{ n: "Bern" }, { n: "Spiez" }, { n: "Brig" }], dep: at(0), arr: at(90) };
+  const a = { cancelled: false, calls: [call("Bern", 0), call("Spiez", 30, 0, { dep: null, depEst: null })], situations: [] };
+  const b = (l, o) => ({ cancelled: false, calls: [call("Spiez", 32, l, { arr: null, arrEst: null }), call("Brig", 90, l, o)], situations: [] });
+  assert.equal(tickerOf(t, a, T + 40 * 6e4), null); // nur der erste Teil: Ziel unbekannt
+  let r = liveEvents(t, joinLive(a, b(0)), null, T + 5 * 6e4);
+  assert.equal(r.state.hasB, true); assert.deepEqual(r.msgs, []);
+  const L = joinLive(a, b(6, { quay: "4", quayPlan: "3" })); r = liveEvents(t, L, r.state, T + 40 * 6e4);
+  assert.deepEqual(r.msgs.map((m) => m.kind).sort(), ["delay", "platform"]);
+  assert.match(tickerOf(t, L, T + 40 * 6e4).body, /Nächster Halt Brig .*\(\+6'\)/);
+  r = liveEvents(t, L, r.state, T + 94 * 6e4); assert.deepEqual(r.msgs.map((m) => m.kind), ["near"]);
+  assert.equal(joinLive(null, b(0)), null);
+});

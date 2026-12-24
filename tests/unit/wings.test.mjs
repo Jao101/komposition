@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitOf, wingsOf, joinLive, partOfCars, sureStops } from "../../js/lib/wings.js";
+import { splitOf, wingsOf, partOfCars, sureStops } from "../../js/lib/wings.js";
+import { joinLive } from "../../js/lib/joinlive.js";
 
 const T = (hm) => `2026-12-24T${hm}:00+0100`;
 const tr = (category, number, ...stops) => ({ category, number, to: stops.at(-1)[0], stop: { departure: T(stops[0][1]) },
