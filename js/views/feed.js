@@ -139,7 +139,7 @@ function sideBlock() {
 
 // Träwelling ist nur in diesem Browser verbunden: Speichern im Konto empfehlen
 const trwlHint = () => askSave() ? html`<div class="card" id="trwlhint"><b>Träwelling im Konto speichern</b><div class="mu">Deine Verbindung gilt nur in diesem Browser und geht beim Abmelden verloren. Im Konto gespeichert, bleibt sie auf allen deinen Geräten.</div>
-  <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-trwlsave>Speichern</button><button class="btn s sm" data-trwllater>Später</button></div></div>` : "";
+  <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-trwlsave style="margin:0">Speichern</button><button class="btn s sm" data-trwllater style="margin:0">Später</button></div></div>` : "";
 
 const TAB_HASH = { feed: "#/", rang: "#/rangliste" };
 
