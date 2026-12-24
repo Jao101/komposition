@@ -1,0 +1,49 @@
+// «Komposition Beta»: komplett native App, eigene Kennung, damit sie neben der heutigen App (:app) installiert ist.
+plugins { id "com.android.application"; id "org.jetbrains.kotlin.android"; id "org.jetbrains.kotlin.plugin.compose" }
+
+android {
+  namespace "io.github.jao101.komposition.beta"
+  compileSdk 36
+  defaultConfig {
+    applicationId "io.github.jao101.komposition.beta"
+    minSdk 26
+    targetSdk 35
+    versionCode 1
+    versionName "3.0-beta1"
+    ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+  }
+  buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
+  buildFeatures { compose true }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
+  sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern") } }
+}
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+// Logik der Website bündeln (kern/): kern.js, dazu die Daten und Symbole
+def kern = tasks.register("kern", Exec) {
+  workingDir "kern"
+  inputs.dir("../../js"); inputs.dir("../../data"); inputs.files(fileTree("kern") { exclude "node_modules" })
+  outputs.dir(layout.buildDirectory.dir("kern"))
+  commandLine "sh", "-c", "[ -d node_modules/esbuild ] || npm i --silent --no-audit --no-fund; node bauen.mjs ../build/kern"
+}
+tasks.named("preBuild") { dependsOn kern }
+
+// Tests laufen auf dem PC: QuickJS in der Fassung für die JVM
+configurations.configureEach { if (name.endsWith("UnitTestRuntimeClasspath")) { exclude group: "io.github.dokar3", module: "quickjs-kt-android" } }
+
+dependencies {
+  implementation platform("androidx.compose:compose-bom:2025.10.00")
+  implementation "androidx.compose.ui:ui"
+  implementation "androidx.compose.foundation:foundation"
+  implementation "androidx.activity:activity-compose:1.11.0"
+  implementation "io.github.dokar3:quickjs-kt-android:1.1.4"
+  implementation "com.squareup.okhttp3:okhttp:4.12.0"
+  implementation "androidx.core:core:1.17.0"
+  implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.4"
+  testImplementation "io.github.dokar3:quickjs-kt-jvm:1.1.4"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.16"
+  testImplementation "androidx.compose.ui:ui-test-junit4"
+  debugImplementation "androidx.compose.ui:ui-test-manifest"
+}

@@ -1,0 +1,145 @@
+package io.github.jao101.komposition.beta
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable
+private fun Oben(on: String) { val weg = LocalWeg.current; Auswahl(listOf("feed" to "Feed", "rang" to "Rangliste"), on) { weg.go(if (it == "feed") "#/" else "#/rangliste") }; Spacer(Modifier.height(12.dp)) }
+
+@Composable
+fun FeedSeite(sh: JSONObject, band: Boolean) {
+  val kern = LocalKern.current; val weg = LocalWeg.current
+  var scope by rememberSaveable { mutableStateOf("alle") }; var shown by rememberSaveable { mutableIntStateOf(20) }
+  val d = ansicht("feed", JSONObject().put("scope", scope).put("shown", shown), 60_000); val l = ansicht("live", tick = 2000)
+  val life = LocalLifecycleOwner.current; LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { kern.send("tick"); delay(10_000) } } }
+  Seite("Feed", sh, band) {
+    Oben("feed")
+    val mine = l?.optJSONObject("mine"); val others = l?.optJSONArray("others").list()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { mine?.let { LiveKarte(it) }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
+    if (mine != null || others.isNotEmpty()) Spacer(Modifier.height(12.dp))
+    l?.optJSONObject("sx")?.let { x -> val me = x.getBoolean("mine")
+      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(F.card).tap { weg.go("#/stoerungen") }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Symbol("warn", 17.dp, if (me) F.warn else F.mu); T(x.getString("text"), Modifier.weight(1f), size = 14, weight = if (me) 700 else 400, lines = 1); Mu(x.getString("side"), lines = 1) }; Spacer(Modifier.height(8.dp)) }
+    Row(Modifier.padding(start = 2.dp, bottom = 4.dp), Arrangement.spacedBy(18.dp)) { (listOf("alle" to "Alle", "meine" to "Nur meine") + if (d?.optBoolean("follows") == true) listOf("folge" to "Folge ich") else emptyList()).forEach { (k, t) -> val a = k == scope; val line = F.ac
+      Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).tap { scope = k; shown = 20 }.semanticsOn(a).drawBehind { if (a) drawRect(line, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }, Alignment.Center) { T(t, size = 14, weight = if (a) 700 else 400, color = if (a) F.tx else F.mu, lines = 1) } } }
+    if (d == null || !d.getBoolean("loaded")) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Platzhalter(); Platzhalter() } else {
+      if (d.getBoolean("followNone")) { Karte { Leer("Du folgst noch niemandem", "Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.") { Knopf("Zur Rangliste", small = true) { weg.go("#/rangliste") } } }; Spacer(Modifier.height(12.dp)) }
+      val cards = d.getJSONArray("cards").list()
+      if (cards.isEmpty()) Karte { Leer("Noch keine Fahrten", "Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.") { Knopf("Erste Fahrt einchecken", small = true) { weg.go("#/checkin") }; Einladen() } }
+      else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cards.forEach { key(it.getInt("id")) { FahrtKarte(it) } } }
+      if (d.getBoolean("more")) { Spacer(Modifier.height(12.dp)); Knopf("Mehr laden", "s") { shown += 20 } }
+    }
+  }
+}
+
+@Composable
+private fun Leer(title: String, text: String, more: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+  if (title.isNotEmpty()) T(title, size = 17, weight = 700); T(text, color = F.mu, align = TextAlign.Center); Spacer(Modifier.height(4.dp)); more() }
+@Composable
+private fun Einladen() { val kern = LocalKern.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+  Knopf("Kollegen einladen", "s", small = true) { scope.launch { val r = kern.call("makeInvite"); val u = r.optString("url"); if (u.isEmpty()) kern.toasts.emit(Toast(r.optString("msg"), "", 0)) else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Komm zu Komposition: Zugfahrten einchecken und sammeln. $u"), null)) } } }
+
+@Composable
+private fun LiveKarte(m: JSONObject) { val weg = LocalWeg.current; Nacht { Karte(color = Board, onClick = { weg.go("#/live/" + m.getInt("id")) }) {
+  Row(verticalAlignment = Alignment.CenterVertically) { Puls(); Spacer(Modifier.width(6.dp)); Mu("Deine Fahrt läuft", Modifier.weight(1f)); Marke(m.getString("src")) }
+  Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Linie(m.getJSONObject("badge")); T(m.getString("route"), Modifier.weight(1f), weight = 700, lines = 1) }
+  Balken(m.getDouble("f"), 6.dp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)); T(rich(m.getJSONArray("state")))
+  m.getString("alert").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 4.dp), weight = 600, color = F.bad) }
+  val late = m.getInt("late"); val f = F
+  Row(Modifier.padding(top = 4.dp)) { T(buildAnnotatedString { append("Ankunft ${m.getString("arr")} "); withStyle(SpanStyle(if (late > 0) f.bad else f.ok, fontWeight = FontWeight(700))) { append(if (late > 0) "+$late'" else "pünktlich") } }, Modifier.weight(1f), 13, color = F.mu); Mu("Live-Anzeige ›") }
+  m.getString("mates").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 6.dp)) }
+} } }
+
+@Composable
+private fun Unterwegs(l: List<JSONObject>, n: Int) { val weg = LocalWeg.current; Karte { T("Gerade unterwegs · $n", Modifier.padding(bottom = 10.dp), size = 17, weight = 650, ls = -.015, lh = 1.2)
+  l.forEachIndexed { i, o -> if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(F.ln))
+    Row(Modifier.fillMaxWidth().tap { weg.go("#/fahrt/" + o.getInt("id")) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) { Avatare(o.getJSONArray("av").list()); Column(Modifier.weight(1f)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { T(o.getString("names"), Modifier.weight(1f), weight = 700, lines = 1); if (o.getBoolean("gps")) Symbol("pin", 16.dp, modifier = Modifier.semantics { contentDescription = "GPS-Standort" }); o.getInt("late").let { if (it > 0) T("+$it'", weight = 700, color = F.bad) } }
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Linie(o.getJSONObject("badge")); Mu(o.getString("route"), Modifier.weight(1f), lines = 1) }
+      Balken(o.getDouble("f"), 4.dp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)); T(rich(o.getJSONArray("state")), size = 13, color = F.mu, lines = 1) } } } } }
+
+/** Strecke: Punkt, Linie, Punkt in der Farbe der Linie */
+@Composable
+private fun Strecke(t: JSONObject) { val c = F.line(t.getJSONObject("badge").getString("k")); val card = F.card
+  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.width(14.dp).height(52.dp).drawBehind { val u = 1.dp.toPx(); val top = 7 * u; val h = size.height - 14 * u
+      drawRoundRect(c, Offset(5 * u, top + 4 * u), Size(4 * u, h - 8 * u), CornerRadius(4 * u)); val a = Offset(7 * u, top + 5 * u); val b = Offset(7 * u, top + h - 5 * u); drawCircle(card, 7 * u, a); drawCircle(c, 5 * u, a, style = Stroke(4 * u)); drawCircle(c, 7 * u, b) })
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+      Halt(t.getString("from"), t.getString("dep"), 0); Halt(t.getString("to"), t.getString("arr"), if (t.getString("arr").isEmpty()) 0 else t.getInt("late")) } } }
+@Composable
+private fun Halt(n: String, z: String, late: Int) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { T(n, Modifier.weight(1f), 19, 600, ls = -.02, lh = 1.3, lines = 1); Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (late > 0) Spaet(late); if (z.isNotEmpty()) T(z, size = 16, weight = 500, color = F.mu, lh = 1.3, lines = 1) } }
+
+/** Eine Fahrt als Karte (wie tripCard in js/views/cards.js) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern.current; val id = t.getInt("id")
+  Karte {
+    Column(Modifier.tap { weg.go("#/fahrt/$id") }) {
+      Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { t.getJSONArray("av").list().let { if (it.isNotEmpty()) Avatare(it) }
+        Column(Modifier.weight(1f)) { T(t.getString("title"), weight = 700, lines = 1); Mu(t.getString("grey"), lines = 1) }; Linie(t.getJSONObject("badge")) }
+      Strecke(t) }
+    t.getString("note").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 8.dp), 15) }
+    t.getString("mates").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 8.dp)) }
+    t.optJSONObject("with")?.let { w -> FlowRow(Modifier.padding(top = 8.dp)) { Mu("mit "); val l = w.getJSONArray("list").list(); l.forEachIndexed { i, o -> T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append(o.getString("t")) } }, Modifier.tap { weg.go("#/fahrt/" + o.getInt("id")) }, 13, color = F.mu); if (i < l.lastIndex) Mu(", ") }; Mu(w.getString("end")) } }
+    Row(Modifier.padding(top = 4.dp).layoutShrink(8), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      FlowRow(Modifier.weight(1f), Arrangement.spacedBy(9.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        t.getJSONArray("tags").list().forEach { g -> val v = g.optString("v"); Etikett(g.getString("t"), if (v.isEmpty()) null else ({ weg.go("#/fahrzeug/" + android.net.Uri.encode(v)) })); g.optString("more").let { if (it.isNotEmpty()) Etikett(it) } }
+        if (t.getString("arr").isEmpty() && t.getInt("late") > 0) Spaet(t.getInt("late")) }
+      Row(Modifier.offset(x = 10.dp)) { val liked = t.getBoolean("liked")
+        Zahl("heart", t.getInt("likes"), if (liked) F.ac else F.mu, "Gefällt mir, ${t.getInt("likes")}", liked) { kern.send("like", JSONObject().put("id", id)) }
+        Zahl("chat", t.getInt("comments"), F.mu, "Kommentare, ${t.getInt("comments")}", false) { weg.go("#/fahrt/$id") } } }
+  } }
+/** Unten überstehen lassen wie margin-bottom: -8px */
+private fun Modifier.layoutShrink(px: Int) = layout { m, c -> val p = m.measure(c); layout(p.width, p.height - px.dp.roundToPx()) { p.place(0, 0) } }
+@Composable
+private fun Etikett(t: String, onClick: (() -> Unit)? = null) = Box(if (onClick != null) Modifier.heightIn(min = 44.dp).tap(onClick = onClick) else Modifier, Alignment.Center) { T(t, size = 13, weight = 500, color = F.mu, lines = 1) }
+@Composable
+private fun Zahl(icon: String, n: Int, color: Color, label: String, on: Boolean, onClick: () -> Unit) = Row(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).tap(onClick = onClick).semantics(true) { contentDescription = label }.padding(10.dp, 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Symbol(icon, 20.dp, color); T("$n", size = 14, weight = if (on) 700 else 400, color = color) }
+
+@Composable
+fun RangSeite(sh: JSONObject, band: Boolean) {
+  val kern = LocalKern.current; val weg = LocalWeg.current; var period by rememberSaveable { mutableStateOf("30") }; val net = period == "netz"
+  var asked by remember { mutableIntStateOf(0) }; LaunchedEffect(period) { if (net) { kern.call("net"); asked++ } }
+  val d = ansicht("rang", JSONObject().put("period", if (net) "netz" else period.toInt()).put("n", asked))
+  Seite("Rangliste", sh, band) {
+    Oben("rang"); Auswahl(listOf("7" to "7 Tage", "30" to "30 Tage", "0" to "Ewig", "netz" to "Schweiz"), period) { period = it }; Spacer(Modifier.height(12.dp))
+    if (d == null || d.getString("period") != period) return@Seite
+    val rows = d.optJSONArray(if (net) "net" else "rows"); val l = rows.list()
+    Karte(pad = 0.dp) {
+      when { net && rows == null -> Leer("", "Das Bahnnetz konnte nicht geladen werden."); net && d.optBoolean("busy") -> Mu("Wird berechnet …", Modifier.padding(16.dp, 13.dp)); l.isEmpty() -> Leer("", if (net) "Noch keine öffentlichen Zugfahrten in der Schweiz." else "Noch keine Fahrten in diesem Zeitraum.") }
+      l.forEachIndexed { i, x -> if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(F.ln))
+        Column(Modifier.fillMaxWidth().tap { weg.go((if (net) "#/netz/" else "#/profil/") + x.getString("id")) }.padding(16.dp, 13.dp)) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { T("${i + 1}.", Modifier.width(28.dp), weight = 700, color = F.mu); Avatar(x.getJSONObject("av")); Column(Modifier.weight(1f)) { T(x.getString("name"), weight = 700, lines = 1); Mu(x.getString("sub"), lines = 1) }; T(x.getString("val"), weight = 700) }
+          Balken(x.getDouble("f"), 6.dp, F.soft, if (net) Color(0xFF0F9D8A) else F.prog, Modifier.padding(top = 4.dp)) } } }
+    Mu(if (net) "Wer hat am meisten vom Schweizer Bahnnetz gefahren? Hier zählen nur öffentliche Fahrten." else "Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.", Modifier.padding(vertical = 13.dp))
+  }
+}
