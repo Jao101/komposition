@@ -68,17 +68,24 @@ export async function ruheSenden() {
   return ok;
 }
 const fahrten = (n) => (n === 1 ? "1 Fahrt" : `${n} Fahrten`);
-/** Karte auf der Live-Seite (nur während und nach einer Messung). typOf(t) → Fahrzeugtyp */
-export function ruheCard(x, typOf) {
-  if (!ruheGeht()) return "";
-  if (run?.id === x.id) return html`<div class="card" style="margin-bottom:10px" data-ruhecard><h3>Laufruhe</h3><div>Leg das Handy flach auf den Tisch und lass es liegen. Noch <b data-dyn="ruhe">${ruheRest()}</b> Sekunden.</div><button class="btn s sm" data-ruhestop style="margin-top:10px">Abbrechen</button></div>`;
-  if (res?.id !== x.id) return "";
-  if (res.err) return html`<div class="card" style="margin-bottom:10px" data-ruhecard role="alert"><h3>Messung nicht möglich</h3><div>${WARUM[res.err]}</div></div>`;
-  const L = nachTyp(mine(), typOf), offen = wartend().some((w) => w.id === x.id);
-  return html`<div class="card" style="margin-bottom:10px" data-ruhecard><h3>Laufruhe</h3><div>Diese Messung: <b>${ruheText(res.v)}</b></div>${offen ? html`<div class="mu">Wird gespeichert, sobald wieder Netz da ist.</div>` : ""}
-    ${L.length > 1 ? html`<div class="list" style="margin-top:8px">${L.map((r) => html`<div class="li" style="padding:6px 0"><span class="grow ell">${r.typ}</span><span class="mu">${fahrten(r.n)}</span><b>${r.v.toFixed(2).replace(".", ",")}</b></div>`)}</div>` : ""}</div>`;
+/** Stand auf der Live-Seite (nur während und nach einer Messung) oder null: { run: Restsekunden } | { err } | { v, offen, typen: [{ typ, v, n }] }. typOf(t) → Fahrzeugtyp */
+export function ruheInfo(x, typOf) {
+  if (!ruheGeht()) return null;
+  if (run?.id === x.id) return { run: ruheRest() };
+  if (res?.id !== x.id) return null;
+  if (res.err) return { err: WARUM[res.err] };
+  const L = nachTyp(mine(), typOf), zahl = (v) => v.toFixed(2).replace(".", ",");
+  return { v: ruheText(res.v), offen: wartend().some((w) => w.id === x.id) ? "Wird gespeichert, sobald wieder Netz da ist." : "", typen: L.length > 1 ? L.map((r) => ({ typ: r.typ, n: fahrten(r.n), v: zahl(r.v) })) : [] };
 }
-export const ruheKnopf = () => (ruheGeht() && !run ? html`<button class="btn s" data-ruhe>Laufruhe messen</button>` : "");
+export function ruheCard(x, typOf) {
+  const r = ruheInfo(x, typOf); if (!r) return "";
+  if (r.run != null) return html`<div class="card" style="margin-bottom:10px" data-ruhecard><h3>Laufruhe</h3><div>Leg das Handy flach auf den Tisch und lass es liegen. Noch <b data-dyn="ruhe">${r.run}</b> Sekunden.</div><button class="btn s sm" data-ruhestop style="margin-top:10px">Abbrechen</button></div>`;
+  if (r.err) return html`<div class="card" style="margin-bottom:10px" data-ruhecard role="alert"><h3>Messung nicht möglich</h3><div>${r.err}</div></div>`;
+  return html`<div class="card" style="margin-bottom:10px" data-ruhecard><h3>Laufruhe</h3><div>Diese Messung: <b>${r.v}</b></div>${r.offen ? html`<div class="mu">${r.offen}</div>` : ""}
+    ${r.typen.length ? html`<div class="list" style="margin-top:8px">${r.typen.map((y) => html`<div class="li" style="padding:6px 0"><span class="grow ell">${y.typ}</span><span class="mu">${y.n}</span><b>${y.v}</b></div>`)}</div>` : ""}</div>`;
+}
+export const ruheBereit = () => ruheGeht() && !run;
+export const ruheKnopf = () => (ruheBereit() ? html`<button class="btn s" data-ruhe>Laufruhe messen</button>` : "");
 /** Zeile für Fahrt- und Fahrzeugseite oder "". */
 export const ruheZeile = (t) => { const r = ruheAn() && ruheOf(t); return r ? ruheText(r.v) : ""; };
 export const ruheTyp = (typ, typOf) => { const r = ruheAn() && nachTyp(mine(), typOf).find((x) => x.typ === typ); return r ? `Laufruhe im Schnitt ${ruheText(r.v)}, ${fahrten(r.n)}` : ""; };
