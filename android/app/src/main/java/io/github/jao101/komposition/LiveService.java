@@ -174,11 +174,10 @@ public class LiveService extends Service {
     Ride.Look k = r.look(now); String live = "#/live/" + r.id;
     NotificationCompat.Builder b = new NotificationCompat.Builder(this, LIVE).setSmallIcon(R.drawable.ic_stat).setColor(NIGHT)
       .setContentTitle(k.title).setContentText(k.text).setSubText(r.line).setLargeIcon(tile(k)).setContentIntent(open(live, 0))
-      .setOngoing(!k.arrived && !k.cancelled).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+      .setOngoing(!k.arrived && !k.cancelled).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setCategory(NotificationCompat.CATEGORY_NAVIGATION)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setRequestPromotedOngoing(true).setShortCriticalText(k.chip)
       .setDeleteIntent(PendingIntent.getService(this, 0, new Intent(this, LiveService.class).setAction(HIDE).putExtra("id", r.id), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
       .addAction(0, "Anschlüsse", open(live + "/conn", 0)).addAction(0, "Halte", open(live + "/stops", 0));
-    if (k.target > now) b.setWhen(k.target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true); else b.setShowWhen(false);
     if (k.cancelled) return b.build();
     if (Build.VERSION.SDK_INT >= 36) {
       NotificationCompat.ProgressStyle p = new NotificationCompat.ProgressStyle().setStyledByProgress(true).setProgress(k.progress).setProgressTrackerIcon(IconCompat.createWithResource(this, R.drawable.ic_tracker))

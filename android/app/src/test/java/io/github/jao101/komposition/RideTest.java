@@ -16,7 +16,7 @@ public class RideTest {
 
   @Test public void fahrplan() {
     Ride r = Ride.list("[" + trip(1, 0, 20) + "]").get(0);
-    Ride.Look k = r.look(m(-5)); assertEquals("Abfahrt in 5 Min.", k.title); assertEquals(0, k.progress); assertEquals(m(0), k.target); assertEquals("Bus 591 ab Goppenstein um 11:00, Ankunft in Gampel um 11:20", k.text);
+    Ride.Look k = r.look(m(-5)); assertEquals("Abfahrt in 5 Min.", k.title); assertEquals(0, k.progress); assertEquals("Bus 591 ab Goppenstein um 11:00, Ankunft in Gampel um 11:20", k.text);
     k = r.look(m(5)); assertEquals("Noch 15 Min. bis Gampel", k.title); assertEquals("Nächster Halt Steg um 11:10", k.text); assertEquals(250, k.progress); assertEquals(List.of(500), k.points); assertEquals("15 Min.", k.chip);
     assertTrue(r.look(m(5.25)).progress > k.progress);
     k = r.look(m(12)); assertEquals("Nächster Halt, Ankunft um 11:20", k.text);

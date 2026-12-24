@@ -36,7 +36,7 @@ public class LiveServiceTest {
     ServiceController<LiveService> c = Robolectric.buildService(LiveService.class, new Intent(app, LiveService.class)).create().startCommand(0, 1);
     Notification n = live(); assertNotNull(n);
     String title = n.extras.getString(Notification.EXTRA_TITLE); assertTrue(title, title.matches("Noch (9|10) Min\\. bis Stadelhofen"));
-    assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)); assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)); assertEquals(2, n.actions.length); assertNotNull(n.getLargeIcon());
+    assertFalse("Zeit nur einmal (im Titel)", n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)); assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN)); assertEquals(2, n.actions.length); assertNotNull(n.getLargeIcon());
     if (android.os.Build.VERSION.SDK_INT >= 36) { assertEquals("android.app.Notification$ProgressStyle", n.extras.getString(Notification.EXTRA_TEMPLATE)); 
       // Bedingungen für eine Live-Mitteilung laut Android-Anleitung; ob das Handy sie so zeigt, entscheidet das System
       assertTrue(n.extras.getBoolean("android.requestPromotedOngoing")); assertTrue((n.flags & Notification.FLAG_ONGOING_EVENT) != 0); assertFalse(n.extras.getBoolean(Notification.EXTRA_COLORIZED)); assertNull(n.contentView); }
