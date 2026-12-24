@@ -37,12 +37,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun Feld(label: String, value: String, onChange: (String) -> Unit, type: KeyboardType = KeyboardType.Text, content: ContentType? = null, done: (() -> Unit)? = null) {
+fun Feld(label: String, value: String, onChange: (String) -> Unit, type: KeyboardType = KeyboardType.Text, content: ContentType? = null, hint: String = "", done: (() -> Unit)? = null) {
   val src = remember { MutableInteractionSource() }; val focus by src.collectIsFocusedAsState(); val r = RoundedCornerShape(16.dp); val secret = type == KeyboardType.Password
   Mu(label, Modifier.padding(top = 12.dp, bottom = 4.dp))
   BasicTextField(value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label; if (content != null) contentType = content }, textStyle = style(16, 400, F.tx), singleLine = true, interactionSource = src, cursorBrush = SolidColor(F.ac),
     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = type == KeyboardType.Text, imeAction = if (done != null) ImeAction.Done else ImeAction.Next),
-    keyboardActions = KeyboardActions(onDone = { done?.invoke() }), decorationBox = { Box(Modifier.clip(r).background(F.soft).border(2.dp, if (focus) F.ac else Color.Transparent, r).padding(15.dp, 14.dp)) { it() } })
+    keyboardActions = KeyboardActions(onDone = { done?.invoke() }), decorationBox = { Box(Modifier.clip(r).background(F.soft).border(2.dp, if (focus) F.ac else Color.Transparent, r).padding(15.dp, 14.dp)) { if (value.isEmpty() && hint.isNotEmpty()) T(hint, color = F.mu, lines = 1); it() } })
 }
 @Composable
 private fun Antwort(m: JSONObject?) { val t = m?.optString("msg").orEmpty(); if (t.isNotEmpty()) Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (m!!.optBoolean("good")) F.ok.copy(.13f) else F.bad.copy(.12f)).padding(12.dp, 10.dp)) { T(t, size = 14) } }

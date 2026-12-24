@@ -1,6 +1,7 @@
 import { mergeHalte, findHalte } from "../lib/halte.js";
 import { sb, searchStations, halteLoad, halteNow, nearbyStations, stationboard, stopsOf, formation, source, tripTr, extendAbroad, realTargets, ridesNear, trTrip } from "../api.js";
-import { ticketField, suggested } from "../ticketpick.js";
+import { ticketField } from "../ticketpick.js";
+import { suggested } from "../tripsave.js";
 import { editPass } from "../passes.js";
 import { abroad } from "../lib/passes.js";
 import { isTr, cutLine, TR_SOURCES, parseLine } from "../lib/transitous.js";

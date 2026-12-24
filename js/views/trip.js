@@ -1,37 +1,30 @@
-import { sb, searchStations } from "../api.js";
-import { rideOn } from "../weiter.js";
-import { S, tripById, load, mine, flushQueue } from "../store.js";
+import { sb } from "../api.js";
+import { S, tripById, load, mine } from "../store.js";
 import { html, esc, uniq } from "../lib/util.js";
-import { ago, hm, dateDe, duration, minutes, num, zurichDate, actualArr, depTz, arrTz } from "../lib/format.js";
-import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, delayText, icon, anAb } from "../ui.js";
-import { makeMap, lineOf, ensureRoute, retryRoute, leaflet } from "../maps.js";
+import { ago, hm, dateDe, duration, minutes, num, actualArr, depTz, arrTz } from "../lib/format.js";
+import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, icon, anAb } from "../ui.js";
+import { makeMap, lineOf, ensureRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
 import { drawLines } from "../motion.js";
 import { bindCards } from "./cards.js";
 import { ruheZeile } from "../laufruhe.js";
-import { tagsOf, editDetails } from "../lib/tags.js";
-import { plausibleVia } from "../lib/via.js";
-import { pathKm } from "../lib/geo.js";
-import { doubt, sliceStops, applyTimes, timeOf, dateOf } from "../lib/tripedit.js";
+import { tagsOf } from "../lib/tags.js";
+import { timeOf, dateOf } from "../lib/tripedit.js";
 import { operatorChoices, typeFor, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
-import { notify } from "../push.js";
 import { isActive } from "../live.js";
 import { newInAlbum } from "../lib/album.js";
 import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
-import { unitPrice, known } from "../worth.js";
-import { costOf, unitKey } from "../lib/worth.js";
-import { ticketField, editTicket, suggested } from "../ticketpick.js";
-import { ticketOf, ticketName, ticketKind, klOf } from "../lib/tickets.js";
-import { abroad, passOf, passStats, upgradeOn, money } from "../lib/passes.js";
-import { myPasses, saveTickets } from "../passes.js";
-import { myAbos } from "../fares.js";
-import { hasAbo, aboText, chf } from "../lib/fares.js";
+import { unitPrice } from "../worth.js";
+import { ticketField, editTicket } from "../ticketpick.js";
+import { suggested, fareInfo, usePass, addComment, alsoTrwl, deleteTrip, saveTrip, viaNamesOf } from "../tripsave.js";
+import { ticketName } from "../lib/tickets.js";
+import { abroad } from "../lib/passes.js";
 import { statusUrl } from "../lib/trwl.js";
 import { linkMissing } from "../trwllink.js";
-import { statusGone, knownGone, trwlLinked, deleteStatus, syncDestination, syncText } from "../traewelling.js";
+import { statusGone, knownGone } from "../traewelling.js";
 
 export function tripView(id) {
   const t = () => tripById(id);
@@ -46,13 +39,10 @@ export function tripView(id) {
   };
   // Eigene Fahrt: Was kostet sie als Einzelbillett, was mit den eigenen Abos? Wird nach dem Zeichnen geholt.
   const fareBox = () => {
-    const x = t(); if (!x || x.user_id !== S.me.id) return "";
-    const e = known(unitKey([x])), a = myAbos(), tk = ticketOf(x), P = myPasses(), up = upgradeOn(x.traveled_on, P), pass = passOf(x, P), c = e ? costOf(e, [x], a, !!up) : null, li = (k, v) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`;
-    const ps = pass && passStats(pass, mine(), P), sug = !tk && x.price == null ? suggested(x) : [], upOn = up && x.price == null && klOf(x, a) === "1" && !pass;
-    const paid = pass ? (ps.perTrip != null ? ["Kosten pro Fahrt", money(ps.perTrip, pass.currency)] : null) : x.price != null ? ["Selbst bezahlt", chf(x.price)] : !c || (!tk && !hasAbo(a)) ? null : c.pay === null ? ["Bezahlt", "Preis eintragen"] : c.up ? ["Klassenwechsel in die 1. Klasse", chf(c.pay)] : [tk ? "Bezahlt" : "Mit deinem Abo", c.pay ? chf(c.pay) : ticketKind(tk) === "free" || !tk ? "im Abo" : ticketName(tk, abroad(x) === false)];
-    return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${tk ? ticketName(tk, abroad(x) === false) : hasAbo(a) ? aboText(a) : "Nicht angegeben"}</b><span class="lk">Ändern</span></button>
-      ${c ? li("Preis ohne Abo", chf(c.full)) : ""}${paid ? li(...paid) : ""}${upOn ? li("Tages-Upgrade 1. Klasse", `${chf(+up.price || 0)} für den Tag`) : ""}${ps?.used && (pass.days || ps.used > 1) ? li("Reisetage", pass.days ? `${ps.used} von ${pass.days}` : ps.used) : ""}
-      ${sug.length ? html`<div class="t-sug"><span class="mu">Passendes Billett</span><div class="chips">${sug.map(({ p }) => html`<button class="chip" data-usepass="${p.id}">${p.name} übernehmen</button>`)}</div></div>` : ""}</div>`;
+    const x = t(), f = x && x.user_id === S.me.id && fareInfo(x); if (!f) return "";
+    return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${f.ticket}</b><span class="lk">Ändern</span></button>
+      ${f.rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}
+      ${f.sug.length ? html`<div class="t-sug"><span class="mu">Passendes Billett</span><div class="chips">${f.sug.map(({ p }) => html`<button class="chip" data-usepass="${p.id}">${p.name} übernehmen</button>`)}</div></div>` : ""}</div>`;
   };
   const calcFare = async (main) => {
     const x = t(); if (!x || x.user_id !== S.me.id) return;
@@ -136,26 +126,19 @@ export function tripView(id) {
         if (b.dataset.tocom !== undefined) { main.querySelector("#k")?.scrollIntoView({ behavior: "smooth" }); main.querySelector("[data-com] input")?.focus({ preventScroll: true }); }
         else if (b.dataset.share !== undefined) { b.disabled = true; try { await shareTrip(x, lineOf(x)); } finally { b.disabled = false; } }
         else if (b.dataset.ticket !== undefined) editTicket(x);
-        else if (b.dataset.usepass) { const p = myPasses().find((q) => q.id === +b.dataset.usepass); if (!p) return; b.disabled = true; try { await saveTickets([x.id], p.name, x.details?.class || p.class || null); toast(p.name); await load(); } catch (er) { b.disabled = false; toast("Nicht gespeichert: " + er.message); } }
+        else if (b.dataset.usepass) { b.disabled = true; if (!(await usePass(x, +b.dataset.usepass))) b.disabled = false; }
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
-          const name = `${x.from_station} → ${x.to_station}`, both = trwlLinked() && statusUrl(x) && !knownGone(x.details.trwl);
+          const name = `${x.from_station} → ${x.to_station}`, both = alsoTrwl(x);
           const how = both ? await askWhere(name) : (await confirmSheet("Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen")) && "here";
-          if (!how) return;
-          // Zuerst bei Träwelling: klappt das nicht, bleibt auch hier alles (sonst wäre die Verknüpfung weg)
-          if (how === "both") try { await deleteStatus(x.details.trwl); } catch (er) { return toast(er.message === "abgemeldet" ? "Nichts gelöscht: Bitte Träwelling in den Einstellungen neu verbinden." : "Nichts gelöscht: Träwelling antwortet gerade nicht richtig."); }
-          const { error } = await sb.from("trips").delete().eq("id", x.id); if (error) return toast(error.message);
-          if (both) toast(how === "both" ? "Fahrt gelöscht, auch bei Träwelling" : "Fahrt gelöscht, bei Träwelling bleibt sie");
-          await load(); location.hash = "#/";
+          if (how && (await deleteTrip(x, how))) location.hash = "#/";
         }
       });
       main.addEventListener("submit", async (e) => {
         if (!e.target.matches("[data-com]")) return; e.preventDefault();
         const inp = e.target.querySelector("input"), body = inp.value.trim(); if (!body) return;
-        const { data: cd, error } = await sb.from("comments").insert({ trip_id: +id, author: S.name, body }).select("id"); if (error) return toast(error.message);
-        if (cd?.[0]) notify("comment", cd[0].id);
-        inp.value = ""; await load();
+        if (await addComment(+id, body)) inp.value = "";
       });
       return () => { map?.remove(); map = null; };
     },
@@ -176,7 +159,7 @@ const askWhere = (name) => new Promise((res) => {
 function edit(t) {
   const d = t.details && typeof t.details === "object" ? t.details : {};
   const nrs0 = Array.isArray(t.vehicle_numbers) ? t.vehicle_numbers : [], typ0 = t.vehicle_type ?? "";
-  const viaNames = (Array.isArray(d.via) ? d.via : []).map((x) => (typeof x === "string" ? x : x?.n)).filter(Boolean);
+  const viaNames = viaNamesOf(d);
   let ser = fleetDefault(t.operator);
   const st0 = Array.isArray(t.stops) ? t.stops : [], date0 = dateOf(t), dep0 = timeOf(t.dep, depTz(t)), arr0 = timeOf(t.arr, arrTz(t));
   const s = sheet(html`<h3>Fahrt bearbeiten</h3><form>
@@ -215,61 +198,8 @@ function edit(t) {
     if (form.elements.typ.value === typ0 || !form.elements.typ.value) form.elements.typ.value = typeFor(list, opOf()) || typ0; // Typ folgt der Wahl, solange nicht von Hand geändert
   });
   form.onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target), v = (k) => String(f.get(k) || "").trim();
-    // Via-Orte: neue Namen in Orte mit Koordinate auflösen; bei Änderung wird die Linie neu berechnet
-    const names = v("via").split(",").map((x) => x.trim()).filter(Boolean);
-    let via = Array.isArray(d.via) ? d.via : [], viaChanged = names.join("|") !== viaNames.join("|");
-    if (viaChanged) {
-      try {
-        via = [];
-        for (const n of names) { const x = (await searchStations(n))[0]; if (!x?.coordinate) return toast(`«${n}» nicht gefunden.`); const c = [x.coordinate.x, x.coordinate.y]; if (!plausibleVia(t.stops || [], { c })) return toast(`«${x.name}» liegt nicht auf der Strecke dieser Fahrt.`); via.push({ n: x.name, c }); }
-      } catch { return toast("Orte konnten nicht gesucht werden (kein Netz?)."); }
-    }
-    const upd = {}, drop = new Set();
-    let stops = st0, newRoute = viaChanged, more = null;
-    // Bahnhöfe: innerhalb des Laufwegs → Teilstück; sonst neu suchen (dann gilt die alte Fahrplan-Fahrt nicht mehr)
-    const from = v("from"), to = v("to");
-    if (from !== (t.from_station ?? "") || to !== (t.to_station ?? "")) {
-      let part = sliceStops(st0, from, to); const at = (n) => st0.findIndex((x) => x?.n === n), cut = part && d.ojp2 ? at(d.ojp2.n) : -1;
-      if (!part) { more = await rideOn(t, to); part = more && sliceStops(more.stops, from, to); if (!part) more = null; } // weitergefahren: Halte aus dem Fahrplan
-      if (more || (cut >= 0 && at(part.at(-1).n) <= cut)) drop.add("ojp2"); // Ausstieg vor oder am Trennbahnhof
-      if (part) { stops = part; drop.add("rt"); if (part[0].t) upd.dep = part[0].t; if (part.at(-1).t) upd.arr = part.at(-1).t; } // Zeiten der neuen Halte
-      else {
-        try {
-          stops = await Promise.all([[from, t.from_station, st0[0]], [to, t.to_station, st0.at(-1)]].map(async ([n, was, old]) => {
-            if (n === was && old?.c) return { n: old.n || n, c: old.c, ...(old.z ? { z: old.z } : {}) };
-            const x = (await searchStations(n))[0]; if (!x?.coordinate) throw new Error(`«${n}» nicht gefunden.`);
-            return { n: x.name, c: [x.coordinate.x, x.coordinate.y] };
-          }));
-        } catch (er) { return toast(/nicht gefunden/.test(er.message) ? er.message : "Orte konnten nicht gesucht werden (kein Netz?)."); }
-        ["ojp", "ojp2", "tr", "rt", "fz", "wpos", "sc"].forEach((k) => drop.add(k));
-      }
-      Object.assign(upd, { from_station: stops[0].n, to_station: stops.at(-1).n, stops, km: pathKm(stops) }); newRoute = true;
-    }
-    // Datum und Zeiten (Ortszeit); Wagenreihung gilt nur für Datum und Zug von damals
-    if (v("date") !== date0 || v("dep") !== dep0 || v("arr") !== arr0) {
-      // Unveränderte Zeit im Formular = Zeit des (evtl. neuen) Halts
-      const dz = stops[0]?.z || depTz(t), az = stops.at(-1)?.z || arrTz(t);
-      const depT = v("dep") === dep0 && upd.dep ? timeOf(upd.dep, dz) : v("dep"), arrT = v("arr") === arr0 && upd.arr ? timeOf(upd.arr, az) : v("arr");
-      const r = applyTimes({ ...t, dep: upd.dep ?? t.dep, stops }, { date: v("date"), dep: depT, arr: arrT });
-      Object.assign(upd, { traveled_on: r.traveled_on, dep: r.dep, arr: r.arr, stops: r.stops });
-      if (v("arr") !== arr0 || v("date") !== date0) drop.add("rt");
-      if (v("date") !== date0) { drop.add("fz"); drop.add("wpos"); }
-    }
-    if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
-    const det = editDetails(d, { wagon: v("wagon"), class: v("class"), ticket: v("ticket"), checked: !!f.get("checked") }, viaChanged || newRoute ? { via, viaChanged: true } : {});
-    if (v("line")) det.line = v("line"); else delete det.line;
-    drop.forEach((k) => delete det[k]); if (more?.ojp2) det.ojp2 = more.ojp2;
-    const nrs = nrsOf(v("nr"), v("op"));
-    // Nur nachfragen, was gerade geändert wurde
-    const q = doubt({ ...t, ...upd, category: v("cat"), operator: v("op"), vehicle_numbers: nrs, delay_min: parseInt(v("delay")) || 0 }, mine(), { times: "dep" in upd || "arr" in upd, nrs: nrs.join() !== nrs0.join() });
-    if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
-    const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"),
-      vehicle_numbers: nrs, vehicle_type: v("typ") || typeFor(nrs, v("op")), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.get("priv"), details: det }).eq("id", t.id);
-    if (error) return toast(error.message);
-    const r = v("price") === String(t.price ?? "") ? {} : v("price") === "" ? await sb.from("trip_prices").delete().eq("trip_id", t.id) : await sb.from("trip_prices").upsert({ trip_id: t.id, price: +v("price") });
-    if (r.error) return toast(r.error.message);
-    s.close(); toast("Gespeichert"); if (newRoute) retryRoute(t.id); await load();
-    if (upd.to_station && upd.to_station !== t.to_station) { const m = syncText(await syncDestination({ ...t, ...upd, details: det })); if (m) toast(m); }
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), r = await saveTrip(t, f, (q) => confirmSheet(...q, "Trotzdem speichern", "Zurück"));
+    if (r.msg) toast(r.msg); if (!r.done) return;
+    s.close(); toast("Gespeichert"); await r.done();
   };
 }

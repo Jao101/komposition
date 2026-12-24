@@ -12,6 +12,7 @@ class BetaApp : Application() {
   val http by lazy { Kern.client() }
   val kern by lazy { Kern(this, http) }
   val bilder by lazy { Bilder(http) }
+  val kacheln by lazy { Kacheln(http, java.io.File(cacheDir, "karte")) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(saved: Bundle?) {
     super.onCreate(saved); enableEdgeToEdge()
     val m = getSystemService(ConnectivityManager::class.java); if (m.activeNetwork == null) app.kern.online(false); m.registerDefaultNetworkCallback(net)
-    setContent { Rahmen { App(app.kern, app.bilder) } }
+    setContent { Rahmen { App(app.kern, app.bilder, app.kacheln) } }
   }
   override fun onStart() { super.onStart(); app.kern.hidden(false) }
   override fun onStop() { app.kern.hidden(true); super.onStop() }

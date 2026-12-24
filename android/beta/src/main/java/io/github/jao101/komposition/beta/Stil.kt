@@ -122,9 +122,9 @@ object Symbole {
   private fun CornerRadius(r: Float) = androidx.compose.ui.geometry.CornerRadius(r, r)
 }
 @Composable
-fun Symbol(name: String, size: Dp, color: Color = F.tx, modifier: Modifier = Modifier) {
+fun Symbol(name: String, size: Dp, color: Color = F.tx, modifier: Modifier = Modifier, fill: Boolean = false) {
   val ctx = LocalContext.current; val p = remember(name) { Symbole.get(ctx, name) }
-  Canvas(modifier.size(size)) { scale(this.size.width / 24f, Offset.Zero) { p.forEach { drawPath(it, color, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) } } }
+  Canvas(modifier.size(size)) { scale(this.size.width / 24f, Offset.Zero) { p.forEach { if (fill) drawPath(it, color); drawPath(it, color, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) } } }
 }
 @Composable
 fun Logo(size: Dp, color: Color) = Canvas(Modifier.size(size)) {
@@ -162,6 +162,8 @@ fun Auswahl(items: List<Pair<String, String>>, on: String, onPick: (String) -> U
     Box(Modifier.weight(1f).heightIn(min = 44.dp).then(if (a) Modifier.schatten(5.dp, 99.dp) else Modifier).clip(Pill).background(if (a) F.up else Color.Transparent).tap(role = Role.Tab) { onPick(k) }.semanticsOn(a), Alignment.Center) { T(l, size = 14, weight = 600, color = if (a) F.tx else F.mu, lines = 1) } }
 }
 fun Modifier.semanticsOn(on: Boolean) = semantics { selected = on }
+/** Ränder überstehen lassen wie negative margin (links, rechts, unten, oben in dp) */
+fun Modifier.ueber(l: Int, r: Int, b: Int, t: Int = 0) = layout { m, c -> val L = l.dp.roundToPx(); val R = r.dp.roundToPx(); val p = m.measure(if (L + R == 0) c else c.copy(minWidth = c.maxWidth + L + R, maxWidth = c.maxWidth + L + R)); layout(p.width - L - R, p.height - (b + t).dp.roundToPx()) { p.place(-L, -t.dp.roundToPx()) } }
 /** Weicher Schatten wie box-shadow 0 y blur rgba(10,10,30,alpha) */
 fun Modifier.schatten(blur: Dp, r: Dp, y: Dp = 1.dp, alpha: Float = .12f) = drawBehind {
   drawIntoCanvas { cv -> val p = Paint(); p.asFrameworkPaint().apply { color = android.graphics.Color.TRANSPARENT; setShadowLayer(blur.toPx(), 0f, y.toPx(), android.graphics.Color.argb((alpha * 255).toInt(), 10, 10, 30)) }

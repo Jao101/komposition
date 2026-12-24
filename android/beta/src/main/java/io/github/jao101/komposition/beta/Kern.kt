@@ -54,6 +54,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
   val changes = MutableStateFlow(0)
   /** Warum der Kern nicht startet (sonst leer) */
   val fehler = MutableStateFlow("")
+  /** Rückfragen des Kerns: { id, title, text, opts: [{ k, t }] }, Antwort mit call("answer", { id, k }) */
+  val asks = MutableSharedFlow<JSONObject>(extraBufferCapacity = 4)
   val toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 8)
 
   private val prefs = app.getSharedPreferences("speicher", Context.MODE_PRIVATE)
@@ -98,6 +100,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
     when (type) {
       "change" -> changes.value++
       "toast" -> JSONObject(data).let { toasts.tryEmit(Toast(it.getString("text"), it.getString("label"), it.getInt("id"))) }
+      "ask" -> asks.tryEmit(JSONObject(data))
       "reply" -> JSONObject(data).let { waiting.remove(it.getInt("id"))?.complete(it.getJSONObject("r").put("failed", it.optBoolean("failed"))) }
     }
   }
