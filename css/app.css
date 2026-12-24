@@ -422,10 +422,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .livepin{display:grid;place-items:center;border-radius:50%;background:var(--card,#fff);border:3px solid var(--info-solid);box-shadow:0 1px 4px rgba(0,0,0,.35);animation:livepulse 1.8s infinite;cursor:pointer}
 .livepin.own{border-color:var(--ac)}
 .livepin span{font-size:15px;line-height:1}
-.livepin{position:relative}
 .livecount{position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--info-solid);color:#fff;font:700 11px/18px var(--font);font-style:normal;text-align:center}
 .livepin.own .livecount{background:var(--ac)}
-.personpin{position:relative;display:grid;place-items:center;border-radius:50%;background:var(--ok-solid);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.personpin{display:grid;place-items:center;border-radius:50%;background:var(--ok-solid);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
 .personpin.own{background:var(--ac)}
 .personpin span{font-size:14px;line-height:1}
 .personpin .livecount{background:var(--ok-solid);border:1px solid #fff}
@@ -669,7 +668,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .nz-leg{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;min-height:28px}.nz-leg i{width:18px;height:4px;border-radius:2px}.nz-leg i+i,.nz-leg i:nth-of-type(2){margin-left:10px}.nz-leg .lnk{margin-left:auto}
 .nz-pct{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.nz-pct b{font-size:38px;letter-spacing:-1px;line-height:1.1}
 .nz .pbar{display:block}.nz .pbar i{background:#2f8a6f}
-.nz-next{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:inherit;font:inherit}.nz-next .grow>*{display:block}
+.nz-next{display:flex;align-items:center;gap:12px;width:100%;border:0;text-align:left;color:inherit;font:inherit}.nz-next .grow>*{display:block}
 .nz-k{display:block;width:100%;padding:10px 0;border:0;border-top:1px solid var(--ln);background:none;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .nz-k .mu{font-size:13px}.nz-k.on{background:var(--soft);box-shadow:-10px 0 0 var(--soft),10px 0 0 var(--soft)}
 .nz-info summary{cursor:pointer;font-weight:600}.nz-info p{margin:8px 0 0}
@@ -707,7 +706,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .i{display:inline-grid;vertical-align:-.15em;flex:none;margin-right:4px}.i svg,.sx-ic svg{width:1.1em;height:1.1em}.lv-hint .i,.sx-here .i{margin:0;color:var(--warn)}
 .x-btn svg,[data-rideno] svg,[data-sheetx] svg{width:18px;height:18px}.acts svg,.t-acts svg{width:18px;height:18px;flex:none}.t-acts .btn{display:inline-flex;align-items:center;gap:6px}
 .acts .on svg,.t-acts .on svg{fill:currentColor}
-.livepin svg{width:16px;height:16px;display:block;color:#0f172a}.personpin svg{width:15px;height:15px;display:block;color:#fff}
+.livepin svg{width:16px;height:16px;display:block;color:var(--tx)}.personpin svg{width:15px;height:15px;display:block;color:#fff}
 /* Fahrt-Karte: Angaben als ruhiger Text statt als Pillen */
 .trip .tags{gap:0 9px;margin-top:6px}.trip .tag,.trip .tag.pt{background:none;padding:0;color:var(--mu);font-weight:500}.trip a.tag{padding:0}
 /* Feed oben: Hinweise als schmale Zeilen in einer Karte, Auswahl als ruhige Reiter: die Fahrten kommen zuerst */

@@ -157,9 +157,9 @@ fun Marke(text: String, color: Color = F.tx, onClick: (() -> Unit)? = null) = if
 @Composable
 fun Spaet(min: Int) = Box(Modifier.clip(Pill).background(F.bad.copy(.12f)).padding(8.dp, 1.dp)) { T("+$min'", size = 12, weight = 700, color = F.bad, lines = 1) }
 @Composable
-fun Auswahl(items: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) = Row(Modifier.fillMaxWidth().clip(Pill).background(F.soft).padding(4.dp), Arrangement.spacedBy(2.dp)) {
+fun Auswahl(items: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(32.dp)).background(F.soft).padding(4.dp), Arrangement.spacedBy(2.dp)) {
   items.forEach { (k, l) -> val a = k == on
-    Box(Modifier.weight(1f).heightIn(min = 44.dp).then(if (a) Modifier.schatten(5.dp, 99.dp) else Modifier).clip(Pill).background(if (a) F.up else Color.Transparent).tap(role = Role.Tab) { onPick(k) }.semanticsOn(a), Alignment.Center) { T(l, size = 14, weight = 600, color = if (a) F.tx else F.mu, lines = 1) } }
+    Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).then(if (a) Modifier.schatten(5.dp, 99.dp) else Modifier).clip(Pill).background(if (a) F.up else Color.Transparent).tap(role = Role.Tab) { onPick(k) }.semanticsOn(a), Alignment.Center) { T(l, Modifier.padding(vertical = if (" (" in l) 6.dp else 0.dp), size = 14, weight = 600, color = if (a) F.tx else F.mu, lines = 2, align = TextAlign.Center) } }
 }
 fun Modifier.semanticsOn(on: Boolean) = semantics { selected = on }
 /** Ränder überstehen lassen wie negative margin (links, rechts, unten, oben in dp) */

@@ -1502,6 +1502,7 @@ await test("Live-Standort: eigener wird geteilt, fremder als Person auf der Kart
   const up = log.posts.filter((p) => p[0] === "live-POST").map((p) => JSON.parse(p[1]));
   ok(up.length && up[0].trip_id === 21 && Math.abs(up[0].lat - 47.2249) < 1e-3, "eigener Standort nicht gesendet: " + JSON.stringify(up));
   eq(await page.locator(".personpin").count(), 2);
+  eq(await page.evaluate(() => [...document.querySelectorAll(".livepin,.personpin")].filter((e) => getComputedStyle(e).position !== "absolute").length), 0, "Punkte liegen am richtigen Ort, nicht untereinander verschoben");
   eq(await page.locator(".personpin.own").count(), 1);
   // Echtzeit: neuer Standort von Mia erscheint ohne Abfrage, Löschen entfernt ihn
   for (let i = 0; i < 40 && !log.rt.length; i++) await page.waitForTimeout(100);

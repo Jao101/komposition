@@ -35,10 +35,22 @@ fun fahrtBild(ctx: Context, d: JSONObject): Bitmap {
   d.getString("veh").let { if (it.isNotEmpty()) fit(it, 40, 1210f, 600, white(.85)) }; pen(36, 700, white(.7)); c.drawText("Komposition", 80f, 1290f, p); return b
 }
 
+/** «Schweiz freifahren» als Bild, gleiche Gestaltung wie shareNet in js/views/tripshare.js */
+fun netzBild(ctx: Context, d: JSONObject): Bitmap {
+  val b = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); val font = ctx.resources.getFont(R.font.onest); val weiss = android.graphics.Color.WHITE
+  fun white(a: Double) = android.graphics.Color.argb((a * 255).toInt(), 255, 255, 255)
+  fun text(t: String, x: Float, y: Float, size: Int, weight: Int, color: Int) { p.style = Paint.Style.FILL; p.typeface = font; p.fontVariationSettings = null; p.fontVariationSettings = "'wght' $weight"; p.color = color; var z = size; p.textSize = z.toFloat(); while (z > 34 && p.measureText(t) > 1000 - x) { z -= 4; p.textSize = z.toFloat() }; c.drawText(t, x, y, p) }
+  c.drawColor(0xFF2B3C60.toInt()); text(d.getString("head"), 80f, 120f, 40, 600, white(.75)); text(d.getString("pct"), 80f, 290f, 170, 800, weiss); text(d.getString("text"), 80f, 360f, 48, 600, 0xFFDFE7FB.toInt())
+  val open = Path(); val done = Path(); d.getJSONArray("lines").each { l -> val q = if (l.getBoolean("done")) done else open; val a = l.getJSONArray("p"); for (i in 0 until a.length()) a.getJSONArray(i).let { val x = it.getDouble(0).toFloat(); val y = it.getDouble(1).toFloat(); if (i == 0) q.moveTo(x, y) else q.lineTo(x, y) } }
+  p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.strokeCap = Paint.Cap.ROUND; for ((q, w, col) in listOf(Triple(open, 2.5f, white(.32)), Triple(done, 14f, 0x33DFE7FB), Triple(done, 6f, 0xFFDFE7FB.toInt()))) { p.strokeWidth = w; p.color = col; c.drawPath(q, p) }
+  val s = d.getJSONArray("stats"); for (i in 0 until s.length()) s.getJSONArray(i).let { text(it.getString(0), 80f + i * 300, 1100f, 32, 500, white(.6)); text(it.getString(1), 80f + i * 300, 1158f, 48, 700, weiss) }
+  text("Komposition", 80f, 1290f, 36, 700, white(.7)); p.textAlign = Paint.Align.RIGHT; p.textSize = 24f; p.fontVariationSettings = "'wght' 400"; c.drawText(d.getString("foot"), 1000f, 1290f, p); return b
+}
+
 /** Teilen-Menü des Handys mit Bild und Text */
 suspend fun teilen(ctx: Context, d: JSONObject) {
   if (!d.has("name")) return
-  val uri: Uri = withContext(Dispatchers.IO) { val dir = File(ctx.cacheDir, "teilen").apply { mkdirs(); listFiles()?.forEach { it.delete() } }; val f = File(dir, d.getString("name")); f.outputStream().use { fahrtBild(ctx, d).compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }
+  val uri: Uri = withContext(Dispatchers.IO) { val dir = File(ctx.cacheDir, "teilen").apply { mkdirs(); listFiles()?.forEach { it.delete() } }; val f = File(dir, d.getString("name")); f.outputStream().use { (if (d.has("lines")) netzBild(ctx, d) else fahrtBild(ctx, d)).compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }
   val i = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, d.getString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }
   ctx.startActivity(Intent.createChooser(i, null))
 }
