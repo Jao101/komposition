@@ -2680,6 +2680,32 @@ await test("Ohne Netz eingecheckt: wird später auch zu Träwelling geschickt", 
   eq(got.length, 1, "bei Träwelling"); ok(log.posts.some((x) => x[0] === "trips-patch" && x[1].details?.trwl === 903), "Nummer gespeichert"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Träwelling, Flügelzug: Zugteil nach Brig über den Trennbahnhof gefunden, keine eigene Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
+  const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString();
+  const X = { Bern: [11, 46.94896, 7.43858], Spiez: [12, 46.68654, 7.67968], Goppenstein: [13, 46.36775, 7.75502], Zweisimmen: [14, 46.5533, 7.3733] };
+  const halt = (n, m, ab = m) => ({ id: 100 + m, station: { id: X[n][0], name: n === "Bern" ? "Bern, Hauptbahnhof" : n, latitude: X[n][1], longitude: X[n][2] }, arrivalPlanned: at(m), departurePlanned: at(ab) });
+  const st2 = (n, m, ab) => ({ n, c: X[n].slice(1), t: at(m), ...(ab ? { ab: at(ab) } : {}) });
+  log.trips = [mk({ id: 78, user_id: ME, category: "RE", train: "1", operator: "BLS", from_station: "Bern", to_station: "Goppenstein", dep: at(0), arr: at(53), stops: [st2("Bern", 0), st2("Spiez", 31, 33), st2("Goppenstein", 53)],
+    details: { trwlredo: 556, rt: { d: 0 }, ojp: { j: "ch:1:sjyid:100015:4165-001", d: today }, ojp2: { j: "ch:1:sjyid:100015:4265-003", d: today } } }), ...log.trips];
+  await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), u = new URL(q.url()), p = u.pathname, J = (b, s = 200) => jsonX(r, b, s); if (q.method() === "OPTIONS") return J({}, 204);
+    if (q.method() === "DELETE") { tw.push("weg " + p.split("/").at(-1)); return J({}); }
+    if (p.endsWith("/nearby")) { const la = +u.searchParams.get("latitude"), n = Object.keys(X).find((k) => Math.abs(X[k][1] - la) < 0.01); return J({ data: { id: X[n][0], name: n, latitude: X[n][1], longitude: X[n][2] } }); }
+    const d = (tripId, name, m) => ({ tripId, line: { name, fahrtNr: null }, plannedWhen: at(m), when: at(m) });
+    if (p.endsWith("/station/11/departures")) return J({ data: [d("zweisimmen", "RE 1", 0)] });
+    if (p.endsWith("/station/12/departures")) return J({ data: [d("zweisimmen", "R 11", 33), d("brig", "RE 1", 33), d("spaeter", "RE 1", 70)] });
+    if (p.endsWith("/trains/trip")) return J({ data: { stopovers: [halt("Bern", 0), halt("Spiez", 31, 33), u.searchParams.get("hafasTripId") === "brig" ? halt("Goppenstein", 53) : halt("Zweisimmen", 80)] } });
+    if (p.endsWith("/api/v1/trips")) { tw.push("eigene Fahrt"); return J({ data: { tripId: "x", lineName: "RE 1" } }, 201); }
+    if (p.endsWith("/checkin")) { sent = JSON.parse(q.postData()); tw.push("neu"); return J({ data: { status: { id: 905 } } }, 201); }
+    return J({}, 404);
+  });
+  await page.goto(BASE + "#/"); for (let i = 0; i < 80 && !sent; i++) await tick(100);
+  await tick(300); eq(tw, ["weg 556", "neu"]); eq([sent.tripId, sent.start, sent.destination, sent.departure, sent.arrival], ["brig", 11, 13, at(0), at(53)]);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Falscher Check-in bei Träwelling: beim Öffnen gelöscht und richtig neu eingecheckt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
   const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString(), P = [["Jona, Molkereistrasse", [47.23045, 8.8371], 0], ["Jona, Bahnhof", [47.2298, 8.83484], 0], ["Jona, Bollwies", [47.22968, 8.84252], 2], ["Jona, Jona-Center", [47.23004, 8.84791], 2]];
