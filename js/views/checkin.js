@@ -81,6 +81,8 @@ export function checkinView(preStation, opts = {}) {
     const last = mine().filter((t) => t.arr).sort((a, b) => +new Date(b.arr) - +new Date(a.arr))[0];
     return last && Date.now() - new Date(last.arr) < 3 * 36e5 && Date.now() - new Date(last.arr) > -36e5 ? last : null;
   }
+  // Vorherige Fahrt für die Verknüpfung. Wurde sie gelöscht und neu eingecheckt (die gespeicherte Reise kennt noch die alte), gilt die letzte Fahrt.
+  const prevId = () => (!ck.prev || mine().some((t) => t.id === ck.prev) ? ck.prev : transfer()?.id ?? null);
   // Haltestelle neben einem Bahnhof: dort gleich die Züge anbieten
   const walkCard = (t) => { const w = walkTo(umData(), t.to_station); return w ? html`<button class="card ck-transfer" data-transfer="${t.id}" data-walk="${w.name}"><div class="grow"><div class="mu">${w.min} Min. zu Fuss</div><b>Weiter mit dem Zug ab ${w.name}</b></div><span class="chev">›</span></button>` : ""; };
   const transferCard = (t) => html`<button class="card ck-transfer" data-transfer="${t.id}"><div class="grow"><div class="mu">Umsteigen</div><b>Weiter ab ${t.to_station}</b></div><span class="chev">›</span></button>${walkCard(t)}`;
@@ -502,7 +504,7 @@ export function checkinView(preStation, opts = {}) {
       } else {
         const j = ck.j, stops = ck.P.slice(0, ck.exitI + 1).filter((p) => p.n || p.c).map((p, i, A) => ({ n: p.n, c: p.c, t: p.t || null, ...(p.ab && i < A.length - 1 ? { ab: p.ab } : {}), ...(p.z ? { z: p.z } : {}) }));
         row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: j.operator || "", category: j.category || "",
-          previous_id: ck.prev, traveled_on: localDate(j.stop.departure, ck.st.tz), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
+          previous_id: prevId(), traveled_on: localDate(j.stop.departure, ck.st.tz), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
         if (lineNo(j) && lineNo(j) !== row.train) row.details = { ...row.details, line: lineNo(j) }; // Linie («S7»), wenn die Zugnummer sie nicht enthält
         if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
         const o2 = ck.wing?.j.ojp; if (o2?.j && o2.d && o2.j !== j.ojp?.j) row.details = { ...row.details, ojp2: { j: o2.j, d: o2.d, n: j.split.n } }; // Zug ab dem Trennbahnhof n (Live-Daten)
@@ -543,7 +545,7 @@ export function checkinView(preStation, opts = {}) {
       location.hash = run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id;
       // Einmal fragen, ob der Standort während der Fahrt geteilt werden darf
       if (live && !row.is_private && !shareAsked() && navigator.geolocation) { await sleep(700); setShare(await confirmSheet("Standort während der Fahrt teilen?", "Die anderen Mitglieder sehen dich dann auf der Karte, solange du eingecheckt bist und die App offen ist. Nie bei privaten Fahrten. Du kannst das in den Einstellungen jederzeit ändern.", "Ja, teilen", "Nein")); }
-    } catch (e) { toast(e.message || "Fehler beim Speichern"); }
+    } catch (e) { toast(/violates|constraint|relation|column/i.test(e.message) ? "Speichern hat nicht geklappt. Versuch es nochmals." : e.message || "Fehler beim Speichern"); }
     finally { my.sending = false; const b = ck === my && el("[data-send]"); if (b) { b.disabled = false; b.textContent = label; } }
   }
 

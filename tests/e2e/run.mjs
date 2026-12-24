@@ -1125,6 +1125,20 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Reise: gelöschte und neu eingecheckte Fahrt davor; der nächste Zug hängt an der neuen", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.trips.unshift(mk({ id: 41, traveled_on: iso(0).slice(0, 10), from_station: "Bern", to_station: "Zürich HB", train: "1", category: "IC", dep: iso(-70), arr: iso(-5) }));
+  const at = (n, x, y) => ({ name: n, coordinate: { x, y } });
+  log.plans = [{ id: 300, user_id: ME, from_station: "Bern", to_station: "Uster", dep: iso(-70), arr: iso(25), created_at: iso(-90), legs: [
+    { from: { n: "Bern", id: "8507000" }, to: { n: "Zürich HB", id: "8503000" }, dep: iso(-70), arr: iso(-5), name: "1", cat: "IC", dir: "Zürich HB", trip: 40 }, // 40 gelöscht, 41 neu
+    { from: { n: "Zürich HB", id: "8503000" }, to: { n: "Uster", id: "8503125" }, dep: iso(10), arr: iso(25), name: "15", cat: "S", num: "15", dir: "Rapperswil SG" }] }];
+  log.ojp = { stationboard: [{ name: "S 15", category: "S", number: "15", trainNumber: "19530", operator: "11", to: "Rapperswil SG", stop: { departure: iso(10), platform: "43", delay: 0, prognosis: {} },
+    passList: [{ station: at("Zürich HB", 47.3779, 8.5403), departure: iso(10) }, { station: at("Uster", 47.3486, 8.7179), arrival: iso(25) }, { station: at("Rapperswil SG", 47.2249, 8.8167), arrival: iso(45) }] }] };
+  await page.goto(BASE + "#/"); await page.click(".m-only .pl-next [data-plck]"); await page.waitForSelector("[data-send]", { timeout: 8000 });
+  await page.click("[data-send]"); await page.waitForFunction(() => /#\/(live|fahrt)\//.test(location.hash), null, { timeout: 8000 });
+  eq(log.posts.find((x) => x[0] === "trips")?.[1].previous_id, 41); eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
