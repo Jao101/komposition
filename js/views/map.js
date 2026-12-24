@@ -153,12 +153,14 @@ export function mapView(pre) {
   const shell = () => html`<div id="mctl">${controls()}</div><div class="row msumrow"><div class="mu grow" id="msum"></div>${legend()}</div>
     <div class="mapwrap"><div id="map" class="map full"></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">Alles zeigen</button></div></div>`;
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
-  function fitHeight(main) {
+  function fitHeight(main, last = false) {
     const el = main.querySelector("#map"); if (!el) return;
     const band = document.getElementById("lband"), nav = (band && !band.hidden && band.offsetHeight ? band : document.querySelector("nav.tabs")), nt = nav?.offsetTop, bottom = nt > innerHeight / 2 ? innerHeight - nt : 0; // offsetTop: die Lage ohne laufende Animation
     let top = 0; for (let e = el; e; e = e.offsetParent) top += e.offsetTop;
     el.style.height = Math.max(280, Math.round(innerHeight - top - bottom - (bottom ? 10 : 30))) + "px";
     map?.invalidateSize();
+    // Nach dem Zeichnen nochmals: Kommt die Schrift genau dazwischen, sind die Zeilen darüber wieder gleich hoch wie zuvor und der ResizeObserver meldet nichts
+    if (!last) requestAnimationFrame(() => requestAnimationFrame(() => map && el.isConnected && fitHeight(main, true)));
   }
 
   return {

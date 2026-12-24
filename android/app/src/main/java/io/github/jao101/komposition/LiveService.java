@@ -42,7 +42,7 @@ import org.json.JSONObject;
 public class LiveService extends Service {
   private static final String API = "https://yxqvgmqafgfdzpvdlvhe.supabase.co/functions/v1/live-push", LIVE = "fahrt", ALERT = "meldung", HIDE = "hide";
   private static final int ID = 1, NIGHT = 0xFF2B3C60;
-  private static volatile boolean running;
+  private static LiveService now; // läuft gerade (nur Hauptthread)
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService net = Executors.newSingleThreadExecutor();
@@ -63,7 +63,8 @@ public class LiveService extends Service {
     Ride r = Ride.current(Ride.list(prefs(c).getString("list", "[]")), now);
     boolean soon = r != null && r.departure() - now <= Ride.EARLY;
     if (r != null && !soon) alarm(c, r.departure() - Ride.EARLY);
-    if (!soon && !running) return;
+    if (LiveService.now != null) { LiveService.now.load(); LiveService.now.again(); return; } // läuft schon: nicht neu starten, sonst käme eine weggewischte Mitteilung wieder
+    if (!soon) return;
     try { ContextCompat.startForegroundService(c, new Intent(c, LiveService.class)); } catch (RuntimeException e) { Log.w("Komposition", "Start nicht erlaubt", e); } // aus dem Hintergrund manchmal verboten: beim nächsten Öffnen
   }
 
@@ -74,7 +75,7 @@ public class LiveService extends Service {
   }
 
   @Override public void onCreate() {
-    running = true; started = System.currentTimeMillis();
+    LiveService.now = this; started = System.currentTimeMillis();
     NotificationManager m = getSystemService(NotificationManager.class);
     NotificationChannel live = new NotificationChannel(LIVE, "Laufende Fahrt", NotificationManager.IMPORTANCE_DEFAULT);
     live.setDescription("Countdown und nächster Halt während der Fahrt, ohne Ton"); live.setSound(null, null); live.enableVibration(false); live.setShowBadge(false); live.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -90,9 +91,11 @@ public class LiveService extends Service {
     Ride r = Ride.current(rides, System.currentTimeMillis());
     Notification n = r != null ? build(r, System.currentTimeMillis()) : new NotificationCompat.Builder(this, LIVE).setSmallIcon(R.drawable.ic_stat).setContentTitle("Komposition").build();
     ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
-    main.removeCallbacks(tick); tick.run();
+    again();
     return START_STICKY;
   }
+
+  private void again() { main.removeCallbacks(tick); tick.run(); }
 
   /** Liste neu lesen, bekannte Echtzeit gleicher Fahrten behalten. */
   private void load() {
@@ -134,7 +137,7 @@ public class LiveService extends Service {
         try { if (c.getResponseCode() == 200) o = new JSONObject(read(c.getInputStream())); } finally { c.disconnect(); }
       } catch (Exception e) { /* Funkloch: läuft mit dem letzten Stand weiter */ }
       final JSONObject res = o;
-      main.post(() -> { busy = false; if (res != null && running) got(id, res); });
+      main.post(() -> { busy = false; if (res != null && LiveService.now == this) got(id, res); });
     });
   }
 
@@ -198,6 +201,6 @@ public class LiveService extends Service {
   }
   private static void fit(Paint p, String s, float size) { p.setTextSize(size); float w = p.measureText(s); if (w > 164) p.setTextSize(size * 164 / w); }
 
-  @Override public void onDestroy() { running = false; main.removeCallbacksAndMessages(null); net.shutdownNow(); if (wake.isHeld()) wake.release(); }
+  @Override public void onDestroy() { if (LiveService.now == this) LiveService.now = null; main.removeCallbacksAndMessages(null); net.shutdownNow(); if (wake.isHeld()) wake.release(); }
   @Override public IBinder onBind(Intent i) { return null; }
 }

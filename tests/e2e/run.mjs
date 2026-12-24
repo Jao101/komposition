@@ -114,7 +114,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST" && Array.isArray(JSON.parse(req.postData()))) { const B = JSON.parse(req.postData()); log.posts.push(["trips-many", B]); B.forEach((x, i) => { log.trips = [mk({ ...x, id: 500 + log.trips.length + i, created_at: new Date().toISOString() }), ...log.trips]; }); return json(route, [], 201); }
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
-      if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
+      if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); if (log.patchWait) await new Promise((ok) => setTimeout(ok, log.patchWait)); return json(route, [], 204); }
       if (m === "DELETE") { log.posts.push(["trips-delete", u.search]); return route.fulfill({ status: 204, headers: CORS }); }
     }
     if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
@@ -1421,6 +1421,7 @@ await test("Importierte Fahrt ohne Strecke: echter Zugverlauf und Zwischenhalte 
   const pt = log.posts.find((q) => q[0] === "trips-patch"); ok(pt, "nichts gespeichert");
   ok(pt[1].route.length > 8, "noch Luftlinie: " + pt[1].route.length); eq(pt[1].details.rv, 5); eq(pt[1].details.viaduct, "77"); eq(plans.length, 1);
   ok(!log.posts.some((q) => q[0] === "route"), "Routing nicht nötig");
+  log.patchWait = 1200; // die Fahrt wird unten geöffnet, bevor die Antwort da ist
   // danach die Zwischenhalte (gleiche Abfrage, keine zweite Anfrage), markiert und ohne Uhrzeit
   for (let i = 0; i < 40 && log.posts.filter((q) => q[0] === "trips-patch").length < 2; i++) await page.waitForTimeout(250);
   const p2 = log.posts.filter((q) => q[0] === "trips-patch")[1]; ok(p2, "Halte nicht gespeichert");
@@ -1661,6 +1662,8 @@ await test("Karte: Schrift kommt erst nach der Karte, die Höhe passt sich an", 
   const gap = () => page.evaluate(() => Math.round(document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom)); const g = await gap();
   for (const d of [-14, 9]) { await page.evaluate((d) => { const e = document.querySelector("header.top"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand zur Leiste"); }
   for (const d of [-9, 17]) { await page.evaluate((d) => { const e = document.querySelector("nav.tabs"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand, wenn die untere Leiste ihre Höhe ändert"); }
+  // Zeile kurz höher und vor dem Zeichnen wieder gleich (Schrift kommt genau dazwischen): Der ResizeObserver sieht nichts
+  await page.evaluate(() => { const e = document.querySelector(".msumrow"); e.style.minHeight = "57px"; dispatchEvent(new Event("resize")); e.style.minHeight = ""; }); await page.waitForTimeout(150); eq(await gap(), g, "Abstand, wenn die Schrift zwischen Rechnen und Zeichnen kommt");
   await ctx.close();
 });
 

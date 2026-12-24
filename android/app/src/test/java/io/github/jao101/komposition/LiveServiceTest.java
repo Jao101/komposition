@@ -43,6 +43,7 @@ public class LiveServiceTest {
     else assertTrue(n.extras.getInt(Notification.EXTRA_PROGRESS) > 300);
     // Weggewischt: kommt für diese Fahrt nicht wieder
     Intent hide = shadowOf(n.deleteIntent).getSavedIntent(); nm.cancel(1); c.withIntent(hide).startCommand(0, 2); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(25)); assertNull(live());
+    LiveService.kick(app); assertNull("auch nicht beim Öffnen der App", live()); assertNull(shadowOf(app).getNextStartedService());
     c.destroy();
   }
 
