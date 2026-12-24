@@ -1660,6 +1660,7 @@ await test("Karte: Schrift kommt erst nach der Karte, die Höhe passt sich an", 
   const { ctx, page } = await setup(browser); await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-tile-pane", { state: "attached" }); await page.waitForTimeout(500);
   const gap = () => page.evaluate(() => Math.round(document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom)); const g = await gap();
   for (const d of [-14, 9]) { await page.evaluate((d) => { const e = document.querySelector("header.top"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand zur Leiste"); }
+  for (const d of [-9, 17]) { await page.evaluate((d) => { const e = document.querySelector("nav.tabs"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand, wenn die untere Leiste ihre Höhe ändert"); }
   await ctx.close();
 });
 

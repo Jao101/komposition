@@ -183,8 +183,8 @@ export function mapView(pre) {
         fit = true; main.querySelector("#mctl").innerHTML = String(controls()); map?.closePopup(); draw(main); fitHeight(main);
       });
       const onResize = () => fitHeight(main); addEventListener("resize", onResize);
-      // Kopfzeile und Zeilen über der Karte ändern ihre Höhe (Schrift kommt später, Text bricht um): Karte passt sich an
-      const above = new ResizeObserver(() => map && fitHeight(main)); [main.parentElement.querySelector("header.top"), ...main.querySelectorAll("#mctl,.msumrow")].forEach((e) => e && above.observe(e));
+      // Kopfzeile, untere Leiste und Zeilen über der Karte ändern ihre Höhe (Schrift kommt später, Text bricht um): Karte passt sich an
+      const above = new ResizeObserver(() => map && fitHeight(main)); [main.parentElement.querySelector("header.top"), document.querySelector("nav.tabs"), document.getElementById("lband"), ...main.querySelectorAll("#mctl,.msumrow")].forEach((e) => e && above.observe(e));
       ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
       // Laufende Fahrten: alle 15 s weiterrücken und geteilte Standorte holen, Verspätung höchstens 1× pro Minute holen
       const tick = async () => {
