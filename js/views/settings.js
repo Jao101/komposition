@@ -90,7 +90,7 @@ export function settingsView() {
         const box = main.querySelector("#pushbody"); if (!box) return;
         if (window.KompApp) {
           const { nativeState } = await import("../native.js"), on = nativeState().notify;
-          box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? "" : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
+          box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? html`<button class="btn s sm" data-apptest>Test anzeigen</button>` : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
           return;
         }
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
@@ -139,6 +139,7 @@ export function settingsView() {
         }
         else if (d.delacc !== undefined) deleteAccount();
         else if (d.appnotify !== undefined) (await import("../native.js")).askNotify();
+        else if (d.apptest !== undefined) { (await import("../native.js")).testRide(); toast("Test läuft 5 Minuten"); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
         else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }

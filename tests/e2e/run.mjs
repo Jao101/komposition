@@ -2404,6 +2404,9 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   await page.waitForFunction(() => got.some((m) => m.t === "save"));
   eq(await page.evaluate(() => got.filter((m) => m.t === "share" || m.t === "save").map((m) => [m.t, m.name, m.type, atob(m.data)])), [["share", "x.png", "image/png", "abc"], ["save", "f.csv", "text/csv", "a;b"]]);
   await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-appnotify]"); await page.waitForSelector("text=Live-Mitteilung deiner Fahrt ist an");
+  // Test: erfundene Fahrt nur an die App, nichts zum Server
+  const p0 = log.posts.length; await page.click("[data-apptest]"); await page.waitForSelector("text=Test läuft 5 Minuten");
+  const d = await page.evaluate(() => got.findLast((m) => m.t === "trips").list); eq([d.length, d[0].l, d[0].b, d[0].s.length, d[0].k], [1, "Test", "Olten", 4, ""]); ok(d[0].dep < Date.now() && d[0].arr > Date.now()); eq(log.posts.length, p0);
   eq(log.errors, []); await ctx.close();
 });
 

@@ -8,7 +8,7 @@ import { lineNo, lineKind } from "./lib/format.js";
 const app = window.KompApp, post = (m) => app.postMessage(JSON.stringify(m));
 const WORD = { B: "Bus", NFB: "Bus", BUS: "Bus", T: "Tram", TRAM: "Tram", BAT: "Schiff", GB: "Seilbahn" };
 const keys = {};
-let last = "", asking = false, state = { notify: false };
+let demo = null, last = "", asking = false, state = { notify: false };
 export const nativeState = () => state;
 
 /** Eigene Fahrten, die laufen oder in den nächsten 24 Stunden kommen, für die Live-Mitteilung. */
@@ -34,11 +34,12 @@ async function sync() {
   if (!S.me) { if (last) { last = ""; post({ t: "trips", list: [] }); } return; } // abgemeldet
   if (!S.loaded) return;
   const send = () => {
-    const list = tripsForApp(mine()).map((t) => ({ ...t, k: keys[t.id] || "" })), s = JSON.stringify(list);
+    if (demo?.arr < Date.now()) demo = null;
+    const list = [...(demo ? [demo] : []), ...tripsForApp(mine()).map((t) => ({ ...t, k: keys[t.id] || "" }))], s = JSON.stringify(list);
     if (s !== last) { last = s; post({ t: "trips", list }); }
     return list;
   };
-  const miss = send().filter((t) => !t.k && /^\d+$/.test(t.id)).map((t) => t.id);
+  const miss = send().filter((t) => t !== demo && !t.k && /^\d+$/.test(t.id)).map((t) => t.id);
   if (miss.length && navigator.onLine) { await fetchKeys(miss); if (S.me) send(); }
 }
 
@@ -57,6 +58,12 @@ function fill() {
 }
 
 export const askNotify = () => post({ t: "perm" });
+/** Erfundene Fahrt, nur für die Mitteilung auf diesem Handy: läuft 5 Min., «Gleich aussteigen» kommt nach 2 Min., danach ist alles wieder weg. Nichts wird gespeichert. */
+export function testRide(now = Date.now()) {
+  const at = (m) => now + m * 6e4;
+  demo = { id: 9e8 + Math.floor(now / 1e3) % 1e8, l: "Test", c: "", a: "Bern", b: "Olten", dep: at(-7), arr: at(5), d: 0, s: [["Bern", -7], ["Burgdorf", -2], ["Langenthal", 2], ["Olten", 5]].map(([n, m]) => ({ n, t: at(m) })), k: "" };
+  sync();
+}
 
 if (app) {
   app.onmessage = (e) => { try { state = { ...state, ...JSON.parse(e.data) }; document.dispatchEvent(new Event("kompapp")); } catch { /* unbekannt */ } };
