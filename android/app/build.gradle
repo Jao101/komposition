@@ -2,16 +2,23 @@ plugins { id "com.android.application" }
 
 android {
   namespace "io.github.jao101.komposition"
-  compileSdk 35
+  compileSdk 36
   defaultConfig {
     applicationId "io.github.jao101.komposition"
-    minSdk 23
+    minSdk 26
     targetSdk 35
-    versionCode 1
-    versionName "1.0"
+    versionCode 2
+    versionName "2.0"
   }
   buildTypes { release { minifyEnabled false } }
+  testOptions { unitTests { includeAndroidResources = true; all { systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2") } } }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
-dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0" }
+dependencies {
+  implementation "androidx.core:core:1.17.0"
+  implementation "androidx.webkit:webkit:1.14.0"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.json:json:20240303"
+  testImplementation "org.robolectric:robolectric:4.16"
+}

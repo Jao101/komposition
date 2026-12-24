@@ -1,5 +1,5 @@
 import { sb, railRoute, ojpTrack, harvestRoute, trainLines } from "./api.js";
-import { S, mine } from "./store.js";
+import { S, mine, emit } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { infoOf, modeOf } from "./lib/modes.js";
 import { clearStops, withStops } from "./lib/trainpick.js";
@@ -103,5 +103,5 @@ async function fillStops(id) {
   if (!t || !needsStops(t) || JSON.stringify(t.stops) !== JSON.stringify(t0.stops)) return;
   const f = { details: { ...t.details, sc: 1 }, ...(mid?.length ? { stops: withStops(t.stops, mid) } : {}) };
   const { error } = await sb.from("trips").update(f).eq("id", id);
-  if (!error) Object.assign(t, f);
+  if (!error) { Object.assign(t, f); if (mid?.length && location.hash === `#/fahrt/${id}`) emit(); } // Fahrt ist gerade offen: Halte gleich zeigen
 }

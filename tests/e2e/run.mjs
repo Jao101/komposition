@@ -114,7 +114,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST" && Array.isArray(JSON.parse(req.postData()))) { const B = JSON.parse(req.postData()); log.posts.push(["trips-many", B]); B.forEach((x, i) => { log.trips = [mk({ ...x, id: 500 + log.trips.length + i, created_at: new Date().toISOString() }), ...log.trips]; }); return json(route, [], 201); }
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
-      if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); return json(route, [], 204); }
+      if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); if (log.patchWait) await new Promise((ok) => setTimeout(ok, log.patchWait)); return json(route, [], 204); }
       if (m === "DELETE") { log.posts.push(["trips-delete", u.search]); return route.fulfill({ status: 204, headers: CORS }); }
     }
     if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
@@ -1421,6 +1421,7 @@ await test("Importierte Fahrt ohne Strecke: echter Zugverlauf und Zwischenhalte 
   const pt = log.posts.find((q) => q[0] === "trips-patch"); ok(pt, "nichts gespeichert");
   ok(pt[1].route.length > 8, "noch Luftlinie: " + pt[1].route.length); eq(pt[1].details.rv, 5); eq(pt[1].details.viaduct, "77"); eq(plans.length, 1);
   ok(!log.posts.some((q) => q[0] === "route"), "Routing nicht nötig");
+  log.patchWait = 1200; // die Fahrt wird unten geöffnet, bevor die Antwort da ist
   // danach die Zwischenhalte (gleiche Abfrage, keine zweite Anfrage), markiert und ohne Uhrzeit
   for (let i = 0; i < 40 && log.posts.filter((q) => q[0] === "trips-patch").length < 2; i++) await page.waitForTimeout(250);
   const p2 = log.posts.filter((q) => q[0] === "trips-patch")[1]; ok(p2, "Halte nicht gespeichert");
@@ -1661,6 +1662,8 @@ await test("Karte: Schrift kommt erst nach der Karte, die Höhe passt sich an", 
   const gap = () => page.evaluate(() => Math.round(document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom)); const g = await gap();
   for (const d of [-14, 9]) { await page.evaluate((d) => { const e = document.querySelector("header.top"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand zur Leiste"); }
   for (const d of [-9, 17]) { await page.evaluate((d) => { const e = document.querySelector("nav.tabs"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand, wenn die untere Leiste ihre Höhe ändert"); }
+  // Zeile kurz höher und vor dem Zeichnen wieder gleich (Schrift kommt genau dazwischen): Der ResizeObserver sieht nichts
+  await page.evaluate(() => { const e = document.querySelector(".msumrow"); e.style.minHeight = "57px"; dispatchEvent(new Event("resize")); e.style.minHeight = ""; }); await page.waitForTimeout(150); eq(await gap(), g, "Abstand, wenn die Schrift zwischen Rechnen und Zeichnen kommt");
   await ctx.close();
 });
 
@@ -2380,6 +2383,27 @@ await test("Mitteilungen: Kachel, Fahrt als Bild und Knöpfe; kaputte Daten zeig
   eq(off, [["https://x.test/live-push?quiet=1.a", "POST"]]);
   // Der Punkt wandert zwischen zwei Halten
   const at = []; for (const f of [.1, .9]) at.push((await look({ pic: pic({ f }) })).image); ok(at[0] !== at[1], "Punkt bleibt stehen");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelöscht verschwindet sie; Teilen, Speichern, Einstellungen", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.trips.unshift(mk({ id: 31, category: "B", train: "591", from_station: "Goppenstein, Bahnhof", to_station: "Gampel, Dorf", traveled_on: today, dep: iso(-5), arr: iso(10), stops: [st("Goppenstein, Bahnhof", 46.36, 7.75, iso(-5)), st("Gampel, Dorf", 46.31, 7.74, iso(10))] }));
+  await page.route("https://yxqvgmqafgfdzpvdlvhe.supabase.co/functions/v1/live-push**", (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json" }, body: JSON.stringify({ k: { 31: "abc" } }) }));
+  await page.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: window.erlaubt || false, v: 2 }) })); if (m.t === "perm") { window.erlaubt = true; KompApp.onmessage({ data: JSON.stringify({ notify: true }) }); } } }; });
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  await page.waitForFunction(() => got.some((m) => m.t === "trips" && m.list[0]?.k === "abc"));
+  const t = await page.evaluate(() => got.findLast((m) => m.t === "trips")); eq(t.list.length, 1); eq([t.list[0].id, t.list[0].l, t.list[0].c, t.list[0].b, t.list[0].s.length], [31, "Bus 591", "bus", "Gampel, Dorf", 2]);
+  const n = await page.evaluate(() => got.filter((m) => m.t === "trips").length);
+  await page.evaluate(async () => { const s = await import("./js/store.js"); s.emit(); s.emit(); }); await page.waitForTimeout(200);
+  eq(await page.evaluate(() => got.filter((m) => m.t === "trips").length), n, "Gleiches nicht nochmals senden");
+  await page.evaluate(async () => { const { S, emit } = await import("./js/store.js"); S.trips = S.trips.filter((x) => x.id !== 31); emit(); });
+  await page.waitForFunction(() => got.findLast((m) => m.t === "trips").list.length === 0);
+  // Teilen und Speichern gehen an die App
+  await page.evaluate(async () => { await navigator.share({ title: "T", files: [new File(["abc"], "x.png", { type: "image/png" })] }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["a;b"], { type: "text/csv" })); a.download = "f.csv"; a.click(); });
+  await page.waitForFunction(() => got.some((m) => m.t === "save"));
+  eq(await page.evaluate(() => got.filter((m) => m.t === "share" || m.t === "save").map((m) => [m.t, m.name, m.type, atob(m.data)])), [["share", "x.png", "image/png", "abc"], ["save", "f.csv", "text/csv", "a;b"]]);
+  await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-appnotify]"); await page.waitForSelector("text=Live-Mitteilung deiner Fahrt ist an");
   eq(log.errors, []); await ctx.close();
 });
 

@@ -88,6 +88,11 @@ export function settingsView() {
       let pushPrefs = {};
       const pushBody = async () => {
         const box = main.querySelector("#pushbody"); if (!box) return;
+        if (window.KompApp) {
+          const { nativeState } = await import("../native.js"), on = nativeState().notify;
+          box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? "" : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
+          return;
+        }
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
         const st = await pushState().catch(() => null);
         if (!st && (await serverKey().catch(() => "?")) === null) {
@@ -104,7 +109,7 @@ export function settingsView() {
         box.innerHTML = String(html`${PUSH_GROUPS.map(([id, , t, sub]) => html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="${id}" ${groupOn(p, id) ? "checked" : ""}><span><b>${t}</b><span class="mu" style="display:block">${sub}</span></span></label>`)}
           <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
       };
-      pushBody();
+      pushBody(); const onApp = () => (main.querySelector("#pushbody") ? pushBody() : document.removeEventListener("kompapp", onApp)); document.addEventListener("kompapp", onApp);
       main.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-pp]")) return;
         const box = e.target, all = [...main.querySelectorAll("[data-pp]")], next = setGroup(pushPrefs, box.dataset.pp, box.checked);
@@ -133,6 +138,7 @@ export function settingsView() {
           location.hash = "#/"; if (r.error) location.reload(); // Server nicht erreicht: hier trotzdem abgemeldet
         }
         else if (d.delacc !== undefined) deleteAccount();
+        else if (d.appnotify !== undefined) (await import("../native.js")).askNotify();
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
         else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }
