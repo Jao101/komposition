@@ -3,7 +3,7 @@ import { S, mine } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { infoOf, modeOf } from "./lib/modes.js";
 import { clearStops, withStops } from "./lib/trainpick.js";
-import { computeLine, saveFields, ROUTE_VERSION, needsRoute } from "./lib/linecalc.js";
+import { computeLine, saveFields, ROUTE_VERSION, needsRoute, flatImport } from "./lib/linecalc.js";
 
 // Karten-Bibliothek erst laden, wenn eine Karte gebraucht wird (Feed startet so schneller).
 let leafletP = null;
@@ -88,7 +88,7 @@ export async function fillImported() {
   if (filling || !navigator.onLine) return;
   filling = true;
   try {
-    await ensureRoutes(mine().filter((t) => t.details?.viaduct && needsRoute(t) && !tried.has(t.id)));
+    await ensureRoutes(mine().filter((t) => (t.details?.viaduct || flatImport(t)) && needsRoute(t) && !tried.has(t.id)));
     for (const { id } of mine().filter(needsStops)) { await fillStops(id).catch(() => {}); await sleep(600); }
   } finally { filling = false; }
 }

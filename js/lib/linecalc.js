@@ -11,7 +11,10 @@ export const ROUTE_VERSION = 5;
 // rs = "trx": Zug ab der Schweiz ins Ausland, vorläufig ganz mit dem Laufweg aus Transitous gespeichert. Die App rechnet die Linie
 //   neu: Schweizer Teil mit dem SBB-Verlauf, der Rest aus diesem Laufweg. Danach rs = "mix" (gespeicherte Linie dient weiter als Vorlage).
 // Früher übernommene Luftlinien der SBB (siehe coarse) werden auch neu berechnet. Schiffe fahren wirklich so.
-export const needsRoute = (t) => !t.route || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
+// Importierte Linie (rs "tr"), die fast nur aus geraden Strichen besteht: einmal selber rechnen (danach steht rv). Schiffe und Seilbahnen bleiben.
+export const flatImport = (t) => t.details?.rs === "tr" && !((t.details.rv ?? 0) >= ROUTE_VERSION) && t.route?.length > 0 && ["rail", "road"].includes(infoOf(t).route)
+  && (t.route.length <= (t.stops || []).length || (t.route.length <= 12 && lineKm(t.route) / (t.route.length - 1) > 1.5));
+export const needsRoute = (t) => !t.route || flatImport(t) || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
 
 const r5 = (c) => c.map((v) => +v.toFixed(5));
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
@@ -63,6 +66,8 @@ export async function computeLine(t, trips, { route, track, trains }) {
   const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).filter((s, i, A) => !i || !same(s.c, A[i - 1].c)).map((s) => ({ ...s, stop: true })); // gleicher Halt zweimal: Stück mit Länge 0 wäre immer ein Ausfall
   const P = withSchlaufe(insertVia(S0, viaFor(t, trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
+  // Import: lieber gerade lassen als ein Umweg (Museumsbahn, Seilbahn unter falscher Art). Kurze Strecken ohne Schiene: endgültig so lassen.
+  const flat = flatImport(t), keep = { line: t.route, km: t.km, final: true, rs: "tr" }, air = pathKm(P);
   const want = t.details?.viaduct && t.km > 0 ? +t.km : 0; // Viaduct kennt die gefahrene Länge
   const rt = async (pts) => fixStraight(await route(pts.map((s) => s.c), kind), pts, kind === "rail" && trains ? (a, b) => trains(a, b, modeOf(t.category), t) : null, pts === P ? want : 0);
   // Laufweg aus Transitous (bei Zügen ins Ausland gespeichert): Vorlage für Abschnitte, die der SBB-Verlauf nicht abdeckt
@@ -89,6 +94,8 @@ export async function computeLine(t, trips, { route, track, trains }) {
       if (c) return { line: despike(c.line), km: c.km, final: true };
     }
     const g = await rt(P);
+    if (flat && !g.failed && g.km > air * 2 + 2) return keep;
+    if (flat && g.failed) return air < 3 ? keep : null; // sonst später nochmals
     if (g.km > Math.max(pathKm(P) * 2.5, pathKm(P) + 15, want * 1.1)) return null; // unplausibel, Luftlinie behalten
     const line = despike(g.line);
     return { line, km: g.km < 10 ? roundKm(Math.max(g.km, lineKm(line))) : g.km, final: !g.failed };
@@ -99,6 +106,6 @@ export async function computeLine(t, trips, { route, track, trains }) {
 export function saveFields(t, r) {
   const details = { ...(t.details || {}) };
   if (r.final) details.rv = ROUTE_VERSION; else delete details.rv;
-  if (r.rs) details.rs = r.rs;
+  if (r.rs) details.rs = r.rs; else if (details.rs === "tr" && r.final) delete details.rs; // Linie ist jetzt selber gerechnet
   return { route: r.line, km: r.km, details };
 }
