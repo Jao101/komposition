@@ -15,11 +15,11 @@ export function lineText(t) {
   if (c && l.toUpperCase().startsWith(c.toUpperCase())) l = l.slice(c.length).trim();
   return [c, l.replace(/\s+/g, "")].filter(Boolean).join(" ");
 }
-const hm = (ms) => new Date(ms).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
+const hm = (ms, tz) => new Date(ms).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: tz || "Europe/Zurich" }); // tz: Ortszeit des Halts (stops[].z)
 
 export function liveEvents(trip, live, prev, now = Date.now()) {
   const p = prev || {}, msgs = [];
-  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station;
+  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station, za = S[0]?.z, zb = S.at(-1)?.z;
   const calls = live?.calls || [];
   const iA = calls.findIndex((c) => norm(c.name) === norm(a));
   const iB = calls.findIndex((c, i) => i > iA && norm(c.name) === norm(b));
@@ -37,13 +37,13 @@ export function liveEvents(trip, live, prev, now = Date.now()) {
     if (state.goneA && !p.goneA && now < depEst) msgs.push({ kind: "gone", title: `Halt ${a} fällt aus`, body: "Der Zug hält nicht an deinem Einstieg." });
     if (state.goneB && !p.goneB) msgs.push({ kind: "gone", title: `Halt ${b} fällt aus`, body: "Der Zug hält nicht an deinem Ziel." });
     // Gleisänderung: geplantes Gleis ≠ neues Gleis, und noch nicht gemeldet
-    if (A && now < depEst && A.quayPlan && A.quay && A.quay !== A.quayPlan && A.quay !== p.plA) msgs.push({ kind: "platform", title: `Gleisänderung in ${a}`, body: `Neu Gleis ${A.quay} (statt ${A.quayPlan}), Abfahrt ${hm(depEst)}.` });
+    if (A && now < depEst && A.quayPlan && A.quay && A.quay !== A.quayPlan && A.quay !== p.plA) msgs.push({ kind: "platform", title: `Gleisänderung in ${a}`, body: `Neu Gleis ${A.quay} (statt ${A.quayPlan}), Abfahrt ${hm(depEst, za)}.` });
     if (B && now < arrEst && B.quayPlan && B.quay && B.quay !== B.quayPlan && B.quay !== p.plB) msgs.push({ kind: "platform", title: `Gleisänderung in ${b}`, body: `Ankunft neu auf Gleis ${B.quay} (statt ${B.quayPlan}).` });
     // Verspätung am Ziel: ab 3 Min. Unterschied zur letzten Meldung
     const told = p.told ?? 0;
-    if (B && now < arrEst && Math.abs(d - told) >= 3) msgs.push({ kind: "delay", title: d > 0 ? `+${d}' Verspätung` : "Wieder pünktlich", body: `Ankunft ${b} ${hm(arrEst)}${d > 0 ? ` (statt ${hm(arrPlan)})` : ""}.` });
+    if (B && now < arrEst && Math.abs(d - told) >= 3) msgs.push({ kind: "delay", title: d > 0 ? `+${d}' Verspätung` : "Wieder pünktlich", body: `Ankunft ${b} ${hm(arrEst, zb)}${d > 0 ? ` (statt ${hm(arrPlan, zb)})` : ""}.` });
     // Kurz vor der Ankunft
-    if (B && !p.near && arrEst - now <= 3.5 * MIN && arrEst > now) { state.near = true; msgs.push({ kind: "near", title: `Gleich in ${b}`, body: `Ankunft ${hm(arrEst)}${B.quay ? `, Gleis ${B.quay}` : ""}.` }); }
+    if (B && !p.near && arrEst - now <= 3.5 * MIN && arrEst > now) { state.near = true; msgs.push({ kind: "near", title: `Gleich in ${b}`, body: `Ankunft ${hm(arrEst, zb)}${B.quay ? `, Gleis ${B.quay}` : ""}.` }); }
   }
   state.told = msgs.some((m) => m.kind === "delay") ? d : p.told ?? 0;
   if (state.plA === null) state.plA = p.plA ?? null;
@@ -76,7 +76,7 @@ export function connWatch({ t, n, ae, de, plA, plB, prev, um = null, alts = [], 
  * danach einmal «Angekommen». Gibt { key, title, body } oder null zurück; senden nur, wenn key sich ändert.
  */
 export function tickerOf(trip, live, now = Date.now()) {
-  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station;
+  const S = trip.stops || [], a = S[0]?.n || trip.from_station, b = S.at(-1)?.n || trip.to_station, za = S[0]?.z, zb = S.at(-1)?.z;
   const calls = live?.calls || [];
   const iA = calls.findIndex((c) => norm(c.name) === norm(a)), iB = calls.findIndex((c, i) => i > iA && norm(c.name) === norm(b));
   if (iA < 0 || iB < 0 || live?.cancelled) return null;
@@ -86,12 +86,12 @@ export function tickerOf(trip, live, now = Date.now()) {
   const title = `${lineText(trip) || "Fahrt"} → ${b}`;
   const lateTxt = (c, k) => { const d = late(c[k], c[k + "Est"]); return d > 0 ? ` (+${d}')` : ""; };
   let body;
-  if (now >= arrEst) body = `Angekommen in ${b} ${hm(arrEst)}${dB > 0 ? ` (+${dB}')` : ""}`;
-  else if (now < depEst) body = `Abfahrt ${hm(depEst)}${lateTxt(A, "dep")} ab ${a}${A.quay ? `, Gleis ${A.quay}` : ""} · Ankunft ${hm(arrEst)}`;
+  if (now >= arrEst) body = `Angekommen in ${b} ${hm(arrEst, zb)}${dB > 0 ? ` (+${dB}')` : ""}`;
+  else if (now < depEst) body = `Abfahrt ${hm(depEst, za)}${lateTxt(A, "dep")} ab ${a}${A.quay ? `, Gleis ${A.quay}` : ""} · Ankunft ${hm(arrEst, zb)}`;
   else {
     const k = calls.findIndex((c, i) => i > iA && i <= iB && !c.notServiced && (est(c, "arr") || est(c, "dep")) > now);
     const n = calls[k] ?? B, t = est(n, "arr") || est(n, "dep");
-    body = `Nächster Halt ${n.name} ${hm(t)}${lateTxt(n, "arr")}${n.quay ? ` · Gleis ${n.quay}` : ""}${k !== iB ? ` · Ankunft ${b} ${hm(arrEst)}${dB > 0 ? ` (+${dB}')` : ""}` : ""}`;
+    body = `Nächster Halt ${n.name} ${hm(t, S.find((x) => x.n === n.name)?.z)}${lateTxt(n, "arr")}${n.quay ? ` · Gleis ${n.quay}` : ""}${k !== iB ? ` · Ankunft ${b} ${hm(arrEst, zb)}${dB > 0 ? ` (+${dB}')` : ""}` : ""}`;
   }
   return { key: body, title, body };
 }

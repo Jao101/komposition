@@ -82,3 +82,8 @@ test("Vorabend-Push: nur was morgen neu beginnt, an oft gefahrenen Bahnhöfen", 
   eq(E.map((e) => [e.user_id, e.sx.title]), [["a", "Beschränkter Platz für Reisegepäck"]], "Moutier läuft schon länger: keine Meldung");
   const m = eveningText(E[0]); assert.match(m.title, /^Morgen: Beschränkter Platz/); assert.match(m.body, /^Ab 15:30/);
 });
+
+test("sxForTrip: Störung nur am Zug ab dem Trennbahnhof", () => {
+  const x = { journeys: ["ch:1:sjyid:1:4265-1"], stops: [], lines: [], operator: "" }, t = (details) => ({ stops: [{ n: "Bern" }, { n: "Brig" }], details });
+  assert.equal(sxForTrip([x], t({ ojp: { j: "a" }, ojp2: { j: "ch:1:sjyid:1:4265-1" } })).length, 1); assert.equal(sxForTrip([x], t({ ojp: { j: "a" } })).length, 0);
+});

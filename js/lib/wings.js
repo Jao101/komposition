@@ -6,6 +6,8 @@ const SPLIT = [
   { id: "8508215", n: "Wolhusen", go: { RE7: ["RE7", "S7"], S7: ["RE7"], S6: ["S6"] } },
   { id: "8509068", n: "Klosters Platz", go: { RE13: ["RE3", "RE1"], RE24: ["RE4", "RE2"], RE3: ["RE13"], RE1: ["RE13"], RE4: ["RE24"], RE2: ["RE24"] } }, // RhB
 ];
+// Hier kommen Zugteile zusammen statt sich zu trennen: Wer zu diesem Ziel fährt, hat keine Wahl.
+const JOIN = [{ n: "Kerzers", line: "S5", to: "Bern" }];
 const MAX = 10 * 6e4, WAIT = 25 * 6e4; // so lange steht der Zug höchstens: am Trennbahnhof, sonst
 const lineOf = (j) => `${j?.category || ""}${j?.number || ""}`.replace(/\s/g, "").toUpperCase();
 const nameOf = (p) => p?.station?.name || "";
@@ -42,7 +44,7 @@ export function wingsOf(j, split, board) {
       const same = lineOf(w) === lineOf(j), end = nameOf(rest.at(-1)), aim = goals(j).some((g) => (same ? rest.some((p) => alike(g, nameOf(p))) : w.operator === j.operator && alike(g, end)));
       // Zum Ziel darf eine Ringlinie Halte nochmals anfahren, aber nicht nur die (das wäre der Rückweg)
       if (!(aim ? rest.some((p) => !been.has(nameOf(p))) : same && wait <= MAX && !rest.some((p) => been.has(nameOf(p))))) continue;
-      if (aim && out.some((o) => o.aim)) continue;
+      if (aim ? out.some((o) => o.aim) : JOIN.some((x) => x.n === split.n && x.line === lineOf(j) && goals(j).every((g) => alike(g, x.to)))) continue;
       isAim = aim;
     }
     const to = nameOf(rest.at(-1));

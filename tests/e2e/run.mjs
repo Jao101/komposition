@@ -2697,6 +2697,24 @@ await test("Zug hört im Fahrplan vor dem Ziel auf: Rest kommt dazu, sonst steht
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Weitergefahren über den Trennbahnhof: Ziel ändern holt Halte und Live-Daten des zweiten Zugteils", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const iso = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const z = (category, number, j, ...L) => ({ name: category + number, category, number, trainNumber: "1", operator: "BLS", to: L.at(-1)[0], ojp: { j, d: today }, stop: { departure: iso(L[0][1]), platform: "9", delay: 0, prognosis: {} },
+    passList: L.map(([name, m, x, y], i) => ({ station: { name, coordinate: { type: "WGS84", x, y } }, arrival: i ? iso(m) : null, departure: i < L.length - 1 ? iso(m) : null, delay: 0, platform: null })) });
+  const BE = ["Bern", -50, 46.9488, 7.4391], TH = ["Thun", -30, 46.7549, 7.6296], SP = (m) => ["Spiez", m, 46.6864, 7.6801];
+  log.ojp = (stop) => ({ stationboard: stop === "8507483" ? [z("RE", "1", "JB", SP(-17), ["Brig", 50, 46.3194, 7.9881]), z("R", "11", "JZ", SP(-17), ["Zweisimmen", 30, 46.5533, 7.3733])] : [z("RE", "1", "JA", BE, TH, SP(-19))] });
+  const st = ([n, m, x, y]) => ({ n, c: [x, y], t: iso(m) });
+  log.trips = log.trips.map((x) => (x.id === 2 ? { ...x, category: "RE", train: "1", operator: "BLS", traveled_on: today, from_station: "Bern", to_station: "Thun", dep: iso(-50), arr: iso(-30), stops: [st(BE), st(TH)], details: { ojp: { j: "JA", d: today }, wagon: "7" } } : x));
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  const change = async (to) => { await page.click("[data-edit]"); await page.waitForSelector(".sheet [name=to]"); await page.fill(".sheet [name=to]", to); await page.click(".sheet button:not([type=button])"); await page.waitForFunction(() => !document.querySelector(".sheet [name=to]")); return log.posts.filter((q) => q[0] === "trips-patch").at(-1)[1]; };
+  let p = await change("Brig");
+  eq(p.stops.map((x) => x.n), ["Bern", "Thun", "Spiez", "Brig"]); eq(Date.parse(p.arr), Date.parse(iso(50)), "Ankunft in Brig");
+  eq([p.details.ojp.j, p.details.ojp2, p.details.wagon], ["JA", { j: "JB", d: today, n: "Spiez" }, "7"]);
+  await page.goto(BASE + "#/"); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Träwelling, Flügelzug: Zugteil nach Brig über den Trennbahnhof gefunden, keine eigene Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
   const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString();

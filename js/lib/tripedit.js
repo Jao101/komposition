@@ -16,6 +16,9 @@ export function zonedIso(date, time, tz = "Europe/Zurich") {
   return new Date(t).toISOString();
 }
 
+/** Abstand der Ortszeit zu UTC (ms) zu einem Zeitpunkt. */
+const offset = (at, tz) => { const m = Math.floor(+new Date(at) / 6e4) * 6e4; return Date.parse(localInput(m, tz) + ":00Z") - m; };
+
 /**
  * Neue Bahnhöfe innerhalb des bisherigen Laufwegs (z. B. früher ausgestiegen): Teilstück davon, sonst null.
  * Halte ohne Namen (Wegpunkte) zwischen den beiden bleiben.
@@ -39,9 +42,12 @@ export function applyTimes(t, { date, dep, arr }) {
   const stops = Array.isArray(t.stops) ? t.stops : [], dz = stops[0]?.z || "Europe/Zurich", az = stops.at(-1)?.z || dz;
   const d = zonedIso(date, dep, dz);
   let a = arr ? zonedIso(date, arr, az) : null;
-  while (a && d && Date.parse(a) <= Date.parse(d)) a = new Date(Date.parse(a) + DAY).toISOString();
-  const shift = d && t.dep ? Date.parse(d) - Date.parse(t.dep) : 0;
-  const out = stops.map((s) => (s && s.t && shift ? { ...s, t: new Date(Date.parse(s.t) + shift).toISOString(), ...(s.ab ? { ab: new Date(Date.parse(s.ab) + shift).toISOString() } : {}) } : s));
+  for (let k = 1; a && d && Date.parse(a) <= Date.parse(d); k++) a = zonedIso(new Date(Date.parse(date + "T12:00Z") + k * DAY).toISOString().slice(0, 10), arr, az); // gleiche Uhrzeit am nächsten Tag
+  // Nach der Uhr verschieben, nicht nach Stunden: In der Nacht der Zeitumstellung ist der Abstand zwischen zwei Halten sonst falsch
+  const shift = d && t.dep ? Date.parse(d) - Date.parse(t.dep) + offset(d, dz) - offset(t.dep, dz) : 0, moved = d && t.dep && Date.parse(d) !== Date.parse(t.dep);
+  let last = d ? Date.parse(d) : 0;
+  const move = (iso, z) => { const wall = Date.parse(iso) + offset(iso, z) + shift; let u = wall - offset(wall, z); u = wall - offset(u, z); return new Date((last = Math.max(last, u))).toISOString(); };
+  const out = stops.map((s) => { if (!s?.t || !moved) return s; const z = s.z || "Europe/Zurich", n = { ...s, t: move(s.t, z) }; if (s.ab) n.ab = move(s.ab, z); return n; });
   return { traveled_on: date || t.traveled_on, dep: d, arr: d ? a : null, stops: out };
 }
 
