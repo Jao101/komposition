@@ -40,6 +40,7 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
+let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
@@ -202,6 +203,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.sxpEdit ? log.sxpEdit(j) : j) });
   });
   if (offline) await ctx.setOffline(true);
+  last = { page, log };
   return { ctx, page, log };
 }
 
@@ -217,7 +219,11 @@ async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
   if (process.env.SHARD) { const [k, n] = process.env.SHARD.split("/").map(Number); if (shardNo++ % n !== k - 1) return; } // SHARD=1/3: jeder dritte Test, für gleichzeitige Läufe
   try { await fn(); passed++; console.log("ok   " + name); }
-  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     ")); }
+  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     "));
+    // Was stand zuletzt auf dem Bildschirm? Hilft bei Fehlern, die nur auf GitHub auftreten
+    const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
+    console.log("     Zustand: " + JSON.stringify(seen) + " Datenbank: " + last?.log.trips?.slice(0, 12).map((t) => t.id) + " Abfragen: " + last?.log.tripGets?.slice(-8));
+  }
 }
 const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)}`); };
 const ok = (c, m) => { if (!c) throw new Error(m); };
@@ -2322,6 +2328,18 @@ await test("Bewegung am PC: Kacheln auf «Ich» springen nicht, wenn die Seite i
     const f = () => { const e = document.querySelector(".p-head"); if (e) { first ||= e; if (e !== first && !cut) cut = performance.now() - t0; } performance.now() - t0 < 1800 ? requestAnimationFrame(f) : ok({ cut }); }; requestAnimationFrame(f);
   }));
   ok(r.cut === false || r.cut > 450, "mitten in der Bewegung neu gezeichnet: " + JSON.stringify(r)); ok(r.cut !== false, "Seite wird danach noch aktualisiert"); await ctx.close();
+});
+
+await test("Bewegung am Handy: Menü und Live-Kapsel bleiben beim Tabwechsel stehen (Seite wird nie breiter als der Bildschirm)", async () => {
+  const { ctx, page } = await setup(browser, { motion: true, touch: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(1800);
+  for (const h of ["#/karte", "#/fahrzeuge", "#/ich", "#/checkin", "#/"]) {
+    const r = await page.evaluate((h) => new Promise((ok) => {
+      const w = innerWidth, y = document.querySelector("nav.tabs").getBoundingClientRect().bottom, t0 = performance.now(); let W = 0, D = 0; location.hash = h;
+      const f = () => { W = Math.max(W, document.documentElement.scrollWidth - w, innerWidth - w); D = Math.max(D, Math.abs(document.querySelector("nav.tabs").getBoundingClientRect().bottom - y)); performance.now() - t0 < 800 ? requestAnimationFrame(f) : ok({ W, D }); }; requestAnimationFrame(f);
+    }), h);
+    ok(r.W <= 0 && (r.D < 1 || h === "#/checkin" || h === "#/"), h + " Seite wird breiter oder Menü springt: " + JSON.stringify(r));
+  }
+  await ctx.close();
 });
 
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {

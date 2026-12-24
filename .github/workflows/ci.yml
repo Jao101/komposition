@@ -59,3 +59,10 @@ jobs:
           done
           fail=0; for p in "${pids[@]}"; do wait "$p" || fail=1; done
           cat teil*.log; exit $fail
+      - name: TEMP
+        if: always() && matrix.part == 1
+        continue-on-error: true
+        env:
+          MOTION: ${{ matrix.motion }}
+        run: |
+          for r in 1 2 3 4; do for i in 1 2 3 4; do (ONLY="Billett im Ausland: beim" node tests/e2e/run.mjs | sed "s/^/W$r$i /") & done; wait; done
