@@ -18,4 +18,5 @@ fs.mkdirSync(path.join(dir, "data"), { recursive: true });
 for (const f of ["halte.json", "umsteig.json", "netz.json"]) fs.copyFileSync(path.resolve(js, "../data", f), path.join(dir, "data", f));
 const ui = fs.readFileSync(path.join(js, "ui.js"), "utf8"), icons = Object.fromEntries([...ui.matchAll(/^  (\w+): svg\('(.+?)'\),?$/gm)].map((m) => [m[1], m[2]]));
 if (Object.keys(icons).length < 25) throw new Error("Symbole aus js/ui.js nicht gefunden");
+const { FZ_ICON } = await import("../../../js/views/formation.js"); for (const [k, [, d]] of Object.entries(FZ_ICON)) icons["fz-" + k] = d; // Wagenreihung (Fläche 16 × 16)
 fs.writeFileSync(path.join(dir, "icons.json"), JSON.stringify(icons));

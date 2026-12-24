@@ -31,7 +31,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -57,6 +59,8 @@ class Weg(start: List<String> = listOf("#/")) {
   val stack = mutableStateListOf<String>().apply { addAll(start) }
   val top get() = stack.last()
   fun go(h: String) { if (h == top) return; if (h in TABS) { stack.clear(); stack.add("#/"); if (h != "#/") stack.add(h) } else stack.add(h) }
+  /** Seite, die der Kern zeigen will: Der Check-in ist danach fertig, Zurück führt nicht mehr dorthin */
+  fun next(h: String) { stack.removeAll { it.startsWith("#/checkin") || it.startsWith("#/abfahrten") }; if (h == "#/") { while (stack.size > 1) stack.removeAt(stack.lastIndex) } else if (stack.isEmpty() || top != h) stack.add(h) }
   fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
   companion object { val TABS = setOf("#/", "#/karte", "#/fahrzeuge", "#/ich", "#/rangliste"); val Saver = listSaver<Weg, String>({ it.stack.toList() }, { Weg(it) }) }
 }
@@ -81,7 +85,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     var toast by remember { mutableStateOf<Toast?>(null) }
     LaunchedEffect(Unit) { kern.asks.collect { a -> blaetter.ask(a.getString("title"), a.getString("text"), a.getJSONArray("opts").list().map { it.getString("k") to it.getString("t") }) { k -> kern.send("answer", JSONObject().put("id", a.getInt("id")).put("k", k)) } } }
     LaunchedEffect(sh?.getString("screen")) { if (sh?.getString("screen") != "app") blaetter.list.clear() }
-    LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }
+    LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }; LaunchedEffect(Unit) { kern.gos.collect { weg.next(it) } }
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
     CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject())) {
       Box(Modifier.fillMaxSize().background(F.bg)) {
@@ -116,6 +120,7 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
       when {
         h == "#/" -> FeedSeite(sh, band)
         h.startsWith("#/fahrt/") -> FahrtSeite(h.removePrefix("#/fahrt/").toIntOrNull() ?: 0, sh, band)
+        h.startsWith("#/checkin") || h.startsWith("#/abfahrten") -> EincheckenSeite(Uri.decode(h.removePrefix("#/checkin").removePrefix("#/abfahrten").removePrefix("/")), h.startsWith("#/abf"), sh, band)
         h == "#/rangliste" -> RangSeite(sh, band)
         else -> KommtNoch(h, sh, band)
       }
@@ -154,16 +159,17 @@ private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifie
 
 /** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel */
 @Composable
-fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-  val weg = LocalWeg.current; val scroll = rememberScrollState()
+fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+  val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0
   Box(Modifier.fillMaxSize()) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back) 66.dp else 61.dp
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + if (band) 76.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = nav + 100.dp + (if (band) 76.dp else 0.dp) + if (foot != null) fh + 22.dp else 0.dp)) {
       val n = sh.optInt("pending")
       if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
       if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
       Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp), content = content)
     }
+    if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }
     Row(Modifier.fillMaxWidth().height(head).background(F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
       if (back) Box(Modifier.size(44.dp).clip(CircleShape).background(F.card).tap { weg.back() }.semantics { contentDescription = "Zurück" }, Alignment.Center) { Symbol("back", 20.dp) }
       T(title, Modifier.weight(1f).semantics { heading() }, size = if (back) 22 else 32, weight = 700, ls = if (back) -.025 else -.035, lh = 1.2, lines = 1)
@@ -182,13 +188,13 @@ private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp
 /** Seiten, die es in der Beta noch nicht gibt: sagen, was kommt, und zur heutigen App führen */
 @Composable
 private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) {
-  val (t, what) = when { h.startsWith("#/checkin") -> "Einchecken" to "Etappe 3"; h.startsWith("#/live") -> "Live" to "Etappe 4"; h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
-    h.startsWith("#/fahrzeug") || h.startsWith("#/album") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
+  val (t, what) = when { h.startsWith("#/live") -> "Live" to "Etappe 4"; h == "#/karte" || h.startsWith("#/netz") -> "Karte" to "Etappe 5"; h.startsWith("#/stoerungen") -> "Störungen" to "Etappe 5"
+    h.startsWith("#/fahrzeug") || h.startsWith("#/album") -> "Fahrzeuge" to "Etappe 6"; h == "#/ich" -> "Ich" to "Etappe 6"; h == "#/reise" -> "Reise planen" to "Etappe 7"; h.startsWith("#/profil/") -> "Profil" to "Etappe 6"; else -> "Seite" to "einer späteren Etappe" }
   val go = heutigeApp(); val kern = LocalKern.current; var sure by remember { mutableStateOf(false) }
   Seite(t, sh, band, back = h !in Weg.TABS) {
     Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       T("Kommt noch", size = 17, weight = 700); Spacer(Modifier.height(6.dp)); T("Diese Seite kommt in $what. Bis dann gibt es sie in der heutigen App.", color = F.mu, align = TextAlign.Center)
-      Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) } } }
+      Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) }; if (h.startsWith("#/live")) { val weg = LocalWeg.current; Spacer(Modifier.height(8.dp)); Knopf("Weitere Fahrt einchecken", "s", small = true) { weg.go("#/checkin") } } } }
     if (h == "#/ich") { Spacer(Modifier.height(12.dp)); Karte { Mu("Angemeldet als"); T(sh.getString("name"), weight = 700); Mu("Komposition Beta ${BuildInfo.version(LocalContext.current)}", Modifier.padding(top = 6.dp)); Spacer(Modifier.height(12.dp))
       if (!sure) Knopf("Abmelden", "s") { sure = true } else { T("In der Beta abmelden? Die heutige App bleibt angemeldet." + if (sh.optInt("pending") > 0) " Noch nicht gesendete Check-ins gehen verloren." else "", size = 15); Spacer(Modifier.height(10.dp)); Knopf("Ja, abmelden") { kern.send("logout") }; Spacer(Modifier.height(8.dp)); Knopf("Abbrechen", "s") { sure = false } } } }
   }

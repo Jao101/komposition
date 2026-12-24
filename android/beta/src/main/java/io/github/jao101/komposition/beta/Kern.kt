@@ -45,7 +45,7 @@ class Toast(val text: String, val label: String, val id: Int, val at: Long = Sys
  * Die Logik der Website (js/, gebündelt in kern.js) in QuickJS, ohne Browser. Alles läuft in einem eigenen Thread.
  * Die Oberfläche fragt mit view() Daten zum Zeichnen ab und löst mit call() etwas aus; changes zählt hoch, wenn sich etwas geändert hat.
  */
-class Kern(private val app: Context, private val http: Call.Factory = client()) {
+class Kern(private val app: Context, private val http: Call.Factory = client(), private val ort: Ort? = null) {
   private val thread = Executors.newSingleThreadExecutor { Thread(null, it, "kern", 16L shl 20) }.asCoroutineDispatcher()
   private val scope = CoroutineScope(SupervisorJob() + thread)
   private val lock = Mutex()
@@ -57,6 +57,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
   /** Rückfragen des Kerns: { id, title, text, opts: [{ k, t }] }, Antwort mit call("answer", { id, k }) */
   val asks = MutableSharedFlow<JSONObject>(extraBufferCapacity = 4)
   val toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 8)
+  /** Der Kern will eine andere Seite zeigen («#/fahrt/3») */
+  val gos = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
   private val prefs = app.getSharedPreferences("speicher", Context.MODE_PRIVATE)
   private val dir = File(app.filesDir, "kv").apply { mkdirs() }
@@ -86,6 +88,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
       function("kset") { a -> kset(file(a[0].toString()), a[1].toString()) }
       function("random") { a -> hex(ByteArray(num(a[0]).toInt()).also { SecureRandom().nextBytes(it) }) }
       function("sha256") { a -> val h = a[0].toString(); hex(MessageDigest.getInstance("SHA-256").digest(ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() })) }
+      function("geo") { a -> val id = num(a[0]).toInt(); val back = { r: JSONObject -> post("__geo($id,${JSONObject.quote(r.toString())})"); Unit }; if (ort == null) back(JSONObject().put("code", 2)) else ort.start(id, a[1] as Boolean, num(a[2]).toLong(), num(a[3]).toLong(), back); null }
+      function("geostop") { a -> ort?.stop(num(a[0]).toInt()); null }
       function("zone") { a -> zone(a[0].toString(), num(a[1]).toLong()) }
       function("emit") { a -> event(a[0].toString(), a[1].toString()); null }
     }
@@ -100,6 +104,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
     when (type) {
       "change" -> changes.value++
       "toast" -> JSONObject(data).let { toasts.tryEmit(Toast(it.getString("text"), it.getString("label"), it.getInt("id"))) }
+      "go" -> gos.tryEmit(data)
+      "vibrate" -> vibrate(JSONArray(data))
       "ask" -> asks.tryEmit(JSONObject(data))
       "reply" -> JSONObject(data).let { waiting.remove(it.getInt("id"))?.complete(it.getJSONObject("r").put("failed", it.optBoolean("failed"))) }
     }
@@ -137,6 +143,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client()) 
       })
     } catch (e: IllegalArgumentException) { fail(e) }
   }
+
+  private fun vibrate(p: JSONArray) = try { app.getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createWaveform(LongArray(p.length() + 1) { if (it == 0) 0 else p.getLong(it - 1) }, -1)) } catch (e: RuntimeException) { Log.w(TAG, "Vibration", e) }
 
   // ---- Speicher ----
   private fun file(k: String) = File(dir, hex(k.toByteArray()))

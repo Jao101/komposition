@@ -8,6 +8,7 @@ import { pullLink } from "../../../js/traewelling.js";
 import { fillImported } from "../../../js/maps.js";
 import { feedPage, livePart, rankPage, feedActions } from "./feed.js";
 import { tripPage, editPage, fleetPage, ticketPage, tripActions } from "./fahrt.js";
+import { checkinPage, passPage, checkinActions } from "./einchecken.js";
 import { shell, avatars } from "./shell.js";
 
 const NAME = "komposition-name", UID = "komposition-uid", INV = "einladung";
@@ -71,13 +72,13 @@ const api = {
   async refresh() { await load(); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
   async answer(a) { answer(a); return {}; },
-  ...feedActions, ...tripActions,
+  ...feedActions, ...tripActions, ...checkinActions,
 };
 globalThis.__call = (id, name, args) => {
   Promise.resolve().then(() => api[name](JSON.parse(args || "{}"))).then((r) => __host.emit("reply", JSON.stringify({ id, r: r ?? {} })), (e) => { console.error(e); __host.emit("reply", JSON.stringify({ id, r: say(e), failed: true })); });
 };
 // ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
-const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage };
+const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage };
 globalThis.__view = (name, args) => {
   if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? shell() : {}) });
   if (name === "avatars") return JSON.stringify(avatars());

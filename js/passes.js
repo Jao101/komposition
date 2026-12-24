@@ -20,7 +20,7 @@ export async function loadPasses() {
   S.passesOk = true; S.passes = (r.data || []).map(tidy); S.passesUid = S.me.id; keep();
 }
 export const myPasses = () => (S.passesOk && S.passesUid === S.me?.id ? S.passes || [] : []);
-async function store(row, id) {
+export async function store(row, id) {
   const { data, error } = id ? await sb.from("passes").update(row).eq("id", id).select("*") : await sb.from("passes").insert(row).select("*");
   if (error) throw new Error(error.message);
   S.passes = [...myPasses().filter((p) => p.id !== data[0].id), tidy(data[0])].sort((a, b) => (a.starts_on < b.starts_on ? -1 : 1)); S.passesUid = S.me.id; keep(); emit();

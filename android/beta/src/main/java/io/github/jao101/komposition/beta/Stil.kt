@@ -65,7 +65,7 @@ import org.json.JSONObject
 data class Farben(
   val bg: Color, val card: Color, val soft: Color, val up: Color, val pill: Color, val tx: Color, val mu: Color, val ln: Color, val ac: Color, val acTx: Color,
   val ok: Color, val warn: Color, val bad: Color, val info: Color, val link: Color, val prog: Color,
-  val lTx: Color, val lIc: Color, val lS: Color, val lRe: Color, val lIr: Color, val lBus: Color, val lX: Color, val night: Boolean = false,
+  val lTx: Color, val lIc: Color, val lS: Color, val lRe: Color, val lIr: Color, val lBus: Color, val lX: Color, val cls1: Color = c(0x8a5a00), val wr: Color = c(0xa8441a), val night: Boolean = false,
 ) {
   fun line(k: String) = when (k) { "ic" -> lIc; "s" -> lS; "re" -> lRe; "ir" -> lIr; "bus" -> lBus; else -> lX }
   /** Auf der Nacht-Fläche: weisse Schrift */
@@ -76,7 +76,7 @@ val Board = c(0x2b3c60)
 val Hell = Farben(c(0xffffff), c(0xf4f4f6), c(0xe8e8ed), c(0xffffff), c(0xf4f4f6), c(0x111114), c(0x5f5f69), c(0xe0e0e6), c(0x2b3c60), c(0xffffff), c(0x1f7047), c(0x8f4a0c), c(0xa92638), c(0x34548f), c(0x34548f), c(0x2b3c60),
   c(0xffffff), c(0x2b3c60), c(0x2f7a69), c(0x8a4a63), c(0x5c4f92), c(0x8f5723), c(0x5b5f6e))
 val Dunkel = Farben(c(0x0b0b0e), c(0x17171c), c(0x25252d), c(0x3a3a45), c(0x22222a), c(0xf5f5f7), c(0xa5a5b0), c(0x2b2b33), c(0xaebcdc), c(0x0b0b0e), c(0x83d3a5), c(0xedbb7c), c(0xf7a3ac), c(0xaebcdc), c(0xaebcdc), c(0xaebcdc),
-  c(0x0b0b0e), c(0xaebcdc), c(0x83cbb8), c(0xdfa3b8), c(0xb9aeea), c(0xe3b27f), c(0xb4b7c4))
+  c(0x0b0b0e), c(0xaebcdc), c(0x83cbb8), c(0xdfa3b8), c(0xb9aeea), c(0xe3b27f), c(0xb4b7c4), c(0xf0cc5a), c(0xf3a878))
 val LocalFarben = staticCompositionLocalOf { Hell }
 val F: Farben @Composable @ReadOnlyComposable get() = LocalFarben.current
 @Composable fun Nacht(content: @Composable () -> Unit) = CompositionLocalProvider(LocalFarben provides F.nacht(), content = content)

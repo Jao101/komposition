@@ -57,7 +57,7 @@ export function tripPage({ id }) {
 }
 
 const KEYS = ["from", "to", "date", "dep", "arr", "cat", "train", "line", "nr", "typ", "op", "delay", "note", "wagon", "class", "ticket", "via", "price"];
-const tickets = (value, t) => {
+export const tickets = (value, t) => {
   const swiss = abroad(t) === false, more = uniq(suggested(t).map((x) => x.p.name)).filter((n) => !TICKETS.some(([k]) => k === n)), T = [TICKETS[0], ...more.map((n) => [n, n]), ...TICKETS.slice(1)];
   return { list: T.map(([k, l]) => ({ k, t: k ? ticketName(k, swiss) : l })), other: !!value && !T.some(([k]) => k === value) };
 };

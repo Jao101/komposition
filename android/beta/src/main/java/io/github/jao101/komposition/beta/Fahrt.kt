@@ -116,15 +116,15 @@ private fun Halte(stops: List<JSONObject>) = Karte { var open by rememberSaveabl
 
 // ---- Bearbeiten ----
 /** Eingaben eines Formulars; ändert man etwas, fragt das Fenster vor dem Schliessen */
-class Angaben(o: JSONObject, private val b: () -> Blatt?) { val m = mutableStateMapOf<String, String>().apply { o.keys().forEach { put(it, o.getString(it)) } }; operator fun get(k: String) = m[k] ?: ""; operator fun set(k: String, v: String) { if (m[k] != v) { m[k] = v; b()?.dirty = true } }
+class Angaben(o: JSONObject, private val onSet: (String, String) -> Unit = { _, _ -> }, private val b: () -> Blatt?) { val m = mutableStateMapOf<String, String>().apply { o.keys().forEach { put(it, o.getString(it)) } }; operator fun get(k: String) = m[k] ?: ""; operator fun set(k: String, v: String) { if (m[k] != v) { m[k] = v; b()?.dirty = true; onSet(k, v) } }
   fun json() = JSONObject().also { j -> m.forEach { (k, v) -> j.put(k, v) } } }
 
 @Composable
-private fun Billettfeld(f: Angaben, t: JSONObject) { var other by remember { mutableStateOf(t.getBoolean("other")) }
+fun Billettfeld(f: Angaben, t: JSONObject) { var other by remember { mutableStateOf(t.getBoolean("other")) }
   Wahl("Billett", if (other) "*" else f["ticket"], listOf(Gruppe("", t.getJSONArray("list").list().map { it.getString("k") to it.getString("t") } + ("*" to "Anderes …")))) { other = it == "*"; f["ticket"] = if (other) "" else it }
   if (other) Feld("Name des Billetts", f["ticket"], { f["ticket"] = it.take(60) }) }
-private val KLASSEN = listOf("1. Klasse" to "1. Klasse", "2. Klasse" to "2. Klasse")
-private fun num(x: String) = x.replace(',', '.').filter { it.isDigit() || it == '.' }
+val KLASSEN = listOf("1. Klasse" to "1. Klasse", "2. Klasse" to "2. Klasse")
+fun num(x: String) = x.replace(',', '.').filter { it.isDigit() || it == '.' }
 
 suspend fun bearbeiten(kern: Kern, all: Blaetter, nr: Int) {
   val d = kern.view("bearbeiten", id(nr)).takeIf { it != "null" }?.let { JSONObject(it) } ?: return; var b: Blatt? = null; val f = Angaben(d.getJSONObject("v")) { b }; var checked by mutableStateOf(d.getBoolean("checked")); var priv by mutableStateOf(d.getBoolean("priv")); var busy by mutableStateOf(false)
@@ -148,12 +148,12 @@ suspend fun bearbeiten(kern: Kern, all: Blaetter, nr: Int) {
   }
 }
 @Composable private fun Abschnitt(t: String) = T(t, Modifier.padding(top = 14.dp), weight = 700)
-@Composable private fun Zwei(a: @Composable () -> Unit, b: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Column(Modifier.weight(1f)) { a() }; Column(Modifier.weight(1f)) { b() } }
+@Composable fun Zwei(a: @Composable () -> Unit, b: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Column(Modifier.weight(1f)) { a() }; Column(Modifier.weight(1f)) { b() } }
 
 /** Baureihe wählen, Nummern antippen (wie js/views/fleetpick.js) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Flotte(kern: Kern, f: Angaben, start: String, onTyp: (String) -> Unit) {
+fun Flotte(kern: Kern, f: Angaben, start: String, onTyp: (String) -> Unit) {
   var ser by remember { mutableStateOf(start) }; var add by remember { mutableStateOf("") }; val co = rememberCoroutineScope(); val v = ansicht("flotte", JSONObject().put("op", f["op"]).put("ser", ser).put("nr", f["nr"])) ?: return
   fun pick(n: String, typed: String = "") { co.launch { val r = kern.call("fleetPick", JSONObject().put("op", f["op"]).put("ser", ser).put("nr", f["nr"]).put("n", n).put("add", typed)); if (!r.has("nr")) return@launch; f["nr"] = r.getString("nr"); onTyp(r.getString("typ")); add = "" } }
   Wahl("Aus Liste wählen", ser, listOf(Gruppe("", listOf("" to "Baureihe wählen …"))) + v.getJSONArray("groups").list().map { g -> Gruppe(g.getString("g"), g.getJSONArray("list").list().map { it.getString("k") to it.getString("t") }) }) { ser = it }

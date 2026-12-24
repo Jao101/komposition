@@ -32,7 +32,7 @@ import { sendTrip } from "./trwlsend.js";
 /**
  * Oberfläche: on() Check-in-Seite offen? · draw() neu zeichnen · go(neu, alt) Schritt gewechselt · show() beim Öffnen ohne neue Suche
  * veh()/strip() nur Fahrzeuge bzw. Wagenreihung neu · fill(i, w) Strecke bis zum Halt füllen · form() Eingaben beim Bestätigen
- * sending(an, noch dieser Check-in) · done() Haken · leave(Adresse) nach dem Speichern · home() nach «Rückgängig» · after({ live, row })
+ * sending(an, noch dieser Check-in) · done() Haken · leave(Adresse, Nummer der Fahrt) nach dem Speichern · home() nach «Rückgängig» · after({ live, row })
  */
 const none = () => {};
 const ui = { on: () => false, draw: none, go: none, show: none, veh: none, strip: none, fill: none, form: () => ({}), sending: none, done: none, leave: none, home: none, after: none };
@@ -403,7 +403,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
     if (!h) { emit(); return; }
     const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
-    ui.leave(run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id);
+    ui.leave(run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id, r.id);
     await ui.after({ live, row });
   } catch (e) { toast(/violates|constraint|relation|column/i.test(e.message) ? "Speichern hat nicht geklappt. Versuch es nochmals." : e.message || "Fehler beim Speichern"); }
   finally { my.sending = false; ui.sending(false, ck === my); }
