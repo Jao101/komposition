@@ -86,3 +86,16 @@ test("computeLine: Direktzug zuerst (ohne Routing), nur wenn er an allen Halten 
   await computeLine(vTrip(200), [], { route, track: async () => null, trains }); assert.equal(n, 1); // Länge passt nicht
   await computeLine(vTrip(133, { details: { viaduct: "1", via: [mid] } }), [], { route, track: async () => null, trains }); assert.equal(n, 2);
 });
+
+test("SBB liefert nur Start und Ziel (IC 1 Zürich–Bern): Strecke wird geroutet; alte Luftlinie wird neu berechnet", async () => {
+  const zh = { n: "Zürich HB", c: [47.37846, 8.53672] }, be = { n: "Bern", c: [46.94856, 7.43714] }, air = [zh.c, [47.37899, 8.53654], be.c];
+  const good = Array.from({ length: 60 }, (_, i) => [47.37846 - i * 0.00729, 8.53672 - i * 0.01864 + (i % 2) * 0.01]); good.push(be.c);
+  const t = { id: 5, category: "IC", from_station: zh.n, to_station: be.n, stops: [zh, be], details: { ojp: { j: "x", d: "2026-12-24" }, rv: ROUTE_VERSION } };
+  let n = 0;
+  const r = await computeLine(t, [], { track: async () => ({ line: air }), route: async () => { n++; return { km: 117, line: good, failed: 0 }; } });
+  assert.equal(n, 1); assert.ok(r.final && r.line.length > 50);
+  assert.equal(needsRoute({ ...t, route: air }), true, "alte Luftlinie");
+  assert.equal(needsRoute({ ...t, route: good }), false);
+  assert.equal(needsRoute({ ...t, category: "BAT", route: air }), false, "Schiff fährt wirklich gerade");
+  assert.equal(needsRoute({ ...t, route: air, details: { ...t.details, rs: "tr" } }), false, "Linie aus Transitous bleibt");
+});

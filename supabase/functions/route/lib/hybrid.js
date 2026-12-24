@@ -18,10 +18,21 @@ export function lineDist(line, p) {
   return m;
 }
 /**
+ * Linie viel zu grob? Die SBB liefert für einzelne Züge nur Start und Ziel (Luftlinie quer durchs Land).
+ * Lange Tunnel haben auch wenige Punkte (Gotthard: Lücken bis 16 km), darum erst ab 25 km, oder wenn es über 15 km fast keine Punkte gibt.
+ */
+export function coarse(line) {
+  if (!line || line.length < 2) return true;
+  if (line.length <= 3 && km(line[0], line[line.length - 1]) > 15) return true;
+  for (let i = 1; i < line.length; i++) if (km(line[i - 1], line[i]) > 25) return true;
+  return false;
+}
+/**
  * Teilt die SBB-Linie an den Halten und entscheidet je Abschnitt: { ojp: [...Linie] } oder { route: [...Punkte] }.
+ * strict = zu grobe Abschnitte (coarse) nicht übernehmen.
  * tol = wie nah (km) die Linie an einem Via-Punkt vorbeiführen muss.
  */
-export function planHybrid(line, P, tol = 0.35) {
+export function planHybrid(line, P, tol = 0.35, strict = false) {
   const stops = P.map((p, i) => (p.stop ? i : -1)).filter((i) => i >= 0);
   if (stops.length < 2 || line.length < 2) return null;
   const loc = [0];
@@ -36,7 +47,7 @@ export function planHybrid(line, P, tol = 0.35) {
     const sub = line.slice(loc[k], loc[k + 1] + 1), vias = P.slice(stops[k] + 1, stops[k + 1]);
     // beide Halte müssen an der Linie liegen (die SBB-Linie endet bei Zügen ins Ausland oft an der Grenze)
     const near = (j) => km(line[loc[j]], P[stops[j]].c) <= 1.5;
-    const ok = sub.length > 1 && near(k) && near(k + 1) && vias.every((v) => lineDist(sub, v.c) <= tol);
+    const ok = sub.length > 1 && !(strict && coarse(sub)) && near(k) && near(k + 1) && vias.every((v) => lineDist(sub, v.c) <= tol);
     pieces.push(ok ? { ojp: sub } : { route: P.slice(stops[k], stops[k + 1] + 1) });
   }
   return pieces;
