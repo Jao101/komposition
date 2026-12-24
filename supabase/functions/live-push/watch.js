@@ -101,8 +101,9 @@ export function tickerOf(trip, live, now = Date.now()) {
     title = `Abfahrt ${t}${plus(dA)}${gleis(A.quay)}`; body = `${L || "Zug"} ab ${a}, Ankunft in ${b} um ${arr}`; tile = A.quay ? ["Gleis", A.quay] : ["Abfahrt", t]; h = `Abfahrt${A.quay ? ` ab Gleis ${A.quay}` : ""}`; ht = t;
   } else {
     i = way.findIndex((c, k) => k > 0 && (est(c, "arr") || est(c, "dep")) > now); if (i < 0) i = way.length - 1;
+    // Kachel: Gleis, ohne Gleis (Bus) die Linie
     const n = way[i], t = hm(est(n, "arr") || est(n, "dep"), S.find((x) => x.n === n.name)?.z), dN = late(n.arr, n.arrEst) ?? 0, end = i === way.length - 1;
-    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : lineTile(trip) === L ? ["Linie", L || "Zug", lineTone(trip)] : [L.split(" ")[0], lineTile(trip), lineTone(trip)]; // ohne Gleis (Bus): die Linie h = `Nächster Halt ${n.name}`; ht = t;
+    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : lineTile(trip) === L ? ["Linie", L || "Zug", lineTone(trip)] : [L.split(" ")[0], lineTile(trip), lineTone(trip)]; h = `Nächster Halt ${n.name}`; ht = t;
   }
   const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, a: [a, hm(depEst, za)], b: [b, arr] };
   return { key: `${title}|${body}`, title, body, tile, pic, acts: trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`], ["Halte", `./#/live/${trip.id}/stops`]] : [] };

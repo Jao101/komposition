@@ -75,7 +75,7 @@ test("Live-Mitteilung: vor Abfahrt, unterwegs, angekommen", () => {
 test("Live-Mitteilung im Bus: Kachel mit Linie; Verspätung passt zu den angezeigten Zeiten", () => {
   const L = live(0); L.calls.forEach((c) => { c.quay = c.quayPlan = null; c.arrEst = c.depEst = new Date(Date.parse(c.arr) + 160e3).toISOString(); });
   const r = tickerOf({ ...trip, category: "B", train: "591" }, L, T + 10 * 6e4);
-  assert.deepEqual(r.tile, ["Bus", "591", "bus"]); assert.equal(r.pic.d, 2); assert.match(r.title, /17 \(\+2\)$/);
+  assert.deepEqual(r.tile, ["Bus", "591", "bus"]); assert.equal(r.pic.d, 2); assert.match(r.pic.h, /^Nächster Halt ./); assert.match(r.pic.ht, /^\d\d:\d\d$/); assert.match(r.title, /17 \(\+2\)$/);
   assert.deepEqual(tickerOf({ ...trip, category: "S", train: "7" }, L, T + 10 * 6e4).tile, ["Linie", "S7", "s"]);
 });
 import { lineText, lineName, lineTone } from "../../supabase/functions/live-push/watch.js";
