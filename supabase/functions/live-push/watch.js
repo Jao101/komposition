@@ -4,7 +4,7 @@ import { connStatus, needTrip } from "./connections.js";
 // trip = { from_station, to_station, stops: [{ n }], dep, arr }, live = Antwort von parseTripLive, prev = letzter Zustand (oder null).
 // Gibt { state, msgs: [{ kind, title, body, tile, acts? }] } zurück. Meldet nur Änderungen, nie zweimal dasselbe.
 const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
-const late = (plan, est) => (plan && est ? Math.max(0, Math.round((Date.parse(est) - Date.parse(plan)) / 6e4)) : null);
+const late = (plan, est) => (plan && est ? Math.max(0, Math.floor(Date.parse(est) / 6e4) - Math.floor(Date.parse(plan) / 6e4)) : null); // ganze Minuten wie angezeigt: 11:10 → 11:12:40 ist +2
 const MIN = 6e4;
 // Linie wie in der App (js/lib/format.js lineNo): details.line, sonst train – bei Schweizer Zügen ohne reine Zugnummer.
 const RUN = ["S", "SN", "R", "RE", "PE", "IR", "IRE", "IC"];
@@ -101,8 +101,9 @@ export function tickerOf(trip, live, now = Date.now()) {
     title = `Abfahrt ${t}${plus(dA)}${gleis(A.quay)}`; body = `${L || "Zug"} ab ${a}, Ankunft in ${b} um ${arr}`; tile = A.quay ? ["Gleis", A.quay] : ["Abfahrt", t]; h = `Abfahrt${A.quay ? ` ab Gleis ${A.quay}` : ""}`; ht = t;
   } else {
     i = way.findIndex((c, k) => k > 0 && (est(c, "arr") || est(c, "dep")) > now); if (i < 0) i = way.length - 1;
+    // Kachel: Gleis, ohne Gleis (Bus) die Linie
     const n = way[i], t = hm(est(n, "arr") || est(n, "dep"), S.find((x) => x.n === n.name)?.z), dN = late(n.arr, n.arrEst) ?? 0, end = i === way.length - 1;
-    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : ["Halt um", t]; h = `Nächster Halt ${n.name}`; ht = t;
+    title = `${n.name} ${t}${plus(dN)}${gleis(n.quay)}`; body = end ? "Nächster Halt, hier steigst du aus" : `Ankunft in ${b} um ${arr}${plus(dB)}`; tile = n.quay ? ["Gleis", n.quay] : lineTile(trip) === L ? ["Linie", L || "Zug", lineTone(trip)] : [L.split(" ")[0], lineTile(trip), lineTone(trip)]; h = `Nächster Halt ${n.name}`; ht = t;
   }
   const pic = { l: L, k: lineTone(trip), h, ht, z: arr, zt: `Ankunft ${b}`, d: dB, n: way.length, i, a: [a, hm(depEst, za)], b: [b, arr] };
   return { key: `${title}|${body}`, title, body, tile, pic, acts: trip.id ? [["Anschlüsse", `./#/live/${trip.id}/conn`], ["Halte", `./#/live/${trip.id}/stops`]] : [] };
