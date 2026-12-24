@@ -1,4 +1,4 @@
-import { findHalte, codeFirst } from "./lib/halte.js";
+import { findHalte, codeFirst, nearHalte } from "./lib/halte.js";
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
@@ -65,7 +65,15 @@ async function searchRemote(q) {
   const ql = q.trim().toLowerCase(), score = (x) => { const n = x.name.toLowerCase(); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : 3; };
   return [...local, ...T.filter((x) => !names.has(x.name.toLowerCase()))].map((x, i) => [score(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((r) => r[2]).slice(0, 12);
 }
+/** Halte in der Nähe. Ohne Netz oder wenn der Dienst nach 6 s noch nichts geliefert hat: Schweizer Bahnhöfe vom Gerät. */
 export async function nearbyStations(lat, lon) {
+  const near = inSwitzerland(lat, lon) ? nearHalte(await halteLoad(), lat, lon) : [];
+  if (!near.length) return nearbyRemote(lat, lon);
+  if (navigator.onLine === false) return near;
+  let timer; const late = new Promise((res) => { timer = setTimeout(() => res(near), 6000); });
+  return Promise.race([nearbyRemote(lat, lon).then((L) => (L.length ? L : near)).catch(() => near), late]).finally(() => clearTimeout(timer));
+}
+async function nearbyRemote(lat, lon) {
   if (inSwitzerland(lat, lon)) { try { const L = await nearbyCH(lat, lon); if (L.length) return L; } catch { /* weiter mit Transitous */ } }
   return stationsFromTr(await trGet("v1/reverse-geocode", new URLSearchParams({ place: `${lat.toFixed(5)},${lon.toFixed(5)}`, type: "STOP" })), { keepCH: true });
 }

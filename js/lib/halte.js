@@ -13,6 +13,12 @@ export function findHalte(D, q, max = 4) {
   }
   return G.flat().slice(0, max);
 }
+/** Bahnhöfe um einen Standort, nächster zuerst (distance in Metern), höchstens 6 im Umkreis von maxKm. */
+export function nearHalte(D, lat, lon, maxKm = 8) {
+  const kx = Math.cos((lat * Math.PI) / 180) * 111.32;
+  return (D || []).map((r) => [Math.hypot((r[3] - lat) * 111.2, (r[4] - lon) * kx), r]).filter((x) => x[0] <= maxKm).sort((a, b) => a[0] - b[0]).slice(0, 6)
+    .map(([km, r]) => ({ ...station(r), distance: Math.round(km * 1000) }));
+}
 /** Treffer vom Gerät bleiben oben stehen, die vom Fahrplan-Dienst kommen darunter dazu (nichts rutscht unter dem Finger weg). */
 export function mergeHalte(local, remote) {
   const ids = new Set(local.map((x) => String(x.id))), names = new Set(local.map((x) => fold(x.name)));

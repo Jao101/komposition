@@ -110,12 +110,12 @@ export function checkinView(preStation, opts = {}) {
         : e.code === 1 ? "Komposition darf deinen Standort nicht sehen. Erlaube den Standort in den Einstellungen des Browsers (Schloss neben der Adresse) oder des Handys. Oder such den Bahnhof."
           : "Dein Handy hat gerade keinen Standort gefunden. Versuch es nochmals oder such den Bahnhof.", e.nogeo ? ["find"] : e.code === 1 ? ["find", "gps"] : ["gps", "find"]],
       near: ["Kein Bahnhof in der Nähe", "Rund um deinen Standort wurde keine Haltestelle gefunden. Such den Bahnhof von Hand.", ["gps", "find"]],
-      offline: ["Kein Netz", "Für Bahnhöfe und Abfahrten braucht es Internet. Fahrten von Hand werden vorgemerkt und später gesendet.", ["retry", "find"]],
+      offline: ["Kein Netz", "Für Abfahrten braucht es Internet. Fahrten von Hand werden vorgemerkt und später gesendet.", ck.st ? ["retry", "hand"] : ["retry", "find"]],
       notfound: ["Bahnhof nicht gefunden", html`«${e.name || ""}» gibt es im Fahrplan nicht. Prüf die Schreibweise.`, ["find"]],
       load: ["Abfahrten nicht geladen", "Der Fahrplan-Dienst antwortet gerade nicht.", ["retry", "find"]],
       none: ["Keine Abfahrten", html`Ab ${ck.st?.name || "hier"} fährt ${whenText(ck.when)} ${ck.mode === "all" ? "nichts" : ck.mode === "cable" ? "keine Seilbahn" : `kein${what || " Zug"}`}. Versuch ein anderes Verkehrsmittel, eine andere Zeit oder einen anderen Bahnhof.`, ["retry", "find"]],
     }[e.k] || ["Etwas ging schief", "", ["retry", "find"]];
-    const B = { gps: html`<button class="btn ${e.code === 1 ? "s" : ""} sm" data-gps>Nochmals</button>`, retry: html`<button class="btn sm" data-retry>Nochmals</button>`, find: html`<button class="btn ${E[2][0] === "find" ? "" : "s"} sm" data-find>Bahnhof suchen</button>` };
+    const B = { hand: html`<button class="btn s sm" data-manual>Von Hand erfassen</button>`, gps: html`<button class="btn ${e.code === 1 ? "s" : ""} sm" data-gps>Nochmals</button>`, retry: html`<button class="btn sm" data-retry>Nochmals</button>`, find: html`<button class="btn ${E[2][0] === "find" ? "" : "s"} sm" data-find>Bahnhof suchen</button>` };
     return html`<div class="card ck-err" role="alert" data-err="${e.k}"><div class="row" style="align-items:flex-start"><div class="grow"><b>${E[0]}</b><div class="mu">${E[1]}</div>
       <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${E[2].map((k) => B[k])}</div></div></div></div>`;
   }
@@ -413,7 +413,7 @@ export function checkinView(preStation, opts = {}) {
   }
 
   function manualForm() {
-    return html`<div class="ck-fill"><div class="card"><h3>Fahrt von Hand</h3><label class="f">Von</label><input id="mfrom" required><label class="f">Nach</label><input id="mto" required>
+    return html`<div class="ck-fill"><div class="card"><h3>Fahrt von Hand</h3><label class="f">Von</label><input id="mfrom" required value="${ck.st?.name || ""}"><label class="f">Nach</label><input id="mto" required>
       <label class="f">Datum</label><input id="mdate" type="date" value="${zurichDate()}" required>
       <label class="f">Verkehrsmittel</label><select id="mmode">${PICK.concat("metro").map((k) => html`<option value="${k}">${MODES[k].label}</option>`)}</select>
       <label class="f">Zug- oder Liniennummer</label><input id="mzug" autocapitalize="characters" autocorrect="off" spellcheck="false">

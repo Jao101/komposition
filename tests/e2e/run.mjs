@@ -393,6 +393,21 @@ await test("Bahnhofsuche: Kürzel findet den Bahnhof, auch wenn der Fahrplan-Die
   eq(log.errors, []); await ctx.close();
 });
 
+await test("In der Nähe ohne Netz: Bahnhof kommt vom Gerät, von Hand erfassen mit ausgefülltem Von", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q");
+  await page.evaluate(async () => { await (await import("./js/api.js")).halteLoad(); });
+  await ctx.grantPermissions(["geolocation"]);
+  for (const u of ["https://transport.opendata.ch/**", "https://search.ch/**", "https://api.transitous.org/**"]) await page.route(u, (r) => r.abort());
+  await ctx.setOffline(true);
+  await page.click("[data-gps]"); await page.waitForSelector(".ck-err[data-err='offline']");
+  const T = await page.textContent("main");
+  ok(T.includes("Rapperswil SG") && T.includes("Für Abfahrten braucht es Internet"), "Bahnhof ohne Netz fehlt: " + T.slice(0, 400)); await shot(page, "34-naehe-offline");
+  await page.click(".ck-err [data-manual]"); await page.waitForSelector("#mfrom");
+  eq(await page.inputValue("#mfrom"), "Rapperswil SG");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Zug ins Ausland ab der Tafel: Halte bis Wien, Linie aus dem Laufweg, ohne grobes Routing", async () => {
   const { ctx, page, log } = await setup(browser);
   // Schweizer Quelle: RJX 569 ab Feldkirch, endet (wie in echt) kurz nach der Grenze in Bludenz
