@@ -21,13 +21,17 @@ export const clsText = (c) => (c.kind === "lok" ? "Lok" : c.cls === "WR" ? "Spei
 const PX = 2.6; // Pixel pro Meter
 /**
  * Leiste: L = Perron-Reihenfolge, band = sectorBand(L), mine/sel = Fahrzeug oder null, isShort(c) = fährt nicht bis zum Ziel.
+ * part(c) = Ziel des Zugteils, zu dem der Wagen gehört (Flügelzug).
  * Vorne (Fahrtrichtung) bekommt das Fahrzeug eine runde Spitze und der Pfeil steht auf dieser Seite.
  */
-export function trainStrip(L, band, { mine = null, sel = null, isShort = () => false } = {}) {
+export function trainStrip(L, band, { mine = null, sel = null, isShort = () => false, part = () => "" } = {}) {
+  // Zugteile (Flügelzug): Ziel über den Wagen, zusammenhängende Wagen gemeinsam
+  const P = []; for (const c of L) { const to = part(c) || "", w = Math.round(c.len * PX) + (c.gapLeft ? 6 : 0), l = P.at(-1); if (l && l.to === to) l.w += w; else P.push({ to, w }); }
   const W = Math.round(L.reduce((n, c) => n + c.len, 0) * PX + 8 + (L.filter((c) => c.gapLeft).length * 6));
   const front = L.dir === "right" ? L.length - 1 : L.dir === "left" ? 0 : -1;
   const arrow = L.dir ? html`<div class="fz-dir fz-${L.dir}">${L.dir === "left" ? "‹‹ " : ""}Fahrtrichtung${L.dir === "right" ? " ››" : ""}</div>` : "";
   return html`${arrow}<div class="pf-wrap"><div class="pf" style="width:${W}px">
+    ${P.some((x) => x.to) ? html`<div class="pf-to">${P.map((x) => html`<span class="${x.to ? "on" : ""}" style="width:${x.w}px">${x.to ? `→ ${x.to}` : ""}</span>`)}</div>` : ""}
     <div class="pf-band">${band.map((b) => html`<span style="width:${Math.round(b.len * PX)}px">${b.s}</span>`)}</div>
     <div class="pf-train">${L.map((c, i) => {
       const ic = carIcons(c), big = c.kind === "lok" ? "" : c.cls === "WR" ? "" : c.nr || c.cls || "";

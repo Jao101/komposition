@@ -28,7 +28,7 @@ import { planCard } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { matchLeg } from "../lib/plans.js";
 import { walkTo } from "../lib/connections.js";
-import { splitOf, wingsOf } from "../lib/wings.js";
+import { splitOf, wingsOf, partOfCars } from "../lib/wings.js";
 import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
 import { trwlLinked, mirrorOn, deleteStatus } from "../traewelling.js";
@@ -266,10 +266,28 @@ export function checkinView(preStation, opts = {}) {
     let W = [];
     try { W = wingsOf(j, split, await stationboard(split.id, zurichLocalInput(split.arr), "train", "Europe/Zurich")); } catch { /* Halte bis zum Trennbahnhof reichen */ }
     if (W.length) { j.split = split; j.wings = W; }
+    if (W.length > 1) loadParts(j);
     if (ck.j !== j) return;
     ck.trLoading = false;
     if (!W.length && !j.ext && !/^S/i.test(j.category || "")) return extendTrip(j);
     if (ck.step === "exit" && !ck.going) { ck.P = baseP(j); draw(); }
+  }
+  // Reihung der Züge ab dem Trennbahnhof: daran sieht man, welches Fahrzeug wohin fährt
+  async function loadParts(j) {
+    await Promise.all(j.wings.map(async (w) => {
+      const no = realNo(w.j), evu = evuOf(w.j.operator) || evuOf(j.operator); if (!no || !evu) return;
+      try { w.cars = coachLayout((await formation({ evu, date: zurichDate(w.j.stop.departure), train: no })).raw, { n: j.split.n, id: j.split.id }); } catch { /* Ziel oder Sektoren reichen vielleicht */ }
+    }));
+    if (ck.j !== j || !main.isConnected) return;
+    if (ck.step === "exit" && !ck.going) draw(); else if (ck.step === "confirm") { rideUnits(); fillVehicles(); }
+  }
+  const layoutHere = () => (ck.raw ? sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id })) : []);
+  // Zugteil je Wagen (Position → Nummer des Zugteils), leer wenn es keine Teile gibt oder nichts gemeldet ist
+  const partMap = (L = layoutHere()) => { const j = ck.j; return j?.wings?.length > 1 && L.length ? partOfCars(L, coachLayout(ck.raw, { n: j.split.n, id: j.split.id }), j.wings, j.split) : new Map(); };
+  // Wo steht der Zugteil w am Einstieg? «Sektor A–B · 515 003»
+  function partInfo(w, L, M) {
+    const C = L.filter((c) => M.get(c.pos) === w), span = sectorSpan(C);
+    return [span && `Sektor ${span}`, uniq(C.map((c) => c.unit).filter(Boolean)).join(", ")].filter(Boolean).join(" · ");
   }
   async function extendTrip(j) {
     j.ext = true;
@@ -296,7 +314,7 @@ export function checkinView(preStation, opts = {}) {
     const usual = count(mine().filter((t) => t.from_station === ck.st.name).map((t) => t.to_station)).map(([n]) => n);
     const q = (ck.exitQ || "").toLowerCase();
     const pick = (P, w) => P.map((p, i) => ({ ...p, i, w })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
-    const stops = pick(ck.P), parts = W.map((x, w) => ({ to: x.to, stops: pick(stopsOf(x, ck.st), w).filter((p) => p.i > j.split.i) }));
+    const stops = pick(ck.P), LH = W.length > 1 ? layoutHere() : [], PM = partMap(LH), parts = W.map((x, w) => ({ to: x.to, at: partInfo(w, LH, PM), stops: pick(stopsOf(x, ck.st), w).filter((p) => p.i > j.split.i) }));
     const fav = [...stops, ...parts.flatMap((x) => x.stops)].filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
     const row = (p) => html`<button class="li tap" data-x="${p.i}" ${p.w === undefined ? "" : html`data-w="${p.w}"`}><div class="grow"><b>${p.n}</b></div>${anAb(p.t, p.ab, p.z, { late: p.d })}</button>`;
     return html`${steps()}${goneNote()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${W.length ? W.map((x) => x.to).join(" / ") : j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
@@ -307,7 +325,7 @@ export function checkinView(preStation, opts = {}) {
       <div class="sec">${W.length > 1 ? `Bis ${j.split.n} zusammen` : "Alle Halte"}</div>
       ${!stops.length && parts.some((x) => x.stops.length) ? "" : stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
       ${stops.length && ck.wingP && ck.trLoading ? html`<p class="mu" style="margin:10px 2px"><span class="spin"></span> Weitere Halte werden geladen …</p>` : ""}
-      ${parts.filter((x) => x.stops.length).map((x) => html`<div class="sec">${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}</div><div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${x.stops.map(row)}</div>`)}
+      ${parts.filter((x) => x.stops.length).map((x) => html`<div class="sec">${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}${x.at ? html`<div class="mu ck-part">${x.at}</div>` : ""}</div><div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${x.stops.map(row)}</div>`)}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
   async function chooseExit(i, fast = false, w = -1) { // fast: ohne Animation der Strecke; w: Zugteil (Flügelzug)
@@ -320,6 +338,10 @@ export function checkinView(preStation, opts = {}) {
   function rideUnits() {
     if (!ck.found) return;
     const r = unitsOnRide(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }, ck.exit && { n: ck.exit.n }, ck.evu) || ck.found;
+    if (ck.wing) { // Flügelzug: nur die Fahrzeuge des eigenen Zugteils
+      const L = layoutHere(), M = partMap(L), me = ck.j.wings.indexOf(ck.wing), U = r.units.filter((n) => L.some((c) => c.unit === n && M.get(c.pos) === me));
+      if (U.length) r.units = U;
+    }
     const keep = [...ck.picked].filter((n) => r.units.includes(n));
     ck.units = r.units; ck.coaches = r.coaches;
     ck.picked = new Set(r.units.length === 1 ? r.units : keep);
@@ -330,11 +352,11 @@ export function checkinView(preStation, opts = {}) {
     if (!ck.raw) return ck.lookup === "busy" ? html`<div class="mu fz-load"><span class="spin"></span> Wagenreihung wird geladen …</div>` : "";
     const L = sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }));
     if (L.length < 2 || !L.some((c) => c.sector)) return "";
-    const sum = stripSummary(L), parts = trainParts(L), track = L.find((c) => c.track)?.track;
+    const M = partMap(L), W = ck.j.wings || [], sum = stripSummary(L), parts = M.size ? W.map((w, i) => ({ to: w.to, span: sectorSpan(L.filter((c) => M.get(c.pos) === i)) })).filter((g) => g.span) : trainParts(L), track = L.find((c) => c.track)?.track;
     return html`<div class="card fz-card"><div class="row"><h3 class="grow" style="margin:0">Wagenreihung</h3>${track ? html`<span class="mu">Gleis ${track}</span>` : ""}</div>
       ${sum.length ? html`<div class="fz-sum">${sum.map((t) => html`<span>${t}</span>`)}</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
-      ${trainStrip(L, sectorBand(L))}${stripLegend(L, null)}<div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen</div></div>`;
+      ${trainStrip(L, sectorBand(L), { part: (c) => W[M.get(c.pos)]?.to })}${stripLegend(L, null)}<div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen</div></div>`;
   }
   const fillFz = () => { const b = el("#fzbox"); if (b && ck.step === "exit") b.innerHTML = String(fzBox()); };
 
@@ -420,9 +442,12 @@ export function checkinView(preStation, opts = {}) {
     const nr = html`${fleetBox()}<label class="f" for="nr">Oder Nummer eintippen (mit Komma)</label><input id="nr" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="z. B. 502 015, 502 004" value="${[...ck.picked].join(", ")}">`;
     if (ck.manual) { v.innerHTML = String(html`<h3>Fahrzeug</h3>${nr}`); return; }
     const busy = ck.lookup === "busy";
-    const LW = ck.raw ? sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id })) : [], wsel = LW.find((c) => c.pos === ck.wpos) || null;
+    const LW = layoutHere(), wsel = LW.find((c) => c.pos === ck.wpos) || null;
+    const M = partMap(LW), W = ck.j?.wings || [], me = W.indexOf(ck.wing), other = (c) => me >= 0 && M.has(c.pos) && M.get(c.pos) !== me; // Wagen im anderen Zugteil
+    const mineAt = me >= 0 ? partInfo(me, LW, M) : "";
     const pick = LW.length > 1 ? html`<h3>In welchem Wagen sitzt du?</h3><div class="mu">Antippen füllt Wagen, Klasse und Fahrzeug aus.</div>
-      ${trainStrip(LW, sectorBand(LW), { mine: wsel })}${wsel ? html`<div class="fz-picked">${wsel.nr ? `Wagen ${wsel.nr}` : `${wsel.pos}. Fahrzeug`} · ${clsText(wsel)} · Sektor ${sectorSpan([wsel]) || "?"}${wsel.unit ? ` · ${wsel.unit}` : ""} <button type="button" class="btn q sm" data-wpos="0">Wechseln</button></div>` : ""}<hr class="fz-hr">` : "";
+      ${mineAt ? html`<div class="pf-parts"><div><b>Dein Zugteil nach ${ck.wing.to}:</b> ${mineAt}</div></div>` : ""}
+      ${trainStrip(LW, sectorBand(LW), { mine: wsel, isShort: other, part: (c) => W[M.get(c.pos)]?.to })}${wsel && other(wsel) ? html`<div class="bad" role="alert" style="margin-top:8px">Dieser Wagen fährt nach ${W[M.get(wsel.pos)].to}, nicht nach ${ck.exit.n}.</div>` : ""}${wsel ? html`<div class="fz-picked">${wsel.nr ? `Wagen ${wsel.nr}` : `${wsel.pos}. Fahrzeug`} · ${clsText(wsel)} · Sektor ${sectorSpan([wsel]) || "?"}${wsel.unit ? ` · ${wsel.unit}` : ""} <button type="button" class="btn q sm" data-wpos="0">Wechseln</button></div>` : ""}<hr class="fz-hr">` : "";
     v.innerHTML = String(html`${pick}<h3>Fahrzeug</h3>${busy ? html`<div class="mu"><span class="spin"></span> Suche Fahrzeuge …</div>` : ""}
       ${ck.units.length ? html`<div class="mu" style="margin-bottom:8px">${ck.units.length > 1 ? "In welchem sitzt du? Nur das zählt für deine Sammlung." : "Gefunden:"}</div>
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>

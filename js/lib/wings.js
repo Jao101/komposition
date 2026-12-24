@@ -43,3 +43,27 @@ export function joinLive(a, b) {
   return { ...a, cancelled: !!(a.cancelled || b.cancelled), calls: [...a.calls.slice(0, k), { ...a.calls[k], dep: f.dep, depEst: f.depEst }, ...b.calls.slice(1)],
     situations: [...(a.situations || []), ...(b.situations || []).filter((s) => !(a.situations || []).some((x) => x.summary === s.summary))] };
 }
+
+/**
+ * Welcher Wagen fährt mit welchem Zugteil? → Map(Position → Index in wings), nur was sicher ist. Der Reihe nach:
+ * 1. Fahrzeugnummer steht in der Reihung des Zuges, der ab dem Trennbahnhof weiterfährt (wing.cars),
+ * 2. gemeldetes Ziel des Wagens ist ein Halt dieses Zugteils,
+ * 3. Sektoren am Trennbahnhof (Gleis «2A-D»),
+ * 4. ist nur noch ein Zugteil offen und seine Reihung unbekannt, gehören ihm die übrigen Wagen.
+ * cars = Wagen am Einstieg, atSplit = Wagen am Trennbahnhof (beide aus coachLayout).
+ */
+export function partOfCars(cars, atSplit, wings, split) {
+  const out = new Map(), L = cars.filter((c) => c.kind !== "lok");
+  const only = (test) => { const k = wings.map((w, i) => (test(w) ? i : -1)).filter((i) => i >= 0); return k.length === 1 ? k[0] : -1; };
+  const fill = (f) => { for (const c of L) if (!out.has(c.pos)) { const i = f(c); if (i >= 0) out.set(c.pos, i); } };
+  fill((c) => (c.unit ? only((w) => (w.cars || []).some((x) => x.unit === c.unit)) : -1));
+  fill((c) => (c.to ? only((w) => w.passList.slice(split.i + 1).some((p) => nameOf(p) === c.to)) : -1));
+  if (!out.size) {
+    const span = wings.map((w) => /([A-Z])(?:\s*-\s*([A-Z]))?$/.exec(w.j.stop?.platform || "")).map((m) => m && [m[1], m[2] || m[1]]);
+    const at = new Map(atSplit.map((c) => [c.pos, c.sectors]));
+    if (span.every(Boolean)) fill((c) => { const S = at.get(c.pos) || []; const k = span.map(([a, b], i) => (S.length && S.every((s) => s >= a && s <= b) ? i : -1)).filter((i) => i >= 0); return k.length === 1 ? k[0] : -1; });
+  }
+  const open = wings.map((_, i) => i).filter((i) => ![...out.values()].includes(i));
+  if (out.size && open.length === 1 && !wings[open[0]].cars?.length) fill(() => open[0]);
+  return out;
+}
