@@ -28,6 +28,7 @@ import { planCard } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { matchLeg } from "../lib/plans.js";
 import { walkTo } from "../lib/connections.js";
+import { splitOf, wingsOf } from "../lib/wings.js";
 import { umData, umLoad } from "../umsteig.js";
 import { legDone } from "../plans.js";
 import { trwlLinked, mirrorOn, deleteStatus } from "../traewelling.js";
@@ -251,11 +252,24 @@ export function checkinView(preStation, opts = {}) {
 
   function chooseJourney(j) {
     if (j.at && ck.st && j.at.id !== ck.st.id) { ck.boardSt = ck.st; ck.st = j.at; } // Abfahrt an einem anderen Halt der Nähe-Tafel
-    ck.j = j; ck.P = stopsOf(j, ck.st); ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0; ck.ser = null; ck.nrOpen = null;
+    ck.j = j; ck.P = baseP(j); ck.wing = null; ck.wingP = null; ck.trLoading = false; ck.exit = null; ck.units = []; ck.coaches = 0; ck.found = null; ck.raw = null; ck.picked = new Set(); ck.lookup = "idle"; ck.exitQ = ""; ck.wpos = 0; ck.ser = null; ck.nrOpen = null;
     startLookup(j); if (ck.f) for (const k of ["d-wagon", "d-class", "d-ticket"]) delete ck.f[k]; // gilt nur für den alten Zug
     if (j.tr && !j.tr.done) loadTrip(j); // Ausland: Halte und Laufweg erst jetzt laden
-    else if (!j.tr && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
+    else if (!j.tr && !j.wings && splitOf(j)) ck.wingP = loadWings(j, splitOf(j)); // Flügelzug: Halte der Zugteile dazuholen
+    else if (!j.tr && !j.wings && !j.ext && modeOf(j.category) === "rail" && !/^S/i.test(j.category || "")) extendTrip(j); // Zug ab der Schweiz: Halte im Ausland ergänzen
     go("exit");
+  }
+  // Mit Zugteilen: nur die gemeinsamen Halte bis zum Trennbahnhof
+  const baseP = (j) => { const P = stopsOf(j, ck.st); return j.wings ? P.slice(0, j.split.i + 1) : P; };
+  async function loadWings(j, split) {
+    ck.trLoading = true;
+    let W = [];
+    try { W = wingsOf(j, split, await stationboard(split.id, zurichLocalInput(split.arr), "train", "Europe/Zurich")); } catch { /* Halte bis zum Trennbahnhof reichen */ }
+    if (W.length) { j.split = split; j.wings = W; }
+    if (ck.j !== j) return;
+    ck.trLoading = false;
+    if (!W.length && !j.ext && !/^S/i.test(j.category || "")) return extendTrip(j);
+    if (ck.step === "exit" && !ck.going) { ck.P = baseP(j); draw(); }
   }
   async function extendTrip(j) {
     j.ext = true;
@@ -278,24 +292,29 @@ export function checkinView(preStation, opts = {}) {
   const isOut = () => !!ck.j && !ck.manual && boardRow(ck.j).cancelled;
   const goneNote = () => (isOut() ? html`<div class="banner bad" role="alert" style="margin:0 0 12px">Dieser Zug fällt aus.</div>` : "");
   function exitStep() {
-    const j = ck.j, usual = count(mine().filter((t) => t.from_station === ck.st.name).map((t) => t.to_station)).map(([n]) => n);
+    const j = ck.j, W = j.wings || []; if (W.length) ck.P = baseP(j);
+    const usual = count(mine().filter((t) => t.from_station === ck.st.name).map((t) => t.to_station)).map(([n]) => n);
     const q = (ck.exitQ || "").toLowerCase();
-    const stops = ck.P.map((p, i) => ({ ...p, i })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
-    const fav = stops.filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
-    const row = (p) => html`<button class="li tap" data-x="${p.i}"><div class="grow"><b>${p.n}</b></div>${anAb(p.t, p.ab, p.z, { late: p.d })}</button>`;
-    return html`${steps()}${goneNote()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
+    const pick = (P, w) => P.map((p, i) => ({ ...p, i, w })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
+    const stops = pick(ck.P), parts = W.map((x, w) => ({ to: x.to, stops: pick(stopsOf(x, ck.st), w).filter((p) => p.i > j.split.i) }));
+    const fav = [...stops, ...parts.flatMap((x) => x.stops)].filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
+    const row = (p) => html`<button class="li tap" data-x="${p.i}" ${p.w === undefined ? "" : html`data-w="${p.w}"`}><div class="grow"><b>${p.n}</b></div>${anAb(p.t, p.ab, p.z, { late: p.d })}</button>`;
+    return html`${steps()}${goneNote()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${W.length ? W.map((x) => x.to).join(" / ") : j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
       <div id="fzbox">${fzBox()}</div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
-      <div class="sec">Alle Halte</div>
-      ${stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
+      <div class="sec">${W.length > 1 ? `Bis ${j.split.n} zusammen` : "Alle Halte"}</div>
+      ${!stops.length && parts.some((x) => x.stops.length) ? "" : stops.length ? html`<div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${stops.map(row)}</div>` : ck.trLoading ? html`<div class="card"><div class="mu"><span class="spin"></span> Halte werden geladen …</div></div>` : html`<div class="card">${emptyBox("Keine Halte. Bitte von Hand erfassen.")}</div>`}
+      ${stops.length && ck.wingP && ck.trLoading ? html`<p class="mu" style="margin:10px 2px"><span class="spin"></span> Weitere Halte werden geladen …</p>` : ""}
+      ${parts.filter((x) => x.stops.length).map((x) => html`<div class="sec">${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}</div><div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${x.stops.map(row)}</div>`)}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
-  async function chooseExit(i, fast = false) { // fast: ohne Animation der Strecke
+  async function chooseExit(i, fast = false, w = -1) { // fast: ohne Animation der Strecke; w: Zugteil (Flügelzug)
     const j = ck.j; if (ck.going) return; ck.going = true;
-    try { if (!fast) await fillTrack(el(`.trk [data-x="${i}"]`)); } finally { ck.going = false; }
+    try { if (!fast) await fillTrack(el(`.trk [data-x="${i}"]${w < 0 ? "" : `[data-w="${w}"]`}`)); } finally { ck.going = false; }
     if (ck.j !== j || ck.step !== "exit" || !main.isConnected) return; // inzwischen zurück oder weg
+    ck.wing = j.wings?.[w] || null; ck.P = ck.wing ? stopsOf(ck.wing, ck.st) : baseP(j);
     ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm"); }
   // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
   function rideUnits() {
@@ -455,6 +474,7 @@ export function checkinView(preStation, opts = {}) {
           previous_id: ck.prev, traveled_on: localDate(j.stop.departure, ck.st.tz), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
         if (lineNo(j) && lineNo(j) !== row.train) row.details = { ...row.details, line: lineNo(j) }; // Linie («S7»), wenn die Zugnummer sie nicht enthält
         if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
+        const o2 = ck.wing?.j.ojp; if (o2?.j && o2.d && o2.j !== j.ojp?.j) row.details = { ...row.details, ojp2: { j: o2.j, d: o2.d } }; // Zugteil ab dem Trennbahnhof (Live-Daten)
         if (ck.lookup === "ok" && realNo(j)) row.details = { ...row.details, fz: { evu: ck.evu, no: realNo(j), date: zurichDate(j.stop.departure) } }; // Wagenreihung später (Live-Seite)
         if (ck.wpos) row.details = { ...row.details, wpos: ck.wpos }; // gewählter Wagen (Position), auch ohne Wagennummer
         if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt
@@ -691,7 +711,7 @@ export function checkinView(preStation, opts = {}) {
         else if (d.latef !== undefined) { ck.late = true; toSearch(); el("#late")?.scrollIntoView({ block: "start" }); el("#qdate")?.focus({ preventScroll: true }); }
         else if (d.quick !== undefined) quick(ck.board[+d.quick], d.to);
         else if (d.j !== undefined) chooseJourney(ck.board[+d.j]);
-        else if (d.x) chooseExit(+d.x);
+        else if (d.x) chooseExit(+d.x, false, +(d.w ?? -1));
         else if (d.mode) { // nur filtern, die Tafel hat alles; sind es zu wenige dieser Art (grosser Bahnhof), nur diese Art neu laden
           ck.mode = d.mode; ck.filter = ck.filter === "hint" ? "hint" : "alle";
           const few = d.mode !== "all" && (ck.board || []).filter((j) => (modeOf(j.category) === "metro" ? "tram" : modeOf(j.category)) === d.mode).length < 8;
@@ -738,7 +758,11 @@ export function checkinView(preStation, opts = {}) {
             chooseJourney(j);
             const key = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), exact = ck.P.findIndex((p, k) => k > 0 && key(p.n) === key(pre.leg.to.n));
             const x = exact > 0 ? exact : ck.P.findIndex((p, k) => k > 0 && sameName(p.n, pre.leg.to.n));
-            if (x > 0) chooseExit(x);
+            if (x > 0) return chooseExit(x);
+            ck.wingP?.then(() => { // Flügelzug: Ausstieg nach dem Trennbahnhof
+              if (ck.j !== j || ck.step !== "exit" || !main.isConnected) return;
+              for (const [w, W] of (j.wings || []).entries()) { const k = stopsOf(W, ck.st).findIndex((p, k) => k > 0 && key(p.n) === key(pre.leg.to.n)); if (k > 0) return chooseExit(k, false, w); }
+            });
           });
         } else
         pick(preStation).then(() => { const j = (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.name === pre.name) || (ck.board || []).find((j) => j.stop?.departure === pre.dep && j.to === pre.to); if (j && main.isConnected && ck.step === "board") chooseJourney(j); });
