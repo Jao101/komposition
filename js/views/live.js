@@ -58,7 +58,8 @@ export const countdown = (ms, now) => {
   return `in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-export function liveView(id) {
+/** want: Reiter aus der Adresse (#/live/12/conn), z. B. vom Knopf einer Mitteilung. */
+export function liveView(id, want) {
   let locs = [], locsAt = 0, map = null, layer = null, fitted = false, lineKey = "", trainM = null, gpsM = null;
   const spd = new Map(); // Tempo der anderen aus ihren letzten zwei Standorten (Echtzeit)
   // Anschlüsse am Ziel (nur eigene Fahrt): Abfahrtstafel ab der echten Ankunft, alle 2 Min. neu
@@ -168,7 +169,7 @@ export function liveView(id) {
   // Reiter: eigene Wahl gilt, solange man auf der Seite ist; sonst je nach Phase
   let tab = null, shownTab = "stops", pastOpen = false;
   const TAB_KEY = "komp-lv-tab";
-  try { tab = sessionStorage.getItem(TAB_KEY + id) || null; } catch { /* privat */ }
+  try { if (want) sessionStorage.setItem(TAB_KEY + id, want); tab = want || sessionStorage.getItem(TAB_KEY + id) || null; } catch { tab = want || null; }
   // Phase: vor der Abfahrt, unterwegs, kurz vor dem Ziel (15 Min.), angekommen
   const phaseOf = (p, arr, now) => (p.status === "before" ? "before" : p.status === "arrived" ? "arrived" : arr - now <= 15 * 6e4 ? "soon" : "run");
   const staleOf = (x, p, now) => {

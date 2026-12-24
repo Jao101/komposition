@@ -30,7 +30,7 @@ const ROUTES = [
   [/^#\/checkin(?:\/(.*))?$/, "checkin", (m, v) => v.checkinView(m[1] ? decodeURIComponent(m[1]) : ""), "checkin"],
   // «*tab»: Seite markiert den Tab, von dem man kam (sonst den nach dem Stern)
   [/^#\/fahrt\/(\d+)$/, "*feed", (m, v) => v.tripView(m[1]), "trip"],
-  [/^#\/live\/(\d+)$/, "*feed", (m, v) => v.liveView(m[1]), "live"],
+  [/^#\/live\/(\d+)(?:\/(\w+))?$/, "*feed", (m, v) => v.liveView(m[1], m[2]), "live"],
   [/^#\/abfahrten(?:\/(.+))?$/, "abf", (m, v) => v.boardView(m[1] ? decodeURIComponent(m[1]) : ""), "board"],
   [/^#\/karte(?:\/(live|zuege))?$/, "karte", (m, v) => v.mapView(m[1]), "map"],
   [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m, v) => v.netzView(m[1]), "netz"],
