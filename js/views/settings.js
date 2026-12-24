@@ -92,7 +92,7 @@ export function settingsView() {
         if (window.KompApp) {
           const { nativeState, newerApp } = await import("../native.js"), on = nativeState().notify, v = main.querySelector("#appver");
           newerApp().then((n) => { if (!nativeState().name) return; v.hidden = false; v.innerHTML = String(html`<b>App-Version ${nativeState().name}</b><p class="mu" style="margin:4px 0 0">${n ? `Version ${n.name} ist da.` : "Das ist die neuste Version."}</p>${n ? html`<button class="btn" data-appupdate style="margin-top:8px">Aktualisieren</button>` : ""}`); });
-          box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? html`<button class="btn s sm" data-apptest>Test anzeigen</button>` : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
+          box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? "" : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
           return;
         }
         if (!pushSupported()) { box.textContent = "Dieser Browser kann keine Mitteilungen empfangen."; return; }
@@ -142,7 +142,6 @@ export function settingsView() {
         else if (d.delacc !== undefined) deleteAccount();
         else if (d.appnotify !== undefined) (await import("../native.js")).askNotify();
         else if (d.appupdate !== undefined) (await import("../native.js")).updateApp();
-        else if (d.apptest !== undefined) { (await import("../native.js")).testRide(); toast("Test läuft 5 Minuten"); }
         else if (d.pushon !== undefined) { b.disabled = true; try { await enablePush(); toast("Mitteilungen sind an"); } catch (err) { toast(err.message); } b.disabled = false; pushBody(); }
         else if (d.pushoff !== undefined) { await disablePush().catch(() => {}); toast("Mitteilungen aus"); pushBody(); }
         else if (d.pushtest !== undefined) { try { const r = await testPush(); toast(r.sent ? "Test gesendet" : "Kein Gerät erreicht"); } catch (err) { toast(err.message); } }
