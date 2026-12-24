@@ -116,6 +116,8 @@ function countUp(el) {
   };
   step();
 }
+/** Wartet, bis der Seitenwechsel fertig ist: wer vorher neu zeichnet, bricht die Bewegung ab und die Kacheln springen. */
+export const settled = () => Promise.allSettled(running.map((a) => a.finished));
 let eye = null;
 export function alive(main) {
   eye?.disconnect(); if (!main || calm() || !window.IntersectionObserver) return;

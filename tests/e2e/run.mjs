@@ -40,6 +40,7 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
+let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
@@ -202,6 +203,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.sxpEdit ? log.sxpEdit(j) : j) });
   });
   if (offline) await ctx.setOffline(true);
+  last = { page, log };
   return { ctx, page, log };
 }
 
@@ -217,7 +219,11 @@ async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
   if (process.env.SHARD) { const [k, n] = process.env.SHARD.split("/").map(Number); if (shardNo++ % n !== k - 1) return; } // SHARD=1/3: jeder dritte Test, für gleichzeitige Läufe
   try { await fn(); passed++; console.log("ok   " + name); }
-  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     ")); }
+  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     "));
+    // Was stand zuletzt auf dem Bildschirm? Hilft bei Fehlern, die nur auf GitHub auftreten
+    const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
+    console.log("     Zustand: " + JSON.stringify(seen) + " Datenbank: " + last?.log.trips?.slice(0, 12).map((t) => t.id) + " Abfragen: " + last?.log.tripGets?.slice(-8));
+  }
 }
 const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)}`); };
 const ok = (c, m) => { if (!c) throw new Error(m); };
@@ -1574,12 +1580,20 @@ await test("Karte «Züge»: alle Züge mit Verspätung, Filter, Infokarte, ohne
   log.trains = null; await page.reload(); await page.waitForFunction(() => /konnten nicht geladen werden/.test(document.querySelector("#msum")?.textContent));
   await ctx.close();
 });
+await test("Karte: Schrift kommt erst nach der Karte, die Höhe passt sich an", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-tile-pane", { state: "attached" }); await page.waitForTimeout(500);
+  const gap = () => page.evaluate(() => Math.round(document.querySelector("nav.tabs").getBoundingClientRect().top - document.querySelector("#map").getBoundingClientRect().bottom)); const g = await gap();
+  for (const d of [-14, 9]) { await page.evaluate((d) => { const e = document.querySelector("header.top"); e.style.boxSizing = "border-box"; e.style.height = e.offsetHeight + d + "px"; }, d); await page.waitForTimeout(150); eq(await gap(), g, "Abstand zur Leiste"); }
+  await ctx.close();
+});
+
 await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf mich, Alles zeigen, Höhe bis zur Leiste", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   const bern = { traveled_on: today, dep: iso(-5), arr: iso(25), route: [[46.949, 7.439], [46.75, 7.63]], stops: [st("Bern", 46.949, 7.439, iso(-5)), st("Thun", 46.755, 7.629, iso(25))] };
   log.trips.unshift(mk({ id: 24, user_id: FRIEND, rider: "Mia", category: "IC", train: "IC 61", from_station: "Bern", to_station: "Thun", ...bern }));
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".livepin");
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))); // die Schrift kann nach der Karte kommen und die Kopfzeile verändern
   const r = await page.evaluate(() => ({ map: document.querySelector("#map").getBoundingClientRect().bottom, nav: document.querySelector("nav.tabs").getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }));
   ok(r.map <= r.nav && r.nav - r.map < 24 && r.over <= 1, "Karte nicht bis zur Leiste: " + JSON.stringify(r));
   await page.click(".livepin"); await page.waitForSelector(".mapinfo");
@@ -2314,6 +2328,28 @@ await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang
   log.link = null; await page.reload(); await has(page, null); await ctx.close();
 });
 
+await test("Bewegung am PC: Kacheln auf «Ich» springen nicht, wenn die Seite im Hintergrund fertig rechnet", async () => {
+  const { ctx, page } = await setup(browser, { motion: true }); await page.setViewportSize({ width: 1200, height: 800 }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(1800);
+  await page.evaluate(() => localStorage.setItem("komp-netz:" + "11111111-1111-4111-8111-111111111111", JSON.stringify({ part: .5, full: 9 }))); // alter Stand: die Seite zeichnet sich einmal neu
+  const r = await page.evaluate(() => new Promise((ok) => {
+    [...document.querySelectorAll("nav.tabs a")].find((a) => a.getAttribute("href") === "#/ich").click(); let first = null, cut = false; const t0 = performance.now();
+    const f = () => { const e = document.querySelector(".p-head"); if (e) { first ||= e; if (e !== first && !cut) cut = performance.now() - t0; } performance.now() - t0 < 1800 ? requestAnimationFrame(f) : ok({ cut }); }; requestAnimationFrame(f);
+  }));
+  ok(r.cut === false || r.cut > 450, "mitten in der Bewegung neu gezeichnet: " + JSON.stringify(r)); ok(r.cut !== false, "Seite wird danach noch aktualisiert"); await ctx.close();
+});
+
+await test("Bewegung am Handy: Menü und Live-Kapsel bleiben beim Tabwechsel stehen (Seite wird nie breiter als der Bildschirm)", async () => {
+  const { ctx, page } = await setup(browser, { motion: true, touch: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(1800);
+  for (const h of ["#/karte", "#/fahrzeuge", "#/ich", "#/checkin", "#/"]) {
+    const r = await page.evaluate((h) => new Promise((ok) => {
+      const w = innerWidth, y = document.querySelector("nav.tabs").getBoundingClientRect().bottom, t0 = performance.now(); let W = 0, D = 0; location.hash = h;
+      const f = () => { W = Math.max(W, document.documentElement.scrollWidth - w, innerWidth - w); D = Math.max(D, Math.abs(document.querySelector("nav.tabs").getBoundingClientRect().bottom - y)); performance.now() - t0 < 800 ? requestAnimationFrame(f) : ok({ W, D }); }; requestAnimationFrame(f);
+    }), h);
+    ok(r.W <= 0 && (r.D < 1 || h === "#/checkin" || h === "#/"), h + " Seite wird breiter oder Menü springt: " + JSON.stringify(r));
+  }
+  await ctx.close();
+});
+
 await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, motion: true });
   const cdp = await ctx.newCDPSession(page); await cdp.send("Animation.enable"); const speed = (r) => cdp.send("Animation.setPlaybackRate", { playbackRate: r });
@@ -2996,12 +3032,12 @@ await test("Billett im Ausland: beim Einchecken erfassen, danach automatisch vor
   await page.waitForSelector("[data-tkset].on"); eq([await page.textContent("[data-tkset].on"), await page.inputValue("#d-ticket"), await page.inputValue("#d-class"), await page.inputValue("#d-note")], ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", "2. Klasse", "Fensterplatz"]);
   await page.click('[data-tkset=""]'); eq(await page.inputValue("#d-ticket"), ""); eq(await page.textContent("[data-tkset].on"), "Anderes"); await page.selectOption("#d-ticket-s", "Baden-Württemberg-Ticket"); await page.waitForFunction(() => /Baden/.test(document.querySelector("[data-tkset].on").textContent));
   await toConfirm(); await page.waitForSelector("[data-tkset].on"); eq(await page.inputValue("#d-ticket"), "Baden-Württemberg-Ticket", "beim nächsten Mal schon gewählt"); await page.locator("#tkbox").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "88-checkin");
-  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/"));
+  await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/") && history.state?.kh === location.hash); await page.waitForSelector(".t-fare"); await page.waitForTimeout(300); // Seite ganz da, sonst lädt «reload» unten noch die alte Adresse
   eq(log.posts.find((q) => q[0] === "trips")[1].details.ticket, "Baden-Württemberg-Ticket");
   // ältere Fahrten ohne Billett: Ausland passt, Schweiz nicht
   const R = (id, a, z, c1, c2, details = {}) => mk({ id, category: "RE", from_station: a, to_station: z, stops: [{ n: a, c: c1 }, { n: z, c: c2 }], traveled_on: day, dep: day + "T08:00:00Z", arr: day + "T09:00:00Z", details, updated_at: new Date(Date.now() + 6e4).toISOString() }); // neuer als der letzte Abgleich, auch wenn die App gerade lädt
   log.trips.splice(0, log.trips.length, R(90, "Singen", "Radolfzell", [47.759, 8.841], [47.737, 8.968]), R(91, "Konstanz", "Singen", [47.658, 9.177], [47.759, 8.841]), R(92, "Bern", "Thun", [46.949, 7.439], [46.755, 7.63]));
-  await page.goto(BASE + "#/fahrt/92"); await page.reload(); await page.waitForSelector(".t-fare"); eq(await page.locator("[data-usepass]").count(), 0, "Schweizer Fahrt");
+  await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => history.state?.kh === "#/fahrt/92"); await page.reload(); await page.waitForSelector(".t-fare"); eq(await page.locator("[data-usepass]").count(), 0, "Schweizer Fahrt");
   await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-usepass]"); await page.locator("[data-usepass]").scrollIntoViewIfNeeded(); await shot(page, "88-fahrt"); await page.click("[data-usepass]"); await page.waitForFunction(() => /Kosten pro Fahrt.*EUR 29\.50/s.test(document.querySelector(".t-fare").textContent) && !document.querySelector("[data-usepass]"));
   await page.goto(BASE + "#/kosten"); await page.waitForSelector("[data-passfit]"); eq(await page.textContent("[data-passfit]"), "1 passende Fahrt ohne Billett"); await page.click("[data-passfit]"); ok((await page.textContent(".sheet")).includes("Konstanz → Singen")); ok(await page.isChecked(".sheet [name=t]")); await tick(400); await shot(page, "88-zuordnen"); await page.click(".sheet form > .btn");
   await page.waitForFunction(() => /EUR 14\.75 pro Fahrt/.test(document.querySelector(".p-pass").textContent)); eq(log.trips.map((t) => t.details.ticket || ""), ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", ""]); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(300); await shot(page, "88-ich");

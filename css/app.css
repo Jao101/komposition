@@ -796,6 +796,8 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 
 /* Bewegung (js/motion.js) */
 .moving{overflow-x:clip;overflow-anchor:none}
+/* Handy: Seiten und Schritte gleiten von rechts herein. Ragt etwas über den Rand, macht Android die Seite breiter und Menü und Kapsel rutschen hinunter */
+@media(max-width:600px){.app{overflow-x:clip}}
 /* Milchglas während der Bewegung aus: es ruckelt und hält sich nicht an runde Ecken */
 .moving .top{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
 @media(max-width:999px){.top:has([data-back]){touch-action:none;cursor:grab}
