@@ -2409,7 +2409,7 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   const d = await page.evaluate(() => got.findLast((m) => m.t === "trips").list); eq([d.length, d[0].l, d[0].b, d[0].s.length, d[0].k], [1, "Test", "Olten", 4, ""]); ok(d[0].dep < Date.now() && d[0].arr > Date.now()); eq(log.posts.length, p0);
   // Neue App-Datei: alte Apps (v 2) bleiben still, neuere bekommen den Hinweis beim Öffnen und den Knopf in den Einstellungen
   ok(!(await page.isVisible("#appver")));
-  await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
+  await page.close(); // nur ein offenes Fenster: Im verdeckten steht die Bewegung still und der Tipp wartet
   const p2 = await ctx.newPage(); await p2.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
   await p2.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: true, v: 5, name: "2.3" }) })); } }; });
   await p2.goto(BASE + "#/einstellungen"); await p2.click("text=App-Version 9.1 ist da >> button"); eq(await p2.evaluate(() => got.filter((m) => m.t === "update").length), 1);
