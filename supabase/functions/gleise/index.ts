@@ -1,6 +1,6 @@
 // Edge Function «gleise»: Gleis, Gleiswechsel und Verspätungsgrund an einem Bahnhof in Deutschland (Deutsche Bahn, DB API Marketplace, Timetables).
 //   GET ?p=<lat>,<lon>&at=<ISO>&h=1|2  → { rows: [...] } (siehe tt.js, rowsOf) für die Stunde von at und die folgende (h=2). Kein deutscher Bahnhof: rows leer.
-//   GET ?check=1                       → { configured }: Sind die Schlüssel gespeichert? (ohne Abfrage, ohne sie zu zeigen)
+//   GET ?check=1                       → { configured, status, trains, sample }: Sind die Schlüssel gespeichert, und liefert die Bahn Köln Hbf? (zeigt keine Schlüssel)
 // Nur für Mitglieder (members, RLS). Fahrplan, Halte und Verspätung kommen weiterhin von Transitous.
 // Secrets (setzt der Besitzer selbst): DB_CLIENT_ID, DB_API_KEY. Erlaubt sind 60 Abfragen pro Minute, darum gemeinsamer Speicher und eigene Grenze.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -34,7 +34,13 @@ function load(path: string, ttl: number, id: string, key: string): Promise<Tt> {
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const q = new URL(req.url).searchParams, id = Deno.env.get('DB_CLIENT_ID'), key = Deno.env.get('DB_API_KEY');
-  if (q.get('check') === '1') return json({ configured: !!(id && key) });
+  if (q.get('check') === '1') {
+    if (!id || !key) return json({ configured: false });
+    try {
+      const [d, hh] = berlinHour(Date.now()), rows = rowsOf([await load(`plan/8000207/${d}/${hh}`, 3 * 36e5, id, key)], await load('fchg/8000207', 50_000, id, key));
+      return json({ configured: true, status: 'ok', trains: rows.length, sample: rows.filter((r) => r.b?.cp || r.b?.w || r.a?.w).slice(0, 4).concat(rows.slice(0, 2)) });
+    } catch (e) { return json({ configured: true, status: String(e).slice(0, 80) }); }
+  }
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   const { data, error } = await sb.from('members').select('email').limit(1);
   if (error || !data?.length) return json({ error: 'not_a_member' }, 403);
