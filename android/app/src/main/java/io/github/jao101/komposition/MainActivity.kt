@@ -75,7 +75,10 @@ class MainActivity : ComponentActivity() {
   override fun onDestroy() { app.ort.ask = null; getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net); super.onDestroy() }
 
   /** Schnellzugriff, Mitteilung oder Link zur Website */
-  private fun oeffnen(i: Intent) { seite(i)?.let { ziel.value = live(it) }; i.data?.toString()?.takeIf { it.startsWith(WEB) }?.let { app.kern.send("link", org.json.JSONObject().put("url", it)) } }
+  private fun oeffnen(i: Intent) {
+    // Rückkehr von der Träwelling-Anmeldung im Browser: gehört der Website, nicht der App
+    i.data?.let { if (zurueck(it)) { try { startActivity(imBrowser(it)) } catch (e: android.content.ActivityNotFoundException) { } ; return } }
+    seite(i)?.let { ziel.value = live(it) }; i.data?.toString()?.takeIf { it.startsWith(WEB) }?.let { app.kern.send("link", org.json.JSONObject().put("url", it)) } }
   /** Schnellzugriff «Live»: die laufende oder nächste Fahrt, sonst der Feed */
   private fun live(h: String): String { if (h != "#/live") return h; val r = Ride.current(Ride.list(LiveService.prefs(this).getString("list", "[]")), System.currentTimeMillis())
     if (r != null) return "#/live/" + r.id; android.widget.Toast.makeText(this, "Gerade keine Fahrt", android.widget.Toast.LENGTH_SHORT).show(); return "#/" }

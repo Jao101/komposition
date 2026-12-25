@@ -1873,6 +1873,19 @@ await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", a
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Android im Browser: geteilter Link bietet «In der App öffnen» an, ohne App kommt der Download; sonst nichts", async () => {
+  const UA = "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile", start = async (ua) => { const x = await setup(browser, { touch: true }); if (ua) await x.page.addInitScript((u) => Object.defineProperty(navigator, "userAgent", { get: () => u }), ua); return x; };
+  let { ctx, page, log } = await start(UA); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]");
+  const u = await page.getAttribute(".appbar [data-inapp]", "href");
+  ok(u.startsWith("intent://jao101.github.io/komposition/#Intent;scheme=https;package=io.github.jao101.komposition;S.hash=%23%2Ffahrt%2F2;S.browser_fallback_url=") && u.endsWith(";end"), u);
+  await shot(page, "app-oeffnen"); const back = decodeURIComponent(/fallback_url=([^;]+)/.exec(u)[1]); ok(back.endsWith("?ohneapp=1#/fahrt/2"), back);
+  await page.goto(back); await page.waitForSelector(".appbar [data-apk]"); ok(!page.url().includes("ohneapp"), page.url()); ok(page.url().endsWith("#/fahrt/2")); await shot(page, "app-fehlt");
+  await page.click(".appbar .x"); eq(await page.locator(".appbar").count(), 0); await page.reload(); await page.waitForSelector("[data-edit]"); eq(await page.locator(".appbar").count(), 0, "bleibt weg");
+  eq(log.errors, []); await ctx.close();
+  ({ ctx, page } = await start(UA)); await page.goto(BASE); await page.waitForSelector(".trip"); eq(await page.locator(".appbar").count(), 0, "nicht im Feed"); await ctx.close();
+  ({ ctx, page } = await start("")); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-edit]"); eq(await page.locator(".appbar").count(), 0, "nur Android"); await ctx.close();
+});
+
 await test("Android im Browser: App wird im Feed angekündigt, höchstens zweimal, nach dem Laden nie mehr; iPhone und PC sehen nichts", async () => {
   const UA = "Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36", open = async (page) => { await page.goto(BASE + "?" + Math.random()); await page.waitForSelector(".trip"); }, none = async (page, w) => { await page.waitForTimeout(3200); eq(await page.locator(".sheet-bg").count(), 0, w); };
   const start = async (ua) => { const x = await setup(browser, { touch: true }); if (ua) await x.page.addInitScript((u) => Object.defineProperty(navigator, "userAgent", { get: () => u }), ua); await open(x.page); return x; }, past = (page) => page.evaluate(() => { const [n] = JSON.parse(localStorage["komp-apk-frage"]); localStorage["komp-apk-frage"] = JSON.stringify([n, Date.now() - 4 * 864e5]); });

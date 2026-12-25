@@ -213,7 +213,9 @@ fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, n
 @Composable
 private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(F.warn.copy(.14f)).padding(16.dp, 11.dp)) { T(t, size = 14) }
 
-@Composable fun offnen(): (String) -> Unit { val ctx = LocalContext.current; return { u -> try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "Keine App dafür gefunden", android.widget.Toast.LENGTH_SHORT).show() } } }
+/** Seite im Browser öffnen, auch unsere eigene: ohne «selector» gäbe Android sie der App zurück */
+fun imBrowser(u: Uri): Intent = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { if (u.toString().startsWith(WEB)) selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE) }
+@Composable fun offnen(): (String) -> Unit { val ctx = LocalContext.current; return { u -> try { ctx.startActivity(imBrowser(Uri.parse(u))) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "Keine App dafür gefunden", android.widget.Toast.LENGTH_SHORT).show() } } }
 
 /** Rückfallebene: eine Adresse, die die App nicht kennt */
 @Composable

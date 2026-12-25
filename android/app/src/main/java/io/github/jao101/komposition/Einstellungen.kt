@@ -68,6 +68,7 @@ fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
     v.optJSONObject("bad")?.let { b -> Karte { T(b.getString("t"), weight = 700); Mu(b.getString("sub")); Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { Knopf("Nochmals versuchen", "s", true) { kern.send("setRetry") }; Knopf("Verwerfen", "s", true) { kern.send("setDrop") } } }; Luft(12) }
     v.getString("wait").let { if (it.isNotEmpty()) { Karte { T(it, weight = 700); Mu("Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt."); Luft(8); Knopf("Jetzt senden", "s") { kern.send("setFlush") } }; Luft(12) } }
     Abschnitt("Mitteilungen", true); Mitteilungen()
+    if (linksZu(ctx)) { Luft(12); Karte { T("Links in der App öffnen", weight = 700); Mu("Geteilte Links gehen bei dir noch im Browser auf. Tippe auf «Link hinzufügen» und wähle jao101.github.io.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Einstellen", "s") { linksEinstellen(ctx) } } }
     Abschnitt("Privatsphäre"); Karte { var mehr by rememberSaveable { mutableStateOf(false) }; HakenMit("Standort während der Fahrt teilen", "", v.getBoolean("share"), 600) { kern.send("setShare", an(it)) }; Mu("Andere sehen dich auf der Karte, nur solange du eingecheckt bist.", Modifier.padding(top = 4.dp, bottom = 10.dp)); Klapp("Mehr erfahren", mehr) { mehr = !mehr }; if (mehr) Mu(v.getString("shareMore"), Modifier.padding(top = 12.dp)) }
     Abschnitt("Konto"); Karte(pad = 0.dp) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Mu("Angemeldet als"); T(v.getString("name"), weight = 700); Luft(14); Strich(); Luft(14); Passwort(sagen); Luft(16) }; Strich()
       Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { co.launch { val u = v.getString("unsent"); val weiter = { kern.send("logout") }; if (u.isEmpty()) all.ask("Abmelden?", "Im Browser und auf anderen Geräten bleibst du angemeldet.", listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } else all.ask("Trotzdem abmelden?", u, listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } } }.padding(horizontal = 16.dp), Alignment.CenterStart) { T("Abmelden", weight = 600, color = F.mu) } }
@@ -144,3 +145,10 @@ fun TraewellingFenster(url: String, zu: () -> Unit, fertig: (String) -> Unit) {
   }
 }
 fun zurueck(u: Uri) = u.scheme == "https" && u.host == Uri.parse(WEB).host && u.path == Uri.parse(WEB).path && u.getQueryParameter("state") != null
+
+/** Gibt Android unsere Links (noch) nicht der App? Ab Android 12 lässt sich das prüfen und von Hand einschalten; davor fragt Android selbst. */
+fun linksZu(c: android.content.Context): Boolean { if (android.os.Build.VERSION.SDK_INT < 31) return false
+  return try { val s = c.getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)?.getDomainVerificationUserState(c.packageName) ?: return false
+    !s.isLinkHandlingAllowed || s.hostToStateMap[Uri.parse(WEB).host] == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE } catch (e: Exception) { false } }
+private fun linksEinstellen(c: android.content.Context) { if (android.os.Build.VERSION.SDK_INT < 31) return
+  try { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + c.packageName))) } catch (e: android.content.ActivityNotFoundException) { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.packageName))) } }
