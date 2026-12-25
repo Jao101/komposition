@@ -6,7 +6,7 @@ import { exitCheck, cutAt } from "./lib/checkout.js";
 import { liveDelay } from "./live.js";
 import { pathKm } from "./lib/geo.js";
 
-const KEY = "komp-exit-no"; // Fahrten, bei denen man «Nein» gesagt hat
+import { changed, EXIT as KEY } from "./konto.js"; // Fahrten, bei denen man «Nein» gesagt hat
 const AFTER = 20 * 6e4;
 let watch = null, tripId = null, fixes = [], hint = null, granted = false;
 const listeners = new Set();
@@ -46,7 +46,7 @@ export function syncExit() {
 
 /** «Nein, stimmt so»: für diese Fahrt nicht mehr fragen. */
 export function dismissExit(id) {
-  try { localStorage.setItem(KEY, JSON.stringify([...nope(), id].slice(-50))); } catch { /* privat */ }
+  try { localStorage.setItem(KEY, JSON.stringify([...nope(), id].slice(-50))); changed(); } catch { /* privat */ }
   if (hint?.id === id) { hint = null; emit(); }
   syncExit();
 }

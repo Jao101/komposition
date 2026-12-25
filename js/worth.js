@@ -1,20 +1,21 @@
-// Preise zu den eigenen Fahrten holen und auf dem Gerät merken (je Strecke nur einmal). transport.opendata.ch ist ein Gratis-Dienst: langsam, eine Anfrage nach der anderen.
+// Preise zu den eigenen Fahrten holen und auf dem Gerät und im Konto merken (je Strecke nur einmal). transport.opendata.ch ist ein Gratis-Dienst: langsam, eine Anfrage nach der anderen.
 import { connections, fare } from "./api.js";
 import { modeOf } from "./lib/modes.js";
 import { dist } from "./lib/geo.js";
 import { localInput } from "./lib/format.js";
+import { changed, onPull, FARES as KEY } from "./konto.js";
 import { entryOf, unitKey, inSwiss } from "./lib/worth.js";
 
-const KEY = "komp-fares", DAY = 864e5;
+const DAY = 864e5;
 const MAX = 300, QUOTA = "komp-fares-day"; // höchstens so viele neue Strecken pro Tag und Gerät: Das Kontingent gilt für alle Apps zusammen
 const today = () => new Date().toISOString().slice(0, 10);
 const used = () => { const [d, n] = (localStorage.getItem(QUOTA) || "").split("|"); return d === today() ? +n || 0 : 0; };
 export const quotaSpent = () => used() >= MAX;
-let mem = null;
+let mem = null; onPull(() => { mem = null; }); // Preise von einem anderen Gerät
 const all = () => { if (!mem) try { mem = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { mem = {}; } return mem; };
 /** Eintrag, null (kein Preis) oder undefined (nicht bekannt oder veraltet) */
 export function known(k) { const e = all()[k]; if (!e || Date.now() - e.at > (e.f ? 365 : 30) * DAY) return undefined; return e.f ? e : null; }
-function keep(k, e) { all()[k] = { ...(e || {}), at: Date.now() }; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* voll oder privat: nur bis zum Schliessen */ } }
+function keep(k, e) { all()[k] = { ...(e || {}), at: Date.now() }; try { localStorage.setItem(KEY, JSON.stringify(mem)); changed(3e4); } catch { /* voll oder privat: nur bis zum Schliessen */ } }
 
 const legs = new Map(); // Strecke -> { c, s } für Ketten nochmals brauchen
 const line = (x) => String(x || "").replace(/\s+/g, "").toLowerCase();

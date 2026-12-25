@@ -66,6 +66,7 @@ async function doLoad() {
       import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { S.profilesOk = false; }),
       import("./follows.js").then((m) => m.loadFollows()).catch(() => { S.followsOk = false; }),
       import("./plans.js").then((m) => m.loadPlans(true)).catch(() => { /* Reisen sind optional */ }),
+      import("./konto.js").then((m) => { m.syncKonto(); }).catch(() => { /* Gerät reicht */ }),
       import("./passes.js").then((m) => m.loadPasses()).catch(() => { /* Pässe sind optional */ }),
     ]);
     side.catch(() => {}); // wird unten abgewartet
