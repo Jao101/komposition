@@ -9,7 +9,7 @@ export const ABOS = [["ga", "GA", "auch GA FVP"], ["ht", "Halbtax", ""], ["night
 export const ABO_NOTE = "Gilt auf allen deinen Geräten, andere sehen es nicht. Verbund-Abos mit Zonen (zum Beispiel ZVV) kennt die App noch nicht.";
 const st = { open: false, busy: false };
 export function aboCard(extra = "") {
-  const a = myAbos();
+  const a = myAbos(), old = document.querySelector("details.pl-abo"); if (old) st.open = old.open; // «toggle» kommt erst danach: beim Neuzeichnen gilt, was gerade zu sehen ist
   return html`<details class="card pl-abo" ${st.open ? "open" : ""}><summary><span class="grow"><b>Meine Abos</b><span class="mu">${hasAbo(a) ? aboText(a) : "Kein Abo"} · ${a.kl}. Klasse</span></span><span class="lk">Ändern</span></summary>
       <div class="seg" role="group" aria-label="Klasse">${["2", "1"].map((k) => html`<button class="${a.kl === k ? "on" : ""}" data-kl="${k}" aria-pressed="${String(a.kl === k)}">${k}. Klasse</button>`)}</div>
       ${ABOS.map(([k, l, t]) => html`<label class="chk set-chk"><input type="checkbox" data-abo="${k}" ${a[k] ? "checked" : ""}><span>${l}${t ? html`<span class="mu">${t}</span>` : ""}</span></label>`)}

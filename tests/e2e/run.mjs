@@ -1216,7 +1216,7 @@ await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fr
   eq(await page.textContent(".livepin.own .livecount"), "2");
   const sum = await page.textContent("#msum");
   ok(sum.includes("3 Fahrten gerade unterwegs"), "Zusammenfassung: " + sum);
-  ok((await page.textContent('[data-s="live"]')).includes("(3)"), "Anzahl im Knopf fehlt");
+  await page.waitForFunction(() => document.querySelector('[data-s="live"]').textContent.includes("(3)"), null, { timeout: 4000 }).catch(() => { throw new Error("Anzahl im Knopf fehlt"); });
   await page.waitForTimeout(400); await shot(page, "42-karte-unterwegs");
   await page.click(".livepin.own"); await page.waitForSelector(".livelist a");
   eq(await page.locator(".livelist a").count(), 2);
@@ -3252,7 +3252,8 @@ await test("Reise: Preise mit Halbtax, GA, Strecken-Abo und ohne Preis", async (
   await page.fill("#rafrom", "Rapperswil"); await page.fill("#rato", "Rapperswil"); await page.press("#rato", "Enter"); await page.waitForSelector(".pl-ra"); await price(/^im Abo$/); // gleiche Verbindung: alles gedeckt
   await page.click("[data-radel='0']"); await price(/^CHF/); await page.check("[data-abo='ga']"); await price(/^im Abo$/);
   await page.reload(); await page.waitForSelector(".pl-abo"); ok((await page.textContent(".pl-abo summary")).includes("GA · 2. Klasse"), "bleibt gespeichert");
-  await page.click(".pl-abo summary"); await page.uncheck("[data-abo='ga']"); log.noFare = true; await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await price(/^Preis unbekannt$/);
+  eq(await page.evaluate(async () => { const { emit } = await import("./js/store.js"); document.querySelector(".pl-abo summary").click(); emit(); await new Promise((r) => setTimeout(r, 100)); return document.querySelector(".pl-abo").open; }), true, "gerade geöffnet und neu gezeichnet: bleibt offen");
+  await page.uncheck("[data-abo='ga']"); log.noFare = true; await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await price(/^Preis unbekannt$/);
   eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
 });
 
