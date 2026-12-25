@@ -96,7 +96,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     LaunchedEffect(Unit) { val t = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Absturz.holen(ctx) } ?: return@LaunchedEffect; delay(800); blaetter.ask("Die App ist abgestürzt", "Möchtest du den Fehlerbericht teilen? Er enthält die Fehlerstelle, die App-Version und dein Handy-Modell. Du siehst ihn, bevor du ihn sendest.", listOf("1" to "Bericht teilen", "" to "Nicht teilen")) { if (it == "1") Absturz.teilen(ctx, t) } }
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
     var tour by rememberSaveable { mutableStateOf(false) }; var login by rememberSaveable { mutableStateOf<String?>(null) }; val drin = sh?.getString("screen") == "app"
-    LaunchedEffect(Unit) { kern.logins.collect { login = it } }; LaunchedEffect(sh?.optBoolean("tour"), weg.top, blaetter.list.size) { if (sh?.optBoolean("tour") == true && weg.top == "#/" && blaetter.list.isEmpty()) tour = true }
+    LaunchedEffect(Unit) { kern.logins.collect { login = it } }; val frei = drin && !tour && sh?.optBoolean("ready") == true && weg.top == "#/" && blaetter.list.isEmpty(); LaunchedEffect(frei) { if (frei) { delay(1200); kern.send("noteStart") } }; LaunchedEffect(sh?.optBoolean("tour"), weg.top, blaetter.list.size) { if (sh?.optBoolean("tour") == true && weg.top == "#/" && blaetter.list.isEmpty()) tour = true }
     CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject()), LocalTour provides { tour = true }) {
       Box(Modifier.fillMaxSize().background(F.bg)) {
         when (sh?.getString("screen")) {

@@ -17,3 +17,5 @@ Mitteilungen von anderen (`kern/mitteilungen.js`, `Push.kt`): Web Push direkt ü
 ## Website und App zusammen
 
 Die Website ist die Grundlage. Logik, Daten und Symbole kommen beim Bauen aus `js/` und `data/`, das Aussehen ist hier eigener Code. GitHub baut und testet die App bei jeder Änderung (`ci.yml`, «Android»); `scripts/app-stand.mjs` meldet dort, ob ein App-Update offen ist und ob nur das Aussehen der Website geändert wurde. Veröffentlicht wird von Hand: kleine Änderungen gesammelt, wichtige Korrekturen sofort.
+
+Fragen nach Mitteilungen: Beim Öffnen des Feeds zeigt die App einmal die Frage von Android, nach einem Nein noch einmal ein eigenes Blatt nach dem nächsten Check-in, dann nie mehr. Hat das Konto Mitteilungen schon in Chrome an, bietet sie einmal den Wechsel an. Wann gefragt wird, steht in `kern/mitteilungen.js`, die Android-Seite in `MainActivity.kt`. Auf dem iPhone macht das `js/pushfrage.js`.

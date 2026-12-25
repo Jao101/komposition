@@ -1838,6 +1838,19 @@ if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () 
   await ctx.close();
 });
 
+await test("Mitteilungen: iPhone-App fragt von selbst, höchstens zweimal; im Browser und auf Android nie", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.pushKey = "B".repeat(87);
+  await page.addInitScript(() => { if (!sessionStorage.kein) Object.defineProperty(navigator, "standalone", { get: () => true }); window.asked = []; Object.defineProperty(Notification, "permission", { get: () => window.perm || "default" }); Notification.requestPermission = () => { asked.push(navigator.userActivation.isActive); window.perm = "denied"; return Promise.resolve("denied"); }; });
+  log.tour = "neu"; await page.goto(BASE); await page.waitForSelector(".to"); await page.waitForTimeout(1200); eq(await page.locator(".sheet-bg").count(), 0, "nicht über der Einführung");
+  await page.click("[data-toskip]"); await page.waitForSelector(".sheet >> text=Mitteilungen einschalten?"); await shot(page, "frage"); await page.click(".sheet [data-n]"); await page.waitForFunction(() => !document.querySelector(".sheet-bg"));
+  await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(1500); eq(await page.locator(".sheet-bg").count(), 0, "beim Öffnen nur einmal");
+  eq(await page.evaluate(async () => (await import("./js/pushfrage.js")).askPush(1)), true); await page.click(".sheet >> text=Erlauben"); await page.waitForSelector("#toast >> text=blockiert");
+  eq(await page.evaluate(() => asked), [true], "Apple-Frage direkt beim Tippen"); await page.waitForFunction(() => !document.querySelector(".sheet-bg"));
+  eq(await page.evaluate(async () => { window.perm = "default"; const { askPush } = await import("./js/pushfrage.js"); return [askPush(), askPush(1)]; }), [false, false], "nie mehr");
+  await page.evaluate(() => { localStorage.removeItem("komp-push-frage"); sessionStorage.kein = "1"; }); await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(1500); eq(await page.locator(".sheet-bg").count(), 0, "im Browser nie");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-Funktion", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");

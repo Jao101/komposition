@@ -9,6 +9,7 @@ import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -43,8 +44,18 @@ class MainActivity : ComponentActivity() {
   // Android zeigt nur eine Frage aufs Mal: der Reihe nach
   private val fragen = ArrayDeque<Array<String>>()
   private val frage: ActivityResultLauncher<Array<String>> = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-    val p = fragen.removeFirstOrNull(); if (p == null || p[0] != NOTIFY) { app.ort.answered(); app.kern.place(app.ort.allowed) } else LiveService.kick(this)
+    val p = fragen.removeFirstOrNull(); if (p == null || p[0] != NOTIFY) { app.ort.answered(); app.kern.place(app.ort.allowed) } else beantwortet()
     fragen.firstOrNull()?.let { weiter(it) } }
+  // Mitteilungen: Wann gefragt wird, regelt kern/mitteilungen.js
+  private val merk get() = getSharedPreferences("app", MODE_PRIVATE)
+  private var nochmals = false; private var begruenden = false
+  private fun darf() = NotificationManagerCompat.from(this).areNotificationsEnabled()
+  private fun stand() = org.json.JSONObject().put("ok", darf()).put("asked", Build.VERSION.SDK_INT < 33 || merk.getBoolean("notify", false))
+  private fun erlauben(noch: Boolean) { nochmals = noch; if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(NOTIFY) == PackageManager.PERMISSION_GRANTED) { if (noch) einstellungen(); return }
+    begruenden = shouldShowRequestPermissionRationale(NOTIFY); merk.edit().putBoolean("notify", true).apply(); fragen(NOTIFY) }
+  /** Fragt Android nicht mehr selbst (zweimal abgelehnt), geht es nur noch in den Handy-Einstellungen */
+  private fun beantwortet() { LiveService.kick(this); app.kern.send("notePerm", stand()); if (nochmals && !darf() && !begruenden && !shouldShowRequestPermissionRationale(NOTIFY)) einstellungen(); nochmals = false }
+  private fun einstellungen() = startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
   private fun weiter(p: Array<String>) = frage.launch(p)
   private fun fragen(vararg p: String) { if (fragen.none { it[0] == p[0] }) { fragen.add(arrayOf(*p)); if (fragen.size == 1) weiter(fragen.first()) } }
 
@@ -52,13 +63,10 @@ class MainActivity : ComponentActivity() {
     super.onCreate(saved); enableEdgeToEdge(); if (saved == null) oeffnen(intent)
     app.ort.ask = { fragen(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) }
     val m = getSystemService(ConnectivityManager::class.java); if (m.activeNetwork == null) app.kern.online(false); m.registerDefaultNetworkCallback(net)
-    // Mitteilungen erst fragen, wenn eine Fahrt da ist, und nur einmal
-    val prefs = getSharedPreferences("app", MODE_PRIVATE)
-    lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.kern.fahrten.collect { l ->
-      if (l.length > 2 && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(NOTIFY) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notify", false)) { prefs.edit().putBoolean("notify", true).apply(); fragen(NOTIFY) } } } }
+    lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.kern.erlaubnis.collect { erlauben(it == "nochmals") } } }
     setContent { Rahmen { CompositionLocalProvider(LocalNeu provides app.neu) { App(app.kern, app.bilder, app.kacheln, ziel = ziel) } } }
     lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(1500); app.neu.pruefen { app.kern.toasts.tryEmit(it) } } }
-    lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(3000); if (androidx.core.app.NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) app.kern.send("pushCheck") } }
+    lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.kern.send("notePerm", stand()) } }
   }
   override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); oeffnen(intent) }
   override fun onStart() { super.onStart(); app.kern.place(app.ort.allowed); app.kern.hidden(false); LiveService.kick(this) }

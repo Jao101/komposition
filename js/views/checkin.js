@@ -222,6 +222,7 @@ export function checkinView(preStation, opts = {}) {
     home() { if (/#\/(live|fahrt)\//.test(location.hash)) location.hash = "#/"; },
     async after({ live, row }) { // einmal fragen, ob der Standort während der Fahrt geteilt werden darf
       if (live && !row.is_private && !shareAsked() && navigator.geolocation) { await sleep(700); setShare(await confirmSheet("Standort während der Fahrt teilen?", "Die anderen Mitglieder sehen dich dann auf der Karte, solange du eingecheckt bist und die App offen ist. Nie bei privaten Fahrten. Du kannst das in den Einstellungen jederzeit ändern.", "Ja, teilen", "Nein")); }
+      else if (live && navigator.standalone === true) { await sleep(4500); (await import("../pushfrage.js")).askPush(1); }
     } };
 
   // ---------- Zeichnen ----------

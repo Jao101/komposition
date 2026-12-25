@@ -210,7 +210,7 @@ pullPages(root);
 
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
-window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); });
+window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
 new MutationObserver(() => { tips(root); tieLabels(root); }).observe(root, { childList: true, subtree: true });
@@ -358,7 +358,11 @@ async function show(session) {
 // Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
 let tourFor = "";
 const showTour = () => { if (tourFor !== S.me?.id || !S.name || !/^#?\/?$/.test(location.hash) || document.querySelector(".sheet-bg")) return; tourFor = ""; import("./tour.js").then((m) => m.openTour()).catch(() => {}); };
-const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } }).catch(() => {});
+const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } else if (!due) { pushReady = true; offerPush(); } }).catch(() => {});
+// iPhone: nach der Einführung einmal fragen, ob Mitteilungen eingeschaltet werden sollen (js/pushfrage.js)
+let pushReady = false;
+const offerPush = () => { if (pushReady && navigator.standalone === true) setTimeout(() => { if (S.name && /^#?\/?$/.test(location.hash)) import("./pushfrage.js").then((m) => m.askPush()).catch(() => {}); }, 900); };
+document.addEventListener("tourzu", () => { pushReady = true; offerPush(); });
 // Träwelling-Verbindung aus dem Konto holen bzw. dort speichern
 const linkUp = () => pullLink().then((neu) => { if (neu) { if (location.hash === "#/einstellungen") route(); else emit(); } }).catch(() => {});
 // Bei Träwelling noch nicht angekommene Check-ins nachholen

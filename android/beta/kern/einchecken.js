@@ -19,6 +19,7 @@ import { trwlLinked, mirrorOn } from "../../../js/traewelling.js";
 import { umLoad } from "../../../js/umsteig.js";
 import { sleep } from "../../../js/lib/util.js";
 import { toast, confirmSheet } from "../../../js/ui.js";
+import { askAgain } from "./mitteilungen.js";
 import { shareAsked, setShare } from "../../../js/locshare.js";
 import { badge, tx, stripData, planData, planPre } from "./teile.js";
 import { tickets } from "./fahrt.js";
@@ -47,6 +48,7 @@ attach({
   home: () => goTo("#/"),
   async after({ live, row }) { // einmal fragen, ob der Standort während der Fahrt geteilt werden darf
     if (live && !row.is_private && !shareAsked()) { await sleep(700); setShare(await confirmSheet("Standort während der Fahrt teilen?", "Die anderen Mitglieder sehen dich dann auf der Karte, solange du eingecheckt bist und die App offen ist. Nie bei privaten Fahrten. Du kannst das in den Einstellungen jederzeit ändern.", "Ja, teilen", "Nein")); }
+    else if (live) { await sleep(4500); await askAgain(); } // erst wenn «Eingecheckt» weg ist, sonst liegt es über dem Knopf
   },
 });
 

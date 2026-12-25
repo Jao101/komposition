@@ -1,1 +1,1 @@
-Likes, Kommentare und Störungen als Mitteilung in der App
+Die App fragt jetzt selbst, ob du Mitteilungen willst
