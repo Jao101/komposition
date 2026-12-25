@@ -1860,6 +1860,12 @@ await test("Feed: Knopf «Aktualisieren» holt Neues, auch die Rangliste hat ihn
   await page.route("**/rest/v1/**", (x) => x.abort("internetdisconnected")); await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Kein Netz")); await ctx.close();
 });
 
+await test("Datenschutz und Einstellungen: Kontakt-Adresse öffnet eine E-Mail", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  for (const h of ["#/datenschutz", "#/einstellungen"]) { await page.goto(BASE + h); const a = page.locator("a[href^='mailto:']"); await a.waitFor(); eq([await a.count(), await a.getAttribute("href"), await a.getAttribute("target")], [1, "mailto:zug474@gmail.com", null], h); await a.scrollIntoViewIfNeeded(); await shot(page, "kontakt-" + h.slice(2)); }
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Konto: Abos, Preise und Merker auf allen Geräten; verschiedene Abos fragen einmal", async () => {
   const GA = { kl: "2", ga: true, ht: false, night: false, routes: [] }, HT = { kl: "1", ga: false, ht: true, night: false, routes: [] }, price = { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() }, ls = (page, k) => page.evaluate((x) => localStorage.getItem(x), k);
   const until = async (f) => { for (let i = 0; i < 80 && !(await f()); i++) await new Promise((ok) => setTimeout(ok, 100)); return f(); };

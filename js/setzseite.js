@@ -30,9 +30,11 @@ export function unsentText() {
 
 export const SHARE_MORE = "Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht, spätestens 20 Minuten nach dem letzten Punkt.";
 
+/** Kontakt, für alle sichtbar */
+const CONTACT = ["zug474@gmail.com", "mailto:zug474@gmail.com"];
 /** Lizenz und Quellen: Absätze aus Text und Links [Text, Adresse] */
 export const ABOUT = [
-  ["Komposition ist freie Software unter der Lizenz AGPL-3.0. ", ["Quellcode und Kontakt auf GitHub", "https://github.com/Jao101/komposition"], "."],
+  ["Komposition ist freie Software unter der Lizenz AGPL-3.0. ", ["Quellcode auf GitHub", "https://github.com/Jao101/komposition"], ". Kontakt: ", CONTACT, "."],
   ["Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Landesgrenze: swisstopo. Fahrplan Ausland: ", ["Transitous", "https://transitous.org"], " (", ["Datenquellen", "https://transitous.org/sources/"], "). Karte und Strecken: © ", ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
     "-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). Bahnhöfe und Kürzel: DiDok über data.sbb.ch. «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo."],
 ];
@@ -44,4 +46,4 @@ export const PRIVACY = [
   ["Wohin die App Anfragen schickt", ["Fahrplan: transport.opendata.ch, search.ch, opentransportdata.swiss und Transitous. Für «in der Nähe» geht dein Standort an diese Dienste, ohne deinen Namen.", "Karte und Strecken: OpenStreetMap und BRouter.", "App und Zusatzdaten: GitHub.", "Träwelling nur, wenn du dein Konto verbindest oder Fahrten von dort holst. Der Zugang wird in deinem Konto gespeichert, damit er auf allen Geräten gilt. Andere Mitglieder sehen ihn nicht. Wer die Datenbank verwaltet, hat technisch Zugriff. Mit «Trennen» wird er gelöscht.", "Diese Dienste sehen wie jede Website deine IP-Adresse. Werbung und Tracking gibt es nicht, und Daten werden nicht verkauft."]],
   ["Deine Rechte", ["Fahrten exportieren und dein Konto löschen kannst du selbst in den Einstellungen.", "Beim Löschen verschwinden dein Konto und alle deine Daten sofort aus der Datenbank. Was bei Träwelling steht, bleibt dort."]],
 ];
-export const PRIVACY_END = ["Fragen? ", ["Schreib auf GitHub", "https://github.com/Jao101/komposition/issues"], ". Dort ist alles öffentlich, bitte keine privaten Angaben. Stand: 25. Dezember 2026."];
+export const PRIVACY_END = ["Fragen zu deinen Daten? Schreib an ", CONTACT, ". Stand: 25. Dezember 2026."];
