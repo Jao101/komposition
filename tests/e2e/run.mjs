@@ -1862,7 +1862,7 @@ await test("Feed: Knopf «Aktualisieren» holt Neues, auch die Rangliste hat ihn
 
 await test("Datenschutz und Einstellungen: Kontakt-Adresse öffnet eine E-Mail", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
-  for (const h of ["#/datenschutz", "#/einstellungen"]) { await page.goto(BASE + h); const a = page.locator("a[href^='mailto:']"); await a.waitFor(); eq([await a.count(), await a.getAttribute("href"), await a.getAttribute("target")], [1, "mailto:zug474@gmail.com", null], h); await a.scrollIntoViewIfNeeded(); await shot(page, "kontakt-" + h.slice(2)); }
+  for (const h of ["#/datenschutz", "#/einstellungen"]) { await page.goto(BASE + h); const a = page.locator("a[href^='mailto:']"); await a.waitFor(); eq([await a.count(), await a.getAttribute("href"), await a.getAttribute("target")], [1, "mailto:zug474@gmail.com", null], h); await page.evaluate(() => document.querySelector("a[href^='mailto:']").scrollIntoView({ block: "center" })); await shot(page, "kontakt-" + h.slice(2)); }
   eq(log.errors, []); await ctx.close();
 });
 
