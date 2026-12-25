@@ -1811,6 +1811,16 @@ await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", a
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Android im Browser: App wird im Feed angekündigt, höchstens zweimal, nach dem Laden nie mehr; iPhone und PC sehen nichts", async () => {
+  const UA = "Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36", open = async (page) => { await page.goto(BASE + "?" + Math.random()); await page.waitForSelector(".trip"); }, none = async (page, w) => { await page.waitForTimeout(3200); eq(await page.locator(".sheet-bg").count(), 0, w); };
+  const start = async (ua) => { const x = await setup(browser, { touch: true }); if (ua) await x.page.addInitScript((u) => Object.defineProperty(navigator, "userAgent", { get: () => u }), ua); await open(x.page); return x; }, past = (page) => page.evaluate(() => { const [n] = JSON.parse(localStorage["komp-apk-frage"]); localStorage["komp-apk-frage"] = JSON.stringify([n, Date.now() - 4 * 864e5]); });
+  let x = await start(UA), p = x.page; await p.waitForSelector(".sheet >> text=Komposition gibt es jetzt als App"); await p.waitForTimeout(500); await shot(p, "app-ankuendigung"); await p.tap(".sheet [data-n]"); await p.waitForSelector(".sheet-bg", { state: "detached" });
+  await open(p); await none(p, "nicht gleich nochmals"); await past(p); await open(p); await p.waitForSelector(".sheet [data-apk]");
+  const [d] = await Promise.all([p.waitForEvent("download"), p.tap(".sheet [data-apk]")]); eq(d.suggestedFilename(), "Komposition.apk"); await p.waitForSelector(".sheet >> text=App wird geladen"); ok((await p.textContent(".sheet")).includes("Installieren")); await shot(p, "app-ankuendigung-laden"); await p.tap(".sheet [data-n]");
+  await past(p); await open(p); await none(p, "geladen: nie mehr"); eq(x.log.errors, []); await x.ctx.close();
+  x = await start(""); await none(x.page, "nicht Android"); await x.ctx.close();
+});
+
 await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-head");

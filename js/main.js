@@ -8,7 +8,7 @@ import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
 import { leave, alive, slidePip } from "./motion.js";
-import "./install.js";
+import { announceApp } from "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect, pullLink } from "./traewelling.js";
 import { sent, resend } from "./trwlsend.js";
@@ -208,7 +208,7 @@ root.addEventListener("click", (e) => {
 
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
-window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); offerAbos(); });
+window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); offerAbos(); offerApp(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
 new MutationObserver(() => { tips(root); tieLabels(root); }).observe(root, { childList: true, subtree: true });
@@ -356,13 +356,15 @@ async function show(session) {
 // Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
 let tourFor = "";
 const showTour = () => { if (tourFor !== S.me?.id || !S.name || !/^#?\/?$/.test(location.hash) || document.querySelector(".sheet-bg")) return; tourFor = ""; import("./tour.js").then((m) => m.openTour()).catch(() => {}); };
-const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } else if (!due) { pushReady = true; offerPush(); offerAbos(); } }).catch(() => {});
+const offerTour = (id) => import("./tour.js").then((m) => m.tourDue()).then((due) => { if (due && S.me?.id === id) { tourFor = id; showTour(); } else if (!due) { pushReady = true; offerPush(); offerAbos(); offerApp(); } }).catch(() => {});
 // iPhone: nach der Einführung einmal fragen, ob Mitteilungen eingeschaltet werden sollen (js/pushfrage.js)
 let pushReady = false;
 // Gerät und Konto haben verschiedene Abos: einmal fragen (js/konto.js), im Feed und nie über etwas anderem
 const offerAbos = () => { if (pushReady) setTimeout(() => { if (S.name && /^#?\/?$/.test(location.hash) && !document.querySelector(".sheet-bg,.to-bg")) import("./konto.js").then((m) => m.askAbos()).catch(() => {}); }, 1500); };
+// Android im Browser: die richtige App ankündigen (js/install.js), nach der Frage zu den Abos
+const offerApp = () => { if (pushReady) setTimeout(() => { if (S.name && /^#?\/?$/.test(location.hash)) announceApp(); }, 2500); };
 const offerPush = () => { if (pushReady && navigator.standalone === true) setTimeout(() => { if (S.name && /^#?\/?$/.test(location.hash)) import("./pushfrage.js").then((m) => m.askPush()).catch(() => {}); }, 900); };
-document.addEventListener("tourzu", () => { pushReady = true; offerPush(); offerAbos(); });
+document.addEventListener("tourzu", () => { pushReady = true; offerPush(); offerAbos(); offerApp(); });
 // Träwelling-Verbindung aus dem Konto holen bzw. dort speichern
 const linkUp = () => pullLink().then((neu) => { if (neu) { if (location.hash === "#/einstellungen") route(); else emit(); } }).catch(() => {});
 // Bei Träwelling noch nicht angekommene Check-ins nachholen
