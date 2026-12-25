@@ -15,7 +15,7 @@ android {
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
   buildFeatures { compose true }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
+  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; testLogging { exceptionFormat = "full" }; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
   sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern"); java.srcDirs += layout.buildDirectory.dir("dienst/java"); res.srcDirs += layout.buildDirectory.dir("dienst/res") } }
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
