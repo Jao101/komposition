@@ -1,3 +1,4 @@
+import { androidWeb, apkButton, APK_HELP } from "../install.js";
 import { PUSH_GROUPS, groupOn, setGroup } from "../lib/pushprefs.js";
 import { sb, dropSession } from "../api.js";
 import { S, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
@@ -78,6 +79,7 @@ export function settingsView() {
     <h2 class="sec">Über</h2>
     <div class="card" id="appver" hidden></div>
     <button class="card tap set-tour" data-tour><span class="grow"><b>Einführung ansehen</b><span class="mu" style="display:block">Was Komposition alles kann</span></span><span class="chev">›</span></button>
+    ${androidWeb() ? html`<div class="card"><b>Android-App</b><p class="mu" style="margin:4px 0 10px">${APK_HELP}</p>${apkButton()}</div>` : ""}
     <div class="card">${ABOUT.map((p, i) => html`<p class="mu" style="margin:${i ? "8px 0 0" : "0"}">${linked(p)}</p>`)}</div></div>`;
   return {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,

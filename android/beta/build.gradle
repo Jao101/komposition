@@ -8,8 +8,8 @@ android {
     applicationId "io.github.jao101.komposition"
     minSdk 26
     targetSdk 35
-    versionCode 10
-    versionName "3.0.2"
+    versionCode 11
+    versionName "3.0.3"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
@@ -47,6 +47,9 @@ dependencies {
   implementation "com.squareup.okhttp3:okhttp:4.12.0"
   implementation "androidx.core:core:1.17.0"
   implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.4"
+  // Web Push über die Google-Dienste ohne Firebase-Projekt (Apache-2.0)
+  implementation "org.unifiedpush.android:connector:3.3.6"
+  implementation "org.unifiedpush.android:embedded-fcm-distributor:3.1.0"
   testImplementation "io.github.dokar3:quickjs-kt-jvm:1.1.4"
   testImplementation "junit:junit:4.13.2"
   testImplementation "org.robolectric:robolectric:4.16"

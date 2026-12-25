@@ -13,6 +13,7 @@ import { mapPage, mapLines, mapPins, mapTrains, netPage, netLines, netPart, sxSe
 import { mePage, reviewPage, vehiclesPage, seriesPage, vehiclePage, editMePage, meActions } from "./ich.js";
 import { costPage, passTripsPage, manyPage, costActions } from "./kosten.js";
 import { settingsPage, privacyPage, tourPage, tourOpen, offerTour, linkUp, setActions } from "./setzen.js";
+import { notePage, noteActions, pushOff } from "./mitteilungen.js";
 import { movePage, pushPage, moveActions } from "./umzug.js";
 import { planPage, planActions } from "./reise.js";
 import { startLocShare } from "../../../js/locshare.js";
@@ -84,17 +85,17 @@ const api = {
     return {};
   },
   async retry() { const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); await show(data?.session || null); return {}; },
-  async logout() { await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Der Browser bleibt angemeldet
+  async logout() { await pushOff(); await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Der Browser bleibt angemeldet
   async refresh() { await load(); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
   async answer(a) { answer(a); return {}; },
-  ...feedActions, ...tripActions, ...checkinActions, ...liveActions, ...mapActions, ...meActions, ...costActions, ...setActions, ...moveActions, ...planActions,
+  ...feedActions, ...tripActions, ...checkinActions, ...liveActions, ...mapActions, ...meActions, ...costActions, ...setActions, ...moveActions, ...planActions, ...noteActions,
 };
 globalThis.__call = (id, name, args) => {
   Promise.resolve().then(() => api[name](JSON.parse(args || "{}"))).then((r) => __host.emit("reply", JSON.stringify({ id, r: r ?? {} })), (e) => { console.error(e); __host.emit("reply", JSON.stringify({ id, r: say(e), failed: true })); });
 };
 // ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
-const pages = { feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage, fahrtlive: livePage, jetzt: liveNow, oben: feedTop, ich: mePage, rueckblick: reviewPage, fahrzeuge: vehiclesPage, baureihe: seriesPage, fahrzeug: vehiclePage, profilform: editMePage, kosten: costPage, passfahrten: passTripsPage, vielbillette: manyPage, karte: mapPage, kartelinien: mapLines, kartepunkte: mapPins, zuege: mapTrains, netz: netPage, netzlinien: netLines, netzstueck: netPart, stoerungen: sxSeite, einstellungen: settingsPage, datenschutz: privacyPage, einfuehrung: tourPage, umzug: movePage, senden: pushPage, reise: planPage };
+const pages = { mitteilungen: notePage, feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage, fahrtlive: livePage, jetzt: liveNow, oben: feedTop, ich: mePage, rueckblick: reviewPage, fahrzeuge: vehiclesPage, baureihe: seriesPage, fahrzeug: vehiclePage, profilform: editMePage, kosten: costPage, passfahrten: passTripsPage, vielbillette: manyPage, karte: mapPage, kartelinien: mapLines, kartepunkte: mapPins, zuege: mapTrains, netz: netPage, netzlinien: netLines, netzstueck: netPart, stoerungen: sxSeite, einstellungen: settingsPage, datenschutz: privacyPage, einfuehrung: tourPage, umzug: movePage, senden: pushPage, reise: planPage };
 globalThis.__view = (name, args) => {
   if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? { ...shell(), tour: tourOpen() } : {}) });
   if (name === "avatars") return JSON.stringify(avatars());

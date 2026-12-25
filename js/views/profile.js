@@ -6,7 +6,7 @@ import { avatar, bars, emptyBox, icon, ic } from "../ui.js";
 import { editProfile, inviteFriend } from "../profiles.js";
 import { following, toggleFollow } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
-import { installCard, promptInstall } from "../install.js";
+import { installCard, promptInstall, hideApk } from "../install.js";
 import { albumOf } from "../lib/album.js";
 import { lastStand, standOf } from "../netz.js";
 import { settled } from "../motion.js";
@@ -120,6 +120,7 @@ export function profileView(uid, isMe) {
         if (e.target.closest("[data-editprofile]")) return editProfile();
         if (e.target.closest("[data-invitef]")) return inviteFriend();
         if (e.target.closest("[data-install]")) return promptInstall();
+        if (e.target.closest("[data-apkoff]")) return hideApk();
         if (e.target.closest("[data-shareprofile]")) {
           const T = visibleTo(uid), st = summarize(T, ""), who = isMe ? S.name : T[0]?.rider || "Profil";
           return navigator.share({ title: `${who} auf Komposition`, text: shareText(who, st), url: location.origin + location.pathname + "#/profil/" + uid }).catch(() => {});

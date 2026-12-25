@@ -25,6 +25,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   val prices = JSONArray(); val passes = JSONArray(); private val changed = HashSet<Int>(); private var tickNr = 0
   fun find(id: Int) = (0 until trips.length()).map { trips.getJSONObject(it) }.firstOrNull { it.getInt("id") == id }
   private fun JSONArray.drop(test: (JSONObject) -> Boolean) { for (i in length() - 1 downTo 0) if (test(getJSONObject(i))) remove(i) }
+  val geraete = JSONArray(); val VAPID = "B" + "A".repeat(86)
   private fun touch(t: JSONObject) { changed += t.getInt("id"); t.put("updated_at", Instant.ofEpochMilli(now + 1000L * ++tickNr).toString()) }
   /** Erfundene Kartenkachel */
   val kachel: ByteArray by lazy { val b = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawColor(0xFFF2EFE9.toInt()); val p = android.graphics.Paint(); p.color = 0xFFAAD3DF.toInt(); c.drawRect(0f, 150f, 256f, 200f, p); p.color = 0xFFCDEBB0.toInt(); c.drawRect(30f, 20f, 120f, 100f, p); p.color = 0xFFBBBBBB.toInt(); c.drawLine(0f, 0f, 256f, 0f, p); c.drawLine(0f, 0f, 0f, 256f, p); java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }
@@ -168,6 +169,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (p == "/functions/v1/timetable" && r.url.queryParameter("stop") != null) return json(if (r.url.queryParameter("stop") == "8503110") fahrplan else if (r.url.queryParameter("stop") == "8503000") hb else """{"stationboard":[]}""")
     if (r.url.host == "api.transitous.org" && p.endsWith("/map/trips")) return json(unterwegs())
     if (r.url.host == "api.transitous.org" && p.endsWith("/v5/trip")) return json(ganzeFahrt())
+    if (p == "/functions/v1/push") return json("""{"key":"$VAPID"}""")
     if (p == "/functions/v1/formation") return json(formation)
     if (p.endsWith("/trains-data/trains.json")) return zuege?.let { json(it) } ?: json("", 404)
     if (p.endsWith("/sx-data/sx-planned.json")) return json(geplant)
@@ -182,6 +184,8 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       p == "/rest/v1/members" -> json(if (!member) null else if (r.header("accept").orEmpty().contains("vnd.pgrst.object")) """{"display_name":"Dilan"}""" else """[{"display_name":"Dilan"}]""")
       p == "/rest/v1/rpc/redeem_invite" -> { member = true; json("null") }
       p == "/rest/v1/trips" && m == "POST" && body.trim().startsWith("[") && JSONArray(body).length() != 1 -> { val a = JSONArray(body); for (i in 0 until a.length()) { val o = a.getJSONObject(i); o.put("id", nextId++).put("user_id", ME).put("points", 1).put("created_at", iso(0)).put("delay_min", o.optInt("delay_min")); listOf("vehicle_numbers" to JSONArray(), "details" to JSONObject(), "note" to "", "vehicle_type" to "").forEach { (k, x) -> if (!o.has(k)) o.put(k, x) }; trips.put(o); touch(o) }; json("", 201) }
+      p == "/rest/v1/push_subscriptions" -> { if (m == "POST") { val o = JSONObject(body); geraete.drop { it.getString("endpoint") == o.getString("endpoint") }; geraete.put(o); json("", 201) } else if (m == "DELETE") { geraete.drop { it.getString("endpoint") == eq("endpoint") }; json("", 204) }
+        else if (m == "PATCH") json(JSONArray().also { l -> for (i in 0 until geraete.length()) geraete.getJSONObject(i).let { if (it.getString("endpoint") == eq("endpoint")) { it.put("prefs", JSONObject(body).get("prefs")); l.put(it) } } }) else json(geraete) }
       p == "/rest/v1/tour_seen" -> if (m == "POST") { tourSeen = true; json("", 201) } else json(if (tourSeen) """[{"user_id":"$ME"}]""" else "[]")
       p == "/rest/v1/trwl_link" -> { if (m == "POST") { link = JSONObject(body); json("", 201) } else if (m == "DELETE") { link = null; json("", 204) } else if (m == "PATCH") json("", 204) else json(JSONArray().also { a -> link?.let { a.put(it) } }) }
       p == "/rest/v1/rpc/delete_my_account" -> json("null")

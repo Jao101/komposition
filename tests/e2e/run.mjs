@@ -1792,6 +1792,21 @@ await test("Android-Zurück: schliesst zuerst Fenster und Check-in-Schritte", as
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, sw: true });
+  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile" }));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".install [data-apk]"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForSelector(".install [data-apk]");
+  ok(await page.evaluate(() => !!navigator.serviceWorker.controller), "Service Worker läuft nicht");
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click(".install [data-apk]")]);
+  eq(d.suggestedFilename(), "Komposition.apk"); eq(fs.statSync(await d.path()).size, fs.statSync(path.join(ROOT, "app/komposition.apk")).size);
+  const [d2] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => { location.href = "app/komposition.apk"; })]); // Link ohne download
+  eq(fs.statSync(await d2.path()).size, fs.statSync(path.join(ROOT, "app/komposition.apk")).size);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "apk.png") });
+  await page.click("[data-apkoff]"); await page.waitForFunction(() => !document.querySelector(".install"));
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-apk]");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-head");

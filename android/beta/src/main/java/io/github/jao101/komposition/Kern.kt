@@ -65,6 +65,9 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   /** Anmeldung bei Träwelling öffnen: Adresse der Seite, Antwort mit call("trwlBack", { url }) */
   val logins = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
+  /** Mitteilungen: «ein:<Schlüssel>» = bei Google anmelden, «aus» = abmelden (Push.kt) */
+  val push = MutableSharedFlow<String>(replay = 4)
+
   /** Bildschirm anlassen (Live-Seite) */
   val wach = MutableStateFlow(false)
   /** Letzter Stand der Seiten (Name + Angaben → JSON), damit sie beim Öffnen sofort da sind */
@@ -131,6 +134,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       "toast" -> JSONObject(data).let { toasts.tryEmit(Toast(it.getString("text"), it.getString("label"), it.getInt("id"))) }
       "go" -> gos.tryEmit(data)
       "login" -> logins.tryEmit(data)
+      "push" -> push.tryEmit(data)
       "awake" -> wach.value = data == "1"
       "trips" -> fahrten.value = data
       "vibrate" -> vibrate(JSONArray(data))

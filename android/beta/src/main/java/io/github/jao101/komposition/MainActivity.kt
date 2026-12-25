@@ -26,7 +26,8 @@ class KompositionApp : Application() {
   val http by lazy { Kern.client() }
   val ort by lazy { Standort(this) }
   /** Eigene Fahrten gehen an die Live-Mitteilung */
-  val kern by lazy { Kern(this, http, ort) { Uebernahme.wennNoetig(this) }.also { k -> MainScope().launch { k.fahrten.collect { if (it.isNotEmpty()) LiveService.save(this@KompositionApp, it) } } } }
+  val kern by lazy { Kern(this, http, ort) { Uebernahme.wennNoetig(this) }.also { k -> MainScope().launch { k.fahrten.collect { if (it.isNotEmpty()) LiveService.save(this@KompositionApp, it) } }; Push.start(this, k, MainScope()) } }
+  override fun onCreate() { super.onCreate(); Absturz.merken(this) }
   val neu by lazy { Neu(this, http) }
   val bilder by lazy { Bilder(http) }
   val kacheln by lazy { Kacheln(http, java.io.File(cacheDir, "karte")) }
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
       if (l.length > 2 && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(NOTIFY) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notify", false)) { prefs.edit().putBoolean("notify", true).apply(); fragen(NOTIFY) } } } }
     setContent { Rahmen { CompositionLocalProvider(LocalNeu provides app.neu) { App(app.kern, app.bilder, app.kacheln, ziel = ziel) } } }
     lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(1500); app.neu.pruefen { app.kern.toasts.tryEmit(it) } } }
+    lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(3000); if (androidx.core.app.NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) app.kern.send("pushCheck") } }
   }
   override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); oeffnen(intent) }
   override fun onStart() { super.onStart(); app.kern.place(app.ort.allowed); app.kern.hidden(false); LiveService.kick(this) }
