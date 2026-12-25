@@ -1,4 +1,4 @@
-// Karte «Züge» ohne Oberfläche: Auswahl, Farben, Texte und Laden. Gemeinsam für die Website (js/trainlayer.js) und die native App (android/beta/kern/karte.js).
+// Karte «Züge» ohne Oberfläche: Auswahl, Farben, Texte und Laden. Gemeinsam für die Website (js/trainlayer.js) und die native App (android/app/kern/karte.js).
 import { hm } from "./lib/format.js";
 import { lateLevel, lateText, summary } from "./lib/trains.js";
 import { loadTrains, loadDelays } from "./trains.js";

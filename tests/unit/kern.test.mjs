@@ -1,4 +1,4 @@
-// Native App (android/beta): Die kleine Umgebung für QuickJS muss Zeiten, Zahlen und Adressen gleich schreiben wie der Browser.
+// Native App (android/app): Die kleine Umgebung für QuickJS muss Zeiten, Zahlen und Adressen gleich schreiben wie der Browser.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ const L = new Map();
 const host = { log() {}, timer() {}, clear() {}, zone, random: (n) => "ab".repeat(n), lget: (k) => L.get(k) ?? null, lset: (k, v) => L.set(k, v), ldel: (k) => L.delete(k), lkeys: () => JSON.stringify([...L.keys()]) };
 const ctx = vm.createContext({ __host: host });
 // wie QuickJS: ohne Intl und Browser-Klassen
-vm.runInContext("delete globalThis.Intl;" + fs.readFileSync("android/beta/kern/umgebung.js", "utf8"), ctx);
+vm.runInContext("delete globalThis.Intl;" + fs.readFileSync("android/app/kern/umgebung.js", "utf8"), ctx);
 const run = (c) => vm.runInContext(c, ctx);
 
 const DATES = ["2026-01-05T06:07:08Z", "2026-03-29T00:59:59Z", "2026-03-29T01:00:00Z", "2026-07-31T22:30:00Z", "2026-10-25T00:30:00Z", "2026-12-24T23:05:00Z", "2027-09-09T12:00:00Z"], TZ = ["Europe/Zurich", "Europe/London", "America/New_York", "UTC"];

@@ -56,22 +56,8 @@ public class LiveServiceTest {
     assertTrue(shadowOf(c.get()).isStoppedBySelf()); c.destroy();
   }
 
-  @Test public void schnellzugriff() {
-    Intent live = new Intent().putExtra("hash", "#/live"); long now = System.currentTimeMillis();
-    LiveService.prefs(app).edit().putString("list", "[]").apply(); assertEquals("#/", MainActivity.hash(app, live));
-    LiveService.prefs(app).edit().putString("list", trip(7, now, now + 10 * Ride.MIN)).apply(); assertEquals("#/live/7", MainActivity.hash(app, live));
-    assertEquals("#/checkin", MainActivity.hash(app, new Intent().putExtra("hash", "#/checkin"))); assertEquals("", MainActivity.hash(app, new Intent())); assertEquals("", MainActivity.hash(app, new Intent().putExtra("hash", "javascript:1")));
-  }
-
-  @Test public void startbild() {
-    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get(); assertNotNull(a.cover);
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7)); assertNull("geht auch ohne Antwort der Seite weg", a.cover);
-  }
-
   @Test public void updateNurEchteDatei() throws Exception {
     java.io.File f = new java.io.File(app.getCacheDir(), "x.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("keine App".getBytes()); }
     assertFalse(Updater.valid(app, f)); assertFalse(Updater.valid(app, new java.io.File("fehlt")));
   }
-
-  @Test public void fenster() { assertNotNull(Robolectric.buildActivity(MainActivity.class).setup().get()); }
 }

@@ -69,8 +69,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Tests, tasks: ':beta:testDebugUnitTest :app:testReleaseUnitTest' }
-          - { name: Bau, tasks: ':beta:assembleRelease', stand: true }
+          - { name: Tests, tasks: ':app:testDebugUnitTest' }
+          - { name: Bau, tasks: ':app:assembleRelease', stand: true }
     steps:
       - uses: actions/checkout@v4
         with:

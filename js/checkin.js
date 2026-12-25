@@ -1,5 +1,5 @@
 // Einchecken: Ablauf und Daten ohne Oberfläche (Bahnhof, Abfahrtstafel, Ausstieg, Fahrzeug, Fahrt erkennen, Speichern).
-// Die Website (views/checkin.js) und die native App (android/beta) nutzen beide diese Datei und hängen sich mit attach() ein.
+// Die Website (views/checkin.js) und die native App (android/app) nutzen beide diese Datei und hängen sich mit attach() ein.
 import { sb, searchStations, nearbyStations, stationboard, stopsOf, formation, tripTr, extendAbroad, realTargets, ridesNear, trTrip, harvestRoute } from "./api.js";
 import { isTr, cutLine } from "./lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "./lib/detect.js";

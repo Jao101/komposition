@@ -156,7 +156,7 @@ class AppTest {
     val i = android.content.Intent().putExtra("hash", "#/live/9/conn"); assertEquals("#/live/9/conn", MainActivity.seite(i)); assertEquals(null, MainActivity.seite(android.content.Intent().putExtra("hash", "https://x")))
     val ziel = androidx.compose.runtime.mutableStateOf<String?>(null); c.setContent { Rahmen { App(kern, null, null, ziel = ziel) } }; see("Deine Fahrt läuft"); c.runOnUiThread { ziel.value = "#/live/9/conn" }; see("Dein Anschluss"); c.runOnUiThread { ziel.value = "#/live/9/stops" }; see("ungefähr hier")
     c.runOnUiThread { c.activity.onBackPressedDispatcher.onBackPressed() }; see("Deine Fahrt läuft") }
-  /** Fahrten für die Live-Mitteilung: mit Schlüssel vom Server, und die Mitteilung selbst (Code aus :app) */
+  /** Fahrten für die Live-Mitteilung: mit Schlüssel vom Server, und die Mitteilung selbst */
   @Test fun mitteilung() { live(); c.waitUntil(8_000) { kern.fahrten.value.contains("\"k\":\"k9\"") }; val l = Ride.list(kern.fahrten.value); assertEquals(listOf(9L, 10L), l.map { it.id }); assertEquals("Zürich HB", l[0].to)
     c.runOnUiThread { LiveService.save(ctx, kern.fahrten.value) }; val app = org.robolectric.Shadows.shadowOf(ctx as android.app.Application); val i = app.nextStartedService; assertEquals(LiveService::class.java.name, i.component!!.className)
     val dienst = org.robolectric.Robolectric.buildService(LiveService::class.java, i).create().startCommand(0, 1); val n = org.robolectric.Shadows.shadowOf(dienst.get()).lastForegroundNotification; assertTrue(n.extras.getCharSequence("android.title").toString().contains("bis Zürich HB"))

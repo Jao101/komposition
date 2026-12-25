@@ -1,4 +1,4 @@
-// Jahresrückblick ohne Oberfläche: Texte der Karten und Zeilen des Bildes. Gemeinsam für die Website (js/views/review.js) und die native App (android/beta/kern/ich.js).
+// Jahresrückblick ohne Oberfläche: Texte der Karten und Zeilen des Bildes. Gemeinsam für die Website (js/views/review.js) und die native App (android/app/kern/ich.js).
 import { S, visibleTo } from "./store.js";
 import { num, dateDe } from "./lib/format.js";
 import { yearReview, clock } from "./lib/review.js";

@@ -1,5 +1,5 @@
 // Live-Seite einer laufenden Fahrt ohne Oberfläche: Zustand, Laden im Hintergrund und alles, was man zum Zeichnen braucht.
-// Gemeinsam für die Website (js/views/live.js) und die native App (android/beta/kern/live.js).
+// Gemeinsam für die Website (js/views/live.js) und die native App (android/app/kern/live.js).
 import { S, tripById } from "./store.js";
 import { count } from "./lib/util.js";
 import { hm, arrTz, localInput, lineNo } from "./lib/format.js";

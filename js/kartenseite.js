@@ -1,5 +1,5 @@
 // Karte «Meine, Alle, Unterwegs» ohne Oberfläche: Auswahl, Texte, Punkte der laufenden Fahrten und geteilte Standorte.
-// Gemeinsam für die Website (js/views/map.js) und die native App (android/beta/kern/karte.js).
+// Gemeinsam für die Website (js/views/map.js) und die native App (android/app/kern/karte.js).
 import { S, mine } from "./store.js";
 import { hm, arrTz, num, lineLabel } from "./lib/format.js";
 import { infoOf } from "./lib/modes.js";
