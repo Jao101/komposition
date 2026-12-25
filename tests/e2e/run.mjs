@@ -1102,6 +1102,18 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
 });
 
+await test("Reise planen ist gut sichtbar: Zeile im Feed, Umschalter beim Einchecken; am PC links im Menü", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true });
+  await page.goto(BASE); await page.waitForSelector(".f-top .f-row[href='#/reise']"); await shot(page, "56-reise-feed"); await page.click(".f-top .f-row[href='#/reise']");
+  await page.waitForSelector("#pfrom"); eq(await page.textContent(".m-seg .on"), "Reise planen"); await shot(page, "56-reise-umschalter");
+  await page.click("[data-pltab='checkin']"); await page.waitForSelector(".steps,.ck-find"); ok(page.url().endsWith("#/checkin")); eq(await page.textContent(".m-seg .on"), "Einchecken"); await shot(page, "56-einchecken-umschalter");
+  await page.click("[data-pltab='reise']"); await page.waitForSelector("#pfrom");
+  eq(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); eq(log.errors, []); await ctx.close();
+  const pc = await setup(browser); await pc.page.setViewportSize({ width: 1280, height: 800 }); await pc.page.goto(BASE); await pc.page.waitForSelector("nav.tabs a[href='#/reise']");
+  eq(await pc.page.locator(".f-top a[href='#/reise']").isVisible(), false); ok(await pc.page.locator("nav.tabs a[href='#/reise']").isVisible());
+  await pc.page.goto(BASE + "#/checkin"); await pc.page.waitForSelector(".steps,.ck-find"); eq(await pc.page.locator("[data-pltab='reise']").isVisible(), false); eq(pc.log.errors, []); await pc.ctx.close();
+});
+
 await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp einchecken, nächster Zug auf der Live-Seite", async () => {
   const { ctx, page, log } = await setup(browser);
   log.plans = [];
@@ -3238,7 +3250,7 @@ await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft lösc
 await test("Feed: Hinweise nur schmale Zeilen, erste Fahrt weit oben", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForSelector(".sxblock .f-row"); await tick(400);
   const r = await page.evaluate(() => ({ top: document.querySelector(".trip").getBoundingClientRect().top, rows: [...document.querySelectorAll(".f-top .f-row")].map((e) => e.offsetHeight) }));
-  ok(r.rows.length && r.rows.every((h) => h <= 48), "Zeilen: " + r.rows); ok(r.top < 265, "erste Fahrt erst bei " + r.top); await shot(page, "80-feed-schlank");
+  ok(r.rows.length && r.rows.every((h) => h <= 48), "Zeilen: " + r.rows); ok(r.top < 285, "erste Fahrt erst bei " + r.top); await shot(page, "80-feed-schlank");
   await page.click("[data-scope=meine]"); eq(await page.getAttribute("[data-scope=meine]", "aria-pressed"), "true"); eq(log.errors, []); await ctx.close();
 });
 
@@ -3259,7 +3271,7 @@ await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt
 await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wischen sichtbar", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector(".bd [data-j]"); await tick(400); await shot(page, "82-tafel-schlank");
   const r = await page.evaluate(() => ({ top: Math.round(document.querySelector(".bd").getBoundingClientRect().top), more: [...document.querySelectorAll(".ck-more>*")].map((e) => { const q = e.getBoundingClientRect(); return [Math.round(q.top), q.right <= innerWidth, q.height >= 44]; }) }));
-  eq(r.more.length, 4); eq(new Set(r.more.map((m) => m[0])).size, 1, "eine Zeile"); ok(r.more.every((m) => m[1] && m[2]), JSON.stringify(r.more)); ok(r.top <= 200, "Tafel erst bei " + r.top);
+  eq(r.more.length, 3); eq(new Set(r.more.map((m) => m[0])).size, 1, "eine Zeile"); ok(r.more.every((m) => m[1] && m[2]), JSON.stringify(r.more)); ok(r.top <= 265, "Tafel erst bei " + r.top);
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); eq(log.errors, []); await ctx.close();
 });
 

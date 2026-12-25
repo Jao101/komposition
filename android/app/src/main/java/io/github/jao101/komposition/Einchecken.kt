@@ -124,11 +124,15 @@ fun EincheckenSeite(st: String, tafel: Boolean, sh: JSONObject, band: Boolean) {
 @Composable private fun Ausfall() = Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFA92638)).padding(14.dp, 10.dp)) { T("Dieser Zug fällt aus.", size = 14, weight = 700, color = Color.White) }
 @Composable private fun Leer(t: String) = T(t, Modifier.fillMaxWidth().padding(14.dp, 28.dp), color = F.mu, align = TextAlign.Center)
 
+/** Umschalter oben beim Einchecken und bei den Reisen */
+@Composable fun ReiseWahl(on: String) { val weg = LocalWeg.current; Auswahl(listOf("ck" to "Einchecken", "re" to "Reise planen"), on) { weg.statt(if (it == "re") "#/reise" else "#/checkin") }; Luft(12) }
+
 // ---------- Start ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
-  val kern = LocalKern.current; val weg = LocalWeg.current; var q by rememberSaveable { mutableStateOf("") }; val fr = remember { FocusRequester() }; LaunchedEffect(find) { if (find) { fr.requestFocus(); found() } }
+  val kern = LocalKern.current; var q by rememberSaveable { mutableStateOf("") }; val fr = remember { FocusRequester() }; LaunchedEffect(find) { if (find) { fr.requestFocus(); found() } }
+  ReiseWahl("ck")
   v.optJSONObject("err")?.let { Fehler(it); Luft(12) }
   v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.ck("plan", p.getInt("id"), p.getInt("i")) }; Luft(12) }
   v.optJSONObject("transfer")?.let { Umsteigen(it); Luft(12) }
@@ -138,7 +142,6 @@ private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
     Box(Modifier.padding(top = 8.dp).heightIn(min = 44.dp).tap { kern.ck("find") }, Alignment.CenterStart) { T("Schon unterwegs? Fahrt erkennen", size = 14, weight = 600, color = F.link) }
     val recent = v.getJSONArray("recent").strs(); if (recent.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { recent.forEach { n -> Box(Modifier.widthIn(max = 182.dp)) { Chip(n) { kern.send("ckPick", JSONObject().put("st", n)) } } } } }
   val routes = v.getJSONArray("routes").list(); if (routes.isNotEmpty()) { Abschnittstitel("Meine Strecken"); Liste(routes.map { r -> { Row(Modifier.fillMaxWidth().tap { kern.send("ckPick", JSONObject().put("st", r.getString("a")).put("hint", r.getString("b"))) }.padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(r.getString("a")) }; append(" → " + r.getString("b")) }, Modifier.weight(1f), lines = 1); Weiter() } } }) }
-  Luft(12); Karte(onClick = { weg.go("#/reise") }) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Reise planen", weight = 700); Mu("Verbindung suchen und speichern, später mit einem Tipp einchecken") }; Weiter() } }
   Luft(12); Karte { var open by rememberSaveable { mutableStateOf(v.getBoolean("late")) }; LaunchedEffect(v.getBoolean("late")) { if (v.getBoolean("late")) open = true }; var d by rememberSaveable { mutableStateOf(v.getString("date")) }; var t by rememberSaveable { mutableStateOf(v.getString("time")) }; var to by rememberSaveable { mutableStateOf(v.getString("to")) }; val at = { kern.ck("lateAt", null, d, t) }
     Klappe("Andere Fahrt erfassen", open) { open = !open }
     if (open) { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append("Nachtragen:") }; append(" Datum, Zeit und Ziel wählen, dann oben den Bahnhof. Züge, die im Ziel halten, stehen zuoberst. Nachträglich gibt es nur 1 Punkt.") }, Modifier.padding(top = 8.dp), 13, color = F.mu)
@@ -152,7 +155,7 @@ private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
 @Composable
 private fun Tafel(v: JSONObject, search: () -> Unit) {
   val kern = LocalKern.current; val weg = LocalWeg.current; val has = v.getBoolean("has"); val change = { search(); kern.ck("search") }
-  Schritte(v.getInt("at"))
+  ReiseWahl("ck"); Schritte(v.getInt("at"))
   v.optJSONObject("ride")?.let { r -> Rahmenkarte { val b = r.optJSONObject("badge")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { if (r.optBoolean("spin")) Kreisel(); if (b != null) Linie(b); Column(Modifier.weight(1f)) { T(r.getString("t"), weight = 700); r.optString("sub").let { if (it.isNotEmpty()) Mu(it) } }; Leise("x", "Schliessen") { kern.ck("noRide") } }
     r.optJSONArray("cands").list().forEachIndexed { i, c -> if (i > 0) Strich() else Luft(6); Row(Modifier.fillMaxWidth().tap { kern.ck("ride", i) }.padding(vertical = 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Linie(c.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(c.getString("t"), weight = 700, lines = 1); Mu(c.getString("sub")) }; Weiter() } }
@@ -164,7 +167,7 @@ private fun Tafel(v: JSONObject, search: () -> Unit) {
   Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { val t = v.getString("title"); Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { if (t.isEmpty()) Kreisel(); T(t.ifEmpty { "Suche Bahnhof in der Nähe …" }, Modifier.semantics { heading() }, 22, 700, lh = 1.2, lines = 1) }
     Row(Modifier.heightIn(min = 44.dp).clip(Pill).background(F.soft).tap(onClick = change).semantics(true) { contentDescription = "Anderer Bahnhof" }.padding(14.dp, 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Symbol("search", 15.dp); T("Ändern", size = 14, weight = 500, lines = 1) } }
   if (has) Reihe(16.dp) { val open = v.getBoolean("whenOpen"); @Composable fun l(t: String, on: Boolean = false, f: () -> Unit) = Box(Modifier.height(44.dp).tap(onClick = f), Alignment.Center) { T(t, size = 13.5, weight = if (on) 600 else 400, color = if (on) F.link else F.mu, lines = 1) }
-    l(v.getString("when") + if (open) " ▲" else " ▼", true) { kern.ck("when") }; if (v.getBoolean("rideFind")) l("Fahrt erkennen") { kern.ck("find") }; if (!v.getBoolean("locating")) { l("Nachtragen") { search(); kern.ck("late") }; l("Reise planen") { weg.go("#/reise") } } }
+    l(v.getString("when") + if (open) " ▲" else " ▼", true) { kern.ck("when") }; if (v.getBoolean("rideFind")) l("Fahrt erkennen") { kern.ck("find") }; if (!v.getBoolean("locating")) { l("Nachtragen") { search(); kern.ck("late") } } }
   if (has && v.getBoolean("whenOpen")) { Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Chip("−30 Min.") { kern.ck("shift", -30) }; Chip("Jetzt", !v.getBoolean("whenSet")) { kern.ck("now") }; Chip("+30 Min.") { kern.ck("shift", 30) } }
     val d = v.getString("date"); val t = v.getString("time"); Zwei({ Datum("Datum", d) { kern.ck("at", null, it, t) } }, { Zeit("Zeit", t) { kern.ck("at", null, d, it) } }); Luft(8) }
   v.getJSONArray("near").list().let { l -> if (l.isNotEmpty()) Reihe(18.dp, Modifier.padding(bottom = 8.dp)) { l.forEach { n -> Reiter(n.getString("t"), n.getBoolean("on"), n.getString("d")) { kern.ck("near", n.getInt("k")) } } } }

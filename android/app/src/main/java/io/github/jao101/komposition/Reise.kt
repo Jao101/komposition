@@ -24,7 +24,7 @@ import org.json.JSONObject
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReiseSeite(sh: JSONObject, band: Boolean) { val kern = LocalKern.current; val co = rememberCoroutineScope(); val focus = LocalFocusManager.current; val v = ansicht("reise", tick = 60_000)
-  Seite("Reisen", sh, band, back = true) { if (v == null) { Platzhalter(); return@Seite }
+  Seite("Reisen", sh, band, back = true) { ReiseWahl("re"); if (v == null) { Platzhalter(); return@Seite }
     var von by rememberSaveable { mutableStateOf(v.getString("from")) }; var nach by rememberSaveable { mutableStateOf(v.getString("to")) }; var tag by rememberSaveable { mutableStateOf(v.getString("date")) }; var zeit by rememberSaveable { mutableStateOf(v.getString("time")) }; var an by rememberSaveable { mutableStateOf(v.getBoolean("arr")) }; val busy = v.getBoolean("busy")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       if (!v.getBoolean("ok")) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(F.warn.copy(.14f)).padding(16.dp, 11.dp)) { T("Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.", size = 14) }
