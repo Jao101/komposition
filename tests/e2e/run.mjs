@@ -1975,7 +1975,7 @@ await test("Mitteilungen: Schalter speichert; ohne Netz springt er zurück", asy
   const { ctx, page, log } = await setup(browser); log.pushRow = { prefs: { social: false } };
   await page.addInitScript(() => { const sub = { endpoint: "https://push.test/1" }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); });
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 4);
-  const sx = page.locator("[data-pp=stoerung]"), toast = (t) => page.waitForFunction((x) => document.body.innerText.includes(x), t);
+  const sx = page.locator("[data-pp=stoerung]"), toast = (t) => page.waitForFunction((x) => { const e = document.getElementById("toast"); return !e.hidden && e.textContent.includes(x); }, t);
   await sx.click(); await toast("Gespeichert"); eq(await sx.isChecked(), false); eq(log.pushRow, { prefs: { social: false, sx: false } });
   log.pushFail = true; await sx.click(); await toast("Nicht gespeichert"); eq(await sx.isChecked(), false, "springt zurück"); ok(await sx.isEnabled()); eq(log.pushRow.prefs.sx, false);
   log.pushFail = false; await sx.click(); await page.waitForFunction(() => document.querySelector("[data-pp=stoerung]").checked && !document.querySelector("[data-pp=stoerung]").disabled); eq(log.pushRow, { prefs: { social: false, sx: true } }); await ctx.close();
