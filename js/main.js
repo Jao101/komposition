@@ -8,7 +8,7 @@ import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
 import { leave, alive, slidePip } from "./motion.js";
-import { announceApp } from "./install.js";
+import { announceApp, offerOpen } from "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect, pullLink } from "./traewelling.js";
 import { sent, resend } from "./trwlsend.js";
@@ -22,6 +22,8 @@ finishConnect().then((r) => { if (r) { toast(r.ok ? `Mit Träwelling verbunden${
 let invite = new URLSearchParams(location.search).get("einladung");
 try { if (invite) localStorage.setItem("einladung", invite); else invite = localStorage.getItem("einladung"); } catch { /* privat */ }
 export const forgetInvite = () => { invite = null; try { localStorage.removeItem("einladung"); } catch { /* */ } history.replaceState(null, "", location.pathname + location.hash); };
+
+offerOpen();
 
 // ---- Routen ----
 const ROUTES = [

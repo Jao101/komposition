@@ -2,7 +2,7 @@
 // Wir merken uns das Ereignis und zeigen im Profil einen eigenen Knopf. Auf dem iPhone gibt es das nicht (dort: Teilen → Zum Home-Bildschirm).
 import { html } from "./lib/util.js";
 import { emit } from "./store.js";
-import { sheet } from "./ui.js";
+import { sheet, icon } from "./ui.js";
 
 let deferred = null;
 const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -47,3 +47,24 @@ export function announceApp(now = Date.now()) {
 }
 
 export const installCard = () => androidWeb() ? apkCard() : canInstall() ? html`<div class="card install"><div class="row"><div class="grow"><b>Komposition als App installieren</b><div class="mu">Eigenes Symbol auf dem Startbildschirm, startet schneller, ohne Browserleiste.</div></div></div><button class="btn" data-install style="margin-top:10px">Installieren</button></div>` : "";
+
+// Geteilter Link im Android-Browser geöffnet: oben «In der App öffnen». Der Link geht direkt an unsere App (Paketname), sie versteht dieselben Adressen (MainActivity.oeffnen).
+// Fehlt die App, kommt der Browser mit ?ohneapp hierher zurück und bietet sie zum Laden an.
+const BAR = "komp-app-leiste", SHARED = /^#\/(fahrt|profil|netz|live|fahrzeug|album)\//;
+/** Adresse, die Android an die App gibt. l = location */
+export function appLink(l) {
+  const code = new URLSearchParams(l.search).get("einladung"), q = code ? "?einladung=" + encodeURIComponent(code) : "";
+  const back = `${l.origin}${l.pathname}?ohneapp=1${code ? "&einladung=" + encodeURIComponent(code) : ""}${l.hash}`;
+  return `intent://jao101.github.io/komposition/${q}#Intent;scheme=https;package=io.github.jao101.komposition;${l.hash.startsWith("#/") ? `S.hash=${encodeURIComponent(l.hash)};` : ""}S.browser_fallback_url=${encodeURIComponent(back)};end`;
+}
+export function offerOpen(now = Date.now()) {
+  const q = new URLSearchParams(location.search), shared = SHARED.test(location.hash) || q.has("einladung");
+  if (!androidWeb() || !shared) return;
+  const none = q.has("ohneapp");
+  if (none) { q.delete("ohneapp"); history.replaceState(null, "", location.pathname + (q.size ? "?" + q : "") + location.hash); }
+  try { if (!none && now - (+localStorage.getItem(BAR) || 0) < 30 * 864e5) return; } catch { /* egal */ }
+  const el = document.createElement("div"); el.className = "appbar"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Android-App");
+  el.innerHTML = String(html`<span class="grow">${none ? "Die App ist auf diesem Handy noch nicht installiert." : "Diesen Link gibt es auch in der App."}</span>${none ? apkButton() : html`<a class="btn" href="${appLink(location)}" data-inapp>In der App öffnen</a>`}<button class="x" aria-label="Schliessen">${icon.x}</button>`);
+  el.querySelector(".x").onclick = () => { try { localStorage.setItem(BAR, String(now)); } catch { /* egal */ } el.remove(); };
+  document.body.prepend(el);
+}
