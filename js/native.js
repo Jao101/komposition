@@ -27,7 +27,7 @@ function fill() {
 export async function newerApp() { const n = state.v >= 5 ? await online() : null; return n?.code > state.v ? n : null; }
 async function online() { const r = await fetch("app/version.json", { signal: AbortSignal.timeout(9e3) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; }
 export const updateApp = () => post({ t: "update" });
-let checked = 0;
+let checked = 0, hints = Promise.resolve(); // Hinweise nacheinander: «neue Version ist da» darf nicht von «Aktualisiert auf …» überdeckt werden
 async function whatsNew() { // einmal nach jedem Update sagen, was neu ist (up: nicht frisch installiert)
   const was = +localStorage.getItem("komp-appv") || (state.up ? 1 : 0);
   if (!state.v || was === state.v) return;
@@ -42,7 +42,7 @@ async function offerUpdate() { // beim Öffnen, höchstens einmal pro Stunde
 export const askNotify = () => post({ t: "perm" });
 
 if (app) {
-  app.onmessage = (e) => { try { state = { ...state, ...JSON.parse(e.data) }; document.dispatchEvent(new Event("kompapp")); whatsNew(); offerUpdate(); } catch { /* unbekannt */ } };
+  app.onmessage = (e) => { try { state = { ...state, ...JSON.parse(e.data) }; document.dispatchEvent(new Event("kompapp")); hints = hints.then(whatsNew).then(offerUpdate).catch(() => {}); } catch { /* unbekannt */ } };
   fill(); on(sync); sync(); post({ t: "hello" });
   // Farbe der Statusleiste wie die Kopfzeile (main.js ändert sie auf der Live-Seite)
   const metas = [...document.querySelectorAll("meta[name=theme-color]")], bar = () => post({ t: "bar", c: metas.find((m) => !m.media || matchMedia(m.media).matches)?.content || "#ffffff" });

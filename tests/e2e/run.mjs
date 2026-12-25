@@ -2426,7 +2426,9 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   ok(!(await page.isVisible("#appver")));
   await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
   await page.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: true, v: 5, name: "2.3" }) })); } }; });
-  await page.goto(BASE + "#/einstellungen"); await page.reload(); await page.click("text=App-Version 9.1 ist da >> button"); eq(await page.evaluate(() => got.filter((m) => m.t === "update").length), 1);
+  // Die erste Antwort («Aktualisiert auf …») kommt spät: Der Hinweis auf die neue Version muss trotzdem stehen bleiben
+  let first = true; await page.route("**/app/version.json", async (r) => { if (first) { first = false; await new Promise((ok) => setTimeout(ok, 800)); } return r.fulfill({ json: { code: 9, name: "9.1" } }); });
+  await page.goto(BASE + "#/einstellungen"); await page.reload(); await page.waitForTimeout(1500); await page.click("text=App-Version 9.1 ist da >> button"); eq(await page.evaluate(() => got.filter((m) => m.t === "update").length), 1);
   await page.waitForSelector("text=App-Version 2.3"); await page.click("[data-appupdate]"); await page.waitForFunction(() => got.filter((m) => m.t === "update").length === 2);
   // Nach dem Update einmal sagen, was neu ist; danach nicht mehr
   await page.unroute("**/app/version.json"); await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1", news: "Neues Startbild" } }));
