@@ -5,6 +5,7 @@
 // - jede Meldung nur einmal pro Änderung (Zustand in live_watch)
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
+// Gespeicherte Reisen (Einstellung «plan», Standard: an): ab 90 Min. vor der Abfahrt Ausfall, Verspätung, Gleisänderung, Anschluss, solange nicht eingecheckt.
 // Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text mit Countdown, der sich jede Minute ersetzt.
 //   Weggewischt: der Service Worker ruft ?quiet=<Fahrt>.<Schlüssel> auf, dann bleibt sie für diese Fahrt weg.
 // Android-App (android/): holt mit ?open= die Schlüssel eigener Fahrten und fragt dann mit ?app=<Fahrt>.<Schlüssel> jede Minute den Stand.
@@ -15,6 +16,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
+import { AHEAD, ms, findLeg, planStep } from './planwatch.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -63,30 +65,96 @@ Deno.serve(async (req) => {
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'https://github.com/Jao101/komposition', pub, priv);
   if (Math.floor(now / 50_000) % 60 === 0) await db.from('push_sent').delete().or('key.like.liverun:%,key.like.quiet:%,key.like.app:%').lt('sent_at', new Date(now - 864e5).toISOString()); // alte Sperren aufräumen
 
+  const ojp = async (body: string) => {
+    const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body, signal: AbortSignal.timeout(8000) });
+    return r.ok ? await r.text() : null;
+  };
+  type Ref = { j?: string; d?: string };
+  const journey = async (oj?: Ref) => {
+    if (!oj?.j || !oj?.d) return null;
+    try {
+      const x = await ojp(tripLiveXML(oj.j, oj.d)); if (x) return parseTripLive(x);
+    } catch { /* nächstes Mal */ }
+    return null;
+  };
+  // Umsteigezeiten und Fusswege aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
+  let umP: Promise<unknown> | null = null;
+  const umOf = () => umP ??= fetch('https://jao101.github.io/komposition/data/umsteig.json', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // Alternativen, wenn der Anschluss weg ist: nächste Abfahrten ab dem Umsteigehalt, die am Ziel der Folgefahrt halten
+  const altsFor = async (stop: string, ae: number, to: string, not = '') => {
+    try {
+      const x = await ojp(requestXML(stop, new Date(ae + 2 * MIN).toISOString(), 30)); if (!x) return [];
+      // deno-lint-ignore no-explicit-any
+      return (parseBoard(x, null) as any[])
+        .filter((j) => j.ojp?.j !== not && j.passList.slice(1).some((p: { station: { name: string } }) => nn(p.station.name) === nn(to)))
+        .map((j) => ({ j, dep: Date.parse(j.stop.departure) + (j.stop.delay || 0) * MIN })).filter((x) => x.dep >= ae + 2 * MIN)
+        .sort((a, b) => a.dep - b.dep).slice(0, 2)
+        .map(({ j, dep }) => `${lineName({ category: j.category, train: j.number }) || j.name} um ${hm(dep)}${j.stop.platform ? ` ab Gleis ${j.stop.platform}` : ''}`);
+    } catch { return []; }
+  };
+  let sent = 0;
+  const send = async (out: Out[]) => {
+    for (const m of out) {
+      await Promise.all(m.to.map(async (s) => {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(m.p), { TTL: m.topic && !String(m.p.title).startsWith('Angekommen') ? 120 : 600, urgency: m.urgency, ...(m.topic ? { topic: m.topic } : {}) });
+          sent++;
+        } catch (e) {
+          const code = (e as { statusCode?: number }).statusCode;
+          if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id);
+          else console.log('PUSH_FAIL', code ?? String(e).slice(0, 120));
+        }
+      }));
+    }
+  };
+  // Gespeicherte Reisen: Abschnitte, die noch nicht eingecheckt sind, ab 90 Min. vor der Abfahrt (planwatch.js). Fehler hier dürfen die Fahrten nicht stören.
+  const watchPlans = async () => {
+    const { data: all } = await db.from('plans').select('id,user_id,dep,arr,legs').lte('dep', new Date(now + AHEAD).toISOString()).gte('arr', new Date(now).toISOString()).order('dep').limit(40);
+    if (!all?.length) return;
+    const users = [...new Set(all.map((p) => p.user_id))];
+    const { data: sr } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', users);
+    const ps = ((sr ?? []) as Sub[]).filter((s) => s.prefs?.plan !== false), plans = all.filter((p) => ps.some((s) => s.user_id === p.user_id));
+    if (!plans.length) return;
+    const [{ data: pw }, { data: tr }] = await Promise.all([db.from('plan_watch').select('plan_id,state').in('plan_id', plans.map((p) => p.id)),
+      db.from('trips').select('id,user_id,dep').in('user_id', users).gte('dep', new Date(now - 720 * MIN).toISOString()).lte('dep', new Date(now + AHEAD).toISOString())]);
+    const { data: tw } = tr?.length ? await db.from('live_watch').select('trip_id,state').in('trip_id', tr.map((t) => t.id)) : { data: [] };
+    let asked = 0, n = 0;
+    for (const p of plans) {
+      if (asked >= 20) break; // Rest nächstes Mal
+      const prev = pw?.find((w) => w.plan_id === p.id)?.state ?? null;
+      // eingecheckt: über die Reise oder von Hand (eigene Fahrt mit der gleichen Abfahrt)
+      const own = p.legs.map((l: { dep: string; trip?: number }) => (tr ?? []).find((t) => t.user_id === p.user_id && (t.id === Number(l.trip) || Math.abs(Date.parse(t.dep) - ms(l.dep)) < MIN)) ?? null);
+      const r = await planStep(p, prev, {
+        now, done: p.legs.map((l: { trip?: number }, i: number) => !!(l.trip || own[i])), tripOf: (i: number) => (tw ?? []).find((w) => w.trip_id === own[i]?.id)?.state ?? null,
+        find: async (l: { from: { id?: string }; dep: string }) => {
+          if (!/^85\d{5}$/.test(l.from.id ?? '')) return null;
+          try { const x = await ojp(requestXML(l.from.id, new Date(ms(l.dep)).toISOString(), 40)); return x ? findLeg(parseBoard(x, null), l)?.ojp ?? null : null; } catch { return null; }
+        },
+        live: journey, um: umOf, alts: (l: { from: { id?: string }; to: { n: string } }, ae: number) => (l.from.id ? altsFor(l.from.id, ae, l.to.n) : []),
+      });
+      asked += r.asked; n += r.msgs.length;
+      if (JSON.stringify(r.state) !== JSON.stringify(prev)) { const { error } = await db.from('plan_watch').upsert({ plan_id: p.id, state: r.state, updated_at: new Date().toISOString() }); if (error) { console.log('PLAN_FAIL', error.message.slice(0, 120)); continue; } } // ohne Zustand käme die Meldung jede Minute
+      await send(r.msgs.map((m) => ({ to: ps.filter((s) => s.user_id === p.user_id), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: './#/reise', tag: `plan-${p.id}-${m.i}-${m.kind}` }, urgency: 'high' as const })));
+    }
+    console.log('PLANPUSH', JSON.stringify({ reisen: plans.length, anfragen: asked, meldungen: n }));
+  };
+  const plansDone = watchPlans().catch((e) => console.log('PLAN_FAIL', String(e).slice(0, 160)));
+
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)
   const { data: all } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,category,previous_id,details')
     .lte('dep', new Date(now + 150 * MIN).toISOString()).gte('arr', new Date(now - 60 * MIN).toISOString())
     .or('details->ojp->>j.not.is.null,details->tr->>trip.not.is.null').limit(60);
   const trips = (all ?? []).filter((t) => Date.parse(t.dep) <= now + 30 * MIN);
-  if (!trips.length) return json({ trips: 0 });
+  if (!trips.length) { await plansDone; return json({ trips: 0, sent }); }
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', [...new Set(trips.map((t) => t.user_id))]);
   const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.live !== false || s.prefs?.ticker !== false);
   const { data: watch } = await db.from('live_watch').select('trip_id,state').in('trip_id', trips.map((t) => t.id));
   const prevOf = new Map((watch ?? []).map((w: { trip_id: number; state: Record<string, unknown> }) => [w.trip_id, w.state]));
   const { data: qk } = await db.from('push_sent').select('key').in('key', trips.flatMap((t) => [`quiet:${t.id}`, appKey(t.id, now), appKey(t.id, now - 10 * MIN)]));
   const quietOf = new Set((qk ?? []).map((x: { key: string }) => x.key));
-  let checked = 0, sent = 0, saved = 0;
+  let checked = 0, saved = 0;
   // OJP-Live pro Fahrt, höchstens einmal pro Lauf
   const cache = new Map<number, ReturnType<typeof parseTripLive>>();
-  type Ref = { j?: string; d?: string };
-  const journey = async (oj?: Ref) => {
-    if (!oj?.j || !oj?.d) return null;
-    try {
-      const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: tripLiveXML(oj.j, oj.d), signal: AbortSignal.timeout(8000) });
-      if (r.ok) return parseTripLive(await r.text());
-    } catch { /* nächstes Mal */ }
-    return null;
-  };
   // Ausland: Transitous, pro Zug höchstens einmal pro Lauf
   const trCache = new Map<string, Promise<unknown>>();
   const trTrip = (id: string) => {
@@ -105,22 +173,6 @@ Deno.serve(async (req) => {
     // Weiterlauf ab dem Trennbahnhof (ojp2) anhängen. Fehlt er nur diesmal, auslassen: sonst ginge der Zustand am Ziel verloren und Meldungen kämen doppelt.
     const live = o2?.j && !b?.calls?.length && prevOf.get(t.id)?.hasB ? null : joinLive(a, b);
     cache.set(t.id, live); return live;
-  };
-  // Umsteigezeiten und Fusswege aus der App (öffentliche Datei), nur wenn es eine Folgefahrt gibt; ohne sie gelten 5 Min.
-  let umP: Promise<unknown> | null = null;
-  const umOf = () => umP ??= fetch('https://jao101.github.io/komposition/data/umsteig.json', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  // Alternativen, wenn der Anschluss weg ist: nächste Abfahrten ab dem Umsteigehalt, die am Ziel der Folgefahrt halten
-  const altsFor = async (stop: string, ae: number, n: { to_station: string; details?: { ojp?: { j?: string } } }) => {
-    try {
-      const r = await fetch('https://api.opentransportdata.swiss/ojp20', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/xml', Accept: 'application/xml' }, body: requestXML(stop, new Date(ae + 2 * MIN).toISOString(), 30), signal: AbortSignal.timeout(8000) });
-      if (!r.ok) return [];
-      // deno-lint-ignore no-explicit-any
-      return (parseBoard(await r.text(), null) as any[])
-        .filter((j) => j.ojp?.j !== n.details?.ojp?.j && j.passList.slice(1).some((p: { station: { name: string } }) => nn(p.station.name) === nn(n.to_station)))
-        .map((j) => ({ j, dep: Date.parse(j.stop.departure) + (j.stop.delay || 0) * MIN })).filter((x) => x.dep >= ae + 2 * MIN)
-        .sort((a, b) => a.dep - b.dep).slice(0, 2)
-        .map(({ j, dep }) => `${lineName({ category: j.category, train: j.number }) || j.name} um ${hm(dep)}${j.stop.platform ? ` ab Gleis ${j.stop.platform}` : ''}`);
-    } catch { return []; }
   };
   for (const t of trips.slice(0, 25)) {
     const mine = subs.filter((s) => s.user_id === t.user_id), prev = prevOf.get(t.id) as { done?: boolean; tk?: string; at?: number; ms?: unknown[]; cl?: ReturnType<typeof parseTripLive>; conn?: unknown } | undefined;
@@ -144,7 +196,7 @@ Deno.serve(async (req) => {
         const pc = (prev as { conn?: { s: string; id: number } } | undefined)?.conn;
         const base = { t, n, ae: state.ae, de: sn.de, plA: sn.plA, plB: state.plB, prev: pc?.id === n.id ? pc : null, um: await umOf(), now };
         let cw = connWatch(base);
-        if (cw.msgs.length && cw.conn.s === 'weg' && sn.refA) cw = connWatch({ ...base, alts: await altsFor(sn.refA, state.ae, n) });
+        if (cw.msgs.length && cw.conn.s === 'weg' && sn.refA) cw = connWatch({ ...base, alts: await altsFor(sn.refA, state.ae, n.to_station, n.details?.ojp?.j) });
         (state as Record<string, unknown>).conn = cw.conn;
         msgs.push(...cw.msgs);
       }
@@ -162,19 +214,9 @@ Deno.serve(async (req) => {
     if (quietOf.has(appKey(t.id, now)) || quietOf.has(appKey(t.id, now - 10 * MIN))) continue; // die Android-App zeigt es selbst
     const out: Out[] = msgs.map((m) => ({ to: mine.filter((s) => s.prefs?.live !== false), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: `./#/live/${t.id}`, tag: `live-${t.id}-${m.kind}` }, urgency: 'high' }));
     if (tk && tk.key !== prev?.tk && !quietOf.has(`quiet:${t.id}`)) out.push({ to: mine.filter((s) => s.prefs?.ticker !== false), p: { title: tk.title, body: tk.body, tile: tk.tile, pic: tk.pic, acts: tk.acts, url: `./#/live/${t.id}`, tag: `ticker-${t.id}`, silent: true, sticky: true, quiet: `${Deno.env.get('SUPABASE_URL')}/functions/v1/live-push?quiet=${t.id}.${await secretOf(t.id)}` }, urgency: 'normal', topic: `ticker-${t.id}` });
-    for (const m of out) {
-      await Promise.all(m.to.map(async (s) => {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(m.p), { TTL: m.topic && !tk?.title.startsWith('Angekommen') ? 120 : 600, urgency: m.urgency, ...(m.topic ? { topic: m.topic } : {}) });
-          sent++;
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode;
-          if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id);
-          else console.log('PUSH_FAIL', code ?? String(e).slice(0, 120));
-        }
-      }));
-    }
+    await send(out);
   }
+  await plansDone;
   console.log('LIVEPUSH', JSON.stringify({ fahrten: trips.length, geprueft: checked, gesendet: sent, gespeichert: saved }));
   return json({ trips: trips.length, checked, sent, saved });
 });

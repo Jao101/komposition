@@ -210,11 +210,11 @@ export const harvestRoute = (id) => fn("route", { harvest: 1, ...(id ? { id } : 
  * Verbindungen von A nach B (transport.opendata.ch). datetime: «2026-12-21T08:15» (Schweizer Zeit) oder leer = jetzt; arrival: Zeit ist Ankunft.
  * Gibt die Liste «connections» zurück (mit sections, journey, departure, arrival).
  */
-export async function connections(from, to, datetime = "", arrival = false, via = "") {
+export async function connections(from, to, datetime = "", arrival = false, via = "", page = 0) {
   const p = new URLSearchParams({ from, to, limit: "6" }); if (via) p.set("via", via);
   const m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(datetime || "");
   if (m) { p.set("date", m[1]); p.set("time", m[2]); }
-  if (arrival) p.set("isArrivalTime", "1");
+  if (arrival) p.set("isArrivalTime", "1"); if (page) p.set("page", String(page)); // -1: die sechs davor
   return (await getJSON(API + "connections?" + p, { signal: AbortSignal.timeout(12000) })).connections || [];
 }
 /** Billettpreis einer Verbindung (genau so, wie «connections» sie liefert): { fares: { "2nd": { full, halfFare }, "1st": … } }. Fehler mit retry: später nochmals versuchen. */

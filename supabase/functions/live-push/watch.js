@@ -3,7 +3,7 @@ import { connStatus, needTrip } from "./connections.js";
 // Was hat sich an einer laufenden Fahrt geändert? Reine Funktion (getestet in tests/unit/livewatch.test.mjs).
 // trip = { from_station, to_station, stops: [{ n }], dep, arr }, live = Antwort von parseTripLive, prev = letzter Zustand (oder null).
 // Gibt { state, msgs: [{ kind, title, body, tile, acts? }] } zurück. Meldet nur Änderungen, nie zweimal dasselbe.
-const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
+export const norm = (n) => String(n || "").toLowerCase().replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(hbf|hauptbahnhof|bahnhof|bf|stazione|gare|centrale)\b|[^a-z0-9]/g, "");
 const late = (plan, est) => (plan && est ? Math.max(0, Math.floor(Date.parse(est) / 6e4) - Math.floor(Date.parse(plan) / 6e4)) : null); // ganze Minuten wie angezeigt: 11:10 → 11:12:40 ist +2
 const MIN = 6e4;
 // Linie wie in der App (js/lib/format.js lineNo): details.line, sonst train – bei Schweizer Zügen ohne reine Zugnummer.

@@ -8,7 +8,7 @@ import { searchStations } from "../api.js";
 import { activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans, deletePlan } from "../plans.js";
-import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, PRICE_NOTE } from "../reiseseite.js";
+import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, PRICE_NOTE } from "../reiseseite.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 
@@ -40,17 +40,20 @@ export const planTabs = (on) => html`<div class="seg m-seg" style="margin-bottom
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
 
 export function planView() {
-  const legRow = (l) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell"><b>${hm(ms(l.dep))}</b> ${l.from.n}${l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
+  // v: Ausfall und neues Gleis von der Abfahrtstafel (nur bei offenen Treffern)
+  const legRow = (l, v) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell">${v?.x ? html`<div class="late">Fällt aus</div>` : ""}<b>${hm(ms(l.dep))}</b> ${l.from.n}${v?.pl && v.was && v.pl !== v.was ? html` <span class="late">neu Gl. ${v.pl}</span>` : l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
     <div><b>${hm(ms(l.arr))}</b> ${l.to.n}${l.plArr ? html` <span class="mu">Gl. ${l.plArr}</span>` : ""}</div><div class="mu ell" style="font-size:12px">Richtung ${l.dir}</div></div>${l.trip ? html`<span class="ok" title="eingecheckt">✓</span>` : ""}</div>`;
   const midStops = (L) => (L.length ? html`<details class="pl-mid"><summary>${L.length} ${L.length === 1 ? "Zwischenhalt" : "Zwischenhalte"}</summary>${L.map((p) => html`<div class="row"><span class="grow">${p.station.name}</span>${anAb(p.arrival, p.departure)}</div>`)}</details>` : "");
   const result = (c, k) => {
     const x = connRow(c); if (!x) return "";
     const open = q.open === k;
-    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.t}</b>
-      <div class="mu">${x.sub}</div></div>
+    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.dep}${plus(x.late.dep)} → ${x.arr}${plus(x.late.arr)}</b>
+      <div class="mu">${x.sub}</div>${x.warn ? html`<div class="pl-warn ${x.bad ? "bad" : ""}">${x.warn}</div>` : ""}</div>
       <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
-      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l)}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
+      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
   };
+  const plus = (d) => (d > 0 ? html` <span class="late">+${d}</span>` : "");
+  const more = (dir, w, l) => html`<button class="btn q sm pl-more" data-plmore="${dir}" ${q.more || q.end[dir] ? "disabled" : ""}>${q.more === w ? "Sucht …" : l}</button>`;
   const price = (k) => { const t = priceText(k); return t === "Preis unbekannt" ? html`<span class="mu">${t}</span>` : t; };
   const saved = () => {
     const L = upcoming(myPlans());
@@ -58,7 +61,7 @@ export function planView() {
     return html`<div class="sec">Gespeicherte Reisen</div><div class="stack">${L.map((p) => html`<div class="card pl-saved"><div class="row"><div class="grow ell"><b>${p.from_station} → ${p.to_station}</b>
         <div class="mu">${savedSub(p)}</div></div>
         <button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div>
-      <details><summary class="mu">Züge</summary>${p.legs.map(legRow)}</details></div>`)}</div>`;
+      <details><summary class="mu">Züge</summary>${p.legs.map((l) => legRow(l))}</details></div>`)}</div>`;
   };
   const page = () => html`<div class="stack">
     ${planTabs("reise")}
@@ -69,15 +72,15 @@ export function planView() {
         <button class="btn q sm" data-plswap aria-label="Von und Nach tauschen" title="Tauschen">⇅</button></div>
       <label class="f" for="pto">Nach</label><input id="pto" list="plst" value="${q.to}" autocomplete="off" placeholder="Bahnhof" enterkeyhint="search">
       <datalist id="plst"></datalist>
-      ${recent().length ? html`<div class="chips" style="margin-top:8px">${recent().map((n) => html`<button class="chip" data-plst="${n}">${n}</button>`)}</div>` : ""}
+      ${html`<div class="chips" style="margin-top:8px">${q.from ? "" : html`<button class="chip" data-plgps ${q.gps ? "disabled" : ""}>${q.gps ? "Sucht Standort …" : "Start in der Nähe"}</button>`}${recent().map((n) => html`<button class="chip" data-plst="${n}">${n}</button>`)}</div>`}
       <div class="row" style="margin-top:10px;gap:8px;align-items:flex-end"><div class="grow"><label class="f" for="pdate">Datum</label><input id="pdate" type="date" value="${q.date}"></div>
         <div class="grow"><label class="f" for="ptime">Zeit</label><input id="ptime" type="time" value="${q.time}"></div>
         <div class="seg" role="group" aria-label="Zeit ist"><button class="${q.arr ? "" : "on"}" data-plarr="0">Ab</button><button class="${q.arr ? "on" : ""}" data-plarr="1">An</button></div></div>
       <button class="btn" data-plsearch style="width:100%;margin-top:12px" ${q.busy ? "disabled" : ""}>${q.busy ? "Sucht …" : "Verbindungen suchen"}</button>
-      <p class="mu" style="font-size:12px;margin:8px 0 0">Speichere deine Reise. Kurz vor der Abfahrt checkst du im Feed mit einem Tipp ein.</p></div>
+      <p class="mu" style="font-size:12px;margin:8px 0 0">Speichere deine Reise. Mit Mitteilungen erfährst du Ausfall, Verspätung und neues Gleis schon vor der Abfahrt. Danach checkst du im Feed mit einem Tipp ein.</p></div>
     ${aboCard()}
     ${q.err ? html`<div class="card">${emptyBox(q.err)}</div>` : ""}
-    ${q.res ? html`<div class="sec">Verbindungen</div><div class="card list pl-res">${q.res.map(result)}</div><p class="mu pl-note">${PRICE_NOTE}</p>` : ""}
+    ${q.res ? html`<div class="sec">Verbindungen</div>${more(-1, "vor", "Frühere")}<div class="card list pl-res">${q.res.map(result)}</div>${more(1, "nach", "Spätere")}<p class="mu pl-note">${PRICE_NOTE}</p>` : ""}
     ${saved()}</div>`;
 
   return {
@@ -94,15 +97,25 @@ export function planView() {
       }, 250);
       const onPrice = (k) => { const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${price(k)}`); };
       bindAbos(main, () => { take(); prices(onPrice); draw(); });
+      const near = async (auto) => {
+        if (q.gps) return; if (!auto) { take(); q.gps = true; draw(); }
+        const r = await nearFrom(auto); q.gps = false; const f = main.querySelector("#pfrom"); if (!f || !location.hash.startsWith("#/reise")) return;
+        const set = r.name && !f.value.trim(); if (set) q.from = r.name;
+        if (auto) { if (set) { f.value = r.name; main.querySelector("[data-plgps]")?.remove(); } return; } // nichts neu zeichnen: wer schon tippt, verliert den Fokus nicht
+        take(); if (set) q.from = r.name; draw(); if (r.msg) toast(r.msg);
+      };
+      if (!q.from) near(true);
       const search = async () => { take(); const err = await searchPlan(draw, onPrice); if (err) toast(err); };
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
         if (d.plsearch !== undefined) search();
+        else if (d.plgps !== undefined) near(false);
+        else if (d.plmore) { const msg = await moreHits(+d.plmore, draw, onPrice); if (msg) toast(msg); }
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }
         else if (d.plst) { take(); if (!q.from) q.from = d.plst; else q.to = d.plst; draw(); }
-        else if (d.plc) { q.open = q.open === +d.plc ? -1 : +d.plc; draw(); }
+        else if (d.plc) { q.open = q.open === +d.plc ? -1 : +d.plc; draw(); if (q.open >= 0) checkHit(q.open, draw); }
         else if (d.plsave) {
           b.disabled = true;
           try { await saveHit(+d.plsave); draw(); toast("Reise gespeichert"); }

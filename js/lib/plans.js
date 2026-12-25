@@ -1,5 +1,6 @@
 // Gespeicherte Reisen: Verbindung (transport.opendata.ch «connections») → Abschnitte; später den Zug auf der Abfahrtstafel wiederfinden.
 // Reine Funktionen, ohne Netz und ohne Oberfläche.
+import { connStatus } from "./connections.js";
 
 /** Zeit aus den Fahrplandiensten in ms («…+0100» wie «…+01:00»). NaN, wenn leer. */
 export const ms = (s) => (s ? Date.parse(String(s).replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : NaN);
@@ -24,6 +25,26 @@ export function planFrom(c) {
   });
   if (!legs.length) return null;
   return { from_station: legs[0].from.n, to_station: legs.at(-1).to.n, dep: legs[0].dep, arr: legs.at(-1).arr, legs };
+}
+
+const delay = (x) => (Number.isFinite(x?.delay) ? x.delay : null);
+/**
+ * Verspätung einer Verbindung, soweit der Fahrplan-Dienst sie liefert: { dep, arr } in Minuten (0, wenn pünktlich oder unbekannt),
+ * miss: erster Umstieg, der nicht mehr wie geplant klappt: { at, s: "knapp" | "weg", buf } oder null.
+ */
+export function connLate(c) {
+  const R = (c?.sections || []).filter((s) => s.journey); let miss = null;
+  for (let i = 0; i + 1 < R.length && !miss; i++) {
+    const a = R[i].arrival, d = R[i + 1].departure, plan = Math.round((ms(d?.departure) - ms(a?.arrival)) / 6e4); if (!delay(a) || !Number.isFinite(plan)) continue;
+    const buf = plan - a.delay + Math.max(0, delay(d) || 0), s = connStatus(buf, plan); if (s !== "ok") miss = { at: d.station?.name || "", s, buf };
+  }
+  return { dep: Math.max(0, delay(R[0]?.departure) || 0), arr: Math.max(0, delay(R.at(-1)?.arrival) || 0), miss };
+}
+const connKey = (c) => (c?.sections || []).filter((s) => s.journey).map((s) => `${ms(s.departure?.departure)}|${s.journey.name}`).join(">");
+/** Neue Treffer zu den alten: ohne doppelte, nach Abfahrt (bei gleicher Abfahrt nach Ankunft). */
+export function mergeConns(old, more) {
+  const seen = new Set(), at = (c, k) => ms(planFrom(c)?.[k]);
+  return [...old, ...more].filter((c) => { const k = connKey(c); return !seen.has(k) && seen.add(k); }).sort((a, b) => at(a, "dep") - at(b, "dep") || at(a, "arr") - at(b, "arr"));
 }
 
 /** Kurzinfo zu einer Verbindung für die Trefferliste. */

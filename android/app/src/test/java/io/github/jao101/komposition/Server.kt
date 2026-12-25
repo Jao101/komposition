@@ -129,6 +129,10 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   /** Rapperswil SG → Bern, erste Abfahrt in 20 Min. */
   val verbindungen by lazy { val t = fix("conn-rapperswil-bern.json"); val z = Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d{4}"); val f = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"); fun ms(x: String) = java.time.OffsetDateTime.parse(x, f).toInstant().toEpochMilli()
     val weg = (now + 20 * 60_000L) / 60_000L * 60_000L - ms(JSONObject(t).getJSONArray("connections").getJSONObject(0).getJSONObject("from").getString("departure")); JSONObject(z.replace(t) { Instant.ofEpochMilli(ms(it.value) + weg).atZone(java.time.ZoneId.of("Europe/Zurich")).format(f) }) }
+  /** Die gleichen Verbindungen zwei Stunden früher; die erste mit Verspätung und verpasstem Anschluss */
+  val frueher by lazy { val z = Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d{4}"); val f = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")
+    JSONObject(z.replace(verbindungen.toString()) { java.time.OffsetDateTime.parse(it.value, f).minusHours(2).format(f) }).also { v -> val x = v.getJSONArray("connections").getJSONObject(0).getJSONArray("sections"); val l = (0 until x.length()).map { i -> x.getJSONObject(i) }.filter { !it.isNull("journey") }
+      l[0].getJSONObject("departure").put("delay", 4); l[0].getJSONObject("arrival").put("delay", 11); l[1].getJSONObject("departure").put("delay", 0); l[1].getJSONObject("arrival").put("delay", 0) } }
   private val statuses by lazy { JSONObject(fix("trwl-statuses.json")) }
   private fun traewelling(p: String, m: String, seite: String?, body: String): Pair<Any?, Int> = when {
     p == "/oauth/token" -> { tokens += body; JSONObject().put("access_token", "tok-neu").put("refresh_token", "ref-neu").put("expires_in", 3600) to 200 }
@@ -161,7 +165,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     fun eq(k: String) = r.url.queryParameter(k)?.removePrefix("eq.")
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/locations")) return json(if (r.url.queryParameter("query") == "Zürich HB") hbOrt else orte)
     if (r.url.host == "traewelling.de") return traewelling(p, m, r.url.queryParameter("page"), body).let { (x, k) -> json(x, k) }
-    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(verbindungen)
+    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) return json(verbindung(r.url.queryParameter("from")!!, r.url.queryParameter("to")!!))
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/fare")) return json("""{"currency":"CHF","product":"Streckenbillett","fares":{"2nd":{"full":18,"halfFare":9},"1st":{"full":30,"halfFare":15}}}""")
     if (p == "/functions/v1/timetable" && r.url.queryParameter("live") == "1") return echt.optJSONObject(r.url.queryParameter("journey") ?: "")?.let { json(it) } ?: json("""{"error":"no_calls"}""", 502)
