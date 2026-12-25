@@ -1974,7 +1974,7 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
 await test("Mitteilungen: Schalter speichert; ohne Netz springt er zurück", async () => {
   const { ctx, page, log } = await setup(browser); log.pushRow = { prefs: { social: false } };
   await page.addInitScript(() => { const sub = { endpoint: "https://push.test/1" }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); });
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 3);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 4);
   const sx = page.locator("[data-pp=stoerung]"), toast = (t) => page.waitForFunction((x) => document.body.innerText.includes(x), t);
   await sx.click(); await toast("Gespeichert"); eq(await sx.isChecked(), false); eq(log.pushRow, { prefs: { social: false, sx: false } });
   log.pushFail = true; await sx.click(); await toast("Nicht gespeichert"); eq(await sx.isChecked(), false, "springt zurück"); ok(await sx.isEnabled()); eq(log.pushRow.prefs.sx, false);
