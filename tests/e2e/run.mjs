@@ -727,7 +727,7 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   eq((await page.textContent("#lvtop .ln")).trim(), "S7", "Linie im Live-Kopf");
   eq(await page.locator(".lv-s").count(), 4); eq(await page.locator(".lv-s.done").count(), 2);
   ok(/^\d\d:\d\d$/.test((await page.textContent("#lvclock")).trim()), "Uhr nur HH:MM");
-  const c1 = await page.textContent("[data-dyn=in]"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("[data-dyn=in]")), "Countdown läuft nicht");
+  const c1 = await page.textContent("[data-dyn=in]"); await page.waitForFunction((a) => document.querySelector("[data-dyn=in]")?.textContent !== a, c1, { timeout: 4000 }).catch(() => { throw new Error("Countdown läuft nicht"); }); // ein GPS-Punkt kann die Ankunft um 1–2 s verschieben
   const top = (await page.textContent("#lvtop")).replace(/\s+/g, " ");
   ok(/Ziel Zürich HB \d\d:\d\d pünktlich · noch \d+ Min\./.test(top), "Ziel-Zeile im Display: " + top);
   ok(!top.includes("vor ") && !top.includes("veraltet"), "Datenalter nur bei alten Daten: " + top);
@@ -1216,7 +1216,7 @@ await test("Karte: laufende Fahrten als Punkt, gleicher Zug zusammen, private fr
   eq(await page.textContent(".livepin.own .livecount"), "2");
   const sum = await page.textContent("#msum");
   ok(sum.includes("3 Fahrten gerade unterwegs"), "Zusammenfassung: " + sum);
-  ok((await page.textContent('[data-s="live"]')).includes("(3)"), "Anzahl im Knopf fehlt");
+  await page.waitForFunction(() => document.querySelector('[data-s="live"]').textContent.includes("(3)"), null, { timeout: 4000 }).catch(() => { throw new Error("Anzahl im Knopf fehlt"); });
   await page.waitForTimeout(400); await shot(page, "42-karte-unterwegs");
   await page.click(".livepin.own"); await page.waitForSelector(".livelist a");
   eq(await page.locator(".livelist a").count(), 2);
@@ -1809,6 +1809,16 @@ await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", a
   await page.click("[data-apkoff]"); await page.waitForFunction(() => !document.querySelector(".install"));
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-apk]");
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Android im Browser: App wird im Feed angekündigt, höchstens zweimal, nach dem Laden nie mehr; iPhone und PC sehen nichts", async () => {
+  const UA = "Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36", open = async (page) => { await page.goto(BASE + "?" + Math.random()); await page.waitForSelector(".trip"); }, none = async (page, w) => { await page.waitForTimeout(3200); eq(await page.locator(".sheet-bg").count(), 0, w); };
+  const start = async (ua) => { const x = await setup(browser, { touch: true }); if (ua) await x.page.addInitScript((u) => Object.defineProperty(navigator, "userAgent", { get: () => u }), ua); await open(x.page); return x; }, past = (page) => page.evaluate(() => { const [n] = JSON.parse(localStorage["komp-apk-frage"]); localStorage["komp-apk-frage"] = JSON.stringify([n, Date.now() - 4 * 864e5]); });
+  let x = await start(UA), p = x.page; await p.waitForSelector(".sheet >> text=Komposition gibt es jetzt als App"); await p.waitForTimeout(500); await shot(p, "app-ankuendigung"); await p.tap(".sheet [data-n]"); await p.waitForSelector(".sheet-bg", { state: "detached" });
+  await open(p); await none(p, "nicht gleich nochmals"); await past(p); await open(p); await p.waitForSelector(".sheet [data-apk]");
+  const [d] = await Promise.all([p.waitForEvent("download"), p.tap(".sheet [data-apk]")]); eq(d.suggestedFilename(), "Komposition.apk"); await p.waitForSelector(".sheet >> text=App wird geladen"); ok((await p.textContent(".sheet")).includes("Installieren")); await shot(p, "app-ankuendigung-laden"); await p.tap(".sheet [data-n]");
+  await past(p); await open(p); await none(p, "geladen: nie mehr"); eq(x.log.errors, []); await x.ctx.close();
+  x = await start(""); await none(x.page, "nicht Android"); await x.ctx.close();
 });
 
 await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", async () => {
@@ -2493,7 +2503,7 @@ await test("Bewegung beim Einchecken: Strecke füllt sich, Haken im Knopf, Live-
   await page.goto(BASE + "#/abfahrten/Rapperswil"); await page.waitForSelector(".bd-row"); await page.waitForTimeout(700);
   await page.tap("[data-j='0']"); await page.waitForSelector(".trk [data-x]"); await page.waitForTimeout(700); await f("1");
   const box = await page.locator(".trk [data-x]").last().boundingBox(); await page.touchscreen.tap(box.x + 60, box.y + 20); await page.touchscreen.tap(box.x + 60, box.y + 20); // doppelt getippt zählt einmal
-  await page.waitForSelector(".trk-fill"); await page.waitForTimeout(120); await f("2");
+  await page.waitForSelector(".trk-fill", { state: "attached" }); /* nur 0,3 s da und beginnt mit Höhe 0 */ await page.waitForTimeout(120); await f("2");
   await page.waitForSelector("[data-send]"); ok(await page.isVisible(".steps li.on >> text=Bestätigen")); await page.waitForTimeout(700); await f("3");
   await page.tap("[data-send]"); await page.waitForSelector(".btn-done svg"); await page.waitForTimeout(250); await f("4"); ok(!(await page.$(".ck-find")), "Startseite blitzt nicht auf");
   await page.waitForFunction(() => /^#\/live\/\d+$/.test(location.hash)); eq(log.posts.filter((q) => q[0] === "trips").length, 1, "einmal gespeichert"); await page.waitForTimeout(260); await f("5"); await page.waitForTimeout(1200); await f("6");
@@ -3242,7 +3252,8 @@ await test("Reise: Preise mit Halbtax, GA, Strecken-Abo und ohne Preis", async (
   await page.fill("#rafrom", "Rapperswil"); await page.fill("#rato", "Rapperswil"); await page.press("#rato", "Enter"); await page.waitForSelector(".pl-ra"); await price(/^im Abo$/); // gleiche Verbindung: alles gedeckt
   await page.click("[data-radel='0']"); await price(/^CHF/); await page.check("[data-abo='ga']"); await price(/^im Abo$/);
   await page.reload(); await page.waitForSelector(".pl-abo"); ok((await page.textContent(".pl-abo summary")).includes("GA · 2. Klasse"), "bleibt gespeichert");
-  await page.click(".pl-abo summary"); await page.uncheck("[data-abo='ga']"); log.noFare = true; await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await price(/^Preis unbekannt$/);
+  eq(await page.evaluate(async () => { const { emit } = await import("./js/store.js"); document.querySelector(".pl-abo summary").click(); emit(); await new Promise((r) => setTimeout(r, 100)); return document.querySelector(".pl-abo").open; }), true, "gerade geöffnet und neu gezeichnet: bleibt offen");
+  await page.uncheck("[data-abo='ga']"); log.noFare = true; await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await price(/^Preis unbekannt$/);
   eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
 });
 
