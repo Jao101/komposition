@@ -1,6 +1,6 @@
 # Komposition 3.0 (nativ)
 
-Komplett native Android-App (Kotlin, Jetpack Compose). Gleiche Kennung und Signatur wie die bisherige App (`../app`, Fenster mit der Website), kommt also als Update. Noch nicht veröffentlicht: `app/version.json` bietet weiterhin 2.5 an, bis `../veroeffentlichen.sh` gelaufen ist.
+Komplett native Android-App (Kotlin, Jetpack Compose). Gleiche Kennung und Signatur wie die bisherige App (`../app`, Fenster mit der Website), kommt also als Update. Seit 3.0 die angebotene App; `../veroeffentlichen.sh` baut und stellt neue Versionen bereit.
 
 - `kern/`: Daten, Regeln und Texte kommen aus `js/` der Website. `bauen.mjs` bündelt sie zu `kern.js`, das in QuickJS läuft. `umgebung.js` ersetzt den Browser, `ersatz/` die Dateien, die eine Webseite brauchen.
 - `Kern.kt` verbindet beides, die übrigen Dateien zeichnen nur. `Stil.kt` hat die Farben und Masse aus `css/app.css`.
