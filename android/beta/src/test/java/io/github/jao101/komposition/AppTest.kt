@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import android.app.Application
 import android.content.Context
@@ -61,7 +61,7 @@ class AppTest {
   @Test fun rangliste() { s.fill(); start(); see("Oberdeck!"); tap("Rangliste"); see("30 Tage"); see("1."); shot("rang") }
   @Test fun menuUndEinstellungen() { s.fill(); start(); see("Oberdeck!"); tap("Ich"); see("Profil bearbeiten"); c.onNodeWithContentDescription("Einstellungen").performClick(); see("Angemeldet als")
     c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); c.onNodeWithContentDescription("Zurück").performClick(); see("Angemeldet als") }
-  @Test fun abmelden() { s.fill(false); start(at = "#/einstellungen"); see("Angemeldet als"); tap("Abmelden"); see("Die heutige App bleibt angemeldet."); tap("Abmelden"); see("Jede Fahrt festhalten.")
+  @Test fun abmelden() { s.fill(false); start(at = "#/einstellungen"); see("Angemeldet als"); tap("Abmelden"); see("bleibst du angemeldet."); tap("Abmelden"); see("Jede Fahrt festhalten.")
     assertTrue(s.log.any { it.startsWith("POST /auth/v1/logout scope=local") }) }
   @Test fun anmelden() { s.fill(false); start(login = false); see("Jede Fahrt festhalten."); shot("start-hell")
     c.onNodeWithContentDescription("E-Mail").performScrollTo().performTextInput("test@example.invalid"); c.onNodeWithContentDescription("Passwort").performTextInput("falsch-falsch"); shot("login")
@@ -254,4 +254,21 @@ class AppTest {
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinMehr() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/ich"); see("Profil bearbeiten"); tap("Statistik"); see("Überblick"); shot("gm-stat"); k?.close(); }
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinKosten() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/kosten"); see("Abos"); shot("gm-kosten"); rolle("Billett"); shot("gm-kosten2") }
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinFahrt() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); s.fill(); start(at = "#/fahrt/3"); see("Kommentare"); shot("gm-fahrt") }
+
+  // ---- Update der bisherigen App (bis 2.5) auf 3.0 ----
+  private val token = "sb-yxqvgmqafgfdzpvdlvhe-auth-token"
+  @Test fun uebernahme() { s.fill(false); val alt = JSONObject().put("l", JSONObject().put(token, s.session.toString()).put("gibts", "alt")).put("k", JSONObject().put("probe", "{\"a\":1}"))
+    val p = ctx.getSharedPreferences("speicher", 0); p.edit().putString("gibts", "neu").commit(); assertTrue(Uebernahme.ablegen(ctx, alt)); assertEquals("neu", p.getString("gibts", "")); assertEquals("{\"a\":1}", Kern.datei(ctx, "probe").readText())
+    start(login = false); see("Oberdeck!") }
+  @Test fun uebernahmeFrisch() = runBlocking { Uebernahme.wennNoetig(ctx); assertTrue(ctx.getSharedPreferences("app", 0).getBoolean("uebernommen", false)) }
+  /** Ohne Antwort aus dem alten Speicher geht es trotzdem weiter, der nächste Start versucht es nochmals */
+  @Test fun uebernahmeOhneAntwort() { File(ctx.applicationInfo.dataDir, "app_webview").mkdirs(); s.fill(false); kern = Kern(ctx, s.client(), ort) { Uebernahme.wennNoetig(ctx) }; k = kern; c.setContent { Rahmen(false) { App(kern, null) } }
+    c.waitUntilAtLeastOneExists(hasText("Jede Fahrt festhalten."), 25_000); val p = ctx.getSharedPreferences("app", 0); assertFalse(p.getBoolean("uebernommen", false)); assertEquals(1, p.getInt("versuche", 0)) }
+  @Test fun linkEinladung() { start(login = false); see("Jede Fahrt festhalten."); kern.send("link", JSONObject().put("url", WEB + "?einladung=abc-1")); see("Du bist eingeladen") }
+  @Test fun linkMitglied() { s.fill(false); start(); see("Oberdeck!"); kern.send("link", JSONObject().put("url", WEB + "?einladung=abc-1#access_token=x&refresh_token=y")); view("shell"); see("Oberdeck!"); assertNull(ctx.getSharedPreferences("speicher", 0).getString("einladung", null)) }
+  @Test fun linkSeite() { val u = { x: String -> android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(x)) }; assertEquals("#/fahrt/3", MainActivity.seite(u(WEB + "#/fahrt/3"))); assertNull(MainActivity.seite(u(WEB + "?einladung=x"))); assertNull(MainActivity.seite(u("https://example.org/#/fahrt/3"))) }
+  private fun version(json: String) = okhttp3.OkHttpClient.Builder().addInterceptor { okhttp3.Response.Builder().request(it.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK").body(okhttp3.ResponseBody.create(null, json)).build() }.build()
+  @Test fun neueVersion() { val l = ArrayList<Toast>(); val n = Neu(ctx, version("""{"code":9,"name":"3.1","news":"Neues"}"""), 8); runBlocking { n.pruefen { l += it }; n.pruefen { l += it } }; assertEquals(1, l.size); assertEquals("App-Version 3.1 ist da.", l[0].text); assertEquals("3.1", n.da.value)
+    s.fill(false); ctx.getSharedPreferences("speicher", 0).edit().putString(token, s.session.toString()).commit(); kern = Kern(ctx, s.client(), ort); k = kern; c.setContent { Rahmen(false) { androidx.compose.runtime.CompositionLocalProvider(LocalNeu provides n) { App(kern, null, null, "#/einstellungen") } } }; see("Version 3.1 ist da."); c.onNodeWithText("Aktualisieren").assertExists() }
+  @Test fun aktualisiert() { ctx.getSharedPreferences("app", 0).edit().putInt("version", 7).commit(); val l = ArrayList<Toast>(); val n = Neu(ctx, version("""{"code":8,"name":"3.0","news":"Neues"}"""), 8); runBlocking { n.pruefen { l += it }; n.pruefen { l += it } }; assertEquals(1, l.size); assertTrue(l[0].text.startsWith("Aktualisiert auf")); assertTrue(l[0].text.endsWith(": Neues")); assertEquals("", n.da.value) }
 }

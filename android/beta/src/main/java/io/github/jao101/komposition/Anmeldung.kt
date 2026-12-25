@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +62,7 @@ private fun Start(invited: Boolean) {
   fun send(mode: String) { if (!busy) co.launch { busy = true; msg = null; msg = kern.call("login", JSONObject().put("mode", mode).put("email", email.trim()).put("password", pw)); busy = false } }
   Column(Modifier.fillMaxSize().background(F.bg).imePadding().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
     Nacht { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).background(Board).statusBarsPadding().padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 34.dp), Arrangement.spacedBy(14.dp)) {
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color.White), Alignment.Center) { Logo(32.dp, Board) }; T("Komposition Beta", Modifier.weight(1f), 18, 700)
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color.White), Alignment.Center) { Logo(32.dp, Board) }; T("Komposition", Modifier.weight(1f), 18, 700)
         Box(Modifier.heightIn(min = 44.dp).clip(Pill).background(Color.White.copy(.16f)).tap(onClick = down).padding(14.dp, 8.dp), Alignment.Center) { T("Anmelden", size = 14, weight = 600) } }
       Spacer(Modifier.height(16.dp)); if (invited) Box(Modifier.clip(Pill).background(Color.White.copy(.16f)).padding(14.dp, 6.dp)) { T("Du bist eingeladen", weight = 600) }
       T("Jede Fahrt festhalten.", size = 50, weight = 700, ls = -.05, lh = .96); T("Zug, Tram, Bus und Schiff: in Sekunden einchecken, live mitfahren und am Ende des Jahres sehen, wie weit du gekommen bist.", Modifier.widthIn(max = 335.dp), 17, color = F.mu)
@@ -79,7 +79,7 @@ private fun Start(invited: Boolean) {
         listOf("Deine Fahrten kommen mit:" to " Träwelling über deinen Namen, Viaduct über die CSV-Datei. Doppelte werden übersprungen.", "Träwelling parallel weiter nutzen:" to " Verbinde dein Konto, dann checkt Komposition dort automatisch mit ein.").forEachIndexed { i, (b, t) -> Row(Modifier.padding(top = if (i > 0) 8.dp else 0.dp)) { T("•", Modifier.width(18.dp).padding(start = 2.dp)); T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(b) }; append(t) }, Modifier.weight(1f)) } } }
       Karte(Modifier.padding(top = 10.dp)) {
         T(if (invited) "Konto erstellen oder anmelden" else "Anmelden", Modifier.padding(bottom = 8.dp), 22, 700, lh = 1.2)
-        Mu(if (invited) "Mit deinem Konto nimmst du die Einladung an." else "Mit demselben Konto wie in der heutigen App. Neue Konten brauchen eine Einladung von jemandem, der schon dabei ist.")
+        Mu(if (invited) "Mit deinem Konto nimmst du die Einladung an." else "Komposition läuft auf Einladung: Frag jemanden, der schon dabei ist, nach einem Link. Damit kannst du hier ein Konto erstellen.")
         Feld("E-Mail", email, { email = it }, KeyboardType.Email, ContentType.EmailAddress); Feld(if (up) "Passwort (mindestens 8 Zeichen)" else "Passwort", pw, { pw = it }, KeyboardType.Password, if (up) ContentType.NewPassword else ContentType.Password) { send(if (up) "up" else "in") }
         Antwort(msg); Spacer(Modifier.height(14.dp)); Knopf(if (busy) "Einen Moment …" else if (up) "Konto erstellen" else "Anmelden", enabled = !busy) { send(if (up) "up" else "in") }
         if (invited) { Spacer(Modifier.height(8.dp)); Knopf(if (up) "Ich habe schon ein Konto" else "Neues Konto erstellen", "g") { have = up; msg = null } }

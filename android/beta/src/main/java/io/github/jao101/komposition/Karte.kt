@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import android.graphics.BitmapFactory
 import android.util.LruCache

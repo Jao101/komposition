@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import android.content.Intent
 import android.net.Uri
@@ -82,7 +82,7 @@ fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSON
 
 @Composable
 fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "#/", ziel: MutableState<String?>? = null) {
-  val blaetter = remember { Blaetter() }
+  val blaetter = remember { Blaetter() }; val ctx = LocalContext.current
   val weg = rememberSaveable(saver = Weg.Saver) { Weg(listOf("#/", start).distinct()) }
   CompositionLocalProvider(LocalKern provides kern, LocalBilder provides bilder, LocalWeg provides weg, LocalKacheln provides kacheln, LocalBlaetter provides blaetter) {
     val sh = ansicht("shell", tick = 5000); val profile = ansicht("avatars")
@@ -97,7 +97,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject()), LocalTour provides { tour = true }) {
       Box(Modifier.fillMaxSize().background(F.bg)) {
         when (sh?.getString("screen")) {
-          null, "start" -> Box(Modifier.fillMaxSize().background(Board), Alignment.Center) { Statusleiste(false); val err by kern.fehler.collectAsState(); if (err.isEmpty()) Logo(173.dp, Color.White) else Column(Modifier.padding(28.dp)) { T("Die Beta startet nicht", size = 22, weight = 700, color = Color.White); T("Mach bitte ein Bildschirmfoto davon. Die heutige App funktioniert weiter.", Modifier.padding(vertical = 10.dp), color = Color.White); T(err, size = 13, color = Color.White.copy(.78f)) } }
+          null, "start" -> Box(Modifier.fillMaxSize().background(Board), Alignment.Center) { Statusleiste(false); val err by kern.fehler.collectAsState(); if (err.isEmpty()) Logo(173.dp, Color.White) else Column(Modifier.padding(28.dp)) { T("Komposition startet nicht", size = 22, weight = 700, color = Color.White); T("Mach bitte ein Bildschirmfoto davon. Im Browser geht es weiter: jao101.github.io/komposition", Modifier.padding(vertical = 10.dp), color = Color.White); T(err, size = 13, color = Color.White.copy(.78f)) } }
           "app" -> Angemeldet(sh, weg)
           else -> Anmeldung(sh)
         }
@@ -105,7 +105,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
         if (drin && tour) Einfuehrung { ziel -> tour = false; kern.send("tourSeen"); if (ziel.isNotEmpty()) weg.go(ziel) }
         login?.let { u -> if (drin) TraewellingFenster(u, { login = null }) { back -> login = null; kern.send("trwlBack", JSONObject().put("url", back)) } }
         val band = sh?.getString("screen") == "app"
-        Meldung(toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (band) 88.dp else 20.dp)) { t -> toast = null; kern.send("toast", JSONObject().put("id", t.id)) }
+        Meldung(toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (band) 88.dp else 20.dp)) { t -> toast = null; if (t.id == Neu.LADEN) (ctx as? android.app.Activity)?.let { Updater.start(it) } else if (t.id >= 0) kern.send("toast", JSONObject().put("id", t.id)) }
       }
     }
   }
@@ -208,13 +208,9 @@ private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp
 
 @Composable fun offnen(): (String) -> Unit { val ctx = LocalContext.current; return { u -> try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "Keine App dafür gefunden", android.widget.Toast.LENGTH_SHORT).show() } } }
 
-/** Seite in der heutigen App öffnen (Schnellzugriff «hash»), ohne sie im Browser */
-@Composable fun heutigeApp(): (String) -> Unit { val ctx = LocalContext.current; val web = offnen(); return { h ->
-  try { ctx.startActivity(Intent().setClassName("io.github.jao101.komposition", "io.github.jao101.komposition.MainActivity").putExtra("hash", h).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { web(WEB + h) } } }
-
-/** Rückfallebene: eine Adresse, die die Beta nicht kennt */
+/** Rückfallebene: eine Adresse, die die App nicht kennt */
 @Composable
-private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) { val go = heutigeApp()
+private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) { val go = offnen()
   Seite("Seite", sh, band, back = true) { Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    T("Diese Seite gibt es in der Beta nicht", size = 17, weight = 700, align = TextAlign.Center); Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) } } } } }
+    T("Diese Seite gibt es in der App nicht", size = 17, weight = 700, align = TextAlign.Center); Spacer(Modifier.height(14.dp)); Knopf("Im Browser öffnen", small = true) { go(WEB + h) } } } } }
 object BuildInfo { fun version(c: android.content.Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" }

@@ -75,8 +75,16 @@ const api = {
   },
   async join({ name }) { const { error } = await sb.rpc("redeem_invite", { invite_code: invite(), display: name }); if (error) return say(error); localStorage.removeItem(INV); uid = null; const { data: { session } } = await sb.auth.getSession(); await show(session); return {}; },
   async invite({ link }) { const c = codeOf(link); if (!c) return say("Bitte den Einladungslink einfügen."); localStorage.setItem(INV, c); setScreen(S.me ? "join" : "login"); return {}; },
+  /** Link zur Website mit der App geöffnet: Einladung oder Anmeldung aus der Mail. Wer schon dabei ist, bleibt, wo er ist. */
+  async link({ url }) {
+    if (S.name) return {};
+    const h = new URLSearchParams(String(url).split("#")[1] || ""), access_token = h.get("access_token"), refresh_token = h.get("refresh_token");
+    if (/[?&]einladung=/.test(url)) await api.invite({ link: url });
+    if (access_token && refresh_token) { const { error } = await sb.auth.setSession({ access_token, refresh_token }); if (error) toast(deErr(error)); }
+    return {};
+  },
   async retry() { const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); await show(data?.session || null); return {}; },
-  async logout() { await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Die heutige App bleibt angemeldet
+  async logout() { await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Der Browser bleibt angemeldet
   async refresh() { await load(); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
   async answer(a) { answer(a); return {}; },

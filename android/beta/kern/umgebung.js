@@ -45,7 +45,7 @@
   const locate = (ok, err, o, watch) => { const id = ++gn; geo.set(id, { ok, err, watch }); H.geo(id, watch, Math.round(o?.timeout ?? 0), Math.round(o?.maximumAge ?? 0)); return id; };
   const geoStop = (id) => { if (geo.delete(id)) H.geostop(id); };
   g.__geo = (id, r) => { const x = geo.get(id); if (!x) return; if (!x.watch) geo.delete(id); r = JSON.parse(r); try { if (r.code) x.err?.(r); else x.ok(r); } catch (e) { console.error(e); } };
-  g.navigator = { onLine: true, userAgent: "KompositionBeta", language: "de-CH", vibrate: (p) => { H.emit("vibrate", JSON.stringify([].concat(p))); return true; },
+  g.navigator = { onLine: true, userAgent: "Komposition", language: "de-CH", vibrate: (p) => { H.emit("vibrate", JSON.stringify([].concat(p))); return true; },
     geolocation: { getCurrentPosition: (ok, err, o) => { locate(ok, err, o, false); }, watchPosition: (ok, err, o) => locate(ok, err, o, true), clearWatch: geoStop },
     permissions: { query: async () => place }, wakeLock: { request: async () => { H.emit("awake", "1"); return { addEventListener() {}, release: async () => H.emit("awake", "0") }; } } };
   const place = { state: "prompt", onchange: null }; // Standort erlaubt? Meldet die App beim Start und nach jeder Antwort
