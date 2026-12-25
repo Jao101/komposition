@@ -85,7 +85,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.14.3
-      - run: gradle --console=plain ${{ matrix.tasks }}
+          cache-read-only: false
+      - name: Android-Fassungen für die Tests (Robolectric)
+        if: ${{ !matrix.stand }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ hashFiles('android/*/build.gradle') }}
+          restore-keys: robolectric-
+      - run: gradle --console=plain -Dmaven.mirror=https://maven-central.storage-download.googleapis.com/maven2 ${{ matrix.tasks }}
         working-directory: android
       - name: Website und App vergleichen
         if: matrix.stand
