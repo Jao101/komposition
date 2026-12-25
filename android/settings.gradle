@@ -1,4 +1,5 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+// Zuerst Googles Spiegel von Maven Central: Maven Central selbst weist die Rechner von GitHub zeitweise ab (429 Too Many Requests)
+pluginManagement { repositories { google(); maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral() } }
 rootProject.name = "komposition"
 include ":app", ":beta"

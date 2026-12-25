@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 const here = import.meta.dirname, js = path.resolve(here, "../../../js"), dir = path.resolve(process.argv[2] || path.resolve(here, "../build/kern")), out = path.join(dir, "kern.js");
 const swap = new Map(fs.readdirSync(path.join(here, "ersatz")).map((f) => [path.join(js, f === "kv.js" ? "lib/kv.js" : f), path.join(here, "ersatz", f)]));
-const r = await build({
+const r = await build({ absWorkingDir: here, // sonst hängt das Bündel vom Startordner ab
   entryPoints: [path.join(here, "main.js")], outfile: out, bundle: true, format: "iife", target: "es2022", charset: "utf8", legalComments: "none", minifySyntax: true, minifyWhitespace: true, metafile: true,
   banner: { js: fs.readFileSync(path.join(here, "umgebung.js"), "utf8") + fs.readFileSync(path.resolve(js, "../vendor/supabase.js"), "utf8") + "\n;globalThis.supabase ||= typeof supabase !== 'undefined' ? supabase : undefined;" },
   plugins: [{ name: "ersatz", setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => { const f = path.resolve(a.resolveDir, a.path); return swap.has(f) ? { path: swap.get(f) } : undefined; }); } }],

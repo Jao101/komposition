@@ -11,3 +11,7 @@ Komplett native Android-App (Kotlin, Jetpack Compose). Gleiche Kennung und Signa
 Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt-Seite mit Karte, Kommentare, Bearbeiten, Billett, Löschen, Teilen (fertig) · 3 Einchecken mit Standort, Wagenreihung, Billett, von Hand und ohne Netz (fertig) · 4 Live-Seite, Anschlüsse, Wagen, Laufruhe und Live-Mitteilung (fertig; der Dienst dazu kommt beim Bauen aus `:app`) · 5 Karte, alle Züge live, «Schweiz freifahren», Störungen (fertig) · 6 Ich und Fahrzeuge: Profil, Statistik, Sammelalbum, Rückblick, Kosten (fertig) · 7 Einstellungen, Träwelling, Umzug, Reisen, Einführung (fertig) · 8 Abschluss: Bewegungen der Website (`Buehne.kt`), schnellerer Start, Schnellzugriffe (fertig)
 
 Fremdes: Onest (SIL Open Font License 1.1), quickjs-kt, OkHttp, AndroidX (Apache-2.0), QuickJS (MIT).
+
+## Website und App zusammen
+
+Die Website ist die Grundlage. Logik, Daten und Symbole kommen beim Bauen aus `js/` und `data/`, das Aussehen ist hier eigener Code. GitHub baut und testet die App bei jeder Änderung (`ci.yml`, «Android»); `scripts/app-stand.mjs` meldet dort, ob ein App-Update offen ist und ob nur das Aussehen der Website geändert wurde. Veröffentlicht wird von Hand: kleine Änderungen gesammelt, wichtige Korrekturen sofort.
