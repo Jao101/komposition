@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import android.content.Context
 import android.util.Log
@@ -47,7 +47,7 @@ class Toast(val text: String, val label: String, val id: Int, val at: Long = Sys
  * Die Logik der Website (js/, gebündelt in kern.js) in QuickJS, ohne Browser. Alles läuft in einem eigenen Thread.
  * Die Oberfläche fragt mit view() Daten zum Zeichnen ab und löst mit call() etwas aus; changes zählt hoch, wenn sich etwas geändert hat.
  */
-class Kern(private val app: Context, private val http: Call.Factory = client(), private val ort: Ort? = null) {
+class Kern(private val app: Context, private val http: Call.Factory = client(), private val ort: Ort? = null, private val vorher: suspend () -> Unit = {}) {
   private val thread = Executors.newSingleThreadExecutor { Thread(null, it, "kern", 16L shl 20) }.asCoroutineDispatcher()
   private val scope = CoroutineScope(SupervisorJob() + thread)
   private val lock = Mutex()
@@ -85,6 +85,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   init { scope.launch { try { start(); ready.complete(Unit) } catch (e: Throwable) { Log.e(TAG, "Kern startet nicht", e); fehler.value = "${e.javaClass.simpleName}: ${e.message}".take(400); ready.completeExceptionally(e) } } }
 
   private suspend fun start() {
+    vorher()
     js = QuickJs.create(thread).apply { maxStackSize = 8L shl 20; memoryLimit = 512L shl 20 }
     js.define("__host") {
       function("log") { a -> val s = a[0].toString(); if (s.startsWith("E")) Log.e(TAG, s.drop(2)) else Log.i(TAG, s.drop(2)); null }
@@ -188,10 +189,12 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   private fun vibrate(p: JSONArray) = try { app.getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createWaveform(LongArray(p.length() + 1) { if (it == 0) 0 else p.getLong(it - 1) }, -1)) } catch (e: RuntimeException) { Log.w(TAG, "Vibration", e) }
 
   // ---- Speicher ----
-  private fun file(k: String) = File(dir, hex(k.toByteArray()))
+  private fun file(k: String) = datei(app, k)
   private fun kset(f: File, v: String): Boolean { if (v.isEmpty()) { f.delete(); return true }; val t = File(dir, f.name + ".neu"); return try { t.writeText(v); t.renameTo(f) } catch (e: IOException) { t.delete(); false } }
 
   companion object {
+    /** Datei zu einem Schlüssel des grossen Speichers */
+    fun datei(c: Context, k: String) = File(File(c.filesDir, "kv").apply { mkdirs() }, hex(k.toByteArray()))
     private const val TAG = "Kern"
     const val AGENT = "komposition (github.com/Jao101/komposition)"
     fun client(): OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build()

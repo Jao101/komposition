@@ -1,15 +1,15 @@
-// «Komposition Beta»: komplett native App, eigene Kennung, damit sie neben der heutigen App (:app) installiert ist.
+// Komposition ab 3.0: komplett native App. Gleiche Kennung und Signatur wie die bisherige App (:app), damit sie als Update kommt.
 plugins { id "com.android.application"; id "org.jetbrains.kotlin.android"; id "org.jetbrains.kotlin.plugin.compose" }
 
 android {
-  namespace "io.github.jao101.komposition.beta"
+  namespace "io.github.jao101.komposition"
   compileSdk 36
   defaultConfig {
-    applicationId "io.github.jao101.komposition.beta"
+    applicationId "io.github.jao101.komposition"
     minSdk 26
     targetSdk 35
     versionCode 8
-    versionName "3.0-beta8"
+    versionName "3.0"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
@@ -27,11 +27,10 @@ def kern = tasks.register("kern", Exec) {
   outputs.dir(layout.buildDirectory.dir("kern"))
   commandLine "sh", "-c", "[ -d node_modules/esbuild ] || npm i --silent --no-audit --no-fund; node bauen.mjs ../build/kern"
 }
-// Live-Mitteilung: gleicher Code wie in der heutigen App (:app), nur unter der Kennung der Beta
+// Live-Mitteilung: gleicher Code wie in der heutigen App (:app)
 def dienst = tasks.register("dienst", Sync) {
   into layout.buildDirectory.dir("dienst")
-  from("../app/src/main/java/io/github/jao101/komposition") { include "Ride.java", "LiveService.java", "WakeReceiver.java"; into "java/io/github/jao101/komposition/beta"
-    filter { it.replace("package io.github.jao101.komposition;", "package io.github.jao101.komposition.beta;") } }
+  from("../app/src/main/java/io/github/jao101/komposition") { include "Ride.java", "LiveService.java", "WakeReceiver.java", "Updater.java"; into "java/io/github/jao101/komposition" }
   from("../app/src/main/res") { include "drawable-xxhdpi/ic_stat.png", "drawable/ic_tracker.xml", "drawable/ic_go_checkin.xml", "drawable/ic_go_live.xml"; into "res" }
 }
 tasks.named("preBuild") { dependsOn kern, dienst }

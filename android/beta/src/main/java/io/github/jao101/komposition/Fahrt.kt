@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*

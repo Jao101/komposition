@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import android.content.Context
 import android.content.Intent
@@ -60,7 +60,7 @@ private fun an(on: Boolean) = JSONObject().put("on", on)
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
-  val kern = LocalKern.current; val weg = LocalWeg.current; val all = LocalBlaetter.current; val ctx = LocalContext.current; val co = rememberCoroutineScope(); val v = ansicht("einstellungen"); val da = remember { BringIntoViewRequester() }; val heute = heutigeApp(); val tour = LocalTour.current
+  val kern = LocalKern.current; val weg = LocalWeg.current; val all = LocalBlaetter.current; val ctx = LocalContext.current; val co = rememberCoroutineScope(); val v = ansicht("einstellungen"); val da = remember { BringIntoViewRequester() }; val tour = LocalTour.current
   LaunchedEffect(v != null) { if (v != null && teil == "trwlcard") { withFrameNanos { }; da.bringIntoView() } }
   val sagen: (String) -> Unit = { kern.toasts.tryEmit(Toast(it, "", 0)) }
   var csv by remember { mutableStateOf("") }; val sichern = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u -> val t = csv; csv = ""; if (u != null && t.isNotEmpty()) co.launch { sagen(if (withContext(Dispatchers.IO) { schreiben(ctx, u, t) }) "Gespeichert" else "Die Datei liess sich nicht speichern.") } }
@@ -70,14 +70,14 @@ fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
     Abschnitt("Mitteilungen", true); Mitteilungen()
     Abschnitt("Privatsphäre"); Karte { var mehr by rememberSaveable { mutableStateOf(false) }; HakenMit("Standort während der Fahrt teilen", "", v.getBoolean("share"), 600) { kern.send("setShare", an(it)) }; Mu("Andere sehen dich auf der Karte, nur solange du eingecheckt bist.", Modifier.padding(top = 4.dp, bottom = 10.dp)); Klapp("Mehr erfahren", mehr) { mehr = !mehr }; if (mehr) Mu(v.getString("shareMore"), Modifier.padding(top = 12.dp)) }
     Abschnitt("Konto"); Karte(pad = 0.dp) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Mu("Angemeldet als"); T(v.getString("name"), weight = 700); Luft(14); Strich(); Luft(14); Passwort(sagen); Luft(16) }; Strich()
-      Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { co.launch { val u = v.getString("unsent"); val weiter = { kern.send("logout") }; if (u.isEmpty()) all.ask("In der Beta abmelden?", "Die heutige App bleibt angemeldet.", listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } else all.ask("Trotzdem abmelden?", u, listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } } }.padding(horizontal = 16.dp), Alignment.CenterStart) { T("Abmelden", weight = 600, color = F.mu) } }
+      Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { co.launch { val u = v.getString("unsent"); val weiter = { kern.send("logout") }; if (u.isEmpty()) all.ask("Abmelden?", "Im Browser und auf anderen Geräten bleibst du angemeldet.", listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } else all.ask("Trotzdem abmelden?", u, listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } } }.padding(horizontal = 16.dp), Alignment.CenterStart) { T("Abmelden", weight = 600, color = F.mu) } }
     Luft(12); Liste(listOf({ Zeile("Datenschutz") { weg.go("#/datenschutz") } }, { Zeile("Konto löschen", F.bad) { loeschen(kern, all, v) } }))
     Abschnitt("Träwelling"); Karte(Modifier.bringIntoViewRequester(da)) { Traewelling(v.optJSONObject("trwl")) }
     Abschnitt("Meine Daten"); Karte(pad = 0.dp) { Row(Modifier.fillMaxWidth().tap { weg.go("#/umzug") }.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten übernehmen", weight = 700); Mu("Von Träwelling, aus Viaduct oder einer CSV-Datei") }; T("›", color = F.mu) } }
     Luft(12); Karte { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten exportieren", weight = 700); Mu("Als CSV-Datei, zum Beispiel für Excel") }; var busy by remember { mutableStateOf(false) }
       Knopf("Exportieren", "s", true, enabled = !busy) { busy = true; co.launch { val r = kern.call("setExport"); busy = false; if (r.has("text")) { csv = r.getString("text"); sichern.launch(r.getString("name")) } else sagen(r.optString("msg")) } } } }
     Abschnitt("Kollegen einladen"); Karte { Mu("Jeder Link gilt 7 Tage und für eine Person."); Luft(10); Einladen("Einladungslink erstellen", small = false) }
-    Abschnitt("Über"); Karte { T("Komposition Beta ${BuildInfo.version(ctx)}", weight = 700); Mu("Alle Seiten sind da, die Beta wird noch getestet. Die heutige App bleibt daneben installiert, mit demselben Konto und denselben Fahrten.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Zur heutigen App", "s", true) { heute("#/") } }
+    Abschnitt("Über"); Karte { val n by (LocalNeu.current?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); T("App-Version ${BuildInfo.version(ctx)}", weight = 700); Mu(if (n.isEmpty()) "Neue Versionen bietet die App von selbst an." else "Version $n ist da.", Modifier.padding(top = 4.dp)); if (n.isNotEmpty()) { Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } } }
     Luft(12); Karte(onClick = { tour() }) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Einführung ansehen", weight = 700); Mu("Was Komposition alles kann") }; T("›", color = F.mu) } }
     Luft(12); Karte { val l = v.getJSONArray("about"); for (i in 0 until l.length()) { if (i > 0) Luft(8); T(Verlinkt(l.getJSONArray(i)), size = 13, color = F.mu) } }
   }

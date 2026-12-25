@@ -1,4 +1,4 @@
-package io.github.jao101.komposition.beta
+package io.github.jao101.komposition
 
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
