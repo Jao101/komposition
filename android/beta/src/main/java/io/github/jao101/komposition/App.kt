@@ -70,7 +70,9 @@ val LocalWeg = staticCompositionLocalOf { Weg() }
 val LocalKern = staticCompositionLocalOf<Kern> { error("kein Kern") }
 
 /** Seiten, die beim Öffnen gleich den letzten Stand zeigen, statt leer zu beginnen (nichts mit Eingaben) */
-private val SOFORT = setOf("feed", "live", "oben", "rang", "fahrt", "ich", "fahrzeuge", "baureihe", "fahrzeug", "kosten", "rueckblick", "stoerungen", "netz", "einstellungen", "datenschutz")
+private val SOFORT = setOf("feed", "live", "oben", "rang", "fahrt", "ich", "fahrzeuge", "baureihe", "fahrzeug", "kosten", "rueckblick", "stoerungen", "netz", "einstellungen", "datenschutz", "karte", "kartepunkte")
+private val VORAUS = listOf("ich" to JSONObject().put("uid", "").put("year", "").put("tab", "ueb").put("shown", 30).toString(), "fahrzeuge" to JSONObject().put("tab", "meine").put("q", "").put("show", "alle").toString(), "karte" to "{}", "rang" to JSONObject().put("period", 30).put("n", 0).toString())
+
 /** Ansicht aus dem Kern: neu, wenn sich etwas ändert, und alle tick ms */
 @Composable
 fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSONObject? {
@@ -88,7 +90,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     val sh = ansicht("shell", tick = 5000); val profile = ansicht("avatars")
     var toast by remember { mutableStateOf<Toast?>(null) }
     LaunchedEffect(Unit) { kern.asks.collect { a -> blaetter.ask(a.getString("title"), a.getString("text"), a.getJSONArray("opts").list().map { it.getString("k") to it.getString("t") }) { k -> kern.send("answer", JSONObject().put("id", a.getInt("id")).put("k", k)) } } }
-    LaunchedEffect(sh?.getString("screen")) { if (sh != null && sh.getString("screen") != "app") { blaetter.list.clear(); kern.letzte.clear() } }
+    LaunchedEffect(sh?.getString("screen")) { if (sh != null && sh.getString("screen") != "app") { blaetter.list.clear(); kern.letzte.clear(); kern.karte = null } }
     LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }; LaunchedEffect(Unit) { kern.gos.collect { if (it.startsWith("+")) weg.go(it.drop(1)) else weg.next(it) } }
     LaunchedEffect(ziel?.value) { ziel?.value?.let { weg.go(it); ziel.value = null } } // aus einer Mitteilung
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
@@ -121,6 +123,8 @@ private fun Meldung(t: Toast?, modifier: Modifier, onAction: (Toast) -> Unit) {
 
 @Composable
 private fun Angemeldet(sh: JSONObject, weg: Weg) {
+  val kern = LocalKern.current; val an by kern.changes.collectAsState() // Hauptseiten im Hintergrund vorbereiten, damit sie beim ersten Öffnen gleich da sind
+  LaunchedEffect(an) { delay(700); for ((name, a) in VORAUS) if (kern.letzte[name + a].let { it == null || it == "null" || it.contains("\"loaded\":false") }) try { kern.letzte[name + a] = kern.view(name, JSONObject(a)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) } }
   Statusleiste(!isSystemInDarkTheme() && !weg.top.startsWith("#/live/")); BackHandler(weg.stack.size > 1) { weg.back() }
   val live = sh.optJSONObject("live"); val h = weg.top; val kapsel = { p: String -> live != null && p != "#/" && !p.startsWith("#/live") && !p.startsWith("#/checkin") }
   Box(Modifier.fillMaxSize()) {

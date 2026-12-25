@@ -210,6 +210,8 @@ fun Puls(color: Color = F.ac, grow: Dp = 10.dp) {
 }
 @Composable
 fun Platzhalter() {
+  var da by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); da = true } // nur wenn es wirklich dauert, sonst blitzt er auf
+  if (!da) { Spacer(Modifier.height(92.dp)); return }
   val k = if (bewegt()) rememberInfiniteTransition(label = "laden").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Reverse), label = "laden").value else 0f
   Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.lerp(F.card, F.soft, k)))
 }

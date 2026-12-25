@@ -68,6 +68,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   /** Bildschirm anlassen (Live-Seite) */
   val wach = MutableStateFlow(false)
   /** Letzter Stand der Seiten (Name + Angaben → JSON), damit sie beim Öffnen sofort da sind */
+  /** Letzter Stand der Kartenseite (Linien und Ausschnitt), damit sie beim nächsten Öffnen gleich da ist */
+  @Volatile var karte: Any? = null
   val letzte = ConcurrentHashMap<String, String>()
   /** Eigene Fahrten für die Live-Mitteilung, als JSON-Liste */
   val fahrten = MutableStateFlow("")

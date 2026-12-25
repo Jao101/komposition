@@ -62,7 +62,7 @@ fun FahrzeugeSeite(sh: JSONObject, band: Boolean) {
   val v = ansicht("fahrzeuge", JSONObject().put("tab", tab).put("q", if (tab == "meine") q else qa).put("show", show))
   Seite("Fahrzeuge", sh, band) { if (v == null) { Platzhalter(); return@Seite }
     Auswahl(v.liste("tabs").map { it.getString("k") to it.getString("t") }, tab) { tab = it }; Luft(12)
-    if (v.getString("tab") != tab) return@Seite
+    val tab = v.getString("tab") // bis der neue Reiter da ist, bleibt der alte stehen
     if (tab == "meine") { Suche(q, "Fahrzeug oder Typ suchen", lupe = false) { q = it }; Luft(12); val l = v.liste("list"); val n = nachUndNach(l.size, 20, 10)
       if (l.isEmpty()) { if (!v.getBoolean("loaded")) Platzhalter() else Karte { if (v.getInt("all") > 0) Leer("", "Nichts gefunden.") else Leer("", "Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.") { Knopf("Jetzt einchecken", small = true) { weg.go("#/checkin") } } } }
       else Liste(l.take(n).map { x -> { Row(Modifier.fillMaxWidth().tap { weg.go("#/fahrzeug/" + android.net.Uri.encode(x.getString("nr"))) }.padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { val gross = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f; Nummer(x.getString("nr")); Column(Modifier.weight(1f)) { T(x.getString("t"), weight = 700); Mu(x.getString("sub")); if (gross) T(x.getString("n"), weight = 700) }; if (!gross) T(x.getString("n"), weight = 700, lines = 1) } } }) }

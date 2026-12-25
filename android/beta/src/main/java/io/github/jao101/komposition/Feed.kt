@@ -134,7 +134,7 @@ fun RangSeite(sh: JSONObject, band: Boolean) {
   val d = ansicht("rang", JSONObject().put("period", if (net) "netz" else period.toInt()).put("n", asked))
   Seite("Rangliste", sh, band) {
     Oben("rang"); Auswahl(listOf("7" to "7 Tage", "30" to "30 Tage", "0" to "Ewig", "netz" to "Schweiz"), period) { period = it }; Spacer(Modifier.height(12.dp))
-    if (d == null || d.getString("period") != period) return@Seite
+    if (d == null) { Platzhalter(); return@Seite }; val net = d.getString("period") == "netz" // bis die neue Liste da ist, bleibt die alte stehen
     val rows = d.optJSONArray(if (net) "net" else "rows"); val l = rows.list()
     Karte(pad = 0.dp) {
       when { net && rows == null -> Leer("", "Das Bahnnetz konnte nicht geladen werden."); net && d.optBoolean("busy") -> Mu("Wird berechnet …", Modifier.padding(16.dp, 13.dp)); l.isEmpty() -> Leer("", if (net) "Noch keine öffentlichen Zugfahrten in der Schweiz." else "Noch keine Fahrten in diesem Zeitraum.") }

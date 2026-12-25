@@ -63,6 +63,8 @@ class Linie(packed: String, val color: Color, val alpha: Float, val dash: Boolea
     var best = Float.MAX_VALUE; var ax = a.sx(pts[0]); var ay = a.sy(pts[1]); for (i in 2 until pts.size step 2) { val bx = a.sx(pts[i]); val by = a.sy(pts[i + 1]); val dx = bx - ax; val dy = by - ay; val t = if (dx == 0f && dy == 0f) 0f else (((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy)).coerceIn(0f, 1f); best = min(best, hypot(ax + t * dx - p.x, ay + t * dy - p.y)); ax = bx; ay = by }; return best }
 }
 private class Bahnhof(val x: Double, val y: Double, val r: Float, val t: String)
+/** Womit die Karte beim nächsten Öffnen beginnt */
+private class Stand(val scope: String, val bild: Bild?, val x: Double, val y: Double, val z: Double, val above: androidx.compose.ui.unit.Dp)
 private class Bild(val sig: String, val lines: List<Linie>, val stops: List<Bahnhof>)
 
 /** Infokarte an einem Punkt der Karte: rückt beim Öffnen ganz ins Bild und geht mit der Karte mit */
@@ -80,15 +82,16 @@ fun Infokarte(a: Ausschnitt, x: Double, y: Double, id: Any, up: Dp = 8.dp, onClo
 
 @Composable
 fun KarteSeite(zuege: Boolean, sh: JSONObject, band: Boolean) {
-  val kern = LocalKern.current; val weg = LocalWeg.current; val co = rememberCoroutineScope(); val move = bewegt(); val a = remember { Ausschnitt() }; val dens = LocalDensity.current; var above by remember { mutableStateOf(150.dp) }
+  val kern = LocalKern.current; val weg = LocalWeg.current; val co = rememberCoroutineScope(); val move = bewegt(); val alt = remember { (kern.karte as? Stand)?.takeIf { !zuege || it.scope == "zuege" } }
+  val a = remember { Ausschnitt().apply { if (alt != null) { x = alt.x; y = alt.y; z = alt.z; set = true } } }; val dens = LocalDensity.current; var above by remember { mutableStateOf(alt?.above ?: 150.dp) }
   DisposableEffect(Unit) { kern.send("kaOpen", JSONObject().put("pre", if (zuege) "zuege" else "")); onDispose { kern.send("kaClose") } }
   val v = ansicht("karte"); val scope = v?.getString("scope") ?: ""; val sig = v?.getString("sig") ?: ""
-  var bild by remember { mutableStateOf<Bild?>(null) }; var fit by remember { mutableIntStateOf(1) }; var done by remember { mutableIntStateOf(0) }; var legende by remember { mutableStateOf(false) }; var me by remember { mutableStateOf<Offset?>(null) }; var meAt by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+  var bild by remember { mutableStateOf(alt?.bild) }; var fit by remember { mutableIntStateOf(1) }; var done by remember { mutableIntStateOf(0) }; var legende by remember { mutableStateOf(false) }; var me by remember { mutableStateOf<Offset?>(null) }; var meAt by remember { mutableStateOf<Pair<Double, Double>?>(null) }
   var tip by remember { mutableStateOf<Bahnhof?>(null) }; var sel by remember { mutableStateOf("") }; var selZug by remember { mutableIntStateOf(0) }
-  LaunchedEffect(sig) { if (sig.isEmpty()) return@LaunchedEffect; val t = kern.view("kartelinien"); tip = null
+  LaunchedEffect(sig) { if (sig.isEmpty() || sig == bild?.sig) return@LaunchedEffect; val t = kern.view("kartelinien"); tip = null
     bild = withContext(Dispatchers.Default) { if (t == "null") Bild(sig, emptyList(), emptyList()) else JSONObject(t).let { j -> Bild(sig, j.getJSONArray("lines").list().map { Linie(it.getString("p"), farbe(it.getString("c")), it.getDouble("o").toFloat(), it.getBoolean("d")) }, j.getJSONArray("stops").list().map { Bahnhof(weltX(it.getDouble("b")), weltY(it.getDouble("a")), it.getDouble("r").toFloat(), it.getString("t")) }) } } }
   // Kern rechnet mit dem Ausschnitt, sobald die Karte kurz ruht
-  var z by remember { mutableDoubleStateOf(8.0) }; var box by remember { mutableStateOf("") }
+  var z by remember { mutableDoubleStateOf(alt?.z ?: 8.0) }; var box by remember { mutableStateOf("") }
   LaunchedEffect(a.x, a.y, a.z, a.size, a.set) { if (!a.set) return@LaunchedEffect; if (box.isNotEmpty()) delay(120); z = a.z; val w = a.size.width / a.w * .7; val h = a.size.height / a.w * .7; val lat = { y: Double -> atan(sinh(PI * (1 - 2 * y))) * 180 / PI }; box = JSONArray(listOf(lat(a.y + h), (a.x - w) * 360 - 180, lat(a.y - h), (a.x + w) * 360 - 180)).toString() }
   val pins = ansicht("kartepunkte", JSONObject().put("z", z), 2000)?.getJSONArray("pins").list(); val train = scope == "zuege"
   val tr = if (train) ansicht("zuege", JSONObject().put("z", if (a.set) z else 7.0).put("box", JSONArray(box.ifEmpty { "[45.8,5.95,47.82,10.5]" })).put("sel", selZug), 2000) else null
@@ -98,7 +101,7 @@ fun KarteSeite(zuege: Boolean, sh: JSONObject, band: Boolean) {
     val live = if (scope == "live") pins.flatMap { p -> p.getJSONArray("all").let { l -> List(l.length()) { l.getJSONArray(it) } } }.flatMap { listOf(weltX(it.getDouble(1)), weltY(it.getDouble(0))) } else emptyList()
     if (train) a.fit(doubleArrayOf(weltX(5.95), weltY(45.8), weltX(10.5), weltY(47.82)), 0) else { val P = live.ifEmpty { b!!.stops.flatMap { listOf(it.x, it.y) } }; if (P.isNotEmpty()) a.fit(P.toDoubleArray(), 30, if (scope == "live") 12.0 else 11.0) else if (!a.set) { a.x = weltX(8.2); a.y = weltY(46.85); a.z = 7.0; a.set = true } }
     if (scope == "live" && live.isEmpty() && b!!.lines.isNotEmpty()) return@LaunchedEffect // Punkte kommen gleich
-    done = fit; if (move && !train && scope != "live") { grow.snapTo(0f); grow.animateTo(1f, tween(1100, 200, CubicBezierEasing(.5f, 0f, .15f, 1f))) } }
+    done = fit; kern.karte = Stand(scope, b, a.x, a.y, a.z, above); if (move && !train && scope != "live" && b !== alt?.bild) { grow.snapTo(0f); grow.animateTo(1f, tween(1100, 200, CubicBezierEasing(.5f, 0f, .15f, 1f))) } }
   fun set(k: String, x: String) { tip = null; sel = ""; selZug = 0; if (k != "k") fit++; kern.send("kaSet", JSONObject().put(k, x)) }
   LaunchedEffect(pins) { if (sel.isNotEmpty() && pins.none { it.getString("key") == sel }) sel = "" } // Fahrt zu Ende oder Gruppe geteilt
   LaunchedEffect(tr) { if (selZug != 0 && tr != null && tr.isNull("sel") && tr.getJSONArray("t").length() > 0) selZug = 0 }
