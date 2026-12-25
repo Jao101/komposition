@@ -11,6 +11,7 @@ import { hm } from "../../../js/lib/format.js";
 import { infoOf } from "../../../js/lib/modes.js";
 import { lineOf } from "../../../js/maps.js";
 import { vtype } from "../../../js/ui.js";
+import { askSave } from "../../../js/traewelling.js";
 import { badge, tx, stripData, planData, planPre } from "./teile.js";
 
 const redraw = () => __host.emit("change", "");
@@ -55,7 +56,7 @@ export function liveNow() {
   return { in: D.in, km: D.km, left: D.left, fresh: D.fresh, stale: D.stale, ruhe: D.ruhe, f: p.f, clock: M.clock(), src: p.src === "gps" ? "GPS" : "geschätzt", train: p.point || null, me: g ? [g.lat, g.lon] : null, own: x.user_id === S.me.id };
 }
 /** Karten über dem Feed: Ausstieg stimmt nicht, gespeicherte Reise */
-export const feedTop = () => ({ exit: exitInfo(), plan: planData() });
+export const feedTop = () => ({ exit: exitInfo(), plan: planData(), trwl: askSave() });
 onExitHint(redraw);
 
 // ---- Live-Mitteilung: Fahrten an den Dienst der App melden ----

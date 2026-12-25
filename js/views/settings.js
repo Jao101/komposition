@@ -1,12 +1,12 @@
-import { tagsOf } from "../lib/tags.js";
 import { PUSH_GROUPS, groupOn, setGroup } from "../lib/pushprefs.js";
 import { sb, dropSession } from "../api.js";
-import { S, mine, allTrips, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
+import { S, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
 import { html } from "../lib/util.js";
-import { toCSV } from "../lib/csv.js";
 import { toast, confirmSheet, sheet } from "../ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, disconnect, forget, saveLink } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
+import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, ABOUT } from "../setzseite.js";
+import { linked } from "./privacy.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
 
 function trwlCard() {
@@ -24,20 +24,18 @@ function trwlCard() {
 
 /** Konto löschen: zur Sicherheit den eigenen Namen eintippen. Zuerst die Bilder, dann alles andere in einem Schritt auf dem Server. */
 function deleteAccount() {
-  const s = sheet(html`<h3>Konto löschen</h3><p>Alle deine Fahrten, Kommentare, Likes, Abos und dein Profil werden sofort gelöscht. Das lässt sich nicht rückgängig machen.</p>
-    <p class="mu">Willst du deine Fahrten behalten, exportiere sie zuerst (Einstellungen, «Meine Daten»). Was bei Träwelling steht, bleibt dort.</p>
+  const s = sheet(html`<h3>Konto löschen</h3><p>${DELETE_TEXT[0]}</p>
+    <p class="mu">${DELETE_TEXT[1]}</p>
     <form><label class="f" for="delname">Zum Bestätigen deinen Namen eintippen: ${S.name}</label><input id="delname" autocomplete="off" autocapitalize="off" required>
     <button class="btn danger" style="margin-top:14px" disabled>Endgültig löschen</button></form>`);
-  const f = s.el.querySelector("form"), i = f.querySelector("input"), b = f.querySelector("button.btn"), same = () => i.value.trim().toLowerCase() === S.name.trim().toLowerCase();
+  const f = s.el.querySelector("form"), i = f.querySelector("input"), b = f.querySelector("button.btn"), same = () => nameFits(i.value);
   i.oninput = () => (b.disabled = !same());
   f.onsubmit = async (e) => {
     e.preventDefault(); if (!same() || b.disabled) return;
     if (!navigator.onLine) return toast("Kein Netz: Bitte später nochmals.");
     b.disabled = true; b.textContent = "Wird gelöscht …";
     try {
-      const box = sb.storage.from("avatars"), L = await box.list(S.me.id); if (L.error) throw L.error;
-      if (L.data?.length) { const r = await box.remove(L.data.map((x) => `${S.me.id}/${x.name}`)); if (r.error) throw r.error; }
-      const { error } = await sb.rpc("delete_my_account"); if (error) throw error;
+      await deleteMyAccount();
     } catch { b.disabled = false; b.textContent = "Endgültig löschen"; return toast("Das Konto liess sich nicht löschen. Bitte nochmals versuchen."); }
     await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     forget(); S.me = null; await clearDevice(); dropSession();
@@ -57,7 +55,7 @@ export function settingsView() {
     <h2 class="sec">Privatsphäre</h2>
     <div class="card"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
       <p class="mu set-lead" style="margin-top:4px">Andere sehen dich auf der Karte, nur solange du eingecheckt bist.</p>
-      <details class="more"><summary>Mehr erfahren</summary><p class="mu">Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht, spätestens 20 Minuten nach dem letzten Punkt.</p></details></div>
+      <details class="more"><summary>Mehr erfahren</summary><p class="mu">${SHARE_MORE}</p></details></div>
 
     <h2 class="sec">Konto</h2>
     <div class="card set-acc">
@@ -80,8 +78,7 @@ export function settingsView() {
     <h2 class="sec">Über</h2>
     <div class="card" id="appver" hidden></div>
     <button class="card tap set-tour" data-tour><span class="grow"><b>Einführung ansehen</b><span class="mu" style="display:block">Was Komposition alles kann</span></span><span class="chev">›</span></button>
-    <div class="card"><p class="mu" style="margin:0">Komposition ist freie Software unter der Lizenz AGPL-3.0. <a href="https://github.com/Jao101/komposition" target="_blank" rel="noopener">Quellcode und Kontakt auf GitHub</a>.</p>
-      <p class="mu" style="margin:8px 0 0">Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Landesgrenze: swisstopo. Fahrplan Ausland: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a>). Karte und Strecken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). Bahnhöfe und Kürzel: DiDok über data.sbb.ch. «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo.</p></div></div>`;
+    <div class="card">${ABOUT.map((p, i) => html`<p class="mu" style="margin:${i ? "8px 0 0" : "0"}">${linked(p)}</p>`)}</div></div>`;
   return {
     back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
     mount(main) {
@@ -130,8 +127,7 @@ export function settingsView() {
         if (d.trwlsave !== undefined) { b.disabled = true; const ok = await saveLink().catch(() => false); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast(ok ? "Im Konto gespeichert" : "Speichern hat nicht geklappt. Bitte nochmals versuchen."); }
         if (d.trwloff !== undefined) { b.disabled = true; if (!(await disconnect().catch(() => false))) { b.disabled = false; return toast("Trennen hat nicht geklappt. Bitte nochmals versuchen."); } main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
         if (d.out !== undefined) {
-          const n = pending().length + failedCheckins().length;
-          if (n && !(await confirmSheet("Trotzdem abmelden?", `${n === 1 ? "1 Check-in ist" : n + " Check-ins sind"} noch nicht gesendet und ${n === 1 ? "geht" : "gehen"} beim Abmelden verloren.`, "Abmelden"))) return;
+          const n = unsentText(); if (n && !(await confirmSheet("Trotzdem abmelden?", n, "Abmelden"))) return;
           b.disabled = true;
           const wait = new Promise((r) => setTimeout(r, 5000)); // ohne Netz nicht hängen bleiben
           await Promise.race([disablePush().catch(() => {}), wait]);
@@ -151,9 +147,7 @@ export function settingsView() {
         else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
         else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
         else if (d.export !== undefined) {
-          await allTrips();
-          const R = [["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])];
-          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCSV(R)], { type: "text/csv" })); a.download = "komposition-fahrten.csv"; a.click();
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([await exportCsv()], { type: "text/csv" })); a.download = CSV_NAME; a.click();
         }
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert"); };

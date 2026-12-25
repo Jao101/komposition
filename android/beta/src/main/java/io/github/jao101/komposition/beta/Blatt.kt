@@ -89,9 +89,9 @@ fun Zeit(label: String, value: String, onChange: (String) -> Unit) { val ctx = L
 @Composable private fun thema() = if (isSystemInDarkTheme()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 /** Textfeld mit Vorschlägen darunter (statt <datalist>), solange man darin schreibt */
 @Composable
-fun FeldMit(label: String, value: String, all: List<String>, onChange: (String) -> Unit, hint: String = "") { var typed by remember { mutableStateOf(false) }
-  Feld(label, value, { typed = true; onChange(it) }, hint = hint)
-  val l = if (!typed) emptyList() else all.filter { it.contains(value.trim(), true) && it != value }.sortedBy { !it.startsWith(value.trim(), true) }.take(8)
-  if (l.isNotEmpty()) Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { l.forEach { Chip(it) { typed = false; onChange(it) } } } }
+fun FeldMit(label: String, value: String, all: List<String>, onChange: (String) -> Unit, hint: String = "") { var typed by remember { mutableStateOf<String?>(null) }
+  Feld(label, value, { typed = it; onChange(it) }, hint = hint)
+  val l = if (typed != value) emptyList() else all.filter { it.contains(value.trim(), true) && it != value }.sortedBy { !it.startsWith(value.trim(), true) }.take(8)
+  if (l.isNotEmpty()) Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { l.forEach { Chip(it) { typed = null; onChange(it) } } } }
 @Composable
 fun Chip(text: String, on: Boolean = false, onClick: () -> Unit) = Box(Modifier.heightIn(min = 44.dp).clip(Pill).background(if (on) F.ac else F.soft).tap(onClick = onClick).padding(14.dp, 8.dp), Alignment.Center) { T(text, size = 14, weight = 500, color = if (on) F.acTx else F.tx, lines = 1) }

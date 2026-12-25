@@ -12,6 +12,7 @@ import { passDays, abroad } from "../../../js/lib/passes.js";
 import { myPasses, remove, saveTickets, fitting, savePicked } from "../../../js/passes.js";
 import { ABOS, ABO_NOTE, findRoute } from "../../../js/abocard.js";
 import { fahrten, worthInfo, passList } from "../../../js/kostenseite.js";
+import { prices } from "../../../js/reiseseite.js";
 import { dateDe, dateShort, hm } from "../../../js/lib/format.js";
 
 let year = "", on = false, state = "", run = 0, open = false; // on: ohne Abo erst auf Tipp rechnen; run: Nummer der offenen Seite
@@ -23,9 +24,12 @@ async function fill() {
   const todo = () => worthOf(list(), myAbos(), known, myPasses()).todo; if (!todo().length || quotaSpent()) return;
   state = "run"; emit(); const ok = await fillPrices(todo, emit, () => open && me === run); state = ok || !open || me !== run ? "" : "err"; emit();
 }
+/** Karte «Meine Abos», auch auf der Seite «Reisen» */
+export const aboData = () => { const a = myAbos(); return { t: `${hasAbo(a) ? aboText(a) : "Kein Abo"} · ${a.kl}. Klasse`, kl: a.kl, list: ABOS.map(([k, t, sub]) => ({ k, t, sub, on: !!a[k] })), routes: a.routes.map((r) => ({ t: `${r.from} – ${r.to}${r.via ? ` über ${r.via}` : ""}`, sub: `${r.ids.length} Halte` })), note: ABO_NOTE }; };
+const keep = (a) => { saveAbos(a); prices(emit); emit(); fill(); }; // Preise der gesuchten Verbindungen mit den neuen Abos holen
 export function costPage() {
-  const Y = years(mine()), a = myAbos(); if (!Y.includes(year)) year = "";
-  return { abo: { t: `${hasAbo(a) ? aboText(a) : "Kein Abo"} · ${a.kl}. Klasse`, kl: a.kl, list: ABOS.map(([k, t, sub]) => ({ k, t, sub, on: !!a[k] })), routes: a.routes.map((r) => ({ t: `${r.from} – ${r.to}${r.via ? ` über ${r.via}` : ""}`, sub: `${r.ids.length} Halte` })), note: ABO_NOTE },
+  const Y = years(mine()); if (!Y.includes(year)) year = "";
+  return { abo: aboData(),
     year, years: Y.length > 1 ? Y : [], worth: worthInfo(list(), year, myPasses(), on, state), passes: passList(myPasses()), none: !mine().length && S.loaded };
 }
 /** Fenster: passende Fahrten zuordnen (open) oder Fahrten eines Passes mit Reisetagen wählen (days) */
@@ -44,9 +48,9 @@ export const costActions = {
   async costClose() { open = false; return {}; },
   async costYear({ y }) { year = y; emit(); fill(); return {}; },
   async costGo() { on = true; retryFailed(); fill(); return {}; },
-  async aboSet({ k, v }) { const a = myAbos(); a[k] = v; saveAbos(a); emit(); fill(); return {}; },
-  async aboDel({ i }) { const a = myAbos(); a.routes.splice(i, 1); saveAbos(a); emit(); fill(); return {}; },
-  async aboRoute({ from, to, via }) { const n = [from, to, via].map((x) => String(x || "").trim()); if (!n[0] || !n[1]) return { msg: "Von und Nach ausfüllen." }; const { r, err } = await findRoute(n); if (!r) return { msg: err }; const a = myAbos(); a.routes.push(r); saveAbos(a); emit(); fill(); return { ok: true }; },
+  async aboSet({ k, v }) { const a = myAbos(); a[k] = v; keep(a); return {}; },
+  async aboDel({ i }) { const a = myAbos(); a.routes.splice(i, 1); keep(a); return {}; },
+  async aboRoute({ from, to, via }) { const n = [from, to, via].map((x) => String(x || "").trim()); if (!n[0] || !n[1]) return { msg: "Von und Nach ausfüllen." }; const { r, err } = await findRoute(n); if (!r) return { msg: err }; const a = myAbos(); a.routes.push(r); keep(a); return { ok: true }; },
   async names({ q }) { return { list: q.trim().length < 2 ? [] : (await searchStations(q.trim()).catch(() => [])).slice(0, 8).map((x) => x.name) }; },
   async passDelete({ id }) { if (!(await confirmSheet("Billett löschen?", "Die Fahrten und ihre Billette bleiben.", "Löschen"))) return {}; try { await remove(id); } catch (e) { toast(e.message); return {}; } toast("Gelöscht"); return { ok: true }; },
   async passAssign({ id, ids }) { const p = myPasses().find((x) => x.id === id); if (!ids.length) return { ok: true }; try { await saveTickets(ids, p.name, p.class || null); } catch (e) { return { msg: "Nicht gespeichert: " + e.message }; } toast(`${p.name}: ${fahrten(ids.length)}`); await load(); return { ok: true }; },

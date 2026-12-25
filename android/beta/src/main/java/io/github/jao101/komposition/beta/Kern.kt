@@ -62,6 +62,9 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   /** Der Kern will eine andere Seite zeigen («#/fahrt/3»); mit «+» davor kommt sie zur jetzigen dazu */
   val gos = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
+  /** Anmeldung bei Träwelling öffnen: Adresse der Seite, Antwort mit call("trwlBack", { url }) */
+  val logins = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
   /** Bildschirm anlassen (Live-Seite) */
   val wach = MutableStateFlow(false)
   /** Eigene Fahrten für die Live-Mitteilung, als JSON-Liste */
@@ -118,6 +121,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       "change" -> changes.value++
       "toast" -> JSONObject(data).let { toasts.tryEmit(Toast(it.getString("text"), it.getString("label"), it.getInt("id"))) }
       "go" -> gos.tryEmit(data)
+      "login" -> logins.tryEmit(data)
       "awake" -> wach.value = data == "1"
       "trips" -> fahrten.value = data
       "vibrate" -> vibrate(JSONArray(data))
