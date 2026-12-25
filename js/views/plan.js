@@ -36,7 +36,7 @@ document.addEventListener("click", (e) => {
 // ---------- Seite ----------
 
 /** Umschalter oben beim Einchecken und bei den Reisen (nur Handy, am PC steht «Reisen» links) */
-export const planTabs = (on) => html`<div class="seg m-seg">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
+export const planTabs = (on) => html`<div class="seg m-seg" style="margin-bottom:14px">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
 
 export function planView() {
