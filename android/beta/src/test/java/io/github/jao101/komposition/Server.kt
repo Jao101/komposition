@@ -26,7 +26,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   fun find(id: Int) = (0 until trips.length()).map { trips.getJSONObject(it) }.firstOrNull { it.getInt("id") == id }
   private fun JSONArray.drop(test: (JSONObject) -> Boolean) { for (i in length() - 1 downTo 0) if (test(getJSONObject(i))) remove(i) }
   @Volatile var konto: JSONObject? = null; val geraete = JSONArray(); val VAPID = "B" + "A".repeat(86)
-  private fun touch(t: JSONObject) { changed += t.getInt("id"); t.put("updated_at", Instant.ofEpochMilli(now + 1000L * ++tickNr).toString()) }
+  fun touch(t: JSONObject) { changed += t.getInt("id"); t.put("updated_at", Instant.ofEpochMilli(now + 1000L * ++tickNr).toString()) }
   /** Erfundene Kartenkachel */
   val kachel: ByteArray by lazy { val b = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawColor(0xFFF2EFE9.toInt()); val p = android.graphics.Paint(); p.color = 0xFFAAD3DF.toInt(); c.drawRect(0f, 150f, 256f, 200f, p); p.color = 0xFFCDEBB0.toInt(); c.drawRect(30f, 20f, 120f, 100f, p); p.color = 0xFFBBBBBB.toInt(); c.drawLine(0f, 0f, 256f, 0f, p); c.drawLine(0f, 0f, 0f, 256f, p); java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }
   fun day(d: Int) = Instant.ofEpochMilli(now - d * 86_400_000L).atZone(java.time.ZoneId.of("Europe/Zurich")).toLocalDate().toString()

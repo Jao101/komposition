@@ -1847,7 +1847,7 @@ await test("Feed: Knopf «Aktualisieren» holt Neues, auch die Rangliste hat ihn
   const n = await page.locator(".trip").count(), t = log.trips.find((x) => x.id === 2); log.trips.push({ ...t, id: 77, client_id: null, note: "Ganz neu", updated_at: new Date().toISOString() });
   await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Aktualisiert")); await page.waitForSelector(".trip >> text=Ganz neu"); ok((await page.locator(".trip").count()) >= n); eq(await page.locator("[data-sync].busy").count(), 0);
   await page.goto(BASE + "#/rangliste"); await page.waitForSelector("[data-period]"); eq(await page.locator("[data-sync]").count(), 1); eq(log.errors, []);
-  await ctx.setOffline(true); await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Kein Netz")); await ctx.close();
+  await page.route("**/rest/v1/**", (x) => x.abort("internetdisconnected")); await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Kein Netz")); await ctx.close();
 });
 
 await test("Konto: Abos, Preise und Merker auf allen Geräten; verschiedene Abos fragen einmal", async () => {
