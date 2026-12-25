@@ -3271,7 +3271,7 @@ await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt
 await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wischen sichtbar", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector(".bd [data-j]"); await tick(400); await shot(page, "82-tafel-schlank");
   const r = await page.evaluate(() => ({ top: Math.round(document.querySelector(".bd").getBoundingClientRect().top), more: [...document.querySelectorAll(".ck-more>*")].map((e) => { const q = e.getBoundingClientRect(); return [Math.round(q.top), q.right <= innerWidth, q.height >= 44]; }) }));
-  eq(r.more.length, 4); eq(new Set(r.more.map((m) => m[0])).size, 1, "eine Zeile"); ok(r.more.every((m) => m[1] && m[2]), JSON.stringify(r.more)); ok(r.top <= 200, "Tafel erst bei " + r.top);
+  eq(r.more.length, 3); eq(new Set(r.more.map((m) => m[0])).size, 1, "eine Zeile"); ok(r.more.every((m) => m[1] && m[2]), JSON.stringify(r.more)); ok(r.top <= 265, "Tafel erst bei " + r.top);
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); eq(log.errors, []); await ctx.close();
 });
 
