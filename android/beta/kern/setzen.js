@@ -20,9 +20,11 @@ export function settingsPage() {
 export const privacyPage = () => ({ parts: PRIVACY.map(([t, list]) => ({ t, list })), end: linked(PRIVACY_END) });
 
 // ---- Einführung ----
-let due = ""; // Nutzer, dem sie noch gezeigt werden soll
+let due = "", known = ""; // Nutzer, dem sie noch gezeigt werden soll
 export const tourOpen = () => !!due && due === S.me?.id;
-export const offerTour = (id) => tourDue().then((d) => { if (d && S.me?.id === id) { due = id; emit(); } }).catch(() => {});
+export const offerTour = (id) => tourDue().catch(() => false).then((d) => { if (S.me?.id !== id) return; if (d) due = id; known = id; emit(); });
+/** Einführung vorbei (oder nicht nötig): erst dann fragt die App von selbst etwas */
+export const tourDone = () => known === S.me?.id && !tourOpen();
 export const tourPage = () => ({ steps: STEPS.map(({ pic, t, d = "", more = "" }) => ({ pic, t, d, more })), todo: todo().map(([t, d, href, part]) => ({ t, d, href: part ? `${href}/${part.slice(1)}` : href })), year: String(new Date().getFullYear()), box: BOX, open: OPEN, driven: DRIVEN });
 
 /** Verbindung aus dem Konto holen, dann nicht gesendete Check-ins nachholen (wie linkUp und catchUp in js/main.js) */

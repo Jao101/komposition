@@ -67,6 +67,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
 
   /** Mitteilungen: «ein:<Schlüssel>» = bei Google anmelden, «aus» = abmelden (Push.kt) */
   val push = MutableSharedFlow<String>(replay = 4)
+  /** Android um Erlaubnis für Mitteilungen fragen: «erste» oder «nochmals» (dann notfalls die Handy-Einstellungen) */
+  val erlaubnis = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
   /** Bildschirm anlassen (Live-Seite) */
   val wach = MutableStateFlow(false)
@@ -135,6 +137,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       "go" -> gos.tryEmit(data)
       "login" -> logins.tryEmit(data)
       "push" -> push.tryEmit(data)
+      "erlaubnis" -> erlaubnis.tryEmit(data)
       "awake" -> wach.value = data == "1"
       "trips" -> fahrten.value = data
       "vibrate" -> vibrate(JSONArray(data))

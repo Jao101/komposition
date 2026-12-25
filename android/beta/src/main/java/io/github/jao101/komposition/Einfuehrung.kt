@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -41,7 +40,7 @@ val LocalTour = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Einführung (wie js/tour.js). zu(Seite): fertig, übersprungen oder etwas zum Einrichten gewählt */
 @Composable
-fun Einfuehrung(zu: (String) -> Unit) { val v = ansicht("einfuehrung") ?: return; val s = v.liste("steps"); val co = rememberCoroutineScope(); val p = rememberPagerState { s.size }; val i = p.currentPage; val last = i == s.lastIndex; val move = bewegt(); val ctx = LocalContext.current; val hoch = LocalConfiguration.current.screenHeightDp.dp
+fun Einfuehrung(zu: (String) -> Unit) { val v = ansicht("einfuehrung") ?: return; val s = v.liste("steps"); val co = rememberCoroutineScope(); val p = rememberPagerState { s.size }; val i = p.currentPage; val last = i == s.lastIndex; val move = bewegt(); val hoch = LocalConfiguration.current.screenHeightDp.dp
   val go = { n: Int -> co.launch { if (move) p.animateScrollToPage(n) else p.scrollToPage(n) }; Unit }
   BackHandler { if (i > 0) go(i - 1) else zu("") }; Statusleiste(false)
   Box(Modifier.fillMaxSize().background(F.card).tap(role = androidx.compose.ui.semantics.Role.Image) {}) {
@@ -51,7 +50,7 @@ fun Einfuehrung(zu: (String) -> Unit) { val v = ansicht("einfuehrung") ?: return
           Column(Modifier.weight(1f).fillMaxWidth().background(Board).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 54.dp, bottom = 22.dp).clearAndSetSemantics {}, Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Bild(x.getString("pic"), v) }
           Column(Modifier.heightIn(min = 218.dp, max = maxOf(218.dp, hoch * .62f)).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 4.dp)) {
             T(x.getString("t"), Modifier.padding(bottom = 8.dp).semantics { heading() }, 24, 700, ls = -.025, lh = 1.2)
-            if (!end) { T(x.getString("d"), size = 17); x.getString("more").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 10.dp), 15, color = F.mu) } } else { val t = v.liste("todo").toMutableList().apply { if (!androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) add(indexOfFirst { it.getString("href").startsWith("#/einstellungen") }.let { if (it < 0) size else it }, JSONObject().put("t", "Mitteilungen einschalten").put("d", "Verspätung, Gleisänderung und gleich da").put("href", "#/einstellungen")) }
+            if (!end) { T(x.getString("d"), size = 17); x.getString("more").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 10.dp), 15, color = F.mu) } } else { val t = v.liste("todo")
               T(if (t.isEmpty()) "Alles ist eingerichtet. Gute Fahrt!" else "Das kannst du gleich noch einrichten. Es geht auch später in den Einstellungen.", size = 17)
               if (t.isNotEmpty()) Column(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).border(1.dp, F.ln, RoundedCornerShape(24.dp))) { t.forEachIndexed { k, o -> if (k > 0) Strich(); Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap { zu(o.getString("href")) }.padding(14.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(o.getString("t"), weight = 700); Mu(o.getString("d")) }; T("›", color = F.mu) } } } } } } }
       Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 18.dp)) {

@@ -62,7 +62,7 @@ export const STEPS = [
 /** Was sich noch einrichten lässt; Erledigtes fällt weg. [Titel, Text, Seite, Abschnitt] */
 export const todo = () => [
   !mine().some((t) => t.details?.trwl || t.details?.viaduct) && ["Fahrten übernehmen", "Von Träwelling, Viaduct oder aus einer CSV-Datei", "#/umzug"],
-  pushSupported() && pushPermission() !== "granted" && ["Mitteilungen einschalten", "Verspätung, Gleisänderung und gleich da", "#/einstellungen", "#pushcard"],
+  pushSupported() && pushPermission() !== "granted" && navigator.standalone !== true && ["Mitteilungen einschalten", "Verspätung, Gleisänderung und gleich da", "#/einstellungen", "#pushcard"],
   !trwlAccount() && ["Träwelling verbinden", "Neue Check-ins erscheinen auch dort", "#/einstellungen", "#trwlcard"],
 ].filter(Boolean);
 
@@ -89,7 +89,7 @@ export function openTour() {
     q(".to-body").scrollTop = 0; q("h2").focus({ preventScroll: true });
   };
   const go = (n) => { const was = i; i = Math.max(0, Math.min(N - 1, n)); bg.style.setProperty("--dir", i < was ? -1 : 1); draw(); };
-  const shut = () => { open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); markSeen().catch(() => {}); };
+  const shut = () => { open = false; bg.remove(); if (before?.isConnected) before.focus?.({ preventScroll: true }); markSeen().catch(() => {}); document.dispatchEvent(new Event("tourzu")); };
   const close = () => { shut(); return dropLayer(layer); };
   const onBack = () => { if (!i) return shut(); layer = pushLayer(onBack); go(i - 1); }; // Zurück-Taste: ein Schritt zurück, am Anfang schliessen
   layer = pushLayer(onBack);

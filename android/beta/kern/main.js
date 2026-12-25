@@ -12,7 +12,7 @@ import { livePage, liveNow, feedTop, liveActions, startNotify } from "./live.js"
 import { mapPage, mapLines, mapPins, mapTrains, netPage, netLines, netPart, sxSeite, mapActions } from "./karte.js";
 import { mePage, reviewPage, vehiclesPage, seriesPage, vehiclePage, editMePage, meActions } from "./ich.js";
 import { costPage, passTripsPage, manyPage, costActions } from "./kosten.js";
-import { settingsPage, privacyPage, tourPage, tourOpen, offerTour, linkUp, setActions } from "./setzen.js";
+import { settingsPage, privacyPage, tourPage, tourOpen, tourDone, offerTour, linkUp, setActions } from "./setzen.js";
 import { notePage, noteActions, pushOff } from "./mitteilungen.js";
 import { movePage, pushPage, moveActions } from "./umzug.js";
 import { planPage, planActions } from "./reise.js";
@@ -97,7 +97,7 @@ globalThis.__call = (id, name, args) => {
 // ---- Ansichten: view(name, args) → JSON zum Zeichnen ----
 const pages = { mitteilungen: notePage, feed: feedPage, live: livePart, rang: rankPage, fahrt: tripPage, bearbeiten: editPage, flotte: fleetPage, billett: ticketPage, checkin: checkinPage, pass: passPage, fahrtlive: livePage, jetzt: liveNow, oben: feedTop, ich: mePage, rueckblick: reviewPage, fahrzeuge: vehiclesPage, baureihe: seriesPage, fahrzeug: vehiclePage, profilform: editMePage, kosten: costPage, passfahrten: passTripsPage, vielbillette: manyPage, karte: mapPage, kartelinien: mapLines, kartepunkte: mapPins, zuege: mapTrains, netz: netPage, netzlinien: netLines, netzstueck: netPart, stoerungen: sxSeite, einstellungen: settingsPage, datenschutz: privacyPage, einfuehrung: tourPage, umzug: movePage, senden: pushPage, reise: planPage };
 globalThis.__view = (name, args) => {
-  if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? { ...shell(), tour: tourOpen() } : {}) });
+  if (name === "shell") return JSON.stringify({ screen, invited: !!invite(), offline: S.offline, pending: S.name ? pending().length : 0, name: S.name, ...(screen === "app" ? { ...shell(), tour: tourOpen(), ready: tourDone() } : {}) });
   if (name === "avatars") return JSON.stringify(avatars());
   if (screen !== "app") return "null";
   return JSON.stringify(pages[name](JSON.parse(args || "{}")) ?? null);
