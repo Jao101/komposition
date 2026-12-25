@@ -63,11 +63,11 @@ fun FeedSeite(sh: JSONObject, band: Boolean) {
 }
 
 @Composable
-private fun Leer(title: String, text: String, more: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+fun Leer(title: String, text: String, more: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
   if (title.isNotEmpty()) T(title, size = 17, weight = 700); T(text, color = F.mu, align = TextAlign.Center); Spacer(Modifier.height(4.dp)); more() }
 @Composable
-private fun Einladen() { val kern = LocalKern.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-  Knopf("Kollegen einladen", "s", small = true) { scope.launch { val r = kern.call("makeInvite"); val u = r.optString("url"); if (u.isEmpty()) kern.toasts.emit(Toast(r.optString("msg"), "", 0)) else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Komm zu Komposition: Zugfahrten einchecken und sammeln. $u"), null)) } } }
+fun Einladen(t: String = "Kollegen einladen", modifier: Modifier = Modifier) { val kern = LocalKern.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+  Knopf(t, "s", small = true, modifier = modifier) { scope.launch { val r = kern.call("makeInvite"); val u = r.optString("url"); if (u.isEmpty()) kern.toasts.emit(Toast(r.optString("msg"), "", 0)) else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Komm zu Komposition: Zugfahrten einchecken und sammeln. $u"), null)) } } }
 
 @Composable
 private fun LiveKarte(m: JSONObject) { val weg = LocalWeg.current; Nacht { Karte(color = Board, onClick = { weg.go("#/live/" + m.getInt("id")) }) {

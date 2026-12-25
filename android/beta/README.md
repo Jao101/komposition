@@ -7,6 +7,6 @@ Komplett native Android-App (Kotlin, Jetpack Compose), eigene Kennung neben der 
 - Tests: `gradle :beta:testDebugUnitTest`, mit `-Dbilder=<Ordner>` auch Bilder. `node vergleich.mjs <Ordner>` stellt sie neben die Website.
 - Datei: `gradle :beta:assembleRelease`
 
-Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt-Seite mit Karte, Kommentare, Bearbeiten, Billett, Löschen, Teilen (fertig) · 3 Einchecken mit Standort, Wagenreihung, Billett, von Hand und ohne Netz (fertig) · 4 Live-Seite, Anschlüsse, Wagen, Laufruhe und Live-Mitteilung (fertig; der Dienst dazu kommt beim Bauen aus `:app`) · 5 Karte, alle Züge live, «Schweiz freifahren», Störungen (fertig) · 6 Ich und Fahrzeuge · 7 Rest · 8 Abschluss
+Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt-Seite mit Karte, Kommentare, Bearbeiten, Billett, Löschen, Teilen (fertig) · 3 Einchecken mit Standort, Wagenreihung, Billett, von Hand und ohne Netz (fertig) · 4 Live-Seite, Anschlüsse, Wagen, Laufruhe und Live-Mitteilung (fertig; der Dienst dazu kommt beim Bauen aus `:app`) · 5 Karte, alle Züge live, «Schweiz freifahren», Störungen (fertig) · 6 Ich und Fahrzeuge: Profil, Statistik, Sammelalbum, Rückblick, Kosten (fertig) · 7 Rest · 8 Abschluss
 
 Fremdes: Onest (SIL Open Font License 1.1), quickjs-kt, OkHttp, AndroidX (Apache-2.0), QuickJS (MIT).

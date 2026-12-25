@@ -72,7 +72,7 @@ const MORE = ["#b5533c", "#3f7fc1", "#4b8f4e", "#a8792a", "#7a5cc0", "#2f8f9a", 
 export const colorOf = (op) => COLOR[op] || MORE[[...op].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) % MORE.length];
 const win = (x, y, n, w = 9, h = 7, gap = 4) => Array.from({ length: n }, (_, k) => `<rect x="${x + k * (w + gap)}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`).join("");
 const wheels = (...X) => X.map((x) => `<circle cx="${x}" cy="47" r="3.6"/>`).join("");
-const ART = {
+export const ART = {
   unit: [`<path d="M4 44V27q1-9 12-9h100v26z"/>`, win(10, 24, 1, 11, 9) + win(32, 24, 6), wheels(18, 28, 92, 102)],
   dosto: [`<path d="M4 44V22q1-13 14-13h98v35z"/>`, win(9, 17, 1, 11, 10) + win(32, 14, 6) + win(32, 30, 6), wheels(18, 28, 92, 102)],
   fast: [`<path d="M2 44q2-9 14-17 10-8 24-8h76v25z"/>`, `<path d="M17 31q8-7 17-7v7z"/>` + win(46, 25, 5), wheels(22, 32, 92, 102)],

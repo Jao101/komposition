@@ -124,7 +124,7 @@
     const s = o.signal; if (s?.aborted) return no(s.reason);
     const id = ++fid, end = () => F.delete(id); F.set(id, (r) => { end(); if (s?._t) clearTimeout(s._t); r.error ? no(new TypeError("Failed to fetch: " + r.error)) : ok(new Response(r.body, r)); });
     s?.addEventListener("abort", () => { if (F.has(id)) { end(); H.abort(id); no(s.reason); } });
-    H.fetch(id, String(u?.url || u), JSON.stringify({ method: o.method || "GET", headers: Object.fromEntries(new Headers(o.headers)), body: o.body == null ? null : String(o.body) }));
+    H.fetch(id, String(u?.url || u), JSON.stringify({ method: o.method || "GET", headers: Object.fromEntries(new Headers(o.headers)), body: o.body == null ? null : o.body.b64 ? "" : String(o.body), b64: o.body?.b64 }));
   });
   g.__done = (id) => { const r = { ...JSON.parse(H.meta(id)), body: H.body(id) }; F.get(id)?.(r); };
   // Echtzeit-Verbindung (Standorte der anderen)

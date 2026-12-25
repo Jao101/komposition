@@ -5,7 +5,8 @@ import { html } from "./lib/util.js";
 import { sheet, toast, confirmSheet } from "./ui.js";
 import { dateDe, dateShort, hm } from "./lib/format.js";
 import { TICKETS, ticketOf, ticketName } from "./lib/tickets.js";
-import { PRESETS, AREAS, passStats, passOf, passDays, openPass, openFor, endAfter, monthOf, abroad, upgradeOn, today, money } from "./lib/passes.js";
+import { PRESETS, AREAS, passStats, passDays, openPass, openFor, endAfter, monthOf, abroad, upgradeOn, today } from "./lib/passes.js";
+import { fahrten, passList } from "./kostenseite.js";
 
 const KEY = "komp-passes";
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: S.me?.id, passes: S.passes })); } catch { /* voll oder privat */ } };
@@ -26,7 +27,7 @@ export async function store(row, id) {
   S.passes = [...myPasses().filter((p) => p.id !== data[0].id), tidy(data[0])].sort((a, b) => (a.starts_on < b.starts_on ? -1 : 1)); S.passesUid = S.me.id; keep(); emit();
   return tidy(data[0]);
 }
-async function remove(id) {
+export async function remove(id) {
   const { error } = await sb.from("passes").delete().eq("id", id); if (error) throw new Error(error.message);
   S.passes = myPasses().filter((p) => p.id !== id); keep(); emit();
 }
@@ -42,32 +43,36 @@ export async function saveTickets(ids, ticket, cls) {
   for (let i = 0; i < ids.length; i += 500) { const { error } = await sb.rpc("set_trip_tickets", { p_ids: ids.slice(i, i + 500), p_ticket: ticket, p_class: cls }); if (error) throw new Error(error.message); }
 }
 
-const fahrten = (n) => `${n} ${n === 1 ? "Fahrt" : "Fahrten"}`;
-const when = (p) => (p.starts_on === p.ends_on ? dateDe(p.starts_on) : `${dateDe(p.starts_on)} bis ${dateDe(p.ends_on)}`);
 /** Karte «Meine Billette und Pässe» auf der Seite «Abos und Kosten» */
 export function passCard() {
-  if (!S.passesOk) return "";
-  const T = mine(), all = myPasses(), P = all.filter((p) => p.kind === "pass").reverse(), o = openPass(T, all);
-  const row = (p) => { const s = passStats(p, T, all), over = p.days && s.used > p.days, free = openFor(p, T).length;
-    return html`<div class="p-pa"><div class="row"><b class="grow ell">${p.name}</b><button class="btn q sm" data-passedit="${p.id}" aria-label="${p.name} ändern">Ändern</button></div>
-      <div class="mu">${when(p)}${p.class ? ` · ${p.class}` : ""}${p.price != null ? html` · <span class="nw">${money(p.price, p.currency)}</span>` : ""}</div>
-      ${p.days ? html`<div class="pbar" role="img" aria-label="${s.used} von ${p.days} Reisetagen"><i style="width:${Math.min(100, Math.round(s.used / p.days * 100))}%"></i></div>` : ""}
-      <div>${p.days ? `${s.used} von ${p.days} Reisetagen gebraucht · ` : s.used > 1 ? `${s.used} Reisetage · ` : ""}${fahrten(s.trips)}</div>
-      ${s.perTrip != null ? html`<div>${s.used > 1 ? html`<b>${money(s.perDay, p.currency)}</b> pro Reisetag · ` : ""}<b>${money(s.perTrip, p.currency)}</b> pro Fahrt</div>` : p.price == null ? html`<div class="mu">Preis eintragen, dann siehst du die Kosten pro Tag und Fahrt.</div>` : ""}
-      ${over ? html`<div class="warn">Mehr Tage als im Pass. Wähle aus, welche Fahrten zählen.</div>` : ""}
-      ${p.days && passDays(p, T, all).length ? html`<button class="btn s sm" data-passfit="${p.id}">Fahrten auswählen</button>` : ""}
-      ${free && !p.days ? html`<button class="btn s sm" data-passfit="${p.id}">${free === 1 ? "1 passende Fahrt ohne Billett" : `${free} passende Fahrten ohne Billett`}</button>` : ""}</div>`; };
+  const V = passList(myPasses()); if (!V) return "";
+  const row = (p) => html`<div class="p-pa"><div class="row"><b class="grow ell">${p.name}</b><button class="btn q sm" data-passedit="${p.id}" aria-label="${p.name} ändern">Ändern</button></div>
+      <div class="mu">${p.when}${p.price ? html` · <span class="nw">${p.price}</span>` : ""}</div>
+      ${p.f != null ? html`<div class="pbar" role="img" aria-label="${p.of}"><i style="width:${Math.round(p.f * 100)}%"></i></div>` : ""}
+      <div>${p.used}</div>
+      ${p.per.length ? html`<div>${p.per.map(([x, t], i) => html`${i ? " · " : ""}<b>${x}</b>${t}`)}</div>` : ""}${p.hint ? html`<div class="mu">${p.hint}</div>` : ""}
+      ${p.warn ? html`<div class="warn">${p.warn}</div>` : ""}
+      ${p.fit ? html`<button class="btn s sm" data-passfit="${p.id}">${p.fit}</button>` : ""}</div>`;
   return html`<div class="card p-pass"><h3>Meine Billette und Pässe</h3>
-    ${P.length ? "" : html`<p class="mu" style="margin:0">Billett gekauft, zum Beispiel ein Baden-Württemberg-Ticket, eine Tageskarte oder Interrail? Einmal erfassen, dann schlägt die App es bei deinen Fahrten vor.</p>`}
-    ${P.slice(0, 3).map(row)}${P.length > 3 ? html`<details class="more"><summary>${P.length - 3} ältere</summary>${P.slice(3).map(row)}</details>` : ""}
-    ${o ? html`<p class="mu">${fahrten(o.n)} mit ${o.name} ohne Pass. Erfasse den Pass, dann rechnet die App die Kosten pro Tag aus.</p>` : ""}
+    ${V.list.length ? "" : html`<p class="mu" style="margin:0">${V.none}</p>`}
+    ${V.list.slice(0, 3).map(row)}${V.list.length > 3 ? html`<details class="more"><summary>${V.list.length - 3} ältere</summary>${V.list.slice(3).map(row)}</details>` : ""}
+    ${V.open ? html`<p class="mu">${V.open}</p>` : ""}
     <button class="btn s sm" data-passadd>Billett hinzufügen</button></div>`;
+}
+/** Passende Fahrten ohne Billett, älteste zuerst: [{ t, auto }] */
+export const fitting = (p) => openFor(p, mine()).sort((a, b) => ((a.t.dep || a.t.traveled_on) < (b.t.dep || b.t.traveled_on) ? -1 : 1));
+/** Auswahl bei einem Pass mit Reisetagen speichern. P: Set der gewählten Fahrten, other: Billett für die abgewählten. → true, wenn sich etwas geändert hat */
+export async function savePicked(p, P, other) {
+  const X = passDays(p, mine(), myPasses()).flatMap((d) => d.trips), add = X.filter(({ t, on }) => !on && P.has(t.id)).map(({ t }) => t), off = X.filter(({ t, on }) => on && !P.has(t.id)).map(({ t }) => t.id);
+  const put = [[off, other, null], [add.filter((t) => t.details?.class || !p.class).map((t) => t.id), p.name, null], [add.filter((t) => !t.details?.class && p.class).map((t) => t.id), p.name, p.class]].filter(([ids]) => ids.length); // Klasse der Fahrt bleibt, wenn sie schon eingetragen ist
+  for (const x of put) await saveTickets(...x);
+  return put.length > 0;
 }
 
 /** Fenster: passende Fahrten ohne Billett zuordnen */
 export function assignPass(p) {
   if (p.days) return pickTrips(p.id);
-  const L = openFor(p, mine()).sort((a, b) => (a.t.dep || a.t.traveled_on) < (b.t.dep || b.t.traveled_on) ? -1 : 1); if (!L.length) return;
+  const L = fitting(p); if (!L.length) return;
   const s = sheet(html`<h3>${p.name}: passende Fahrten</h3><form><p class="mu" style="margin:0">Diese Fahrten haben noch kein Billett. Mit welchen warst du mit «${p.name}» unterwegs?</p>
     ${L.map(({ t, auto }) => html`<label class="chk"><input type="checkbox" name="t" value="${t.id}" ${auto ? "checked" : ""}><span class="grow">${t.from_station} → ${t.to_station}<span class="mu" style="display:block">${dateShort(t.traveled_on)}</span></span></label>`)}
     <button class="btn" style="margin-top:14px">Zuordnen</button></form>`);
@@ -97,11 +102,9 @@ function pickTrips(id) {
   form.addEventListener("change", show); show();
   form.addEventListener("click", (e) => { const b = e.target.closest("[data-day]"); if (!b) return; const B = of(b.dataset.day), to = !B.every((x) => x.checked); B.forEach((x) => { x.checked = to; }); boxes[0].dispatchEvent(new Event("change", { bubbles: true })); });
   form.onsubmit = async (e) => {
-    e.preventDefault(); const P = picked(), n = days(), add = X.filter(({ t, on }) => !on && P.has(t.id)).map(({ t }) => t), off = X.filter(({ t, on }) => on && !P.has(t.id)).map(({ t }) => t.id);
-    const put = [[off, form.elements.other.value, null], [add.filter((t) => t.details?.class || !p.class).map((t) => t.id), p.name, null], [add.filter((t) => !t.details?.class && p.class).map((t) => t.id), p.name, p.class]].filter(([ids]) => ids.length); // Klasse der Fahrt bleibt, wenn sie schon eingetragen ist
-    btn.disabled = true;
-    try { for (const x of put) await saveTickets(...x); } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
-    await s.close(); toast(`${p.name}: ${fahrten(P.size)} an ${n} von ${p.days} Reisetagen`); if (put.length) await load();
+    e.preventDefault(); const P = picked(), n = days(); let changed = false; btn.disabled = true;
+    try { changed = await savePicked(p, P, form.elements.other.value); } catch (er) { btn.disabled = false; return toast("Nicht gespeichert: " + er.message); }
+    await s.close(); toast(`${p.name}: ${fahrten(P.size)} an ${n} von ${p.days} Reisetagen`); if (changed) await load();
   };
 }
 

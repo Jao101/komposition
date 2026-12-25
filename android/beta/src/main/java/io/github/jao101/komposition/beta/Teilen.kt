@@ -47,10 +47,23 @@ fun netzBild(ctx: Context, d: JSONObject): Bitmap {
   text("Komposition", 80f, 1290f, 36, 700, white(.7)); p.textAlign = Paint.Align.RIGHT; p.textSize = 24f; p.fontVariationSettings = "'wght' 400"; c.drawText(d.getString("foot"), 1000f, 1290f, p); return b
 }
 
+/** Jahresrückblick als Bild, gleiche Gestaltung wie draw in js/views/review.js */
+fun rueckBild(ctx: Context, d: JSONObject): Bitmap {
+  val b = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); val font = ctx.resources.getFont(R.font.onest); val weiss = android.graphics.Color.WHITE
+  fun white(a: Double) = android.graphics.Color.argb((a * 255).toInt(), 255, 255, 255)
+  fun pen(size: Int, weight: Int, color: Int) { p.typeface = font; p.fontVariationSettings = null; p.fontVariationSettings = "'wght' $weight"; p.color = color; p.textSize = size.toFloat() }
+  c.drawColor(0xFF2B3C60.toInt()); pen(44, 700, weiss); c.drawText(d.getString("head"), 80f, 130f, p); pen(150, 800, weiss); c.drawText(d.getString("km"), 80f, 320f, p); pen(48, 500, white(.8)); c.drawText(d.getString("sum"), 80f, 400f, p)
+  var y = 540f; val r = d.getJSONArray("rows")
+  for (i in 0 until r.length()) r.getJSONArray(i).let { q -> pen(36, 500, white(.65)); c.drawText(q.getString(0), 80f, y, p); pen(50, 700, weiss)
+    val l = ArrayList<String>(); var cur = ""; q.getString(1).split(" ").forEach { w -> val t = if (cur.isEmpty()) w else "$cur $w"; if (p.measureText(t) > 920 && cur.isNotEmpty()) { l += cur; cur = w } else cur = t }; if (cur.isNotEmpty()) l += cur
+    l.take(2).forEachIndexed { k, t -> c.drawText(t, 80f, y + 64 + k * 60, p) }; y += 110 + minOf(2, l.size) * 60 }
+  pen(36, 600, white(.7)); c.drawText("Komposition", 80f, 1270f, p); return b
+}
+
 /** Teilen-Menü des Handys mit Bild und Text */
 suspend fun teilen(ctx: Context, d: JSONObject) {
   if (!d.has("name")) return
-  val uri: Uri = withContext(Dispatchers.IO) { val dir = File(ctx.cacheDir, "teilen").apply { mkdirs(); listFiles()?.forEach { it.delete() } }; val f = File(dir, d.getString("name")); f.outputStream().use { (if (d.has("lines")) netzBild(ctx, d) else fahrtBild(ctx, d)).compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }
+  val uri: Uri = withContext(Dispatchers.IO) { val dir = File(ctx.cacheDir, "teilen").apply { mkdirs(); listFiles()?.forEach { it.delete() } }; val f = File(dir, d.getString("name")); f.outputStream().use { (if (d.has("rows")) rueckBild(ctx, d) else if (d.has("lines")) netzBild(ctx, d) else fahrtBild(ctx, d)).compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }
   val i = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, d.getString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }
   ctx.startActivity(Intent.createChooser(i, null))
 }
