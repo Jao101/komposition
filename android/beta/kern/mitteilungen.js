@@ -8,7 +8,7 @@ import { PUSH_GROUPS, groupOn, setGroup } from "../../../js/lib/pushprefs.js";
 const KEY = "komp-app-push", NONE = { checkin: false, social: false, sx: false, live: false, ticker: false }, ALL = { ...NONE, checkin: true, social: true, sx: true };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, write = (x) => { localStorage.setItem(KEY, JSON.stringify(x)); emit(); };
 const table = () => sb.from("push_subscriptions"), any = (p) => p.checkin || p.social || p.sx;
-let asked = false, error = "";
+let asked = false, error = "", running = null;
 
 export const notePage = () => { const st = read(); return { error, other: !!st.other, groups: PUSH_GROUPS.slice(1).map(([id, , t, sub]) => ({ id, t, sub, on: !!st.on && groupOn(st.prefs, id) })) }; };
 
@@ -21,15 +21,19 @@ export async function pushOff() {
   if (endpoint) await Promise.race([table().delete().eq("endpoint", endpoint).then(() => {}, () => {}), new Promise((r) => setTimeout(r, 4000))]);
 }
 
+async function check() {
+  if (asked) return {};
+  for (let i = 0; i < 60 && !S.name; i++) await new Promise((r) => setTimeout(r, 250)); // Beim Start ist das Mitglied vielleicht noch nicht geladen
+  if (!S.name) return {};
+  const st = read();
+  if (st.on === undefined) { const { data, error: e } = await table().select("endpoint"); if (e) return {}; write(data.length ? { on: false, other: true, prefs: NONE } : { on: true, prefs: ALL }); }
+  if (read().on && !asked) await register().catch(() => {});
+  return {};
+}
+
 export const noteActions = {
   /** Beim Öffnen der App, einmal pro Start. Von selbst an, ausser das Konto hat schon ein anderes Gerät (sonst käme auf dem gleichen Handy alles doppelt). */
-  async pushCheck() {
-    if (asked || !S.name) return {};
-    const st = read();
-    if (st.on === undefined) { const { data, error: e } = await table().select("endpoint"); if (e) return {}; write(data.length ? { on: false, other: true, prefs: NONE } : { on: true, prefs: ALL }); }
-    if (read().on) await register().catch(() => {});
-    return {};
-  },
+  pushCheck: () => running ||= check().finally(() => { running = null; }),
   async pushSave({ endpoint, p256dh, auth }) {
     const st = read(); if (!S.name || !st.on) return {};
     if (st.endpoint && st.endpoint !== endpoint) await table().delete().eq("endpoint", st.endpoint);

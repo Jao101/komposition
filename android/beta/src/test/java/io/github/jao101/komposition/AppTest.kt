@@ -291,7 +291,7 @@ class AppTest {
   private fun prefs() = s.geraete.getJSONObject(0).getJSONObject("prefs")
   private fun speichern(e: String) = kern.send("pushSave", JSONObject().put("endpoint", e).put("p256dh", "p").put("auth", "a"))
   @Test fun mitteilungenVonSelbst() { s.fill(false); val l = ArrayList<String>(); start(at = "#/einstellungen"); val j = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { kern.push.collect { l += it } }; see("Angemeldet als"); erlaubt()
-    runBlocking { kern.call("pushCheck") }; warte("anmelden") { l == listOf("ein:" + s.VAPID) }; runBlocking { kern.call("pushCheck") }; assertEquals("nur einmal pro Start", 1, l.size)
+    runBlocking { repeat(3) { launch { kern.call("pushCheck") } } }; warte("anmelden") { l.isNotEmpty() }; runBlocking { kern.call("pushCheck") }; Thread.sleep(300); assertEquals("nur einmal pro Start, auch gleichzeitig", listOf("ein:" + s.VAPID), l)
     speichern("https://fcm/1"); warte("gespeichert") { s.geraete.length() == 1 }; prefs().let { assertTrue(it.getBoolean("checkin") && it.getBoolean("social") && it.getBoolean("sx")); assertFalse("die eigene Fahrt zeigt die App selbst", it.getBoolean("live") || it.getBoolean("ticker")) }
     see("Kollegen"); shot("mitteilungen"); c.onNode(hasText("Kollegen") and hasClickAction()).performScrollTo().performClick(); warte("Kollegen aus") { !prefs().getBoolean("checkin") && !prefs().getBoolean("social") && prefs().getBoolean("sx") }
     speichern("https://fcm/2"); warte("neue Adresse ersetzt die alte") { s.geraete.length() == 1 && s.geraete.getJSONObject(0).getString("endpoint") == "https://fcm/2" }
