@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,7 +47,7 @@ const val WEB = "https://jao101.github.io/komposition/"
 
 /** Farben hell oder dunkel und passende Symbole in der Statusleiste */
 @Composable
-fun Rahmen(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = CompositionLocalProvider(LocalFarben provides if (dark) Dunkel else Hell, content = content)
+fun Rahmen(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = CompositionLocalProvider(LocalFarben provides if (dark) Dunkel else Hell) { Schrift(1.3f, content) }
 @Composable
 fun Statusleiste(light: Boolean) {
   val v = LocalView.current; val w = (LocalContext.current as? android.app.Activity)?.window ?: return
@@ -58,21 +58,25 @@ fun Statusleiste(light: Boolean) {
 class Weg(start: List<String> = listOf("#/")) {
   val stack = mutableStateListOf<String>().apply { addAll(start) }
   val top get() = stack.last()
-  fun go(h: String) { if (h == top) return; if (h.startsWith("#/live/") && top.startsWith("#/live/")) stack[stack.lastIndex] = h else if (h in TABS) { stack.clear(); stack.add("#/"); if (h != "#/") stack.add(h) } else stack.add(h) }
+  /** Ist der letzte Wechsel ein Zurück? */
+  var zurueck = false; private set
+  fun go(h: String) { if (h == top) return; zurueck = false; if (h.startsWith("#/live/") && top.startsWith("#/live/")) stack[stack.lastIndex] = h else if (h in TABS) { stack.clear(); stack.add("#/"); if (h != "#/") stack.add(h) } else stack.add(h) }
   /** Seite, die der Kern zeigen will: Check-in und alte Live-Seite sind danach fertig, Zurück führt nicht mehr dorthin */
-  fun next(h: String) { stack.removeAll { it.startsWith("#/checkin") || it.startsWith("#/abfahrten") || it.startsWith("#/live") }; if (h == "#/") { while (stack.size > 1) stack.removeAt(stack.lastIndex) } else if (stack.isEmpty() || top != h) stack.add(h) }
-  fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+  fun next(h: String) { zurueck = false; stack.removeAll { it.startsWith("#/checkin") || it.startsWith("#/abfahrten") || it.startsWith("#/live") }; if (h == "#/") { while (stack.size > 1) stack.removeAt(stack.lastIndex) } else if (stack.isEmpty() || top != h) stack.add(h) }
+  fun back() { if (stack.size > 1) { zurueck = true; stack.removeAt(stack.lastIndex) } }
   companion object { val TABS = setOf("#/", "#/karte", "#/fahrzeuge", "#/ich", "#/rangliste"); val Saver = listSaver<Weg, String>({ it.stack.toList() }, { Weg(it) }) }
 }
 val LocalWeg = staticCompositionLocalOf { Weg() }
 val LocalKern = staticCompositionLocalOf<Kern> { error("kein Kern") }
 
+/** Seiten, die beim Öffnen gleich den letzten Stand zeigen, statt leer zu beginnen (nichts mit Eingaben) */
+private val SOFORT = setOf("feed", "live", "oben", "rang", "fahrt", "ich", "fahrzeuge", "baureihe", "fahrzeug", "kosten", "rueckblick", "stoerungen", "netz", "einstellungen", "datenschutz")
 /** Ansicht aus dem Kern: neu, wenn sich etwas ändert, und alle tick ms */
 @Composable
 fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSONObject? {
   val kern = LocalKern.current; val n by kern.changes.collectAsState(); val a = args.toString()
-  var s by remember(name) { mutableStateOf<String?>(null) }
-  LaunchedEffect(name, a, n) { while (true) { try { s = kern.view(name, JSONObject(a)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) }; if (tick <= 0) break; delay(tick) } }
+  val fest = name in SOFORT; var s by remember(name) { mutableStateOf(if (fest) kern.letzte[name + a] else null) }
+  LaunchedEffect(name, a, n) { while (true) { try { s = kern.view(name, JSONObject(a)).also { if (fest) kern.letzte[name + a] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) }; if (tick <= 0) break; delay(tick) } }
   return remember(s) { s?.takeIf { it != "null" }?.let { JSONObject(it) } }
 }
 
@@ -84,7 +88,7 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     val sh = ansicht("shell", tick = 5000); val profile = ansicht("avatars")
     var toast by remember { mutableStateOf<Toast?>(null) }
     LaunchedEffect(Unit) { kern.asks.collect { a -> blaetter.ask(a.getString("title"), a.getString("text"), a.getJSONArray("opts").list().map { it.getString("k") to it.getString("t") }) { k -> kern.send("answer", JSONObject().put("id", a.getInt("id")).put("k", k)) } } }
-    LaunchedEffect(sh?.getString("screen")) { if (sh?.getString("screen") != "app") blaetter.list.clear() }
+    LaunchedEffect(sh?.getString("screen")) { if (sh != null && sh.getString("screen") != "app") { blaetter.list.clear(); kern.letzte.clear() } }
     LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }; LaunchedEffect(Unit) { kern.gos.collect { if (it.startsWith("+")) weg.go(it.drop(1)) else weg.next(it) } }
     LaunchedEffect(ziel?.value) { ziel?.value?.let { weg.go(it); ziel.value = null } } // aus einer Mitteilung
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
@@ -118,10 +122,9 @@ private fun Meldung(t: Toast?, modifier: Modifier, onAction: (Toast) -> Unit) {
 @Composable
 private fun Angemeldet(sh: JSONObject, weg: Weg) {
   Statusleiste(!isSystemInDarkTheme() && !weg.top.startsWith("#/live/")); BackHandler(weg.stack.size > 1) { weg.back() }
-  val live = sh.optJSONObject("live"); val h = weg.top; val holder = rememberSaveableStateHolder()
-  val band = live != null && h != "#/" && !h.startsWith("#/live") && !h.startsWith("#/checkin")
+  val live = sh.optJSONObject("live"); val h = weg.top; val kapsel = { p: String -> live != null && p != "#/" && !p.startsWith("#/live") && !p.startsWith("#/checkin") }
   Box(Modifier.fillMaxSize()) {
-    holder.SaveableStateProvider(h) {
+    Buehne(weg) { h -> val band = kapsel(h)
       when {
         h == "#/" -> FeedSeite(sh, band)
         h.startsWith("#/fahrt/") -> FahrtSeite(h.removePrefix("#/fahrt/").toIntOrNull() ?: 0, sh, band)
@@ -147,8 +150,8 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
       }
     }
     Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).widthIn(max = 480.dp)) {
-      if (band) { LiveKapsel(live!!) { weg.go("#/live/" + live.getInt("id")) }; Spacer(Modifier.height(10.dp)) }
-      Menu(h, live, weg)
+      if (kapsel(h)) { LiveKapsel(live!!) { weg.go("#/live/" + live.getInt("id")) }; Spacer(Modifier.height(10.dp)) }
+      Schrift(1f) { Menu(h, live, weg) }
     }
   }
 }
@@ -162,15 +165,15 @@ private fun Menu(h: String, live: JSONObject?, weg: Weg) = Row(Modifier.fillMaxW
     val w = maxWidth / 4; val x by animateDpAsState(w * on.coerceAtLeast(0), if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
     if (!fabOn && on >= 0) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))
     Row(Modifier.fillMaxSize()) { PUNKTE.forEachIndexed { i, p -> val a = i == on && !fabOn; val col = if (a) F.tx else F.mu
-      Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(27.dp)).tap(role = androidx.compose.ui.semantics.Role.Tab) { weg.go(p.href) }.semanticsOn(a), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Symbol(p.icon, 24.dp, col); T(p.label, size = 12, weight = 500, color = col, lines = 1) } } }
+      Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(27.dp)).tap(role = androidx.compose.ui.semantics.Role.Tab) { weg.go(p.href) }.semanticsOn(a), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Symbol(p.icon, 24.dp, col); T(p.label, Modifier.uebervoll(), size = 12, weight = 500, color = col, lines = 1) } } }
   }
   val go = live != null && !h.startsWith("#/live")
-  Column(Modifier.size(64.dp).schatten(24.dp, 32.dp, 8.dp, .24f).clip(CircleShape).background(Board).tap { weg.go(if (go) "#/live/" + live!!.getInt("id") else "#/checkin") }.semantics { contentDescription = if (go) "Live: deine Fahrt läuft" else "Einchecken" }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+  Column(Modifier.size(64.dp).schatten(24.dp, 32.dp, 8.dp, .24f).clip(CircleShape).background(Board).tap(farbe = Board) { weg.go(if (go) "#/live/" + live!!.getInt("id") else "#/checkin") }.semantics { contentDescription = if (go) "Live: deine Fahrt läuft" else "Einchecken" }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     if (go) { Spacer(Modifier.height(5.dp)); Puls(Color.White, 8.dp); T("Live", size = 13, weight = 700, color = Color.White, lh = 1.0) } else Symbol("plus", 28.dp, Color.White) }
 }
 
 @Composable
-private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifier.fillMaxWidth().height(66.dp).schatten(30.dp, 33.dp, 10.dp, .24f).clip(RoundedCornerShape(33.dp)).background(Board).tap(onClick = onClick).padding(start = 10.dp, end = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifier.fillMaxWidth().height(66.dp).schatten(30.dp, 33.dp, 10.dp, .24f).clip(RoundedCornerShape(33.dp)).background(Board).tap(farbe = Board, onClick = onClick).padding(start = 10.dp, end = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
   val f = l.getDouble("f").toFloat()
   Box(Modifier.size(48.dp), Alignment.Center) { Canvas(Modifier.fillMaxSize()) { val k = size.width / 44; val r = 19 * k; val o = Offset(center.x - r, center.y - r); drawCircle(Color.White.copy(.25f), r, style = Stroke(4 * k)); drawArc(Color.White, -90f, 360 * maxOf(.02f, f), false, o, Size(r * 2, r * 2), style = Stroke(4 * k, cap = StrokeCap.Round)) }; T(l.getString("ring"), size = 14, weight = 700) }
   Column(Modifier.weight(1f)) { T(l.getString("text"), size = 17, weight = 700, ls = -.02, lh = 1.25, lines = 1)
@@ -183,17 +186,17 @@ val LocalPlatz = staticCompositionLocalOf { 600.dp }
 /** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel; eng: Inhalt geht bis knapp über das Menü (Karte) */
 @Composable
 fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, eng: Boolean = false, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-  val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0
+  val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0; val auf = LocalAuftritt.current
   BoxWithConstraints(Modifier.fillMaxSize()) { val ganz = maxHeight
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back || action != null) 66.dp else 61.dp; val low = nav + (if (eng) 82.dp else 100.dp) + if (band) 76.dp else 0.dp
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(top = head, bottom = low + if (foot != null) fh + 22.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).graphicsLayer { val k = auf(); if (k != 1f) { alpha = k.coerceIn(0f, 1f); translationY = 18.dp.toPx() * (1 - k) } }.padding(top = head, bottom = low + if (foot != null) fh + 22.dp else 0.dp)) {
       val n = sh.optInt("pending")
       if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
       if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
       Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
     }
     if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }
-    Row(Modifier.fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row((if (back) LocalZug.current else Modifier).fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
       if (back) Box(Modifier.size(44.dp).clip(CircleShape).background(if (night) Color.White.copy(.16f) else F.card).tap { weg.back() }.semantics { contentDescription = "Zurück" }, Alignment.Center) { Symbol("back", 20.dp, if (night) Color.White else F.tx) }
       T(title, Modifier.weight(1f).semantics { heading() }, size = if (back) 22 else 32, weight = 700, color = if (night) Color.White else F.tx, ls = if (back) -.025 else -.035, lh = 1.2, lines = 1)
       action?.invoke()

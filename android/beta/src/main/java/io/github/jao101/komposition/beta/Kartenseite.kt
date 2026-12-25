@@ -174,14 +174,14 @@ fun NetzSeite(wer: String, sh: JSONObject, band: Boolean) {
     Luft(12)
     if (v?.optBoolean("err") == true) Karte { T("Das Bahnnetz konnte nicht geladen werden.", Modifier.fillMaxWidth().padding(14.dp, 28.dp), color = F.mu, align = androidx.compose.ui.text.style.TextAlign.Center); Knopf("Nochmals versuchen", "s") { kern.send("netAgain") } }
     else if (st == null) Karte { Mu("Bahnnetz wird geladen …") }
-    else { Karte { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { T(st.getString("pct"), Modifier.alignByBaseline(), 38, 700, ls = -.026, lh = 1.1); Mu("vom Schweizer Bahnnetz", Modifier.alignByBaseline()) }
-        Balken(st.getDouble("part"), 8.dp, F.soft, GRUEN, Modifier.padding(vertical = 6.dp)); T(st.getString("sum"), size = 13, color = F.mu)
+    else { Karte { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val (z, sehen) = hoch(st.getString("pct")); T(z, sehen.alignByBaseline(), 38, 700, ls = -.026, lh = 1.1); Mu("vom Schweizer Bahnnetz", Modifier.alignByBaseline()) }
+        Balken(st.getDouble("part"), 8.dp, F.soft, GRUEN, Modifier.padding(vertical = 6.dp), true); T(st.getString("sum"), size = 13, color = F.mu)
         if (me) Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Knopf("Als Bild teilen", "s", true, enabled = !busy) { co.launch { busy = true; try { teilen(ctx, kern.call("netShare")) } finally { busy = false } } }; if (st.getString("priv").isNotEmpty()) Mu(st.getString("priv"), Modifier.weight(1f)) } }
       Luft(12); st.optJSONObject("next")?.let { x -> Karte(onClick = { pick(x.getString("k")) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Nächstes Ziel", size = 13, color = F.mu); T(x.getString("name"), weight = 700); T(x.getString("t"), size = 13, color = F.mu) }; T("›", size = 20, color = F.mu) } }; Luft(12) }
       if (st.getString("open").isNotEmpty()) { T(st.getString("open"), size = 13, color = F.mu); Luft(12) }
       Karte { Titel("Kantone"); T("Antippen zeigt den Kanton auf der Karte.", Modifier.padding(bottom = 4.dp), 13, color = F.mu)
         st.getJSONArray("cantons").each { c -> val k = c.getString("k"); val on = sel == k; val bg = F.soft; Column(Modifier.fillMaxWidth().then(if (on) Modifier.drawBehind { val m = 10.dp.toPx(); drawRect(bg, Offset(-m, 0f), androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height)) } else Modifier).tap { pick(if (on) "" else k) }.semanticsOn(on)) { Strich(); Luft(10)
-          Row { T(c.getString("name"), Modifier.weight(1f), weight = 700, lines = 1); T(c.getString("pct"), weight = 700) }; Balken(c.getDouble("part"), 8.dp, if (on) F.card else F.soft, GRUEN, Modifier.padding(vertical = 6.dp)); Mu(c.getString("t")); Luft(10) } } }
+          Row { T(c.getString("name"), Modifier.weight(1f), weight = 700, lines = 1); T(c.getString("pct"), weight = 700) }; Balken(c.getDouble("part"), 8.dp, if (on) F.card else F.soft, GRUEN, Modifier.padding(vertical = 6.dp), true); Mu(c.getString("t")); Luft(10) } } }
       Luft(12); Karte { Klappe("So wird gezählt", info) { info = !info }; if (info) st.getJSONArray("info").let { l -> for (i in 0 until l.length()) T(l.getString(i), Modifier.padding(top = 8.dp), 13, color = F.mu) } } }
   }
 }

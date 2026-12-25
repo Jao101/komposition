@@ -8,8 +8,8 @@ android {
     applicationId "io.github.jao101.komposition.beta"
     minSdk 26
     targetSdk 35
-    versionCode 7
-    versionName "3.0-beta7"
+    versionCode 8
+    versionName "3.0-beta8"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
@@ -32,7 +32,7 @@ def dienst = tasks.register("dienst", Sync) {
   into layout.buildDirectory.dir("dienst")
   from("../app/src/main/java/io/github/jao101/komposition") { include "Ride.java", "LiveService.java", "WakeReceiver.java"; into "java/io/github/jao101/komposition/beta"
     filter { it.replace("package io.github.jao101.komposition;", "package io.github.jao101.komposition.beta;") } }
-  from("../app/src/main/res") { include "drawable-xxhdpi/ic_stat.png", "drawable/ic_tracker.xml"; into "res" }
+  from("../app/src/main/res") { include "drawable-xxhdpi/ic_stat.png", "drawable/ic_tracker.xml", "drawable/ic_go_checkin.xml", "drawable/ic_go_live.xml"; into "res" }
 }
 tasks.named("preBuild") { dependsOn kern, dienst }
 

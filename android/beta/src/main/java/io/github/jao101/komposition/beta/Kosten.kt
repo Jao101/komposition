@@ -87,14 +87,14 @@ private fun Wert(w: JSONObject) = Karte { val kern = LocalKern.current; val all 
   val chf = w.getString("chf"); if (chf.isEmpty()) T("Preise deiner Fahrten", weight = 700) else { Mu(w.getString("head")); T(chf, Modifier.padding(vertical = 2.dp), 30, 800, lh = 1.2); Mu(w.getString("sub"), Modifier.padding(top = 4.dp)) }
   Mu(w.getString("count"), Modifier.padding(top = 4.dp))
   val by = w.liste("by"); if (by.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) { by.forEach { Row(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T(it.getString("k"), Modifier.weight(1f), 14, lines = 1); Mu(it.getString("t")) } } }
-  if (w.getBoolean("run")) Balken(w.getDouble("f"), 8.dp, F.soft, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)); w.getString("left").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 4.dp)) }
+  if (w.getBoolean("run")) Balken(w.getDouble("f"), 8.dp, F.soft, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp), wachsen = true); w.getString("left").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 4.dp)) }
   FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { if (w.getBoolean("go")) Knopf("Weiter rechnen", "s", true) { kern.send("costGo") }; Knopf("Billette zuordnen", "s", true, onClick = viele) }
   Row(Modifier.padding(top = 4.dp).heightIn(min = 40.dp).tap { info = !info }, verticalAlignment = Alignment.CenterVertically) { Dreieck(info, F.link); T("So wird gerechnet", size = 14, weight = 600, color = F.link) }; if (info) Mu(w.getString("info"), Modifier.padding(top = 4.dp)) }
 
 @Composable
 private fun Pass(x: JSONObject, edit: () -> Unit, fit: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val f = F
   Row(verticalAlignment = Alignment.CenterVertically) { T(x.getString("name"), Modifier.weight(1f), 14, 700, lines = 1); Box(Modifier.heightIn(min = 44.dp).tap(x.getString("name") + " ändern", onClick = edit).padding(10.dp), Alignment.Center) { T("Ändern", size = 14, weight = 600, color = F.mu) } }
-  val p = x.getString("price"); Mu(x.getString("when") + if (p.isNotEmpty()) " · ${p.replace(' ', '\u00a0')}" else ""); if (!x.isNull("f")) Balken(x.getDouble("f"), 8.dp, F.soft, modifier = Modifier.padding(vertical = 4.dp)); T(x.getString("used"), size = 14)
+  val p = x.getString("price"); Mu(x.getString("when") + if (p.isNotEmpty()) " · ${p.replace(' ', '\u00a0')}" else ""); if (!x.isNull("f")) Balken(x.getDouble("f"), 8.dp, F.soft, modifier = Modifier.padding(vertical = 4.dp), wachsen = true); T(x.getString("used"), size = 14)
   val per = x.getJSONArray("per"); if (per.length() > 0) T(buildAnnotatedString { for (i in 0 until per.length()) per.getJSONArray(i).let { if (i > 0) append(" · "); withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(it.getString(0)) }; append(it.getString(1)) } }, size = 14)
   x.getString("hint").let { if (it.isNotEmpty()) Mu(it) }; x.getString("warn").let { if (it.isNotEmpty()) T(it, size = 14, color = f.warn) }; x.getString("fit").let { if (it.isNotEmpty()) Knopf(it, "s", true, Modifier.padding(top = 4.dp), onClick = fit) } }
 

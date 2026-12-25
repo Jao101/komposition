@@ -1,5 +1,7 @@
 package io.github.jao101.komposition.beta
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -56,7 +58,7 @@ fun FeedSeite(sh: JSONObject, band: Boolean) {
     if (d == null || !d.getBoolean("loaded")) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Platzhalter(); Platzhalter() } else {
       if (d.getBoolean("followNone")) { Karte { Leer("Du folgst noch niemandem", "Tippe in der Rangliste auf eine Person und dann auf «Folgen». Ihre Fahrten stehen danach hier.") { Knopf("Zur Rangliste", small = true) { weg.go("#/rangliste") } } }; Spacer(Modifier.height(12.dp)) }
       val cards = d.getJSONArray("cards").list()
-      if (cards.isEmpty()) Karte { Leer("Noch keine Fahrten", "Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.") { Knopf("Erste Fahrt einchecken", small = true) { weg.go("#/checkin") }; Einladen() } }
+      if (cards.isEmpty()) Karte { Leer("Noch keine Fahrten", "Checke beim nächsten Zug ein. Hier stehen danach deine Fahrten und die deiner Kollegen.") { Knopf("Erste Fahrt einchecken", small = true) { weg.go("#/checkin") }; Einladen(); T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append("Fahrten von Träwelling oder Viaduct übernehmen") } }, Modifier.tap { weg.go("#/umzug") }.padding(vertical = 13.dp), 13, color = F.mu, align = TextAlign.Center) } }
       else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cards.forEach { key(it.getInt("id")) { FahrtKarte(it) } } }
       if (d.getBoolean("more")) { Spacer(Modifier.height(12.dp)); Knopf("Mehr laden", "s") { shown += 20 } }
     }
@@ -103,9 +105,9 @@ private fun Halt(n: String, z: String, late: Int) = Row(horizontalArrangement = 
 /** Eine Fahrt als Karte (wie tripCard in js/views/cards.js) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern.current; val id = t.getInt("id")
-  Karte {
-    Column(Modifier.tap { weg.go("#/fahrt/$id") }) {
+fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern.current; val id = t.getInt("id"); val wo = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  Karte(Modifier.onPlaced { wo[0] = it }) {
+    Column(Modifier.tap { Herkunft.von(wo[0]); weg.go("#/fahrt/$id") }) {
       Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { t.getJSONArray("av").list().let { if (it.isNotEmpty()) Avatare(it) }
         Column(Modifier.weight(1f)) { T(t.getString("title"), weight = 700, lines = 1); Mu(t.getString("grey"), lines = 1) }; Linie(t.getJSONObject("badge")) }
       Strecke(t) }
@@ -138,7 +140,7 @@ fun RangSeite(sh: JSONObject, band: Boolean) {
       when { net && rows == null -> Leer("", "Das Bahnnetz konnte nicht geladen werden."); net && d.optBoolean("busy") -> Mu("Wird berechnet …", Modifier.padding(16.dp, 13.dp)); l.isEmpty() -> Leer("", if (net) "Noch keine öffentlichen Zugfahrten in der Schweiz." else "Noch keine Fahrten in diesem Zeitraum.") }
       l.forEachIndexed { i, x -> if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(F.ln))
         Column(Modifier.fillMaxWidth().tap { weg.go((if (net) "#/netz/" else "#/profil/") + x.getString("id")) }.padding(16.dp, 13.dp)) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { T("${i + 1}.", Modifier.width(28.dp), weight = 700, color = F.mu); Avatar(x.getJSONObject("av")); Column(Modifier.weight(1f)) { T(x.getString("name"), weight = 700, lines = 1); Mu(x.getString("sub"), lines = 1) }; T(x.getString("val"), weight = 700) }
-          Balken(x.getDouble("f"), 6.dp, F.soft, if (net) Color(0xFF0F9D8A) else F.prog, Modifier.padding(top = 4.dp)) } } }
+          Balken(x.getDouble("f"), 6.dp, F.soft, if (net) Color(0xFF0F9D8A) else F.prog, Modifier.padding(top = 4.dp), true) } } }
     Mu(if (net) "Wer hat am meisten vom Schweizer Bahnnetz gefahren? Hier zählen nur öffentliche Fahrten." else "Punkte wie bei Träwelling: voll von 20 Min. vor Abfahrt bis 10 Min. nach Ankunft, ein Viertel bis eine Stunde davor oder danach, nachträglich 1 Punkt.", Modifier.padding(vertical = 13.dp))
   }
 }
