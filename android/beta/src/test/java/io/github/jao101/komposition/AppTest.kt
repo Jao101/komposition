@@ -280,4 +280,7 @@ class AppTest {
   @Test fun flackern() { Settings.Global.putFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f); s.fill(); c.mainClock.autoAdvance = false; start(); bis("Oberdeck!"); val f = ArrayList<String>(); val zu = { t: String -> klick(hasClickAction() and hasText(t)); f += blitzer(t) }
     c.onAllNodes(hasClickAction() and hasText("vor 12 Min", substring = true)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); f += blitzer("Fahrt"); klick(hasContentDescription("Zurück")); f += blitzer("Zurück")
     zu("Rangliste"); zu("Karte"); zu("Fahrzeuge"); zu("Ich"); zu("Karte"); zu("Feed"); assertTrue(f.joinToString(), f.isEmpty()) }
+  @Test fun symbol() { val b = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888); val i = ctx.getDrawable(R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable; val cv = android.graphics.Canvas(b); listOf(i.background, i.foreground).forEach { it.setBounds(0, 0, 432, 432); it.draw(cv) }
+    if (bilder.isNotEmpty()) File(bilder, "symbol.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    assertEquals("Logo weiss", 0xFFFFFFFF.toInt(), b.getPixel(163, 230)); assertEquals("Grund nachtblau", 0xFF2B3C60.toInt(), b.getPixel(330, 216)) }
 }
