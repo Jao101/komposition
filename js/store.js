@@ -90,7 +90,7 @@ async function doLoad() {
     } else trips = await fetchAllTrips();
     const [likes, comments, prices] = await side;
     if (gone()) return;
-    // Nur neu zeichnen und speichern, wenn sich etwas geändert hat (die App gleicht alle 2 Minuten ab)
+    // Nur neu zeichnen und speichern, wenn sich etwas geändert hat (die App gleicht jede Minute ab)
     const now = JSON.stringify([me, likes, comments, prices, S.profiles, S.follows, S.plans, S.passes]);
     if (!fresh && now === sig && S.loaded && !S.offline) return;
     sig = now;
@@ -168,6 +168,11 @@ let flushing = null;
 export function flushQueue() {
   // Nur ein Lauf gleichzeitig, sonst werden vorgemerkte Fahrten doppelt gesendet (online-Ereignis + Start).
   return (flushing ||= doFlush().finally(() => (flushing = null)));
+}
+/** Knopf «Aktualisieren»: Vorgemerktes senden, alles neu laden. Gibt den Text für die Meldung zurück. */
+export async function refreshAll() {
+  await flushQueue().catch(() => 0); await load();
+  return S.offline ? "Kein Netz. Du siehst den letzten Stand." : "Aktualisiert";
 }
 // Sperre über mehrere Tabs (localStorage ist geteilt). Läuft nach 60 s ab, falls ein Tab mitten im Lauf schliesst.
 function takeLock() {

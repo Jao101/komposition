@@ -1,5 +1,5 @@
 // Bewegung der App: Seiten wachsen aus dem angetippten Element und kehren dorthin zurück, Tabs wechseln weich,
-// Seiten mit Zurück-Knopf und Fenster lassen sich herunterziehen. Wer «weniger Bewegung» eingestellt hat, sieht nichts davon.
+// Fenster gleiten von unten herein. Wer «weniger Bewegung» eingestellt hat, sieht nichts davon.
 // Die Seite davor (oder die, die geht) ist ein Abbild in einem geschlossenen Shadow-DOM: keine doppelten IDs, nicht antippbar.
 const still = matchMedia("(prefers-reduced-motion:reduce)");
 export const calm = () => still.matches || !Element.prototype.animate || !("adoptedStyleSheets" in document);
@@ -61,11 +61,11 @@ function spot(el) {
 }
 const TABS = [/^#?\/?$|^#\/(feed|rangliste)$/, /^#\/karte/, /^#\/fahrzeuge$/, /^#\/ich$/], tabOf = (h) => TABS.findIndex((t) => t.test(h));
 
-let running = [], ghosts = [], under = null, pull = 0;
+let running = [], ghosts = [];
 const drop = (g) => { if (g) { g.host.remove(); ghosts = ghosts.filter((x) => x !== g); } };
 function stop(root) {
   running.forEach((a) => a.cancel()); running = [];
-  ghosts.filter((g) => g !== under).forEach(drop);
+  ghosts.forEach(drop);
   for (const p of ["transform", "clipPath", "background", "transformOrigin", "filter", "boxShadow"]) root.style[p] = "";
   root.classList.remove("moving");
 }
@@ -145,93 +145,55 @@ export function drawLines(lines, ms = 1300) {
  * Die neue Seite ist sofort da und bedienbar, nur die Darstellung bewegt sich.
  */
 export function leave(root, from, to, back) {
-  const t = tap && performance.now() - tap.at < 1500 ? tap : null, native = byBrowser, dy = pull; tap = null; byBrowser = false; pull = 0;
+  const t = tap && performance.now() - tap.at < 1500 ? tap : null, native = byBrowser; tap = null; byBrowser = false;
   const none = calm() || native || !from || from === to || document.hidden, A = tabOf(from), B = tabOf(to);
   const same = A >= 0 && A === B, ck = from.startsWith("#/checkin") && B >= 0;
   const kind = none || (same && A === 1) ? "" : wide() || same ? "soft" : A >= 0 && B >= 0 ? "tab" : back || t?.back || ck ? "close" : B >= 0 ? "tab" : "open";
   const o = kind === "open" && t ? spot(t.el) : null;
   stop(root);
   const y = scrollY, g = kind && kind !== "soft" ? snap(root, y) : null; if (g) ghosts.push(g);
-  drop(under); under = null;
   return () => {
     if (!kind) return;
     if (!g) return rise(root, 0);
-    const box = root.getBoundingClientRect(), W = box.width, vh = innerHeight, end = (a, keep) => { running.push(a); a.finished.then(() => { if (keep && g.host.isConnected) { g.host.style.display = "none"; g.page.getAnimations().forEach((x) => x.cancel()); } else drop(g); root.classList.remove("moving"); root.style.background = ""; }, () => {}); };
+    const box = root.getBoundingClientRect(), W = box.width, vh = innerHeight, end = (a) => { running.push(a); a.finished.then(() => { drop(g); root.classList.remove("moving"); root.style.background = ""; }, () => {}); };
     root.classList.add("moving");
     if (kind === "tab") {
       const dir = A < 0 ? 0 : Math.sign(B - A);
       end(mv(g.host, [{ opacity: 1 }, { opacity: 0 }], 170, "ease-out", 0, { fill: "both" }));
       for (const e of root.children) running.push(mv(e, [{ opacity: 0, transform: `translateX(${26 * dir}px)` }, { opacity: 1, transform: "none" }], 420, SO, 40));
     } else if (kind === "open") {
-      root.style.background = "var(--bg)"; g.hash = from; under = g;
+      root.style.background = "var(--bg)";
       const H = root.offsetHeight, full = clip({ top: 0, left: 0, right: W, bottom: vh }, 30, W, H);
       running.push(mv(g.page, [{ transform: "none", filter: "brightness(1)" }, { transform: "scale(.94)", filter: "brightness(.8)" }], 480, SO, 0, { fill: "both" }));
       if (o) {
         const k = [{ clipPath: clip(rel(o.r, box), o.rad, W, H) }, { clipPath: full }];
-        end(mv(root, k, 560), true);
+        end(mv(root, k, 560));
         // Farbe des angetippten Elements geht in die Seite über
         const c = document.createElement("div"); c.setAttribute("aria-hidden", "true"); c.style.cssText = `position:fixed;top:0;left:${box.left}px;width:${W}px;height:${vh}px;z-index:26;pointer-events:none;background:${o.bg}`;
         document.body.append(c); ghosts.push({ host: c });
         running.push(mv(c, [{ clipPath: clip(rel(o.r, box), o.rad, W, vh) }, { clipPath: clip({ top: 0, left: 0, right: W, bottom: vh }, 30, W, vh) }], 560));
         const f = mv(c, [{ opacity: 1 }, { opacity: 0 }], 260, "ease-out", 0, { fill: "both" }); running.push(f); f.finished.then(() => drop(ghosts.find((x) => x.host === c)), () => {});
-      } else end(mv(root, [{ transform: "translateY(60px)", opacity: 0 }, { transform: "none", opacity: 1 }], 480), true);
+      } else end(mv(root, [{ transform: "translateY(60px)", opacity: 0 }, { transform: "none", opacity: 1 }], 480));
       rise(root, o ? 110 : 40);
     } else {
       // Zurück: die Seite schrumpft in das Element, das zu ihr führt; sonst gleitet sie nach unten weg
       g.host.style.zIndex = 25; g.host.style.background = "none";
       const link = from.startsWith("#/checkin") ? document.querySelector("nav.tabs a.fab") : [...root.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === from) || (from.startsWith("#/live/") ? document.querySelector("nav.tabs a.fab.golive") : null);
-      const s = link && spot(link), start = { clipPath: `inset(0px 0px 0px 0px round ${dy ? 34 : 0}px)`, transform: `translateY(${dy}px)`, opacity: 1 };
+      const s = link && spot(link), start = { clipPath: `inset(0px 0px 0px 0px round 0px)`, transform: "none", opacity: 1 };
       end(s ? mv(g.host, [start, { opacity: 1, offset: .35 }, { clipPath: clip(rel(s.r, box), s.rad, W, vh), transform: "none", opacity: 0 }], 460, SO, 0, { fill: "both" })
-        : mv(g.host, [start, { clipPath: "inset(0px 0px 0px 0px round 34px)", transform: `translateY(${dy + vh * .6}px)`, opacity: 0 }], 380, "cubic-bezier(.4,0,.7,.4)", 0, { fill: "both" }));
+        : mv(g.host, [start, { clipPath: "inset(0px 0px 0px 0px round 34px)", transform: `translateY(${vh * .6}px)`, opacity: 0 }], 380, "cubic-bezier(.4,0,.7,.4)", 0, { fill: "both" }));
       root.style.transformOrigin = `50% ${scrollY + vh / 2}px`;
       running.push(mv(root, [{ transform: "scale(.95)", filter: "brightness(.85)" }, { transform: "none", filter: "brightness(1)" }], 460));
       if (s && s.el !== root) running.push(mv(s.el, [{ transform: "scale(1)" }, { transform: "scale(1.03)", offset: .4 }, { transform: "scale(1)" }], 420, "ease-in-out", 240));
     }
   };
 }
-addEventListener("resize", () => { drop(under); under = null; });
-
-// ---- Herunterziehen ----
-/** el an seinem Griff nach unten ziehen. on: { start, move(dy), done(dy), undo(dy) } */
-function pullable(target, hit, on) {
-  let y0 = null, t0 = 0, dy = 0, id = 0, live = false;
-  target.addEventListener("pointerdown", (e) => { if (y0 !== null || e.button || calm() || !hit(e)) return; y0 = e.clientY; t0 = e.timeStamp; dy = 0; live = false; id = e.pointerId; });
-  target.addEventListener("pointermove", (e) => {
-    if (y0 === null || e.pointerId !== id) return;
-    dy = Math.max(0, e.clientY - y0);
-    if (!live) { if (dy < 6) return; live = true; try { target.setPointerCapture(id); } catch { /* */ } on.start(); }
-    on.move(dy);
-  });
-  const up = (e) => { if (y0 === null || e.pointerId !== id) return; y0 = null; if (!live) return; const v = dy / Math.max(1, e.timeStamp - t0); if (e.type === "pointerup" && (dy > 130 || (dy > 30 && v > .5))) on.done(dy); else on.undo(dy); };
-  target.addEventListener("pointerup", up); target.addEventListener("pointercancel", up);
-}
-/** Seiten mit Zurück-Knopf: an der Kopfzeile herunterziehen = zurück. */
-export function pullPages(root) {
-  const settle = (dy) => { const a = mv(root, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], 460, SP); stop(root); running.push(a); a.finished.then(() => { if (under) under.host.style.display = "none"; root.style.background = ""; }, () => {}); root.style.background = "var(--bg)"; };
-  pullable(root, (e) => { const h = e.target.closest("header.top"); return !wide() && h?.querySelector("a[data-back]") && !e.target.closest("a,button"); }, {
-    start() { stop(root); root.classList.add("moving"); root.style.background = "var(--bg)"; if (under) { if (under.hash === history.state?.kprev) under.host.style.display = ""; else { drop(under); under = null; } } },
-    move(dy) {
-      root.style.transform = `translateY(${dy}px)`; root.style.clipPath = `inset(${scrollY}px 0px 0px 0px round ${Math.min(34, dy / 2)}px)`;
-      if (under) { const k = Math.min(1, dy / 400); under.page.style.transform = `scale(${.94 + .06 * k})`; under.page.style.filter = `brightness(${.8 + .2 * k})`; }
-    },
-    done(dy) { pull = dy; const h = location.hash; root.querySelector("header.top a[data-back]").click(); setTimeout(() => { if (pull && location.hash === h) { pull = 0; settle(dy); } }, 700); },
-    undo: settle,
-  });
-}
-/** Fenster von unten: am Griff herunterziehen. ask: schliessen (fragt bei ungespeicherten Eingaben selbst nach). */
-export function pullSheet(box, ask) {
-  pullable(box, (e) => e.target.closest(".grab"), {
-    start() { box.getAnimations().forEach((a) => a.cancel()); }, move(dy) { box.style.transform = `translateY(${dy}px)`; },
-    done(dy) { box.dataset.dy = dy; Promise.resolve(ask()).then(() => { if (box.getRootNode() === document && box.isConnected) { mv(box, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], 420, SP); box.style.transform = ""; } delete box.dataset.dy; }); },
-    undo(dy) { mv(box, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], 460, SP); box.style.transform = ""; },
-  });
-}
 /** Fenster verschwindet: für die App ist es sofort weg, zu sehen ist noch, wie es hinuntergleitet. */
 export function sheetOut(bg) {
-  const box = bg.firstElementChild, y = +box.dataset.dy || 0, top = box.scrollTop; bg.remove(); if (calm()) return;
+  const box = bg.firstElementChild, top = box.scrollTop; bg.remove(); if (calm()) return;
   const host = shell(bg, 50, { left: 0, width: innerWidth }); box.style.transform = ""; box.scrollTop = top;
   mv(bg, [{ backgroundColor: "rgba(0,0,0,.45)" }, { backgroundColor: "rgba(0,0,0,0)" }], 260, "ease-out", 0, { fill: "both" });
-  const a = mv(box, wide() ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97)" }] : [{ transform: `translateY(${y}px)` }, { transform: "translateY(105%)" }], wide() ? 180 : 280, "cubic-bezier(.4,0,.8,.6)", 0, { fill: "both" });
+  const a = mv(box, wide() ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97)" }] : [{ transform: "none" }, { transform: "translateY(105%)" }], wide() ? 180 : 280, "cubic-bezier(.4,0,.8,.6)", 0, { fill: "both" });
   a.finished.then(() => host.remove(), () => host.remove());
 }
 

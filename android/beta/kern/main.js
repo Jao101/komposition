@@ -1,7 +1,7 @@
 // Einstieg der nativen App: Anmeldung, Laden im Hintergrund und eine Ansicht (Daten zum Zeichnen) je Seite.
 // Ablauf wie in js/main.js der Website; Daten, Regeln und Texte kommen aus js/.
 import { sb, storedUser } from "../../../js/api.js";
-import { S, load, cached, on, emit, flushQueue, pending, clearDevice } from "../../../js/store.js";
+import { S, load, cached, on, emit, flushQueue, refreshAll, pending, clearDevice } from "../../../js/store.js";
 import { deErr } from "../../../js/lib/util.js";
 import { toast, actions, answer } from "../../../js/ui.js";
 import { fillImported } from "../../../js/maps.js";
@@ -86,7 +86,7 @@ const api = {
   },
   async retry() { const { data } = await sb.auth.getSession().catch(() => ({ data: {} })); await show(data?.session || null); return {}; },
   async logout() { await pushOff(); await sb.auth.signOut({ scope: "local" }); await clearDevice(); return {}; }, // nur dieses Gerät: Der Browser bleibt angemeldet
-  async refresh() { await load(); return {}; },
+  async refresh() { toast(await refreshAll()); return {}; },
   async toast({ id }) { const f = actions.get(id); actions.delete(id); await f?.(); return {}; },
   async answer(a) { answer(a); return {}; },
   ...feedActions, ...tripActions, ...checkinActions, ...liveActions, ...mapActions, ...meActions, ...costActions, ...setActions, ...moveActions, ...planActions, ...noteActions,
@@ -105,7 +105,7 @@ globalThis.__view = (name, args) => {
 
 { const u = storedUser(), n = u && localStorage.getItem(UID) === u.id ? localStorage.getItem(NAME) : ""; if (n) begin(u, n); }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
-setInterval(reload, 120000); startNotify();
+setInterval(reload, 60000); startNotify();
 document.addEventListener("visibilitychange", () => { if (document.hidden) sb.auth.stopAutoRefresh(); else { sb.auth.startAutoRefresh(); reload(); } });
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });

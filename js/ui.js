@@ -1,6 +1,6 @@
 import { html, raw, str, esc, deErr } from "./lib/util.js";
 import { hue, initials, hm, dateShort, duration, minutes, num, ago, lineLabel, lineKind } from "./lib/format.js";
-import { pullSheet, sheetOut } from "./motion.js";
+import { sheetOut } from "./motion.js";
 import { modeOf } from "./lib/modes.js";
 import { typeFor, typeOf } from "./lib/types.js";
 
@@ -8,6 +8,7 @@ const svg = (d, extra = "") => raw(`<svg viewBox="0 0 24 24" fill="none" stroke=
 export const icon = {
   // Zeichen von Komposition: ein K aus einer Strecke (Start als Ring, Ziel als Punkt), wie im App-Symbol
   logo: raw('<svg class="mark" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 34V66" stroke-linecap="butt"/><path d="M70 27 45 50 70 73"/><circle cx="36" cy="27" r="7.5" stroke-width="6"/><circle cx="36" cy="73" r="10.5" fill="currentColor" stroke="none"/></svg>'),
+  sync: svg('<path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4.5v5h5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 19.5v-5h-5"/>'),
   x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   check: svg('<path d="m5 12 5 5 9-10"/>'),
   pin: svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
@@ -112,10 +113,9 @@ export function anAb(an, ab, z, { late = 0, ran = 0, rab = 0 } = {}) {
 export function sheet(content, { onClose } = {}) {
   const bg = document.createElement("div"), before = document.activeElement;
   bg.className = "sheet-bg";
-  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="grab" aria-hidden="true"></div>${str(content)}</div>`;
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>${str(content)}</div>`;
   const box = bg.firstChild, h = box.querySelector("h2,h3");
   if (h) { h.id ||= "lf" + ++fid; box.setAttribute("aria-labelledby", h.id); }
-  if (box.querySelector("form")) box.insertAdjacentHTML("afterbegin", `<button type="button" class="x-btn sheet-x" data-sheetx aria-label="Schliessen">${icon.x}</button>`);
   tieLabels(box);
   let open = true, dirty = false, layer;
   const shut = () => { if (!open) return false; open = false; sheetOut(bg); if (before?.isConnected) before.focus?.({ preventScroll: true }); onClose?.(); return true; };
@@ -129,7 +129,6 @@ export function sheet(content, { onClose } = {}) {
     layer = pushLayer(onBack); if (await discard()) close();
   };
   layer = pushLayer(onBack);
-  pullSheet(box, ask);
   box.addEventListener("input", () => (dirty = !!box.querySelector("form")));
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-sheetx]")) ask(); });
   bg.addEventListener("keydown", (e) => {

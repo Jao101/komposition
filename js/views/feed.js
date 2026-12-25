@@ -1,6 +1,6 @@
 import { pct } from "../lib/netz.js";
 import { netRanking } from "../netz.js";
-import { S, mine } from "../store.js";
+import { S, mine, refreshAll } from "../store.js";
 import { html, uniq } from "../lib/util.js";
 import { avatar, emptyBox, lineBadge, icon, ic, toast } from "../ui.js";
 import { hm, num, arrTz, lineNo } from "../lib/format.js";
@@ -156,9 +156,12 @@ export function feedView(initial = "feed") {
   };
   return {
     title: { feed: "Feed", rang: "Rangliste" }[initial], html: () => page(),
+    action: html`<button class="ib" data-sync aria-label="Aktualisieren" title="Aktualisieren">${icon.sync}</button>`,
     refresh(main) { main.innerHTML = String(page()); kick(); calcNet(main); }, // neue Daten: Live-Teil gleich nachladen
     mount(main) {
       bindCards(main); calcNet(main);
+      const sync = document.querySelector("header.top [data-sync]");
+      sync.onclick = async () => { if (sync.classList.contains("busy")) return; sync.classList.add("busy"); const t = await refreshAll().catch((e) => e.message); if (main.isConnected) { kick(); calcNet(main); } sync.classList.remove("busy"); toast(t); };
       const redraw = () => { main.innerHTML = String(page()); };
       main.addEventListener("click", async (e) => {
         if (e.target.closest("[data-invitef]")) return inviteFriend();

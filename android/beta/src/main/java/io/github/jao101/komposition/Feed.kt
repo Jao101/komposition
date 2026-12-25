@@ -38,13 +38,18 @@ import org.json.JSONObject
 @Composable
 private fun Oben(on: String) { val weg = LocalWeg.current; Auswahl(listOf("feed" to "Feed", "rang" to "Rangliste"), on) { weg.go(if (it == "feed") "#/" else "#/rangliste") }; Spacer(Modifier.height(12.dp)) }
 
+/** Knopf oben rechts: alles neu laden, dreht sich so lange */
+@Composable
+private fun Aktualisieren() { val kern = LocalKern.current; val co = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
+  Box(Modifier.size(44.dp).clip(CircleShape).background(F.card).tap { if (!busy) co.launch { busy = true; kern.send("tick"); try { kern.call("refresh") } finally { busy = false } } }.semantics { contentDescription = "Aktualisieren" }, Alignment.Center) { if (busy) Kreisel() else Symbol("sync", 20.dp) } }
+
 @Composable
 fun FeedSeite(sh: JSONObject, band: Boolean) {
   val kern = LocalKern.current; val weg = LocalWeg.current
   var scope by rememberSaveable { mutableStateOf("alle") }; var shown by rememberSaveable { mutableIntStateOf(20) }
   val d = ansicht("feed", JSONObject().put("scope", scope).put("shown", shown), 60_000); val l = ansicht("live", tick = 2000); val o = ansicht("oben", tick = 60_000)
   val life = LocalLifecycleOwner.current; LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { kern.send("tick"); delay(10_000) } } }
-  Seite("Feed", sh, band) {
+  Seite("Feed", sh, band, action = { Aktualisieren() }) {
     Oben("feed")
     if (o?.optBoolean("trwl") == true) { Karte { T("Träwelling im Konto speichern", weight = 700); Mu("Deine Verbindung gilt nur auf diesem Gerät und geht beim Abmelden verloren. Im Konto gespeichert, bleibt sie auf allen deinen Geräten."); Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Knopf("Speichern", small = true) { kern.send("trwlSave") }; Knopf("Später", "s", true) { kern.send("trwlLater") } } }; Spacer(Modifier.height(12.dp)) }
     val mine = l?.optJSONObject("mine"); val others = l?.optJSONArray("others").list()
@@ -132,7 +137,7 @@ fun RangSeite(sh: JSONObject, band: Boolean) {
   val kern = LocalKern.current; val weg = LocalWeg.current; var period by rememberSaveable { mutableStateOf("30") }; val net = period == "netz"
   var asked by remember { mutableIntStateOf(0) }; LaunchedEffect(period) { if (net) { kern.call("net"); asked++ } }
   val d = ansicht("rang", JSONObject().put("period", if (net) "netz" else period.toInt()).put("n", asked))
-  Seite("Rangliste", sh, band) {
+  Seite("Rangliste", sh, band, action = { Aktualisieren() }) {
     Oben("rang"); Auswahl(listOf("7" to "7 Tage", "30" to "30 Tage", "0" to "Ewig", "netz" to "Schweiz"), period) { period = it }; Spacer(Modifier.height(12.dp))
     if (d == null) { Platzhalter(); return@Seite }; val net = d.getString("period") == "netz" // bis die neue Liste da ist, bleibt die alte stehen
     val rows = d.optJSONArray(if (net) "net" else "rows"); val l = rows.list()

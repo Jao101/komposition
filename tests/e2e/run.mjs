@@ -1842,6 +1842,14 @@ if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () 
   await ctx.close();
 });
 
+await test("Feed: Knopf «Aktualisieren» holt Neues, auch die Rangliste hat ihn; ohne Netz sagt er es", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE); await page.waitForSelector(".trip"); await page.waitForTimeout(800); await shot(page, "feed-sync");
+  const n = await page.locator(".trip").count(), t = log.trips.find((x) => x.id === 2); log.trips.push({ ...t, id: 77, client_id: null, note: "Ganz neu", updated_at: new Date().toISOString() });
+  await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Aktualisiert")); await page.waitForSelector(".trip >> text=Ganz neu"); ok((await page.locator(".trip").count()) >= n); eq(await page.locator("[data-sync].busy").count(), 0);
+  await page.goto(BASE + "#/rangliste"); await page.waitForSelector("[data-period]"); eq(await page.locator("[data-sync]").count(), 1); eq(log.errors, []);
+  await ctx.setOffline(true); await page.tap("[data-sync]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("Kein Netz")); await ctx.close();
+});
+
 await test("Konto: Abos, Preise und Merker auf allen Geräten; verschiedene Abos fragen einmal", async () => {
   const GA = { kl: "2", ga: true, ht: false, night: false, routes: [] }, HT = { kl: "1", ga: false, ht: true, night: false, routes: [] }, price = { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() }, ls = (page, k) => page.evaluate((x) => localStorage.getItem(x), k);
   const until = async (f) => { for (let i = 0; i < 80 && !(await f()); i++) await new Promise((ok) => setTimeout(ok, 100)); return f(); };
@@ -2562,7 +2570,7 @@ await test("Träwelling-Hinweis im Feed: nur wer verbunden, aber nicht gespeiche
   log.link = null; log.linkDown = true; await again(link); eq(await page.locator("#trwlhint").count(), 0, "Störung: kein Hinweis"); await ctx.close();
 });
 
-await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterziehen, Tabs, Fenster; nichts bleibt liegen", async () => {
+await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Ziehen ändert nichts, Tabs, Fenster mit ×; nichts bleibt liegen", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, motion: true });
   const cdp = await ctx.newCDPSession(page); await cdp.send("Animation.enable"); const speed = (r) => cdp.send("Animation.setPlaybackRate", { playbackRate: r });
   const frame = async (n) => { if (SHOTS) { await page.waitForTimeout(1500); await shot(page, "bewegung-" + n); } };
@@ -2576,11 +2584,10 @@ await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterzie
   await frame("auf"); await calm("Fahrt offen"); eq(await page.evaluate(() => scrollY), 0);
   if (SHOTS) await speed(.12);
   await page.tap("header.top a[data-back]"); await page.waitForSelector(".trip"); await frame("zu"); await calm("zurück im Feed"); eq(await page.evaluate(() => scrollY), 120, "an der alten Stelle");
-  // Herunterziehen: kurz = bleibt, weit = zurück
+  // An der Kopfzeile ziehen: die Seite bleibt, zurück geht es nur mit dem Knopf
   const drag = async (dy, name) => { const p = (y) => [{ x: 250, y }]; await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: p(30) }); for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: p(30 + dy * i / 8) }); await page.waitForTimeout(30); } if (name && SHOTS) {  await shot(page, "bewegung-" + name); } await page.waitForTimeout(120); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
   await page.locator(".trip a[href='#/fahrt/2']").first().tap(); await page.waitForSelector("header.top a[data-back]"); await calm("wieder offen");
-  await drag(60); await calm("kurz gezogen"); eq(await page.evaluate(() => location.hash), "#/fahrt/2");
-  await drag(260, "ziehen"); await page.waitForFunction(() => !location.hash.includes("fahrt")); await page.waitForSelector(".trip"); await calm("weit gezogen");
+  await drag(260); await calm("gezogen"); eq(await page.evaluate(() => location.hash), "#/fahrt/2"); await page.tap("header.top a[data-back]"); await page.waitForSelector(".trip"); await calm("wieder im Feed");
   // Tabs, Check-in, Einstellungen
   for (const h of ["#/karte", "#/fahrzeuge", "#/ich", "#/"]) { await page.tap(`nav.tabs a[href='${h}']:not(.brand)`); await page.waitForFunction((x) => document.querySelector("nav.tabs a.on")?.getAttribute("href") === x, h); await calm(h); }
   if (SHOTS) await speed(.12);
@@ -2588,10 +2595,9 @@ await test("Bewegung: Seite wächst aus der Karte und kehrt zurück, Herunterzie
   // Schnell hintereinander: nichts bleibt hängen
   await page.evaluate(async () => { for (const h of ["#/karte", "#/fahrt/2", "#/", "#/fahrzeuge", "#/einstellungen", "#/"]) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } });
   await page.waitForSelector(".trip"); await calm("schnell gewechselt");
-  // Fenster: am Griff herunterziehen
-  await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector("header.top a[data-back]"); await page.locator("button:has-text('Bearbeiten')").first().tap(); await page.waitForSelector(".sheet .grab"); await page.waitForTimeout(500);
-  const b = await page.locator(".sheet .grab").boundingBox(), P = (y) => [{ x: b.x + b.width / 2, y }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: P(b.y + 12) }); for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: P(b.y + 12 + i * 35) }); await page.waitForTimeout(25); } await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // Fenster: × schliesst
+  await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector("header.top a[data-back]"); await page.locator("button:has-text('Bearbeiten')").first().tap(); await page.waitForSelector(".sheet"); await page.waitForTimeout(500); eq(await page.locator(".grab").count(), 0);
+  await drag(260); eq(await page.locator(".sheet").count(), 1, "Ziehen schliesst nicht"); await page.tap(".sheet [data-sheetx]");
   await page.waitForSelector(".sheet-bg", { state: "detached" }); await calm("Fenster zu"); eq(await page.evaluate(() => location.hash), "#/fahrt/1", "Seite bleibt");
   eq(log.errors, []); await ctx.close();
 });
