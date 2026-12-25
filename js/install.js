@@ -19,4 +19,12 @@ export async function promptInstall() {
   return r?.outcome === "accepted";
 }
 
-export const installCard = () => canInstall() ? html`<div class="card install"><div class="row"><div class="grow"><b>Komposition als App installieren</b><div class="mu">Eigenes Symbol auf dem Startbildschirm, startet schneller, ohne Browserleiste.</div></div></div><button class="btn" data-install style="margin-top:10px">Installieren</button></div>` : "";
+// Android: dort gibt es die richtige App (android/), sie wird statt des Browser-Symbols angeboten. «Ausblenden» gilt für dieses Gerät, in den Einstellungen bleibt der Knopf.
+const APK = "komp-apk-weg";
+export const androidWeb = () => /Android/.test(navigator.userAgent) && !window.KompApp;
+export const apkButton = () => html`<a class="btn" href="app/komposition.apk" download="Komposition.apk" data-apk>App laden</a>`;
+export const APK_HELP = "Danach die Datei öffnen und «Installieren» antippen. Android fragt beim ersten Mal, ob dein Browser Apps installieren darf.";
+const apkCard = () => { try { if (localStorage.getItem(APK)) return ""; } catch { /* egal */ } return html`<div class="card install"><b>Komposition gibt es als Android-App</b><div class="mu">Schneller, mit Live-Mitteilung während der Fahrt. ${APK_HELP}</div><div class="row" style="margin-top:10px;gap:8px">${apkButton()}<button class="btn s" data-apkoff>Ausblenden</button></div></div>`; };
+export function hideApk() { try { localStorage.setItem(APK, "1"); } catch { /* egal */ } emit(); }
+
+export const installCard = () => androidWeb() ? apkCard() : canInstall() ? html`<div class="card install"><div class="row"><div class="grow"><b>Komposition als App installieren</b><div class="mu">Eigenes Symbol auf dem Startbildschirm, startet schneller, ohne Browserleiste.</div></div></div><button class="btn" data-install style="margin-top:10px">Installieren</button></div>` : "";

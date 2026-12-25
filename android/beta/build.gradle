@@ -8,14 +8,14 @@ android {
     applicationId "io.github.jao101.komposition"
     minSdk 26
     targetSdk 35
-    versionCode 10
-    versionName "3.0.2"
+    versionCode 11
+    versionName "3.0.3"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
   buildFeatures { compose true }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
+  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; testLogging { exceptionFormat = "full" }; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
   sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern"); java.srcDirs += layout.buildDirectory.dir("dienst/java"); res.srcDirs += layout.buildDirectory.dir("dienst/res") } }
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
@@ -47,6 +47,9 @@ dependencies {
   implementation "com.squareup.okhttp3:okhttp:4.12.0"
   implementation "androidx.core:core:1.17.0"
   implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.4"
+  // Web Push über die Google-Dienste ohne Firebase-Projekt (Apache-2.0)
+  implementation "org.unifiedpush.android:connector:3.3.6"
+  implementation "org.unifiedpush.android:embedded-fcm-distributor:3.1.0"
   testImplementation "io.github.dokar3:quickjs-kt-jvm:1.1.4"
   testImplementation "junit:junit:4.13.2"
   testImplementation "org.robolectric:robolectric:4.16"

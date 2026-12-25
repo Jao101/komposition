@@ -92,7 +92,10 @@ private fun Mitteilungen() = Karte { val ctx = LocalContext.current; val life = 
   val frage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> on = ok; if (ok) LiveService.kick(ctx) else einstellungen() }
   T(if (on) "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." else "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis.")
   if (!on) { Luft(8); Knopf("Mitteilungen erlauben") { if (Build.VERSION.SDK_INT >= 33) frage.launch("android.permission.POST_NOTIFICATIONS") else einstellungen() } }
-  Mu("Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.", Modifier.padding(top = 8.dp)) }
+  val kern = LocalKern.current; val v = ansicht("mitteilungen"); if (on && v != null) { LaunchedEffect(Unit) { kern.send("pushCheck") }; Luft(8)
+    v.liste("groups").forEach { g -> val id = g.getString("id"); HakenMit(g.getString("t"), g.getString("sub"), g.getBoolean("on")) { kern.send("pushSet", JSONObject().put("id", id).put("on", it)) } }
+    val err = v.getString("error"); if (err.isNotEmpty()) T(err, Modifier.padding(top = 8.dp), 13, color = F.bad)
+    if (v.getBoolean("other")) Mu("Hast du die Mitteilungen auf diesem Handy auch im Browser an, schalte sie dort aus. Sonst kommt alles doppelt.", Modifier.padding(top = 8.dp)) } }
 
 @Composable
 private fun Passwort(sagen: (String) -> Unit) { val kern = LocalKern.current; val co = rememberCoroutineScope(); var pw by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }

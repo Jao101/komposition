@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Komposition ab 3.0 (nativ) -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -36,6 +36,11 @@
     <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Zeigt die selbst eingecheckte laufende Fahrt mit Countdown bis zur Ankunft" />
     </service>
+    <!-- Mitteilungen von anderen (Push.kt). Es gibt nur den eingebauten Weg über Google, darum bleibt alles in der App. -->
+    <service android:name=".PushDienst" android:exported="false"><intent-filter><action android:name="org.unifiedpush.android.connector.PUSH_EVENT" /></intent-filter></service>
+    <receiver android:name="org.unifiedpush.android.connector.internal.MessagingReceiverImpl" android:exported="false" tools:replace="android:exported" />
+    <service android:name="org.unifiedpush.android.connector.internal.RaiseToForegroundService" tools:node="remove" />
+    <activity android:name="org.unifiedpush.android.connector.internal.LinkActivity" tools:node="remove" />
     <receiver android:name=".WakeReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

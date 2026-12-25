@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -283,4 +284,26 @@ class AppTest {
   @Test fun symbol() { val b = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888); val i = ctx.getDrawable(R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable; val cv = android.graphics.Canvas(b); listOf(i.background, i.foreground).forEach { it.setBounds(0, 0, 432, 432); it.draw(cv) }
     if (bilder.isNotEmpty()) File(bilder, "symbol.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     assertEquals("Logo weiss", 0xFFFFFFFF.toInt(), b.getPixel(163, 230)); assertEquals("Grund nachtblau", 0xFF2B3C60.toInt(), b.getPixel(330, 216)) }
+
+  // ---- Mitteilungen von anderen ----
+  private fun warte(t: String, f: () -> Boolean) = try { c.waitUntil(8_000) { f() } } catch (e: ComposeTimeoutException) { fail(t + " " + s.geraete + " " + s.log.takeLast(4)) }
+  private fun erlaubt() = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(true)
+  private fun prefs() = s.geraete.getJSONObject(0).getJSONObject("prefs")
+  private fun speichern(e: String) = kern.send("pushSave", JSONObject().put("endpoint", e).put("p256dh", "p").put("auth", "a"))
+  @Test fun mitteilungenVonSelbst() { s.fill(false); val l = ArrayList<String>(); start(at = "#/einstellungen"); val j = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { kern.push.collect { l += it } }; see("Angemeldet als"); erlaubt()
+    runBlocking { repeat(3) { launch { kern.call("pushCheck") } } }; warte("anmelden") { l.isNotEmpty() }; runBlocking { kern.call("pushCheck") }; Thread.sleep(300); assertEquals("nur einmal pro Start, auch gleichzeitig", listOf("ein:" + s.VAPID), l)
+    speichern("https://fcm/1"); warte("gespeichert") { s.geraete.length() == 1 }; prefs().let { assertTrue(it.getBoolean("checkin") && it.getBoolean("social") && it.getBoolean("sx")); assertFalse("die eigene Fahrt zeigt die App selbst", it.getBoolean("live") || it.getBoolean("ticker")) }
+    see("Kollegen"); shot("mitteilungen"); c.onNode(hasText("Kollegen") and hasClickAction()).performScrollTo().performClick(); warte("Kollegen aus") { !prefs().getBoolean("checkin") && !prefs().getBoolean("social") && prefs().getBoolean("sx") }
+    speichern("https://fcm/2"); warte("neue Adresse ersetzt die alte") { s.geraete.length() == 1 && s.geraete.getJSONObject(0).getString("endpoint") == "https://fcm/2" }
+    c.onNode(hasText("Störungen") and hasClickAction()).performScrollTo().performClick(); warte("alles aus") { s.geraete.length() == 0 && l.last() == "aus" }; j.cancel() }
+  @Test fun mitteilungenAnderesGeraet() { s.fill(false); s.geraete.put(JSONObject().put("endpoint", "https://browser")); val l = ArrayList<String>(); start(at = "#/einstellungen"); val j = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { kern.push.collect { l += it } }; see("Angemeldet als"); erlaubt()
+    runBlocking { kern.call("pushCheck") }; assertTrue("nicht ungefragt doppelt", l.isEmpty()); see("Sonst kommt alles doppelt"); c.onNode(hasText("Kollegen") and hasClickAction()).performScrollTo().performClick(); warte("eingeschaltet") { l.size == 1 && l[0].startsWith("ein:") }
+    speichern("https://fcm/1"); warte("beide") { s.geraete.length() == 2 }; tap("Abmelden"); see("bleibst du angemeldet."); tap("Abmelden"); warte("nur das eigene Gerät weg") { s.geraete.length() == 1 && s.geraete.getJSONObject(0).getString("endpoint") == "https://browser" }; j.cancel() }
+  @Test fun mitteilungZeigen() { erlaubt(); Mitteilung.zeigen(ctx, JSONObject("""{"title":"Mia hat kommentiert","body":"«Oberdeck!»\nBern → Zürich HB","url":"./#/fahrt/3","tag":"comment-3","av":"Mia","acts":[["Antworten","./#/fahrt/3"]]}"""))
+    Mitteilung.zeigen(ctx, JSONObject("""{"title":"Morgen: Einschränkung","body":"Ab 22:00.","url":"./#/stoerungen","tag":"sxp-1","tile":["ab","22:00","warn"]}"""))
+    val l = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.associateBy { it.tag }; assertEquals(setOf("comment-3", "sxp-1"), l.keys); val n = l["comment-3"]!!.notification; assertEquals("kollegen", n.channelId); assertEquals("Antworten", n.actions[0].title); assertEquals("stoerung", l["sxp-1"]!!.notification.channelId)
+    assertEquals("#/fahrt/3", MainActivity.seite(org.robolectric.Shadows.shadowOf(n.contentIntent).savedIntent)); if (bilder.isNotEmpty()) l.forEach { (k, x) -> val i = x.notification.getLargeIcon().loadDrawable(ctx) as android.graphics.drawable.BitmapDrawable; File(bilder, "kachel-$k.png").outputStream().use { i.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+  @Test fun absturz() { assertNull(Absturz.holen(ctx)); val alt = Thread.getDefaultUncaughtExceptionHandler(); var weiter = false; Thread.setDefaultUncaughtExceptionHandler { _, _ -> weiter = true }; Absturz.merken(ctx); Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), IllegalStateException("kaputt", RuntimeException("tief"))); Thread.setDefaultUncaughtExceptionHandler(alt); assertTrue(weiter)
+    s.fill(false); start(); see("Die App ist abgestürzt"); shot("absturz"); tap("Bericht teilen"); c.waitForIdle(); val i = org.robolectric.Shadows.shadowOf(ctx as Application).nextStartedActivity.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!; val t = i.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+    assertTrue(t, t.contains("IllegalStateException: kaputt") && t.contains("Ursache: java.lang.RuntimeException: tief")); assertNull("nur einmal", Absturz.holen(ctx)) }
 }

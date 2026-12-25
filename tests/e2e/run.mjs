@@ -1792,6 +1792,21 @@ await test("Android-Zurück: schliesst zuerst Fenster und Check-in-Schritte", as
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, sw: true });
+  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile" }));
+  await page.goto(BASE + "#/ich"); await page.waitForSelector(".install [data-apk]"); await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForSelector(".install [data-apk]");
+  ok(await page.evaluate(() => !!navigator.serviceWorker.controller), "Service Worker läuft nicht");
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click(".install [data-apk]")]);
+  eq(d.suggestedFilename(), "Komposition.apk"); eq(fs.statSync(await d.path()).size, fs.statSync(path.join(ROOT, "app/komposition.apk")).size);
+  const [d2] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => { location.href = "app/komposition.apk"; })]); // Link ohne download
+  eq(fs.statSync(await d2.path()).size, fs.statSync(path.join(ROOT, "app/komposition.apk")).size);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "apk.png") });
+  await page.click("[data-apkoff]"); await page.waitForFunction(() => !document.querySelector(".install"));
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-apk]");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Android: Installieren-Knopf, Kurzbefehl Unterwegs, Handy-Tastatur", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".p-head");
@@ -2411,7 +2426,9 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   ok(!(await page.isVisible("#appver")));
   await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1" } }));
   await page.addInitScript(() => { window.got = []; window.KompApp = { postMessage: (m) => { m = JSON.parse(m); got.push(m); if (m.t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: true, v: 5, name: "2.3" }) })); } }; });
-  await page.goto(BASE + "#/einstellungen"); await page.reload(); await page.click("text=App-Version 9.1 ist da >> button"); eq(await page.evaluate(() => got.filter((m) => m.t === "update").length), 1);
+  // Die erste Antwort («Aktualisiert auf …») kommt spät: Der Hinweis auf die neue Version muss trotzdem stehen bleiben
+  let first = true; await page.route("**/app/version.json", async (r) => { if (first) { first = false; await new Promise((ok) => setTimeout(ok, 800)); } return r.fulfill({ json: { code: 9, name: "9.1" } }); });
+  await page.goto(BASE + "#/einstellungen"); await page.reload(); await page.waitForTimeout(1500); await page.click("text=App-Version 9.1 ist da >> button"); eq(await page.evaluate(() => got.filter((m) => m.t === "update").length), 1);
   await page.waitForSelector("text=App-Version 2.3"); await page.click("[data-appupdate]"); await page.waitForFunction(() => got.filter((m) => m.t === "update").length === 2);
   // Nach dem Update einmal sagen, was neu ist; danach nicht mehr
   await page.unroute("**/app/version.json"); await page.route("**/app/version.json", (r) => r.fulfill({ json: { code: 9, name: "9.1", news: "Neues Startbild" } }));

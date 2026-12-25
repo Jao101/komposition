@@ -10,7 +10,9 @@ Komplett native Android-App (Kotlin, Jetpack Compose). Gleiche Kennung und Signa
 
 Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt-Seite mit Karte, Kommentare, Bearbeiten, Billett, Löschen, Teilen (fertig) · 3 Einchecken mit Standort, Wagenreihung, Billett, von Hand und ohne Netz (fertig) · 4 Live-Seite, Anschlüsse, Wagen, Laufruhe und Live-Mitteilung (fertig; der Dienst dazu kommt beim Bauen aus `:app`) · 5 Karte, alle Züge live, «Schweiz freifahren», Störungen (fertig) · 6 Ich und Fahrzeuge: Profil, Statistik, Sammelalbum, Rückblick, Kosten (fertig) · 7 Einstellungen, Träwelling, Umzug, Reisen, Einführung (fertig) · 8 Abschluss: Bewegungen der Website (`Buehne.kt`), schnellerer Start, Schnellzugriffe (fertig)
 
-Fremdes: Onest (SIL Open Font License 1.1), quickjs-kt, OkHttp, AndroidX (Apache-2.0), QuickJS (MIT).
+Fremdes: Onest (SIL Open Font License 1.1), quickjs-kt, OkHttp, AndroidX, UnifiedPush mit Tink (Apache-2.0), QuickJS (MIT).
+
+Mitteilungen von anderen (`kern/mitteilungen.js`, `Push.kt`): Web Push direkt über die Google-Dienste, wie Chrome. Die App steht als Gerät in `push_subscriptions` wie ein Browser, der Server unterscheidet nicht. Kein Firebase-Projekt nötig. Die eigene Fahrt zeigt weiterhin der `LiveService`. Nach einem Absturz fragt die App beim nächsten Start, ob man den Bericht teilen will (`Absturz.kt`); von selbst geht nichts weg.
 
 ## Website und App zusammen
 
