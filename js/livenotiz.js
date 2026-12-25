@@ -1,4 +1,4 @@
-// Eigene Fahrten für die Live-Mitteilung der Android-Apps (heutige App über js/native.js, native App über android/beta/kern).
+// Eigene Fahrten für die Live-Mitteilung der Android-Apps (bis 2.5 über js/native.js, ab 3.0 über android/app/kern).
 import { sb, SB_URL } from "./api.js";
 import { S, mine } from "./store.js";
 import { delayOf } from "./live.js";

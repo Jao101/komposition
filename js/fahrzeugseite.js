@@ -1,4 +1,4 @@
-// Fahrzeuge, Sammelalbum und Fahrzeug-Seite ohne Oberfläche. Gemeinsam für die Website (js/views/vehicles.js) und die native App (android/beta/kern/ich.js).
+// Fahrzeuge, Sammelalbum und Fahrzeug-Seite ohne Oberfläche. Gemeinsam für die Website (js/views/vehicles.js) und die native App (android/app/kern/ich.js).
 import { S, mine } from "./store.js";
 import { uniq, count } from "./lib/util.js";
 import { dateDe, num, zurichDate } from "./lib/format.js";

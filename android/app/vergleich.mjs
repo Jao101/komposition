@@ -1,5 +1,5 @@
 // Stellt Bilder der nativen App neben die Website, mit denselben Daten (daten.json aus AppTest).
-// node vergleich.mjs <Ordner>  ·  vorher: gradle :beta:testDebugUnitTest -Dbilder=<Ordner>
+// node vergleich.mjs <Ordner>  ·  vorher: gradle :app:testDebugUnitTest -Dbilder=<Ordner>
 import fs from "node:fs"; import http from "node:http"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), dir = path.resolve(process.argv[2]), ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };

@@ -1,4 +1,4 @@
-// Profil ohne Oberfläche: Zahlen und Texte. Gemeinsam für die Website (js/views/profile.js) und die native App (android/beta/kern/ich.js).
+// Profil ohne Oberfläche: Zahlen und Texte. Gemeinsam für die Website (js/views/profile.js) und die native App (android/app/kern/ich.js).
 import { S } from "./store.js";
 import { num, zurichDate, dateDe } from "./lib/format.js";
 import { punctuality, calendar, CAL_METRICS } from "./lib/stats.js";

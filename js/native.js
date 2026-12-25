@@ -1,4 +1,5 @@
-// Verbindung zur Android-App (android/). Wird nur dort geladen: Die App legt window.KompApp an (postMessage/onmessage, nur für unsere Adresse).
+// Verbindung zur Android-App bis 2.5 (Fenster mit der Website, ihr Code ist nicht mehr im Repo). Bleibt, weil diese Apps das Update auf 3.0 nur hierüber finden.
+// Wird nur dort geladen: Die App legt window.KompApp an (postMessage/onmessage, nur für unsere Adresse).
 // Hierher gehört nur, was der Browser in der App nicht kann: laufende Fahrt als Live-Mitteilung, Teilen, Speichern, Bildschirm anlassen.
 import { on } from "./store.js";
 import { toast } from "./ui.js";

@@ -1,4 +1,4 @@
-// Störungsseite ohne Oberfläche: Auswahl, Suche und Texte. Gemeinsam für die Website (js/views/sx.js) und die native App (android/beta/kern/karte.js).
+// Störungsseite ohne Oberfläche: Auswahl, Suche und Texte. Gemeinsam für die Website (js/views/sx.js) und die native App (android/app/kern/karte.js).
 import { mine } from "./store.js";
 import { hm, zurichDate, dateShort } from "./lib/format.js";
 import { sxAtStop, frequentStops } from "./lib/sx.js";

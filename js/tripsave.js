@@ -1,4 +1,4 @@
-// Fahrt ändern: Regeln und Speichern ohne Oberfläche. Die Website (views/trip.js) und die native App (android/beta) nutzen beide diese Datei.
+// Fahrt ändern: Regeln und Speichern ohne Oberfläche. Die Website (views/trip.js) und die native App (android/app) nutzen beide diese Datei.
 import { sb, searchStations } from "./api.js";
 import { rideOn } from "./weiter.js";
 import { S, mine, load } from "./store.js";

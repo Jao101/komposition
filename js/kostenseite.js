@@ -1,4 +1,4 @@
-// Seite «Abos und Kosten» ohne Oberfläche: Wert der Fahrten, Billette und Pässe. Gemeinsam für die Website (js/views/costs.js, js/passes.js) und die native App (android/beta/kern/kosten.js).
+// Seite «Abos und Kosten» ohne Oberfläche: Wert der Fahrten, Billette und Pässe. Gemeinsam für die Website (js/views/costs.js, js/passes.js) und die native App (android/app/kern/kosten.js).
 import { S, mine } from "./store.js";
 import { num, dateDe } from "./lib/format.js";
 import { myAbos } from "./fares.js";

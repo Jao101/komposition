@@ -1,4 +1,4 @@
-// «Schweiz freifahren» ohne Oberfläche: Texte und Linienfarben. Gemeinsam für die Website (js/views/netz.js) und die native App (android/beta/kern/karte.js).
+// «Schweiz freifahren» ohne Oberfläche: Texte und Linienfarben. Gemeinsam für die Website (js/views/netz.js) und die native App (android/app/kern/karte.js).
 import { S, mine } from "./store.js";
 import { num } from "./lib/format.js";
 import { pct, counts } from "./lib/netz.js";
