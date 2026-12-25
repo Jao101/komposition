@@ -727,7 +727,7 @@ await test("Live: Feed zeigt nächsten Halt und Mitfahrende, Live-Seite wie im Z
   eq((await page.textContent("#lvtop .ln")).trim(), "S7", "Linie im Live-Kopf");
   eq(await page.locator(".lv-s").count(), 4); eq(await page.locator(".lv-s.done").count(), 2);
   ok(/^\d\d:\d\d$/.test((await page.textContent("#lvclock")).trim()), "Uhr nur HH:MM");
-  const c1 = await page.textContent("[data-dyn=in]"); await page.waitForTimeout(1200); ok(c1 !== (await page.textContent("[data-dyn=in]")), "Countdown läuft nicht");
+  const c1 = await page.textContent("[data-dyn=in]"); await page.waitForFunction((a) => document.querySelector("[data-dyn=in]")?.textContent !== a, c1, { timeout: 4000 }).catch(() => { throw new Error("Countdown läuft nicht"); }); // ein GPS-Punkt kann die Ankunft um 1–2 s verschieben
   const top = (await page.textContent("#lvtop")).replace(/\s+/g, " ");
   ok(/Ziel Zürich HB \d\d:\d\d pünktlich · noch \d+ Min\./.test(top), "Ziel-Zeile im Display: " + top);
   ok(!top.includes("vor ") && !top.includes("veraltet"), "Datenalter nur bei alten Daten: " + top);
@@ -2503,7 +2503,7 @@ await test("Bewegung beim Einchecken: Strecke füllt sich, Haken im Knopf, Live-
   await page.goto(BASE + "#/abfahrten/Rapperswil"); await page.waitForSelector(".bd-row"); await page.waitForTimeout(700);
   await page.tap("[data-j='0']"); await page.waitForSelector(".trk [data-x]"); await page.waitForTimeout(700); await f("1");
   const box = await page.locator(".trk [data-x]").last().boundingBox(); await page.touchscreen.tap(box.x + 60, box.y + 20); await page.touchscreen.tap(box.x + 60, box.y + 20); // doppelt getippt zählt einmal
-  await page.waitForSelector(".trk-fill"); await page.waitForTimeout(120); await f("2");
+  await page.waitForSelector(".trk-fill", { state: "attached" }); /* nur 0,3 s da und beginnt mit Höhe 0 */ await page.waitForTimeout(120); await f("2");
   await page.waitForSelector("[data-send]"); ok(await page.isVisible(".steps li.on >> text=Bestätigen")); await page.waitForTimeout(700); await f("3");
   await page.tap("[data-send]"); await page.waitForSelector(".btn-done svg"); await page.waitForTimeout(250); await f("4"); ok(!(await page.$(".ck-find")), "Startseite blitzt nicht auf");
   await page.waitForFunction(() => /^#\/live\/\d+$/.test(location.hash)); eq(log.posts.filter((q) => q[0] === "trips").length, 1, "einmal gespeichert"); await page.waitForTimeout(260); await f("5"); await page.waitForTimeout(1200); await f("6");
