@@ -1,0 +1,58 @@
+package io.github.jao101.komposition.beta
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** Reisen: Verbindung suchen, speichern, gespeicherte ansehen (wie js/views/plan.js) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReiseSeite(sh: JSONObject, band: Boolean) { val kern = LocalKern.current; val co = rememberCoroutineScope(); val focus = LocalFocusManager.current; val v = ansicht("reise", tick = 60_000)
+  Seite("Reisen", sh, band, back = true) { if (v == null) { Platzhalter(); return@Seite }
+    var von by rememberSaveable { mutableStateOf(v.getString("from")) }; var nach by rememberSaveable { mutableStateOf(v.getString("to")) }; var tag by rememberSaveable { mutableStateOf(v.getString("date")) }; var zeit by rememberSaveable { mutableStateOf(v.getString("time")) }; var an by rememberSaveable { mutableStateOf(v.getBoolean("arr")) }; val busy = v.getBoolean("busy")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      if (!v.getBoolean("ok")) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(F.warn.copy(.14f)).padding(16.dp, 11.dp)) { T("Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.", size = 14) }
+      v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.send("planGo", JSONObject().put("id", p.getInt("id")).put("i", p.getInt("i"))) } }
+      Karte { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) { Column(Modifier.weight(1f)) { OrtFeld("Von", von, "Bahnhof") { von = it } }; Box(Modifier.size(40.dp, 46.dp).tap("Von und Nach tauschen") { val x = von; von = nach; nach = x }.semantics { contentDescription = "Von und Nach tauschen" }, Alignment.Center) { T("⇅", size = 18, weight = 600, color = F.mu) } }
+        OrtFeld("Nach", nach, "Bahnhof") { nach = it }
+        val r = v.getJSONArray("recent"); if (r.length() > 0) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for (i in 0 until r.length()) Chip(r.getString(i)) { if (von.isBlank()) von = r.getString(i) else nach = r.getString(i) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) { Column(Modifier.weight(1f)) { Datum("Datum", tag) { tag = it } }; Column(Modifier.weight(.85f)) { Zeit("Zeit", zeit) { zeit = it } }; Box(Modifier.width(88.dp)) { Auswahl(listOf("0" to "Ab", "1" to "An"), if (an) "1" else "0") { an = it == "1" } } }
+        Luft(12); Knopf(if (busy) "Sucht …" else "Verbindungen suchen", enabled = !busy) { focus.clearFocus(); co.launch { val a = kern.call("plSearch", JSONObject().put("from", von).put("to", nach).put("date", tag).put("time", zeit).put("arr", an)); val m = a.optString("msg"); if (m.isNotEmpty()) kern.toasts.emit(Toast(m, "", 0)) else { von = a.optString("from", von); nach = a.optString("to", nach) } } }
+        T("Speichere deine Reise. Kurz vor der Abfahrt checkst du im Feed mit einem Tipp ein.", Modifier.padding(top = 8.dp), 12, color = F.mu) }
+      Abos(v.getJSONObject("abo"))
+      v.getString("err").let { if (it.isNotEmpty()) Karte { Leer("", it) } }
+    }
+    if (!v.isNull("res")) { Abschnitt("Verbindungen"); Liste(v.liste("res").map { x -> { Treffer(x, v.getBoolean("ok")) } }); T(v.getString("note"), Modifier.padding(start = 2.dp, end = 2.dp, top = 10.dp), 12, color = F.mu) }
+    val s = v.liste("saved"); if (s.isNotEmpty()) { Abschnitt("Gespeicherte Reisen"); Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { s.forEach { key(it.getInt("id")) { Gespeichert(it) } } } }
+  }
+}
+@Composable private fun Treffer(x: JSONObject, ok: Boolean) = Column { val kern = LocalKern.current; val k = JSONObject().put("k", x.getInt("k")); var busy by remember { mutableStateOf(false) }; val co = rememberCoroutineScope()
+  Row(Modifier.fillMaxWidth().tap { kern.send("plOpen", k) }.padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(x.getString("t"), weight = 700); Mu(x.getString("sub")) }
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) { Marken(x.liste("badges")); val p = x.getString("price"); T(p, size = if (p == "Preis unbekannt") 13 else 14, weight = if (p == "Preis unbekannt") 400 else 600, color = if (p == "Preis unbekannt") F.mu else F.tx, lines = 1) } }
+  if (x.getBoolean("open")) Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp)) { x.liste("legs").forEachIndexed { i, l -> if (i > 0) Strich(); Abschnittszug(l) }; Luft(8); Knopf("Reise speichern", enabled = ok && !busy) { busy = true; co.launch { kern.call("plSave", k); busy = false } } } }
+/** Linien eines Treffers, höchstens drei nebeneinander */
+@Composable private fun Marken(l: List<JSONObject>) = Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) { l.chunked(3).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { r.forEach { Linie(it) } } } }
+@Composable private fun Abschnittszug(l: JSONObject) = Column { var open by rememberSaveable { mutableStateOf(false) }; val mu = F.mu; val b = SpanStyle(fontWeight = FontWeight(700)); val g = SpanStyle(color = mu, fontSize = 13.sp)
+  @Composable fun halt(t: String, n: String, gl: String) = T(buildAnnotatedString { withStyle(b) { append(t) }; append(" $n"); if (gl.isNotEmpty()) withStyle(g) { append(" Gl. $gl") } }, lines = 1)
+  Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) { Linie(l.getJSONObject("badge")); Column(Modifier.weight(1f)) { halt(l.getString("dep"), l.getString("from"), l.getString("pl")); halt(l.getString("arr"), l.getString("to"), l.getString("plArr")); Mu("Richtung ${l.getString("dir")}", lines = 1, size = 12) }; if (l.getBoolean("done")) T("✓", color = F.ok) }
+  val m = l.liste("mid"); if (m.isNotEmpty()) { Row(Modifier.heightIn(min = 40.dp).tap { open = !open }, verticalAlignment = Alignment.CenterVertically) { Dreieck(open, F.link); T("${m.size} ${if (m.size == 1) "Zwischenhalt" else "Zwischenhalte"}", size = 14, color = F.link) }
+    if (open) m.forEach { h -> Strich(); Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T(h.getString("n"), Modifier.weight(1f), 14); Column { listOf("an", "ab").forEach { k -> val t = h.getString(k); if (t.isNotEmpty()) Row { Mu(k, Modifier.width(22.dp)); T(t, size = 14, lh = 1.35) } } } } }; if (open) Luft(8) } }
+@Composable private fun Gespeichert(p: JSONObject) = Karte { val kern = LocalKern.current; var open by rememberSaveable { mutableStateOf(false) }
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(p.getString("t"), weight = 700, lines = 1); Mu(p.getString("sub"), lines = 1) }; Box(Modifier.heightIn(min = 44.dp).tap("Reise löschen") { kern.send("plDelete", JSONObject().put("id", p.getInt("id"))) }.padding(10.dp), Alignment.Center) { T("Löschen", size = 14, weight = 600, color = F.mu) } }
+  Row(Modifier.padding(top = 6.dp).heightIn(min = 40.dp).tap { open = !open }, verticalAlignment = Alignment.CenterVertically) { Dreieck(open, F.mu); Mu("Züge") }; if (open) p.liste("legs").forEachIndexed { i, l -> if (i > 0) Strich(); Abschnittszug(l) } }

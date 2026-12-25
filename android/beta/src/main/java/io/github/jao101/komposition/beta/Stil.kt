@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -141,12 +142,12 @@ val Pill = RoundedCornerShape(99.dp)
 @Composable
 fun Karte(modifier: Modifier = Modifier, pad: Dp = 16.dp, color: Color = F.card, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
   Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(color).then(if (onClick != null) Modifier.tap(onClick = onClick) else Modifier).padding(pad), content = content)
-/** Knopf: "" = Hauptknopf, s = ruhig, g = nur Text */
+/** Knopf: "" = Hauptknopf, s = ruhig, g = nur Text, x = gefährlich (roter Rand) */
 @Composable
 fun Knopf(text: String, kind: String = "", small: Boolean = false, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
   val src = remember { MutableInteractionSource() }; val down by src.collectIsPressedAsState()
-  val bg = when (kind) { "s" -> F.soft; "g" -> Color.Transparent; else -> F.ac }; val fg = when (kind) { "s" -> F.tx; "g" -> F.link; else -> F.acTx }
-  Box((if (small) modifier.heightIn(min = 44.dp) else modifier.fillMaxWidth().heightIn(min = if (kind == "g") 44.dp else 52.dp)).graphicsLayer { val k = if (down) .97f else 1f; scaleX = k; scaleY = k; alpha = if (enabled) 1f else .5f }.clip(Pill).background(bg)
+  val bg = when (kind) { "s" -> F.soft; "g", "x" -> Color.Transparent; else -> F.ac }; val fg = when (kind) { "s" -> F.tx; "g" -> F.link; "x" -> if (enabled) F.bad else F.mu; else -> F.acTx }
+  Box((if (small) modifier.heightIn(min = 44.dp) else modifier.fillMaxWidth().heightIn(min = if (kind == "g") 44.dp else 52.dp)).graphicsLayer { val k = if (down) .97f else 1f; scaleX = k; scaleY = k; alpha = if (enabled) 1f else .5f }.clip(Pill).background(bg).then(if (kind == "x") Modifier.border(1.dp, fg, Pill) else Modifier)
     .clickable(src, null, enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 18.dp, vertical = if (small) 8.dp else if (kind == "g") 10.dp else 14.dp), Alignment.Center) { T(text, size = if (small) 14 else 16, weight = 600, color = fg, align = TextAlign.Center) }
 }
 @Composable

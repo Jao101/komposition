@@ -12,7 +12,7 @@ const KEY = "komp-tour"; // auf dem Gerät: "<Nutzer>" = gesehen und gespeichert
 const get = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
 const put = (v) => { try { localStorage.setItem(KEY, v); } catch { /* privat */ } };
 
-async function markSeen() {
+export async function markSeen() {
   const id = S.me?.id; if (!id) return;
   put(id + "?");
   const { error } = await sb.from("tour_seen").insert({ user_id: id });
@@ -49,7 +49,7 @@ const PIC = {
   more: () => html`<div class="to-card to-list">${[["cal", "Reise planen", "Unter dem Plus"], ["warn", "Störungen im öV", "Oben im Feed"], ["ticket", "Abos und Kosten", "Unter «Ich»"], ["trophy", `Dein Jahr ${new Date().getFullYear()}`, "Unter «Ich»"]].map(([i, t, w]) => html`<div>${icon[i]}<b class="grow">${t}</b><span class="mu">${w}</span></div>`)}</div>`,
   go: () => html`<div class="to-logo big">${icon.check}</div>`,
 };
-const STEPS = [
+export const STEPS = [
   { pic: "hello", t: "Willkommen bei Komposition", d: "Hier hältst du jede Fahrt fest: Zug, Tram, Bus und Schiff. In einer Minute siehst du, was die App alles kann." },
   { pic: "checkin", t: "Mit dem Plus einchecken", d: "Tippe auf das Plus. Die App zeigt die nächsten Abfahrten in deiner Nähe. Wähle den Zug und wo du aussteigst, fertig.", more: "Du sitzt schon im Zug? «Fahrt erkennen» findet ihn. Eine Fahrt von gestern trägst du mit «Nachtragen» ein." },
   { pic: "live", t: "Unterwegs live dabei", d: "Nächster Halt, Gleis, Verspätung und deine Anschlüsse. Das Plus wird während der Fahrt zum Live-Knopf.", more: "Auf Wunsch kommt alles auch als Mitteilung." },
@@ -60,7 +60,7 @@ const STEPS = [
   { pic: "go", t: "Jetzt bist du dran" },
 ];
 /** Was sich noch einrichten lässt; Erledigtes fällt weg. [Titel, Text, Seite, Abschnitt] */
-const todo = () => [
+export const todo = () => [
   !mine().some((t) => t.details?.trwl || t.details?.viaduct) && ["Fahrten übernehmen", "Von Träwelling, Viaduct oder aus einer CSV-Datei", "#/umzug"],
   pushSupported() && pushPermission() !== "granted" && ["Mitteilungen einschalten", "Verspätung, Gleisänderung und gleich da", "#/einstellungen", "#pushcard"],
   !trwlAccount() && ["Träwelling verbinden", "Neue Check-ins erscheinen auch dort", "#/einstellungen", "#trwlcard"],

@@ -38,7 +38,7 @@
   const win = new EventTarget(), doc = new EventTarget();
   for (const k of ["addEventListener", "removeEventListener", "dispatchEvent"]) g[k] = win[k].bind(win);
   doc.hidden = false; doc.visibilityState = "visible"; doc.querySelector = () => null; doc.querySelectorAll = () => []; doc.getElementById = () => null; doc.getElementsByTagName = () => []; doc.currentScript = { tagName: "SCRIPT", src: "https://jao101.github.io/komposition/vendor/supabase.js" }; g.document = doc;
-  g.location = { href: "https://jao101.github.io/komposition/", origin: "https://jao101.github.io", pathname: "/komposition/", hostname: "jao101.github.io", protocol: "https:", host: "jao101.github.io", search: "", hash: "" };
+  g.location = { href: "https://jao101.github.io/komposition/", origin: "https://jao101.github.io", pathname: "/komposition/", hostname: "jao101.github.io", protocol: "https:", host: "jao101.github.io", search: "", hash: "", assign: (u) => H.emit("login", String(u)) }; // assign: nur für die Anmeldung bei Träwelling
   g.history = { state: null, replaceState() {}, pushState() {}, back() {}, go() {} };
   // Standort: Die App fragt das Recht ab und meldet jede Position mit __geo(id, …)
   const geo = new Map(); let gn = 0;

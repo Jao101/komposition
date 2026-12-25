@@ -1,18 +1,16 @@
 // Reisen (#/reise): Verbindung suchen (Von → Nach), als Reise speichern, gespeicherte Reisen ansehen und löschen.
 // Später zeigt der Feed den nächsten Zug der Reise mit «Einchecken»: Der Check-in öffnet sich mit Zug und Ausstieg schon gewählt.
-import { S, mine } from "../store.js";
-import { html, count, debounce } from "../lib/util.js";
-import { hm, dateShort, localInput, localDate, zurichDate, duration } from "../lib/format.js";
+import { S } from "../store.js";
+import { html, debounce } from "../lib/util.js";
+import { hm, localInput } from "../lib/format.js";
 import { lineBadge, emptyBox, toast, anAb } from "../ui.js";
-import { searchStations, connections } from "../api.js";
-import { connInfo, planFrom, activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
-import { chf } from "../lib/fares.js";
-import { myAbos, priceFor } from "../fares.js";
+import { searchStations } from "../api.js";
+import { activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
 import { aboCard, bindAbos } from "../abocard.js";
-import { myPlans, savePlan, deletePlan } from "../plans.js";
+import { myPlans, deletePlan } from "../plans.js";
+import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, PRICE_NOTE } from "../reiseseite.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
-const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(now) ? "heute" : zurichDate(t) === zurichDate(now + 864e5) ? "morgen" : dateShort(new Date(t).toISOString()));
 
 // ---------- Nächster Zug einer Reise (Feed und Check-in) ----------
 
@@ -37,33 +35,27 @@ document.addEventListener("click", (e) => {
 
 // ---------- Seite ----------
 
-const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [] };
-
 export function planView() {
   const legRow = (l) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell"><b>${hm(ms(l.dep))}</b> ${l.from.n}${l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
     <div><b>${hm(ms(l.arr))}</b> ${l.to.n}${l.plArr ? html` <span class="mu">Gl. ${l.plArr}</span>` : ""}</div><div class="mu ell" style="font-size:12px">Richtung ${l.dir}</div></div>${l.trip ? html`<span class="ok" title="eingecheckt">✓</span>` : ""}</div>`;
-  // Zwischenhalte eines Zuges mit Ankunft und Abfahrt (nur bei den Treffern, gespeichert werden sie nicht)
-  const midStops = (s) => { const L = (s?.journey?.passList || []).slice(1, -1).filter((p) => p.station?.name && (p.arrival || p.departure));
-    return L.length ? html`<details class="pl-mid"><summary>${L.length} ${L.length === 1 ? "Zwischenhalt" : "Zwischenhalte"}</summary>${L.map((p) => html`<div class="row"><span class="grow">${p.station.name}</span>${anAb(p.arrival, p.departure)}</div>`)}</details>` : ""; };
+  const midStops = (L) => (L.length ? html`<details class="pl-mid"><summary>${L.length} ${L.length === 1 ? "Zwischenhalt" : "Zwischenhalte"}</summary>${L.map((p) => html`<div class="row"><span class="grow">${p.station.name}</span>${anAb(p.arrival, p.departure)}</div>`)}</details>` : "");
   const result = (c, k) => {
-    const x = connInfo(c); if (!x) return "";
+    const x = connRow(c); if (!x) return "";
     const open = q.open === k;
-    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${hm(x.depMs)} → ${hm(x.arrMs)}</b>
-      <div class="mu">${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}</div></div>
-      <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${priceText(k)}</span></span></button>
-      ${open ? html`<div class="pl-legs">${c.sections.filter((s) => s.journey).map((s, i) => html`${legRow(x.legs[i])}${midStops(s)}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
+    return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.t}</b>
+      <div class="mu">${x.sub}</div></div>
+      <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
+      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l)}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
   };
-  // Preis: undefined = wird geholt, null = unbekannt
-  function priceText(k) { const p = q.price[k]; return p === undefined ? "" : p === null ? html`<span class="mu">Preis unbekannt</span>` : p.all ? "im Abo" : `${p.max ? "höchstens " : p.part ? "Rest " : ""}${chf(p.chf)}`; }
+  const price = (k) => { const t = priceText(k); return t === "Preis unbekannt" ? html`<span class="mu">${t}</span>` : t; };
   const saved = () => {
     const L = upcoming(myPlans());
     if (!L.length) return "";
     return html`<div class="sec">Gespeicherte Reisen</div><div class="stack">${L.map((p) => html`<div class="card pl-saved"><div class="row"><div class="grow ell"><b>${p.from_station} → ${p.to_station}</b>
-        <div class="mu">${dayText(ms(p.dep))} ${hm(ms(p.dep))}–${hm(ms(p.arr))} · ${p.legs.filter((l) => l.trip).length}/${p.legs.length} eingecheckt</div></div>
+        <div class="mu">${savedSub(p)}</div></div>
         <button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div>
       <details><summary class="mu">Züge</summary>${p.legs.map(legRow)}</details></div>`)}</div>`;
   };
-  const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_station])).slice(0, 5).map(([n]) => n);
   const page = () => html`<div class="stack">
     ${S.plansOk ? "" : html`<div class="banner warn pl-nodb">Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.</div>`}
     ${planCard()}
@@ -80,7 +72,7 @@ export function planView() {
       <p class="mu" style="font-size:12px;margin:8px 0 0">Speichere deine Reise. Kurz vor der Abfahrt checkst du im Feed mit einem Tipp ein.</p></div>
     ${aboCard()}
     ${q.err ? html`<div class="card">${emptyBox(q.err)}</div>` : ""}
-    ${q.res ? html`<div class="sec">Verbindungen</div><div class="card list pl-res">${q.res.map(result)}</div><p class="mu pl-note">Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.</p>` : ""}
+    ${q.res ? html`<div class="sec">Verbindungen</div><div class="card list pl-res">${q.res.map(result)}</div><p class="mu pl-note">${PRICE_NOTE}</p>` : ""}
     ${saved()}</div>`;
 
   return {
@@ -95,31 +87,9 @@ export function planView() {
         let L = []; try { L = await searchStations(s); } catch { return; }
         const d = main.querySelector("#plst"); if (d) d.innerHTML = L.slice(0, 8).map((x) => `<option value="${String(x.name).replace(/"/g, "&quot;")}">`).join("");
       }, 250);
-      // Preise der Trefferliste holen: höchstens zwei Anfragen gleichzeitig, gleiche Züge nur einmal
-      let run = 0;
-      function prices() {
-        const R = q.res, mineRun = ++run, abos = myAbos(); q.price = []; if (!R) return;
-        let i = 0;
-        const next = async () => { while (i < R.length) { const k = i++, p = await priceFor(R[k], abos).catch(() => null); if (mineRun !== run || q.res !== R) return; q.price[k] = p; const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${priceText(k)}`); } };
-        next(); next();
-      }
-      bindAbos(main, () => { take(); prices(); draw(); });
-      async function search() {
-        take();
-        if (!q.from || !q.to) { toast("Von und Nach ausfüllen."); return; }
-        q.busy = true; q.err = ""; q.res = null; q.open = -1; draw();
-        try {
-          const [a, b] = await Promise.all([q.from, q.to].map(async (n) => (await searchStations(n))[0]));
-          if (!a || !b) throw new Error(`«${!a ? q.from : q.to}» nicht gefunden.`);
-          q.from = a.name; q.to = b.name;
-          const when = q.date || q.time ? `${q.date || localDate(Date.now())}T${q.time || localInput(Date.now()).slice(11, 16)}` : "";
-          const L = await connections(a.id, b.id, when, q.arr);
-          q.res = L.filter((c) => planFrom(c));
-          if (!q.res.length) q.err = "Keine Verbindung gefunden. Versuch eine andere Zeit.";
-          if (q.res.length === 1) q.open = 0;
-        } catch (e) { q.err = /nicht gefunden/.test(e.message) ? e.message : "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals."; q.res = null; }
-        q.busy = false; prices(); draw();
-      }
+      const onPrice = (k) => { const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${price(k)}`); };
+      bindAbos(main, () => { take(); prices(onPrice); draw(); });
+      const search = async () => { take(); const err = await searchPlan(draw, onPrice); if (err) toast(err); };
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
@@ -129,9 +99,8 @@ export function planView() {
         else if (d.plst) { take(); if (!q.from) q.from = d.plst; else q.to = d.plst; draw(); }
         else if (d.plc) { q.open = q.open === +d.plc ? -1 : +d.plc; draw(); }
         else if (d.plsave) {
-          const p = planFrom(q.res?.[+d.plsave]); if (!p) return;
           b.disabled = true;
-          try { await savePlan(p); q.res = null; q.open = -1; draw(); toast("Reise gespeichert"); }
+          try { await saveHit(+d.plsave); draw(); toast("Reise gespeichert"); }
           catch (err) { b.disabled = false; toast("Nicht gespeichert: " + (err.message || "Fehler")); }
         } else if (d.pldel) {
           if (!confirm("Diese Reise löschen?")) return;

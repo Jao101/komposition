@@ -121,7 +121,29 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       val von = JSONObject().put("station", o(0, a)).put("departure", iso(30)); val nach = JSONObject().put("station", o(st.length() - 1, b)).put("arrival", iso(70)); l.put(JSONObject().put("from", von).put("to", nach).put("sections", JSONArray().put(JSONObject().put("departure", von).put("arrival", nach).put("journey", JSONObject().put("category", t.getString("category")).put("number", "7").put("name", "7").put("operator", "SBB").put("passList", JSONArray().put(von).put(nach)))))) }
     return JSONObject().put("connections", l) }
 
-  fun daten() = JSONObject().put("profiles", profiles).put("passes", passes).put("trip_prices", prices).put("zuege", zuege).put("spaet", spaet).put("standorte", standorte).put("geplant", geplant).put("orte", orte).put("fahrplan", fahrplan).put("formation", formation).put("echt", echt).put("hb", hb).put("hbOrt", hbOrt).put("now", now).put("trips", trips).put("likes", likes).put("comments", comments).put("follows", follows).put("kachel", java.util.Base64.getEncoder().encodeToString(kachel))
+  // ---- Einstellungen, Träwelling, Umzug, Reisen: aufgezeichnete Antworten aus tests/fixtures ----
+  @Volatile var tourSeen = true; @Volatile var link: JSONObject? = null; val tokens = CopyOnWriteArrayList<String>(); val status = CopyOnWriteArrayList<String>()
+  private fun fix(n: String) = java.io.File("../../tests/fixtures/$n").readText()
+  val csvViaduct get() = fix("viaduct-trips.csv")
+  /** Rapperswil SG → Bern, erste Abfahrt in 20 Min. */
+  val verbindungen by lazy { val t = fix("conn-rapperswil-bern.json"); val z = Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d{4}"); val f = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"); fun ms(x: String) = java.time.OffsetDateTime.parse(x, f).toInstant().toEpochMilli()
+    val weg = (now + 20 * 60_000L) / 60_000L * 60_000L - ms(JSONObject(t).getJSONArray("connections").getJSONObject(0).getJSONObject("from").getString("departure")); JSONObject(z.replace(t) { Instant.ofEpochMilli(ms(it.value) + weg).atZone(java.time.ZoneId.of("Europe/Zurich")).format(f) }) }
+  private val statuses by lazy { JSONObject(fix("trwl-statuses.json")) }
+  private fun traewelling(p: String, m: String, seite: String?, body: String): Pair<Any?, Int> = when {
+    p == "/oauth/token" -> { tokens += body; JSONObject().put("access_token", "tok-neu").put("refresh_token", "ref-neu").put("expires_in", 3600) to 200 }
+    p == "/api/v1/auth/user" -> """{"data":{"username":"testperson"}}""" to 200
+    p.startsWith("/api/v1/polyline/") -> """{"data":{"type":"FeatureCollection","features":[]}}""" to 200
+    p == "/api/v1/user/testperson/statuses" -> statuses.getJSONArray("pages").getJSONObject((seite ?: "1").toInt() - 1) to 200
+    p == "/api/v1/trains/station/nearby" -> """{"data":{"id":1,"name":"X"}}""" to 200
+    p.startsWith("/api/v1/trains/station/autocomplete/") -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", 1 + Math.abs(p.hashCode() % 9999)).put("name", r(p)))) to 200
+    p.endsWith("/departures") -> """{"data":[]}""" to 200
+    p == "/api/v1/trips" && m == "POST" -> """{"data":{"tripId":"m1","lineName":"S 7"}}""" to 201
+    p == "/api/v1/trains/checkin" -> { status += body; """{"data":{"status":{"id":${900 + status.size}}}}""" to 201 }
+    else -> """{"message":"not found"}""" to 404
+  }
+  private fun r(p: String) = java.net.URLDecoder.decode(p.substringAfterLast('/'), "UTF-8")
+
+  fun daten() = JSONObject().put("plans", plans).put("verbindungen", verbindungen).put("profiles", profiles).put("passes", passes).put("trip_prices", prices).put("zuege", zuege).put("spaet", spaet).put("standorte", standorte).put("geplant", geplant).put("orte", orte).put("fahrplan", fahrplan).put("formation", formation).put("echt", echt).put("hb", hb).put("hbOrt", hbOrt).put("now", now).put("trips", trips).put("likes", likes).put("comments", comments).put("follows", follows).put("kachel", java.util.Base64.getEncoder().encodeToString(kachel))
 
   val session get() = JSONObject().put("access_token", token()).put("refresh_token", "r").put("token_type", "bearer").put("expires_in", 3600).put("expires_at", 4102444800).put("user", JSONObject("""{"id":"$ME","aud":"authenticated","role":"authenticated","email":"test@example.invalid","app_metadata":{},"user_metadata":{},"created_at":"2026-01-01T00:00:00Z"}"""))
   private fun token(): String {
@@ -137,6 +159,8 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (r.url.host == "tile.openstreetmap.org") return Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("").body(kachel.toResponseBody("image/png".toMediaType())).build()
     fun eq(k: String) = r.url.queryParameter(k)?.removePrefix("eq.")
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/locations")) return json(if (r.url.queryParameter("query") == "Zürich HB") hbOrt else orte)
+    if (r.url.host == "traewelling.de") return traewelling(p, m, r.url.queryParameter("page"), body).let { (x, k) -> json(x, k) }
+    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(verbindungen)
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) return json(verbindung(r.url.queryParameter("from")!!, r.url.queryParameter("to")!!))
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/fare")) return json("""{"currency":"CHF","product":"Streckenbillett","fares":{"2nd":{"full":18,"halfFare":9},"1st":{"full":30,"halfFare":15}}}""")
     if (p == "/functions/v1/timetable" && r.url.queryParameter("live") == "1") return echt.optJSONObject(r.url.queryParameter("journey") ?: "")?.let { json(it) } ?: json("""{"error":"no_calls"}""", 502)
@@ -157,6 +181,12 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       p.startsWith("/auth/v1") -> json(if (p.contains("user")) session.getJSONObject("user") else session)
       p == "/rest/v1/members" -> json(if (!member) null else if (r.header("accept").orEmpty().contains("vnd.pgrst.object")) """{"display_name":"Dilan"}""" else """[{"display_name":"Dilan"}]""")
       p == "/rest/v1/rpc/redeem_invite" -> { member = true; json("null") }
+      p == "/rest/v1/trips" && m == "POST" && body.trim().startsWith("[") && JSONArray(body).length() != 1 -> { val a = JSONArray(body); for (i in 0 until a.length()) { val o = a.getJSONObject(i); o.put("id", nextId++).put("user_id", ME).put("points", 1).put("created_at", iso(0)).put("delay_min", o.optInt("delay_min")); listOf("vehicle_numbers" to JSONArray(), "details" to JSONObject(), "note" to "", "vehicle_type" to "").forEach { (k, x) -> if (!o.has(k)) o.put(k, x) }; trips.put(o); touch(o) }; json("", 201) }
+      p == "/rest/v1/tour_seen" -> if (m == "POST") { tourSeen = true; json("", 201) } else json(if (tourSeen) """[{"user_id":"$ME"}]""" else "[]")
+      p == "/rest/v1/trwl_link" -> { if (m == "POST") { link = JSONObject(body); json("", 201) } else if (m == "DELETE") { link = null; json("", 204) } else if (m == "PATCH") json("", 204) else json(JSONArray().also { a -> link?.let { a.put(it) } }) }
+      p == "/rest/v1/rpc/delete_my_account" -> json("null")
+      p == "/rest/v1/plans" && m == "POST" -> { val o = JSONObject(body).put("id", 400 + plans.length()).put("user_id", ME); plans.put(o); json(JSONArray().put(o), 201) }
+      p == "/rest/v1/plans" && m == "DELETE" -> { plans.drop { it.getInt("id") == eq("id")!!.toInt() }; json("", 204) }
       p == "/rest/v1/trips" && m == "POST" -> { val o = JSONObject(body.trim().removePrefix("[").removeSuffix("]")); val id = nextId++; o.put("id", id).put("user_id", ME).put("points", 9).put("created_at", iso(0)); if (!o.has("details")) o.put("details", JSONObject()); trips.put(o); touch(o); json(JSONArray().put(JSONObject().put("id", id).put("points", 9)), 201) }
       p == "/rest/v1/trips" && m == "PATCH" -> { val t = find(eq("id")!!.toInt())!!; JSONObject(body).let { o -> o.keys().forEach { t.put(it, o.get(it)) } }; touch(t); json("", 204) }
       p == "/rest/v1/trips" && m == "DELETE" -> { val id = eq("id")!!.toInt(); trips.drop { it.getInt("id") == id }; json("", 204) }

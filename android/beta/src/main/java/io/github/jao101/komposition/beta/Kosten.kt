@@ -64,7 +64,7 @@ fun KostenSeite(sh: JSONObject, band: Boolean) {
 }
 
 @Composable
-private fun Abos(a: JSONObject) = Karte { val kern = LocalKern.current; val co = rememberCoroutineScope(); var open by rememberSaveable { mutableStateOf(false) }
+fun Abos(a: JSONObject) = Karte { val kern = LocalKern.current; val co = rememberCoroutineScope(); var open by rememberSaveable { mutableStateOf(false) }
   Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap("Meine Abos ändern") { open = !open }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Meine Abos", weight = 700); Mu(a.getString("t")) }; T("Ändern", size = 14, weight = 600, color = F.link) }
   if (!open) return@Karte
   Luft(10); Auswahl(listOf("2" to "2. Klasse", "1" to "1. Klasse"), a.getString("kl")) { kern.send("aboSet", JSONObject().put("k", "kl").put("v", it)) }; Luft(10)
@@ -76,8 +76,8 @@ private fun Abos(a: JSONObject) = Karte { val kern = LocalKern.current; val co =
   Knopf(if (busy) "Sucht …" else "Hinzufügen", "s", true, enabled = !busy) { busy = true; co.launch { val r = kern.call("aboRoute", JSONObject().put("from", von).put("to", nach).put("via", via)); busy = false; if (r.optBoolean("ok")) { von = ""; nach = ""; via = "" } else kern.toasts.emit(Toast(r.optString("msg"), "", 0)) } }
   T(a.getString("note"), Modifier.padding(start = 2.dp, end = 2.dp, top = 10.dp), 12, color = F.mu) }
 /** Textfeld mit Vorschlägen für Bahnhöfe */
-@Composable private fun OrtFeld(label: String, value: String, onChange: (String) -> Unit) { val kern = LocalKern.current; var l by remember { mutableStateOf<List<String>>(emptyList()) }; LaunchedEffect(value) { if (value.trim().length > 1 && value !in l) { delay(250); val a = kern.call("names", JSONObject().put("q", value)).optJSONArray("list") ?: JSONArray(); l = List(a.length()) { a.getString(it) } } }; FeldMit(label, value, l, onChange) }
-@Composable private fun HakenMit(t: String, sub: String, on: Boolean, weight: Int = 400, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(role = androidx.compose.ui.semantics.Role.Checkbox) { onChange(!on) }.semanticsOn(on).padding(vertical = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+@Composable fun OrtFeld(label: String, value: String, hint: String = "", onChange: (String) -> Unit) { val kern = LocalKern.current; var l by remember { mutableStateOf<List<String>>(emptyList()) }; LaunchedEffect(value) { if (value.trim().length > 1 && value !in l) { delay(250); val a = kern.call("names", JSONObject().put("q", value)).optJSONArray("list") ?: JSONArray(); l = List(a.length()) { a.getString(it) } } }; FeldMit(label, value, l, onChange, hint) }
+@Composable fun HakenMit(t: String, sub: String, on: Boolean, weight: Int = 400, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(role = androidx.compose.ui.semantics.Role.Checkbox) { onChange(!on) }.semanticsOn(on).padding(vertical = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
   Box(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).background(if (on) F.ac else Color.Transparent).border(if (on) 0.dp else 1.5.dp, if (on) Color.Transparent else F.mu, RoundedCornerShape(4.dp)), Alignment.Center) { if (on) Symbol("check", 16.dp, F.acTx) }; Column(Modifier.weight(1f)) { T(t, weight = weight); if (sub.isNotEmpty()) Mu(sub) } }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -44,6 +44,7 @@ fun FeedSeite(sh: JSONObject, band: Boolean) {
   val life = LocalLifecycleOwner.current; LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { kern.send("tick"); delay(10_000) } } }
   Seite("Feed", sh, band) {
     Oben("feed")
+    if (o?.optBoolean("trwl") == true) { Karte { T("Träwelling im Konto speichern", weight = 700); Mu("Deine Verbindung gilt nur auf diesem Gerät und geht beim Abmelden verloren. Im Konto gespeichert, bleibt sie auf allen deinen Geräten."); Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Knopf("Speichern", small = true) { kern.send("trwlSave") }; Knopf("Später", "s", true) { kern.send("trwlLater") } } }; Spacer(Modifier.height(12.dp)) }
     val mine = l?.optJSONObject("mine"); val others = l?.optJSONArray("others").list()
     val ex = o?.optJSONObject("exit"); val plan = o?.optJSONObject("plan")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ex?.let { AusstiegKarte(it) }; mine?.let { LiveKarte(it) }; plan?.let { p -> ReiseKarte(p) { kern.send("planGo", JSONObject().put("id", p.getInt("id")).put("i", p.getInt("i"))) } }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
@@ -66,8 +67,8 @@ fun FeedSeite(sh: JSONObject, band: Boolean) {
 fun Leer(title: String, text: String, more: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
   if (title.isNotEmpty()) T(title, size = 17, weight = 700); T(text, color = F.mu, align = TextAlign.Center); Spacer(Modifier.height(4.dp)); more() }
 @Composable
-fun Einladen(t: String = "Kollegen einladen", modifier: Modifier = Modifier) { val kern = LocalKern.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-  Knopf(t, "s", small = true, modifier = modifier) { scope.launch { val r = kern.call("makeInvite"); val u = r.optString("url"); if (u.isEmpty()) kern.toasts.emit(Toast(r.optString("msg"), "", 0)) else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Komm zu Komposition: Zugfahrten einchecken und sammeln. $u"), null)) } } }
+fun Einladen(t: String = "Kollegen einladen", modifier: Modifier = Modifier, small: Boolean = true) { val kern = LocalKern.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+  Knopf(t, "s", small = small, modifier = modifier) { scope.launch { val r = kern.call("makeInvite"); val u = r.optString("url"); if (u.isEmpty()) kern.toasts.emit(Toast(r.optString("msg"), "", 0)) else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Komm zu Komposition: Zugfahrten einchecken und sammeln. $u"), null)) } } }
 
 @Composable
 private fun LiveKarte(m: JSONObject) { val weg = LocalWeg.current; Nacht { Karte(color = Board, onClick = { weg.go("#/live/" + m.getInt("id")) }) {

@@ -88,7 +88,9 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
     LaunchedEffect(Unit) { kern.toasts.collect { toast = it } }; LaunchedEffect(Unit) { kern.gos.collect { if (it.startsWith("+")) weg.go(it.drop(1)) else weg.next(it) } }
     LaunchedEffect(ziel?.value) { ziel?.value?.let { weg.go(it); ziel.value = null } } // aus einer Mitteilung
     LaunchedEffect(toast) { val t = toast ?: return@LaunchedEffect; delay(if (t.label.isEmpty()) 3800 else 8000); toast = null }
-    CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject())) {
+    var tour by rememberSaveable { mutableStateOf(false) }; var login by rememberSaveable { mutableStateOf<String?>(null) }; val drin = sh?.getString("screen") == "app"
+    LaunchedEffect(Unit) { kern.logins.collect { login = it } }; LaunchedEffect(sh?.optBoolean("tour"), weg.top, blaetter.list.size) { if (sh?.optBoolean("tour") == true && weg.top == "#/" && blaetter.list.isEmpty()) tour = true }
+    CompositionLocalProvider(LocalProfile provides (profile ?: JSONObject()), LocalTour provides { tour = true }) {
       Box(Modifier.fillMaxSize().background(F.bg)) {
         when (sh?.getString("screen")) {
           null, "start" -> Box(Modifier.fillMaxSize().background(Board), Alignment.Center) { Statusleiste(false); val err by kern.fehler.collectAsState(); if (err.isEmpty()) Logo(173.dp, Color.White) else Column(Modifier.padding(28.dp)) { T("Die Beta startet nicht", size = 22, weight = 700, color = Color.White); T("Mach bitte ein Bildschirmfoto davon. Die heutige App funktioniert weiter.", Modifier.padding(vertical = 10.dp), color = Color.White); T(err, size = 13, color = Color.White.copy(.78f)) } }
@@ -96,6 +98,8 @@ fun App(kern: Kern, bilder: Bilder?, kacheln: Kacheln? = null, start: String = "
           else -> Anmeldung(sh)
         }
         BlattRahmen(blaetter)
+        if (drin && tour) Einfuehrung { ziel -> tour = false; kern.send("tourSeen"); if (ziel.isNotEmpty()) weg.go(ziel) }
+        login?.let { u -> if (drin) TraewellingFenster(u, { login = null }) { back -> login = null; kern.send("trwlBack", JSONObject().put("url", back)) } }
         val band = sh?.getString("screen") == "app"
         Meldung(toast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (band) 88.dp else 20.dp)) { t -> toast = null; kern.send("toast", JSONObject().put("id", t.id)) }
       }
@@ -134,6 +138,11 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
         h == "#/fahrzeuge" -> FahrzeugeSeite(sh, band)
         h.startsWith("#/album/") -> BaureiheSeite(h.removePrefix("#/album/"), sh, band)
         h.startsWith("#/fahrzeug/") -> FahrzeugSeite(Uri.decode(h.removePrefix("#/fahrzeug/")), sh, band)
+        h.startsWith("#/einstellungen") -> EinstellungenSeite(h.removePrefix("#/einstellungen").removePrefix("/"), sh, band)
+        h == "#/datenschutz" -> DatenschutzSeite(sh, band)
+        h.startsWith("#/umzug") -> UmzugSeite(when (h.removePrefix("#/umzug/")) { "viaduct" -> "via"; "traewelling" -> "trwl"; "csv" -> "csv"; else -> "" }, sh, band)
+        h == "#/zu-traewelling" -> SendenSeite(sh, band)
+        h == "#/reise" -> ReiseSeite(sh, band)
         else -> KommtNoch(h, sh, band)
       }
     }
@@ -148,10 +157,10 @@ private class Punkt(val href: String, val label: String, val icon: String)
 private val PUNKTE = listOf(Punkt("#/", "Feed", "feed"), Punkt("#/karte", "Karte", "map"), Punkt("#/fahrzeuge", "Fahrzeuge", "train"), Punkt("#/ich", "Ich", "user"))
 @Composable
 private fun Menu(h: String, live: JSONObject?, weg: Weg) = Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp)) {
-  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (h == "#/fahrzeuge" || h.startsWith("#/fahrzeug/") || h.startsWith("#/album/")) 2 else if (h == "#/kosten" || h == "#/einstellungen" || h.startsWith("#/profil/") || h.startsWith("#/rueckblick/")) 3 else if (base == "#/rangliste") 0 else if (h.startsWith("#/karte") || h.startsWith("#/netz")) 1 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
+  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (h == "#/reise") -1 else if (h == "#/fahrzeuge" || h.startsWith("#/fahrzeug/") || h.startsWith("#/album/")) 2 else if (h == "#/kosten" || h.startsWith("#/einstellungen") || h.startsWith("#/umzug") || h == "#/zu-traewelling" || h == "#/datenschutz" || h.startsWith("#/profil/") || h.startsWith("#/rueckblick/")) 3 else if (base == "#/rangliste") 0 else if (h.startsWith("#/karte") || h.startsWith("#/netz")) 1 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
   BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().schatten(30.dp, 32.dp, 8.dp, .14f).clip(RoundedCornerShape(32.dp)).background(F.pill).padding(5.dp)) {
-    val w = maxWidth / 4; val x by animateDpAsState(w * on, if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
-    if (!fabOn) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))
+    val w = maxWidth / 4; val x by animateDpAsState(w * on.coerceAtLeast(0), if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
+    if (!fabOn && on >= 0) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))
     Row(Modifier.fillMaxSize()) { PUNKTE.forEachIndexed { i, p -> val a = i == on && !fabOn; val col = if (a) F.tx else F.mu
       Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(27.dp)).tap(role = androidx.compose.ui.semantics.Role.Tab) { weg.go(p.href) }.semanticsOn(a), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Symbol(p.icon, 24.dp, col); T(p.label, size = 12, weight = 500, color = col, lines = 1) } } }
   }
@@ -197,20 +206,12 @@ private fun Hinweis(t: String) = Box(Modifier.padding(start = 16.dp, end = 16.dp
 @Composable fun offnen(): (String) -> Unit { val ctx = LocalContext.current; return { u -> try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "Keine App dafür gefunden", android.widget.Toast.LENGTH_SHORT).show() } } }
 
 /** Seite in der heutigen App öffnen (Schnellzugriff «hash»), ohne sie im Browser */
-@Composable private fun heutigeApp(): (String) -> Unit { val ctx = LocalContext.current; val web = offnen(); return { h ->
+@Composable fun heutigeApp(): (String) -> Unit { val ctx = LocalContext.current; val web = offnen(); return { h ->
   try { ctx.startActivity(Intent().setClassName("io.github.jao101.komposition", "io.github.jao101.komposition.MainActivity").putExtra("hash", h).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { web(WEB + h) } } }
 
-/** Seiten, die es in der Beta noch nicht gibt: sagen, was kommt, und zur heutigen App führen */
+/** Rückfallebene: eine Adresse, die die Beta nicht kennt */
 @Composable
-private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) {
-  val (t, what) = when { h == "#/einstellungen" -> "Einstellungen" to "Etappe 7"; h == "#/umzug" -> "Umzug" to "Etappe 7"; h == "#/reise" -> "Reise planen" to "Etappe 7"; else -> "Seite" to "einer späteren Etappe" }
-  val go = heutigeApp(); val kern = LocalKern.current; var sure by remember { mutableStateOf(false) }
-  Seite(t, sh, band, back = h !in Weg.TABS) {
-    Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      T("Kommt noch", size = 17, weight = 700); Spacer(Modifier.height(6.dp)); T("Diese Seite kommt in $what. Bis dann gibt es sie in der heutigen App.", color = F.mu, align = TextAlign.Center)
-      Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) } } }
-    if (h == "#/einstellungen") { Spacer(Modifier.height(12.dp)); Karte { Mu("Angemeldet als"); T(sh.getString("name"), weight = 700); Mu("Komposition Beta ${BuildInfo.version(LocalContext.current)}", Modifier.padding(top = 6.dp)); Spacer(Modifier.height(12.dp))
-      if (!sure) Knopf("Abmelden", "s") { sure = true } else { T("In der Beta abmelden? Die heutige App bleibt angemeldet." + if (sh.optInt("pending") > 0) " Noch nicht gesendete Check-ins gehen verloren." else "", size = 15); Spacer(Modifier.height(10.dp)); Knopf("Ja, abmelden") { kern.send("logout") }; Spacer(Modifier.height(8.dp)); Knopf("Abbrechen", "s") { sure = false } } } }
-  }
-}
+private fun KommtNoch(h: String, sh: JSONObject, band: Boolean) { val go = heutigeApp()
+  Seite("Seite", sh, band, back = true) { Karte { Column(Modifier.fillMaxWidth().padding(14.dp, 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    T("Diese Seite gibt es in der Beta nicht", size = 17, weight = 700, align = TextAlign.Center); Spacer(Modifier.height(14.dp)); Knopf("In der heutigen App öffnen", small = true) { go(h) } } } } }
 object BuildInfo { fun version(c: android.content.Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" }
