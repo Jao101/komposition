@@ -9,6 +9,7 @@ import { pct } from "./lib/netz.js";
 import { lastStand } from "./netz.js";
 import { myAbos } from "./fares.js";
 import { hasAbo, aboText } from "./lib/fares.js";
+import { changed, CAL as CALM } from "./konto.js";
 import { myPasses } from "./passes.js";
 import { spent, money } from "./lib/passes.js";
 
@@ -16,9 +17,8 @@ export const PTABS = [["ueb", "Übersicht"], ["stat", "Statistik"], ["fahrten", 
 /** Zahl mit richtiger Einzahl/Mehrzahl: «1 Fahrt», «3 Fahrten» */
 export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
-const CALM = "komposition-cal-metric";
 export const calMetric = () => { const v = localStorage.getItem(CALM); return CAL_METRICS.some((m) => m[0] === v) ? v : "n"; };
-export const setCalMetric = (v) => localStorage.setItem(CALM, v);
+export const setCalMetric = (v) => { localStorage.setItem(CALM, v); changed(); };
 export const UNIT = { n: (v) => `${v} Fahrt${v === 1 ? "" : "en"}`, km: (v) => `${v} km`, min: (v) => `${v} Min.` };
 /** Kalender «Aktivität»: Raster und Text */
 export function calInfo(T, year) { const m = calMetric(), c = calendar(T, { year, metric: m, today: zurichDate() }); return { m, c, title: `Aktivität${year ? " " + year : ""}`, text: `${c.active} aktive Tage · ${UNIT[m](c.total)}` }; }

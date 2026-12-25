@@ -131,6 +131,10 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["follow", b]); log.follows.push({ follower_id: ME, ...b }); return route.fulfill({ status: 201, headers: CORS }); }
       log.posts.push(["unfollow", u.search]); log.follows = []; return route.fulfill({ status: 204, headers: CORS });
     }
+    if (p === "/rest/v1/user_data") { // Abos, Preise und Merker im Konto
+      if (m === "GET") return json(route, log.konto ? [log.konto] : []);
+      (log.kontoPosts ||= []).push(Object.keys(req.postDataJSON()).filter((k) => k !== "user_id").join()); log.konto = { abos: null, fares: null, prefs: null, ...log.konto, ...req.postDataJSON() }; return json(route, null, 201);
+    }
     if (p === "/rest/v1/passes") { // Pässe und Tages-Upgrades; ohne log.passes fehlt die Tabelle
       if (!log.passes) return json(route, { code: "42P01", message: "relation \"public.passes\" does not exist" }, 404);
       const id = u.searchParams.get("id");
@@ -1836,6 +1840,23 @@ if (process.env.PERF) await test("Leistung: Feed auf schwachem Handy", async () 
   const nav = await page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; const p = performance.getEntriesByType("paint").find((x) => x.name === "first-contentful-paint"); return { dcl: Math.round(n.domContentLoadedEventEnd), fcp: Math.round(p?.startTime || 0) }; });
   console.log(`     Feed sichtbar nach ${ms} ms · erster Inhalt ${nav.fcp} ms · DOM fertig ${nav.dcl} ms · ${files.length} Dateien: ${files.join(" ")}`);
   await ctx.close();
+});
+
+await test("Konto: Abos, Preise und Merker auf allen Geräten; verschiedene Abos fragen einmal", async () => {
+  const GA = { kl: "2", ga: true, ht: false, night: false, routes: [] }, HT = { kl: "1", ga: false, ht: true, night: false, routes: [] }, price = { f: [50, 25, 88, 44], ids: [1, 2], m: 0, at: Date.now() }, ls = (page, k) => page.evaluate((x) => localStorage.getItem(x), k);
+  const until = async (f) => { for (let i = 0; i < 80 && !(await f()); i++) await new Promise((ok) => setTimeout(ok, 100)); return f(); };
+  // Bisher nur auf dem Gerät: geht von selbst ins Konto
+  let x = await setup(browser, { touch: true }); await x.page.addInitScript(([a, f]) => { if (!localStorage["komp-abos"]) { localStorage["komp-abos"] = a; localStorage["komp-fares"] = f; localStorage["komp-exit-no"] = "[7]"; } }, [JSON.stringify(GA), JSON.stringify({ "a>b:rail": price })]);
+  await x.page.goto(BASE); ok(await until(() => x.log.konto), "nicht gespeichert"); eq([x.log.konto.abos.ga, x.log.konto.fares["a>b:rail"].at, x.log.konto.prefs.exit], [true, price.at, [7]]);
+  await x.page.goto(BASE + "#/kosten"); await x.page.click(".pl-abo summary"); await x.page.click(".pl-abo [data-kl='1']"); ok(await until(() => x.log.konto.abos.kl === "1"), "Änderung nicht gespeichert"); ok((await x.page.textContent(".pl-note")).includes("allen deinen Geräten"));
+  const n = x.log.kontoPosts.length; await x.page.reload(); await x.page.waitForSelector(".pl-abo"); await x.page.waitForTimeout(1500); eq(x.log.kontoPosts.length, n, "ohne Änderung nichts schreiben"); eq(x.log.errors, []); await x.ctx.close();
+  // Neues Gerät: alles da, ohne Frage
+  x = await setup(browser, { touch: true }); x.log.konto = { abos: GA, fares: { "a>b:rail": price }, prefs: { exit: [7], cal: "km" } }; await x.page.goto(BASE); ok(await until(async () => (await ls(x.page, "komp-abos")) && JSON.parse(await ls(x.page, "komp-abos")).ga), "Abos nicht übernommen");
+  ok((await ls(x.page, "komp-fares")).includes("a>b:rail")); eq(await ls(x.page, "komposition-cal-metric"), "km"); eq(await ls(x.page, "komp-exit-no"), "[7]"); await x.page.waitForTimeout(1800); eq(await x.page.locator(".sheet-bg").count(), 0); eq(x.log.kontoPosts, undefined); eq(x.log.errors, []); await x.ctx.close();
+  // Beide verschieden: einmal fragen
+  x = await setup(browser, { touch: true }); x.log.konto = { abos: GA, fares: null, prefs: null }; await x.page.addInitScript((a) => { if (!localStorage["komp-abos"]) localStorage["komp-abos"] = a; }, JSON.stringify(HT)); await x.page.goto(BASE);
+  await x.page.waitForSelector(".sheet >> text=Welche Abos stimmen?"); await shot(x.page, "konto-frage"); ok((await x.page.textContent(".sheet")).includes("Halbtax, 1. Klasse")); eq(x.log.konto.abos, GA, "vor der Antwort nichts überschreiben"); await x.page.click(".sheet [data-k='hier']"); ok(await until(() => x.log.konto.abos.ht), "Antwort nicht gespeichert");
+  await x.page.reload(); await x.page.waitForSelector(".trip"); await x.page.waitForTimeout(2500); eq(await x.page.locator(".sheet-bg").count(), 0, "nur einmal"); eq(x.log.errors, []); await x.ctx.close();
 });
 
 await test("Mitteilungen: iPhone-App fragt von selbst, höchstens zweimal; im Browser und auf Android nie", async () => {

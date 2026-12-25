@@ -3,6 +3,7 @@
 import { sb } from "../../../js/api.js";
 import { S, emit } from "../../../js/store.js";
 import { toast, ask } from "../../../js/ui.js";
+import { askAbos } from "../../../js/konto.js";
 import { serverKey } from "../../../js/push.js";
 import { PUSH_GROUPS, groupOn, setGroup } from "../../../js/lib/pushprefs.js";
 const KEY = "komp-app-push", NONE = { checkin: false, social: false, sx: false, live: false, ticker: false }, ALL = { ...NONE, checkin: true, social: true, sx: true };
@@ -60,7 +61,7 @@ export const noteActions = {
   /** Von der App bei jedem Öffnen und nach jeder Antwort auf die Android-Frage */
   async notePerm({ ok, asked: a }) { perm = { ok: !!ok, asked: !!a }; const f = first; first = false; if (perm.ok) await (f ? offerMove() : noteActions.pushCheck()); return {}; },
   /** Feed offen, nichts anderes davor, Einführung vorbei: höchstens eine Frage */
-  async noteStart() { if (!perm || !S.name) return {}; if (perm.ok) await offerMove(); else if (!perm.asked) { perm.asked = first = true; __host.emit("erlaubnis", "erste"); } return {}; },
+  async noteStart() { if (!S.name || (await askAbos()) || !perm) return {}; if (perm.ok) await offerMove(); else if (!perm.asked) { perm.asked = first = true; __host.emit("erlaubnis", "erste"); } return {}; },
   /** Beim Öffnen der App, einmal pro Start. Von selbst an, ausser das Konto hat schon ein anderes Gerät (sonst käme auf dem gleichen Handy alles doppelt). */
   pushCheck: () => running ||= check().finally(() => { running = null; }),
   async pushSave({ endpoint, p256dh, auth }) {

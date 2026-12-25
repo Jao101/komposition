@@ -6,7 +6,7 @@ import { searchStations } from "./api.js";
 import { toast } from "./ui.js";
 
 export const ABOS = [["ga", "GA", "auch GA FVP"], ["ht", "Halbtax", ""], ["night", "GA Night", "19 bis 5 Uhr, am Wochenende bis 7 Uhr, 2. Klasse"]];
-export const ABO_NOTE = "Bleibt nur auf diesem Gerät. Verbund-Abos mit Zonen (zum Beispiel ZVV) kennt die App noch nicht.";
+export const ABO_NOTE = "Gilt auf allen deinen Geräten, andere sehen es nicht. Verbund-Abos mit Zonen (zum Beispiel ZVV) kennt die App noch nicht.";
 const st = { open: false, busy: false };
 export function aboCard(extra = "") {
   const a = myAbos();

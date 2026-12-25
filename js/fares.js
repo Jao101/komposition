@@ -1,10 +1,10 @@
-// Abos (nur auf diesem Gerät gespeichert) und Billettpreise holen.
+// Abos (auf dem Gerät und im Konto, js/konto.js) und Billettpreise holen.
 import { cleanAbos, toPay, fareKey, total } from "./lib/fares.js";
 import { connections, fare } from "./api.js";
+import { changed, ABOS as KEY } from "./konto.js";
 
-const KEY = "komp-abos";
 export function myAbos() { try { return cleanAbos(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return cleanAbos(null); } }
-export function saveAbos(a) { try { localStorage.setItem(KEY, JSON.stringify(cleanAbos(a))); } catch { /* privat */ } }
+export function saveAbos(a) { try { localStorage.setItem(KEY, JSON.stringify(cleanAbos(a))); changed(); } catch { /* privat */ } }
 
 /** Strecken-Abo: Haltestellen der Verbindung mit den wenigsten Umstiegen holen (über: Zwischenort oder leer). */
 export async function routeAbo(a, b, via = null) {

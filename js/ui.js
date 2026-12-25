@@ -143,6 +143,12 @@ export function sheet(content, { onClose } = {}) {
   box.focus({ preventScroll: true });
   return { el: box, close };
 }
+/** Auswahl: opts [[Antwort, Beschriftung]], "" = geschlossen */
+export const choose = (title, body, opts) => new Promise((res) => {
+  let k = "";
+  const s = sheet(html`<h3>${title}</h3><p class="mu">${body}</p>${opts.map(([v, t], i) => html`<button class="btn ${i ? "s" : ""}" data-k="${v}">${t}</button>`)}`, { onClose: () => { if (!k) res(""); } });
+  s.el.querySelectorAll("[data-k]").forEach((b) => { b.onclick = async () => { k = b.dataset.k; await s.close(); res(k); }; });
+});
 export const confirmSheet = (title, body, yes = "Ja", no = "Abbrechen") => new Promise((res) => {
   let ok = false;
   // «Ja» antwortet erst, wenn das Fenster zu und der Verlauf zurückgesetzt ist (danach darf der Aufrufer navigieren)

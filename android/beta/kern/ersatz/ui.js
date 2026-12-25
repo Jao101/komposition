@@ -16,4 +16,5 @@ export const sheet = web("sheet"), avatar = web("avatar"), lineBadge = web("line
 const asks = new Map();
 export const ask = (title, text, opts) => new Promise((ok) => { const id = ++n; asks.set(id, ok); __host.emit("ask", JSON.stringify({ id, title, text, opts: opts.map(([k, t]) => ({ k, t })) })); });
 export const answer = ({ id, k }) => { asks.get(id)?.(k); asks.delete(id); };
+export const choose = ask;
 export const confirmSheet = (title, body, yes = "Ja", no = "Abbrechen") => ask(title, body, [["1", yes], ["", no]]).then((k) => k === "1");
