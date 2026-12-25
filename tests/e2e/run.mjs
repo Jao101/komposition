@@ -78,6 +78,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       return json(route, log.pushRow);
     }
     if (p === "/rest/v1/push_subscriptions") return json(route, m === "GET" ? null : {}, m === "GET" ? 200 : 201);
+    if (p.startsWith("/functions/v1/gleise")) { (log.gleisHits ||= []).push(u.search); return json(route, log.gleise ? { rows: log.gleise } : { rows: [], off: true }); }
     if (p.startsWith("/functions/v1/trains")) { (log.trainHits ||= []).push(1); return log.trainRt ? json(route, log.trainRt) : json(route, { error: "OTD_GTFSRT_KEY_missing" }, 503); }
     if (p.startsWith("/functions/v1/timetable") && u.searchParams.get("live") === "1") { (log.ojpLiveHits ||= []).push(u.searchParams.get("journey")); const L = typeof log.ojpLive === "function" ? log.ojpLive(u.searchParams.get("journey")) : log.ojpLive; return L ? json(route, L) : json(route, { error: "no_calls" }, 502); }
     if (p.startsWith("/functions/v1/timetable")) { // log.ojp: Tafel oder Funktion (stop, transport) → Tafel
@@ -522,6 +523,30 @@ await test("Live im Ausland: Verspätung am Ziel kommt aus Transitous", async ()
   ok((log.trLive || []).some((u) => u.includes("tripId=")), "Transitous nicht gefragt");
   ok(!(log.board || []).length && !(log.ojpHits || []).length, "Schweizer Fahrplan gefragt");
   await shot(page, "41-live-ausland");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Deutschland: Gleis und Gleiswechsel der Bahn auf der Tafel, Grund der Verspätung bei der laufenden Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, geo: false });
+  const now = Math.floor(Date.now() / 6e4) * 6e4, iso = (m) => new Date(now + m * 6e4).toISOString(), K = [50.943, 6.9586], B = [50.7323, 7.0967];
+  const TR = (r, body) => r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const row = (no, m, name, track) => ({ mode: "REGIONAL_RAIL", displayName: `${name} (${no})`, routeShortName: name, tripShortName: "0" + no, headsign: "Koblenz Hbf", agencyName: "DB Regio AG NRW", tripId: "t" + no, realTime: true,
+    place: { name: "Köln Hbf", stopId: "de-DELFI_x", lat: K[0], lon: K[1], tz: "Europe/Berlin", scheduledDeparture: iso(m), departure: iso(m), ...(track ? { track } : {}) } });
+  const s = (name, c, m, late) => ({ name, lat: c[0], lon: c[1], scheduledArrival: iso(m), arrival: iso(m + late), scheduledDeparture: iso(m), departure: iso(m + late) });
+  await page.route("https://api.transitous.org/**", (r) => { const p = new URL(r.request().url()).pathname;
+    return TR(r, p.endsWith("/geocode") || p.endsWith("/reverse-geocode") ? [{ type: "STOP", id: "de-DELFI_x", name: "Köln Hbf", lat: K[0], lon: K[1], country: "DE", tz: "Europe/Berlin" }]
+      : p.endsWith("/stoptimes") ? { stopTimes: [row("10631", 6, "RE8"), row("25439", 9, "RB26"), row("4711", 12, "RE5", "3")] }
+      : p.endsWith("/trip") ? { legs: [{ realTime: true, from: s("Köln Hbf", K, -20, 0), intermediateStops: [], to: s("Bonn Hbf", B, 15, 7) }] } : []); });
+  log.gleise = [{ c: "RE", n: "10631", l: "8", b: { t: now + 6 * 6e4, p: "8" } }, { c: "RB", n: "25439", l: "26", b: { t: now + 9 * 6e4, p: "5", cp: "2" } }, { c: "RE", n: "26833", l: "1", a: { t: now + 15 * 6e4, p: "1", cp: "4", d: 7, w: "Defekt an einem Signal" } }];
+  log.trips.unshift(mk({ id: 7, from_station: "Köln Hbf", to_station: "Bonn Hbf", train: "26833", category: "RE", operator: "National Express", traveled_on: today, dep: iso(-20), arr: iso(15), details: { tr: { trip: "t26833" }, rs: "tr" }, stops: [st("Köln Hbf", ...K, iso(-20)), st("Bonn Hbf", ...B, iso(15))] }));
+  const text = async (q) => (await page.textContent(q)).replace(/\s+/g, " ");
+  await page.goto(BASE); await page.waitForFunction(() => /Defekt an einem Signal/.test(document.querySelector(".card.live")?.textContent || ""), null, { timeout: 8000 }).catch(async () => { throw new Error("Grund fehlt: " + await text(".liveblock") + JSON.stringify(log.gleisHits)); });
+  const live = await text(".card.live"); ok(live.includes("Gleisänderung: neu Gleis 4"), "Gleiswechsel fehlt: " + live); await shot(page, "gleise-feed");
+  await page.goto(BASE + "#/live/7"); await page.waitForFunction(() => /Defekt an einem Signal/.test(document.querySelector("main")?.textContent || "") , null, { timeout: 8000 }); await shot(page, "gleise-live");
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector("#q"); await page.fill("#q", "Köln Hbf"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForFunction(() => /8/.test(document.querySelector("[data-j='0'] .bd-pl")?.textContent || ""), null, { timeout: 8000 }).catch(async () => { throw new Error("Gleis fehlt: " + await page.locator("[data-j='0']").innerHTML() + JSON.stringify(log.gleisHits)); });
+  await shot(page, "gleise-tafel"); const J = await page.locator("[data-j] .bd-pl").allTextContents(); eq(J.map((x) => x.replace(/\s+/g, " ").trim()), ["Gl. 8", "Gl. 2 5", "Gl. 3"]); ok(J.length === 3, "Wechsel fehlt: " + J[1]);
+  ok(log.gleisHits.every((h) => /p=\d+\.\d+%2C\d+\.\d+&at=/.test(h)), log.gleisHits.join()); ok(log.gleisHits.length <= 4, "zu viele Anfragen: " + log.gleisHits.length);
   eq(log.errors, []); await ctx.close();
 });
 

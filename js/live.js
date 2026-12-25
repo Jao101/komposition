@@ -3,6 +3,7 @@ import { joinLive } from "./lib/joinlive.js";
 import { infoOf } from "./lib/modes.js";
 import { inSwitzerland, stopsLive, normName } from "./lib/transitous.js";
 import { liveProgress } from "./lib/liveprog.js";
+import { liveTracks } from "./gleis.js";
 import { S } from "./store.js";
 
 const inSwiss = (s) => !s?.c || inSwitzerland(s.c[0], s.c[1]);
@@ -59,7 +60,11 @@ export async function refreshDelay(t, done, gap = 6e4) {
   // Ausland: Echtzeit aus Transitous (Fahrt-ID beim Check-in gespeichert)
   const trip = t.details?.tr?.trip, last = S0.at(-1);
   if (trip && (!t.details?.ojp?.j || !inSwiss(last))) {
-    try { const rows = stopsLive(await trTrip(trip), S0); if (rows && rows.some((r) => r.d != null)) return apply(rows); } catch { /* offline */ }
+    try { const rows = stopsLive(await trTrip(trip), S0); if (rows && rows.some((r) => r.d != null)) {
+      const x = await liveTracks(t, rows, rows.at(-1)?.d || 0).catch(() => null); // Deutschland: Gleis, Gleiswechsel und Grund der Deutschen Bahn
+      liveInfo[t.id] = { cancelled: false, situations: x?.why ? [{ summary: `Grund: ${x.why}`, detail: "" }] : [], src: "tr", at: Date.now() };
+      return apply(x?.rows || rows);
+    } } catch { /* offline */ }
     if (!t.details?.ojp?.j) return;
   }
   // Schweiz: Live-Daten direkt zur Fahrt (OJP), mit Gleisänderungen, Ausfällen und Störungsmeldungen

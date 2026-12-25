@@ -36,7 +36,7 @@ const CONTACT = ["zug474@gmail.com", "mailto:zug474@gmail.com"];
 export const ABOUT = [
   ["Komposition ist freie Software unter der Lizenz AGPL-3.0. ", ["Quellcode auf GitHub", "https://github.com/Jao101/komposition"], ". Kontakt: ", CONTACT, "."],
   ["Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss. Landesgrenze: swisstopo. Fahrplan Ausland: ", ["Transitous", "https://transitous.org"], " (", ["Datenquellen", "https://transitous.org/sources/"], "). Karte und Strecken: © ", ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
-    "-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). Bahnhöfe und Kürzel: DiDok über data.sbb.ch. «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo."],
+    "-Mitwirkende, BRouter. Zugänge am Perron: Treppen und Lifte aus OpenStreetMap (ODbL), Sektortafeln der SBB (data.sbb.ch). Bahnhöfe und Kürzel: DiDok über data.sbb.ch. Gleise und Verspätungsgründe in Deutschland: Deutsche Bahn (DB API Marketplace). «Schweiz freifahren»: Schienennetz vom Bundesamt für Verkehr BAV, Kantonsgrenzen von swisstopo."],
 ];
 
 /** Datenschutz: was gespeichert wird, wer es sieht, wohin die App Anfragen schickt. [Titel, Punkte] */

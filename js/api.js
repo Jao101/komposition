@@ -178,6 +178,8 @@ async function fn(name, params) {
 }
 /** Verspätungen aller Züge der Schweiz (Karte «Züge») */
 export const trainDelays = () => fn("trains", {});
+/** Gleis, Gleiswechsel und Verspätungsgrund an einem Bahnhof in Deutschland (js/gleis.js) */
+export const gleise = (p, at, h) => fn("gleise", { p, at, h });
 export async function formation({ evu, date, train }) {
   const raw = await fn("formation", { evu, date, train });
   return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)

@@ -26,6 +26,7 @@ import { splitOf, partOfCars } from "./lib/wings.js";
 import { wingsFor } from "./weiter.js";
 import { umData } from "./umsteig.js";
 import { legDone } from "./plans.js";
+import { tracksNow, boardTracks } from "./gleis.js";
 import { deleteStatus } from "./traewelling.js";
 import { sendTrip } from "./trwlsend.js";
 
@@ -129,11 +130,13 @@ export async function loadBoard(silent = false) {
   else {
     const old = ck.board || [];
     if (silent) B.forEach((j) => { const o = old.find((o) => o.toCH && o.name === j.name && o.stop?.departure === j.stop?.departure); if (o) { j.toCH = o.toCH; j.to = o.to; } }); // echtes Ziel nicht jedes Mal neu suchen
+    tracksNow(B, st);
     ck.board = B; ck.err = null; ck.at = Date.now();
   }
   if (ck.filter === "hint" && !ck.board.some(hintMatch)) ck.filter = "alle"; // kein Zug hält im Ziel: alles zeigen
   if (ck.step === "board") ui.draw();
   if (B && !silent && B.length) fixTargets(B);
+  if (B?.length) boardTracks(B, st).then((neu) => { if (neu && ck.board === B && ck.step === "board") ui.draw(); }).catch(() => {}); // Deutschland: Gleise der Deutschen Bahn
 }
 // Schweizer Tafel: Züge ins Ausland zeigen oft nur den Grenzbahnhof als Ziel. Echtes Ziel aus Transitous nachtragen.
 async function fixTargets(B) {
