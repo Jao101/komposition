@@ -169,7 +169,7 @@ class AppTest {
 
   // ---- Etappe 6: Ich, Fahrzeuge, Rückblick, Kosten ----
   private fun ich(at: String, dark: Boolean = false) { s.ich(); daten("daten-ich"); start(at = at, dark = dark) }
-  private fun rolle(t: String) = c.onAllNodesWithText(t, substring = true).onFirst().performScrollTo()
+  private fun rolle(t: String) { see(t); c.onAllNodesWithText(t, substring = true).onFirst().performScrollTo() }
   @Test fun ichUebersicht() { ich("#/ich"); see("Fährt gerne S7"); see("Das bist du"); see("Abos und Kosten"); see("Längste Fahrt"); see("+70'"); Thread.sleep(400); shot("ich-oben"); rolle("Abzeichen ·"); shot("ich-abzeichen"); tap("Alle Abzeichen"); rolle("Letzte Fahrten"); shot("ich-unten")
     c.onNode(hasText("Alle 1", substring = true) and hasText("→", substring = true)).performClick(); gone("Letzte Fahrten") }
   @Test fun ichDunkel() { ich("#/ich", true); see("Fährt gerne S7"); see("Längste Fahrt"); Thread.sleep(400); shot("ich-oben-dunkel") }
