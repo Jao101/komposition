@@ -115,7 +115,7 @@ private fun Traewelling(a: JSONObject?) { val kern = LocalKern.current; val weg 
 
 /** Konto löschen: zur Sicherheit den eigenen Namen eintippen */
 private fun loeschen(kern: Kern, all: Blaetter, v: JSONObject) { val d = v.getJSONArray("del"); val name = v.getString("name"); var t by mutableStateOf(""); var busy by mutableStateOf(false)
-  all.open("Konto löschen", form = true) { b -> val co = rememberCoroutineScope(); T(d.getString(0), Modifier.padding(vertical = 13.dp)); Mu(d.getString(1)); Feld("Zum Bestätigen deinen Namen eintippen: $name", t, { t = it }); Luft(14)
+  all.open("Konto löschen") { b -> val co = rememberCoroutineScope(); T(d.getString(0), Modifier.padding(vertical = 13.dp)); Mu(d.getString(1)); Feld("Zum Bestätigen deinen Namen eintippen: $name", t, { t = it }); Luft(14)
     Knopf(if (busy) "Wird gelöscht …" else "Endgültig löschen", "x", enabled = !busy && t.trim().equals(name.trim(), true)) { busy = true; co.launch { val r = kern.call("setDelete", JSONObject().put("name", t)); busy = false; if (r.optBoolean("ok")) b.close() else kern.toasts.emit(Toast(r.optString("msg"), "", 0)) } } } }
 
 private fun schreiben(ctx: Context, u: Uri, t: String) = try { ctx.contentResolver.openOutputStream(u, "wt")!!.use { it.write(t.toByteArray()) }; true } catch (e: Exception) { android.util.Log.w("App", "Export", e); false }

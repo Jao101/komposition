@@ -42,7 +42,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 .top h1{font-size:22px;font-weight:700;letter-spacing:-.025em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .logo{display:none}.top .logo+h1{font-size:32px;letter-spacing:-.035em}
 .ib{width:var(--tap);height:var(--tap);flex:none;border-radius:50%;border:0;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;font-size:18px}
-.ib svg{width:20px;height:20px}
+.ib svg{width:20px;height:20px}.ib.busy svg{animation:rot 1s linear infinite}
 .banner{margin:0 16px 10px;padding:11px 16px;border-radius:var(--r-md);background:var(--board);color:#fff;font-size:14px}
 .banner.warn{background:var(--warn-bg);color:var(--tx);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent)}
 .banner.pend{display:block;text-decoration:none}
@@ -257,10 +257,8 @@ body.has-band #toast{bottom:calc(var(--nav) + 88px + env(safe-area-inset-bottom)
 
 /* Sheet & Toast */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--card);width:100%;max-width:600px;max-height:88dvh;overflow:auto;border-radius:30px 30px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));animation:up .42s cubic-bezier(.2,.9,.25,1)}
+.sheet{background:var(--card);width:100%;max-width:600px;max-height:88dvh;overflow:auto;border-radius:30px 30px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));animation:up .42s cubic-bezier(.2,.9,.25,1)}
 .sheet-bg{animation:dim .3s ease-out}@keyframes dim{from{background:transparent}}
-/* Griff: daran lässt sich das Fenster herunterziehen */
-.grab{display:grid;place-items:center;height:32px;margin:-10px 0 0;touch-action:none;cursor:grab}.grab::before{content:"";width:38px;height:5px;border-radius:9px;background:var(--mu);opacity:.35}
 @keyframes pop{from{transform:scale(.96);opacity:0}}
 @keyframes up{from{transform:translateY(100%)}}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav) + 12px + env(safe-area-inset-bottom));max-width:572px;margin:auto;background:var(--tx);color:var(--bg);border-radius:22px;padding:14px 18px;font-weight:500;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)}
@@ -379,7 +377,6 @@ details.psec>.stack{margin-top:6px}
   /* Dialoge in der Mitte statt von unten */
   .sheet-bg{align-items:center}
   .sheet{animation:pop .3s cubic-bezier(.2,.9,.25,1);border-radius:30px;max-width:560px;max-height:85dvh;padding:20px 22px}
-  .grab{display:none}
   #toast{left:calc(var(--side) + 24px);bottom:24px}
   #ck{max-width:860px}
 }
@@ -694,9 +691,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 @media (min-width:1000px){.al-g{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
 .al-c[hidden],[data-al-op][hidden]{display:none}
 
-/* Fenster mit Formular: × oben rechts und Speichern unten bleiben beim Scrollen sichtbar */
+/* Fenster: × oben rechts und Speichern unten bleiben beim Scrollen sichtbar */
 .sheet:focus,header.top h1:focus{outline:none}
-.sheet-x{position:sticky;top:0;float:right;margin:0 -8px 0 0;z-index:3;background:var(--card)}
+.sheet-x{position:sticky;top:-12px;float:right;margin:-12px -10px 0 4px;z-index:3;background:var(--card)}
 .sheet form>.btn:last-child{position:sticky;bottom:0;z-index:2;box-shadow:0 0 0 10px var(--card)}
 .toast-b{float:right;margin:-8px -4px -8px 12px;min-height:40px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .form-msg{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--bad-bg);color:var(--tx);font-size:14px}.form-msg.good{background:var(--ok-bg)}
@@ -803,8 +800,6 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 @media(max-width:600px){.app{overflow-x:clip}}
 /* Milchglas während der Bewegung aus: es ruckelt und hält sich nicht an runde Ecken */
 .moving .top{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
-@media(max-width:999px){.top:has([data-back]){touch-action:none;cursor:grab}
-.top:has([data-back])::before{content:"";position:absolute;top:calc(4px + env(safe-area-inset-top));left:50%;width:38px;height:5px;margin-left:-19px;border-radius:9px;background:var(--mu);opacity:.3}}
 #toast:not([hidden]){animation:toast .45s cubic-bezier(.3,1.3,.5,1)}@keyframes toast{from{transform:translateY(24px) scale(.96);opacity:0}}
 
 /* Ausstieg wählen: Halte als Strecke */
@@ -816,7 +811,7 @@ button.li{width:100%;border-left:0;border-right:0;border-top:0;background:none;c
 main{overflow-x:clip}
 .btn-done{display:grid!important;place-items:center;justify-self:center;padding:0!important;margin-left:auto!important;margin-right:auto!important;opacity:1!important}.btn-done svg{width:28px;height:28px;stroke-width:3}
 @media(max-width:999px){/* Live: grosse Nacht-Fläche bis an den Rand, die Kopfzeile gehört dazu */
-.app:has(.lv-top) .top{background:var(--board);color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}.app:has(.lv-top) .top .ib{background:rgba(255,255,255,.16);color:#fff}.app:has(.lv-top) .top::before{background:#fff}
+.app:has(.lv-top) .top{background:var(--board);color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}.app:has(.lv-top) .top .ib{background:rgba(255,255,255,.16);color:#fff}
 .app:has(.lv-top) main{padding-top:0}.lv-top{margin:0 -16px;padding:6px 20px 24px;border-radius:0 0 34px 34px}}
 #fzbox:not(:empty){margin-top:12px}.ck-plan{margin-top:12px}
 

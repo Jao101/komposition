@@ -130,7 +130,7 @@ suspend fun bearbeiten(kern: Kern, all: Blaetter, nr: Int) {
   val d = kern.view("bearbeiten", id(nr)).takeIf { it != "null" }?.let { JSONObject(it) } ?: return; var b: Blatt? = null; val f = Angaben(d.getJSONObject("v")) { b }; var checked by mutableStateOf(d.getBoolean("checked")); var priv by mutableStateOf(d.getBoolean("priv")); var busy by mutableStateOf(false)
   fun strs(k: String) = d.getJSONArray(k).let { a -> List(a.length()) { a.getString(it) } }
   val typ0 = f["typ"]
-  b = all.open("Fahrt bearbeiten", form = true, foot = { s -> val co = rememberCoroutineScope(); Knopf(if (busy) "Wird gespeichert …" else "Speichern", enabled = !busy) { if (f["from"].isBlank() || f["to"].isBlank()) { kern.toasts.tryEmit(Toast("Von und Nach ausfüllen.", "", 0)); return@Knopf }
+  b = all.open("Fahrt bearbeiten", foot = { s -> val co = rememberCoroutineScope(); Knopf(if (busy) "Wird gespeichert …" else "Speichern", enabled = !busy) { if (f["from"].isBlank() || f["to"].isBlank()) { kern.toasts.tryEmit(Toast("Von und Nach ausfüllen.", "", 0)); return@Knopf }
     busy = true; co.launch { val r = kern.call("tripSave", id(nr).put("f", f.json().apply { if (checked) put("checked", "on"); if (priv) put("priv", "on") })); busy = false; if (r.optBoolean("ok")) s.close() else r.optString("msg").let { if (it.isNotEmpty()) kern.toasts.emit(Toast(it, "", 0)) } } } }) {
     Abschnitt("Fahrt")
     Zwei({ FeldMit("Von", f["from"], strs("stops"), { f["from"] = it }) }, { FeldMit("Nach", f["to"], strs("stops"), { f["to"] = it }) })
@@ -165,7 +165,7 @@ fun Flotte(kern: Kern, f: Angaben, start: String, onTyp: (String) -> Unit) {
 /** Fenster «Billett für diese Fahrt» (wie editTicket in js/ticketpick.js) */
 suspend fun billett(kern: Kern, all: Blaetter, nr: Int) {
   val d = kern.view("billett", id(nr)).takeIf { it != "null" }?.let { JSONObject(it) } ?: return; var b: Blatt? = null; val f = Angaben(JSONObject().apply { listOf("ticket", "class", "upprice", "price").forEach { put(it, d.getString(it)) } }) { b }; var up by mutableStateOf(d.getBoolean("up")); var busy by mutableStateOf(false)
-  b = all.open("Billett für diese Fahrt", form = true, foot = { s -> val co = rememberCoroutineScope(); Knopf(if (busy) "Wird gespeichert …" else "Speichern", enabled = !busy) { busy = true; co.launch { val r = kern.call("ticketSave", id(nr).put("f", f.json().apply { if (up) put("up", "on") })); busy = false; if (r.optBoolean("ok")) s.close() else kern.toasts.emit(Toast(r.optString("msg"), "", 0)) } } }) {
+  b = all.open("Billett für diese Fahrt", foot = { s -> val co = rememberCoroutineScope(); Knopf(if (busy) "Wird gespeichert …" else "Speichern", enabled = !busy) { busy = true; co.launch { val r = kern.call("ticketSave", id(nr).put("f", f.json().apply { if (up) put("up", "on") })); busy = false; if (r.optBoolean("ok")) s.close() else kern.toasts.emit(Toast(r.optString("msg"), "", 0)) } } }) {
     Billettfeld(f, d.getJSONObject("tickets")); if (d.getBoolean("pre")) Mu("Vorschlag, weil dein Billett an diesem Tag gilt.", Modifier.padding(top = 6.dp))
     Wahl("Klasse", f["class"], listOf(Gruppe("", listOf("" to "Wie meine Abos") + KLASSEN))) { f["class"] = it }
     if (d.getBoolean("passes")) { Haken("Tages-Upgrade 1. Klasse am ${d.getString("day")}", up) { up = it; if (it) f["class"] = "1. Klasse"; b?.dirty = true }

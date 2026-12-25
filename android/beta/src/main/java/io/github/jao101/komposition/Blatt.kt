@@ -10,8 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -37,10 +35,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** Ein Fenster von unten (wie sheet in js/ui.js). form: hat Eingaben, bekommt ein × und fragt vor dem Verwerfen. */
-class Blatt(val title: String, val form: Boolean, val onClose: () -> Unit, val foot: (@Composable (Blatt) -> Unit)?, val body: @Composable ColumnScope.(Blatt) -> Unit) { var dirty by mutableStateOf(false); internal var going by mutableStateOf(false); fun close() { going = true } }
+class Blatt(val title: String, val onClose: () -> Unit, val foot: (@Composable (Blatt) -> Unit)?, val body: @Composable ColumnScope.(Blatt) -> Unit) { var dirty by mutableStateOf(false); internal var going by mutableStateOf(false); fun close() { going = true } }
 class Blaetter {
   val list = mutableStateListOf<Blatt>()
-  fun open(title: String, form: Boolean = false, onClose: () -> Unit = {}, foot: (@Composable (Blatt) -> Unit)? = null, body: @Composable ColumnScope.(Blatt) -> Unit) = Blatt(title, form, onClose, foot, body).also { list.add(it) }
+  fun open(title: String, onClose: () -> Unit = {}, foot: (@Composable (Blatt) -> Unit)? = null, body: @Composable ColumnScope.(Blatt) -> Unit) = Blatt(title, onClose, foot, body).also { list.add(it) }
   /** Rückfrage, "" = abbrechen */
   fun ask(title: String, text: String, opts: List<Pair<String, String>>, done: (String) -> Unit) { var k = ""
     open(title, onClose = { done(k) }) { b -> T(text, Modifier.padding(vertical = 13.dp), color = F.mu); opts.forEachIndexed { i, (o, l) -> if (i > 0) Spacer(Modifier.height(8.dp)); Knopf(l, if (i > 0) "s" else "") { k = o; b.close() } } } }
@@ -52,15 +50,15 @@ val LocalBlaetter = staticCompositionLocalOf { Blaetter() }
 fun BlattRahmen(all: Blaetter) = all.list.forEach { b -> key(b) { EinBlatt(all, b) } }
 @Composable
 private fun EinBlatt(all: Blaetter, b: Blatt) {
-  val move = bewegt(); val y = remember { Animatable(if (move) 1f else 0f) }; val co = rememberCoroutineScope(); var h by remember { mutableIntStateOf(1) }; val focus = LocalFocusManager.current
+  val move = bewegt(); val y = remember { Animatable(if (move) 1f else 0f) }; var h by remember { mutableIntStateOf(1) }; val focus = LocalFocusManager.current
   LaunchedEffect(b.going) { focus.clearFocus(); if (b.going) { if (move) y.animateTo(1.05f, tween(280, easing = CubicBezierEasing(.4f, 0f, .8f, .6f))); all.list.remove(b); b.onClose() } else if (move) y.animateTo(0f, tween(420, easing = CubicBezierEasing(.2f, .9f, .25f, 1f))) }
   BackHandler(!b.going) { all.leave(b) }
   Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f * (1 - y.value).coerceIn(0f, 1f))).tap("Schliessen") { if (!b.going) all.leave(b) }.imePadding(), Alignment.BottomCenter) {
     Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .88f).dp).onSizeChanged { h = it.height }.graphicsLayer { translationY = y.value * h }.clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(F.card).tap(role = Role.Image) {}.semantics { paneTitle = b.title }) {
-      Box(Modifier.fillMaxWidth().height(32.dp).draggable(rememberDraggableState { d -> co.launch { y.snapTo((y.value + d / h).coerceAtLeast(0f)) } }, Orientation.Vertical, onDragStopped = { v -> if (y.value * h > 130 * 2.6 || v > 1400) all.leave(b); if (!b.going) co.launch { y.animateTo(0f, spring(.72f, 380f)) } }), Alignment.Center) { Box(Modifier.size(38.dp, 5.dp).clip(Pill).background(F.mu.copy(.35f))) }
+      Spacer(Modifier.height(20.dp))
       Box(Modifier.weight(1f, false)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) { T(b.title, Modifier.padding(end = if (b.form) 44.dp else 0.dp), 19, 700, lh = 1.2); b.body(this, b); if (b.foot == null) Spacer(Modifier.navigationBarsPadding().height(20.dp)) }
-        if (b.form) Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp).size(44.dp).offset(y = (-10).dp).clip(RoundedCornerShape(12.dp)).background(F.card).tap { all.leave(b) }.semantics { contentDescription = "Schliessen" }, Alignment.Center) { Symbol("x", 18.dp, F.mu) }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) { T(b.title, Modifier.padding(end = 44.dp), 19, 700, lh = 1.2); b.body(this, b); if (b.foot == null) Spacer(Modifier.navigationBarsPadding().height(20.dp)) }
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp).size(44.dp).offset(y = (-10).dp).clip(RoundedCornerShape(12.dp)).background(F.card).tap { all.leave(b) }.semantics { contentDescription = "Schliessen" }, Alignment.Center) { Symbol("x", 18.dp, F.mu) }
       }
       b.foot?.let { f -> Column(Modifier.navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 20.dp)) { f(b) } }
     }

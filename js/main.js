@@ -7,7 +7,7 @@ import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
 import { isActive, progressOf } from "./live.js";
 import { hm, arrTz } from "./lib/format.js";
-import { leave, alive, pullPages, slidePip } from "./motion.js";
+import { leave, alive, slidePip } from "./motion.js";
 import "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect, pullLink } from "./traewelling.js";
@@ -206,8 +206,6 @@ root.addEventListener("click", (e) => {
   if (prev && !prev.startsWith("#/checkin")) { e.preventDefault(); history.back(); }
 });
 
-pullPages(root);
-
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
 window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); offerAbos(); });
@@ -386,7 +384,7 @@ const reload = async () => {
   if (await sendPending()) return; // hat schon neu geladen
   if (S.name && !document.hidden && !document.querySelector(".sheet-bg") && !current?.busy?.()) load().catch(() => {});
 };
-setInterval(reload, 120000);
+setInterval(reload, 60000);
 document.addEventListener("visibilitychange", () => { reload(); if (S.name && S.loaded && !document.hidden) catchUp(); });
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
