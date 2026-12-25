@@ -171,7 +171,8 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     if (u.pathname.endsWith("/connections")) { // Verbindungen: aufgezeichnet (Rapperswil → Bern), erste Abfahrt in 20 Minuten
       (log.connHits ||= []).push(u.search);
       const C = FX("conn-rapperswil-bern.json"); if (log.connMid) C.connections[0].sections[0].journey.passList.splice(1, 0, { station: { name: "Uster" }, arrival: "2026-12-22T08:05:00+0100", departure: "2026-12-22T08:06:00+0100" }); // echte Antworten haben Zwischenhalte
-      const raw = JSON.stringify(C), d = Date.now() + 20 * 6e4 - Date.parse("2026-12-22T07:44:00+01:00");
+      if (log.connFx) log.connFx(C);
+      const raw = JSON.stringify(C), step = u.searchParams.get("page") === "-1" ? -1 : log.connLater && u.searchParams.has("time") ? 1 : 0, d = (log.connNow ||= Date.now()) + (20 + step * 120) * 6e4 - Date.parse("2026-12-22T07:44:00+01:00"); // frühere und spätere: zwei Stunden daneben
       const body = raw.replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d\d)(\d\d)"/g, (x, t, h, mi) => JSON.stringify(new Date(Date.parse(`${t}${h}:${mi}`) + d).toISOString()));
       return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body });
     }
@@ -1179,6 +1180,30 @@ await test("Reise: gelöschte und neu eingecheckte Fahrt davor; der nächste Zug
   await page.goto(BASE + "#/"); await page.click(".m-only .pl-next [data-plck]"); await page.waitForSelector("[data-send]", { timeout: 8000 });
   await page.click("[data-send]"); await page.waitForFunction(() => /#\/(live|fahrt)\//.test(location.hash), null, { timeout: 8000 });
   eq(log.posts.find((x) => x[0] === "trips")?.[1].previous_id, 41); eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise: Start in der Nähe, Verspätung und Anschluss in den Treffern, Ausfall beim Aufklappen, frühere und spätere", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; const min = 6e4;
+  log.connFx = (C) => { const s = C.connections[0].sections.filter((x) => x.journey); s[0].departure.delay = 4; s[0].arrival.delay = 11; s[1].departure.delay = 0; s[1].arrival.delay = 0; };
+  await page.goto(BASE + "#/reise"); await page.waitForFunction(() => document.querySelector("#pfrom")?.value, null, { timeout: 8000 });
+  ok(/^Rapperswil/.test(await page.inputValue("#pfrom")), "Start: " + await page.inputValue("#pfrom")); eq(await page.locator("[data-plgps]").count(), 0);
+  await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c");
+  const row = async (k) => (await page.textContent(`[data-plc='${k}']`)).replace(/\s+/g, " ");
+  ok(/\d\d:\d\d \+4 → \d\d:\d\d /.test(await row(0)) && (await row(0)).includes("Anschluss in Zürich HB klappt wohl nicht"), "Verspätung: " + await row(0));
+  ok(!/\+|Anschluss/.test(await row(1)), "pünktlich: " + await row(1)); await shot(page, "74-reise-verspaetung");
+  // Aufklappen: Tafel sagt, der zweite Treffer fällt aus und der Anschluss hat ein neues Gleis
+  const dep = Math.floor((Date.now() + 50 * min) / min) * min, board = (t) => [{ name: "S 15", category: "S", number: "15", trainNumber: "19530", to: "Zürich HB", cancelled: true, stop: { departure: new Date(t).toISOString(), platform: "4", platformPlan: "4", delay: 0, prognosis: {} }, passList: [] }];
+  log.ojp = { stationboard: [-1, 0, 1].flatMap((m) => board(dep + m * min)) };
+  await page.click("[data-plc='1']"); await page.waitForSelector(".pl-legs .late"); ok((await page.textContent(".pl-legs")).includes("Fällt aus")); ok((await row(1)).includes("S15 fällt aus"), await row(1)); await shot(page, "75-reise-ausfall");
+  // Frühere und spätere: die offene bleibt offen, nichts doppelt
+  log.connFx = null; const n0 = log.connHits.length; await page.click("[data-plmore='-1']"); await page.waitForFunction(() => document.querySelectorAll(".pl-c").length === 4);
+  ok(log.connHits[n0].includes("page=-1"), log.connHits[n0]); ok(await page.locator("[data-plsave='3']").isVisible(), "offene bleibt offen");
+  log.connLater = true; await page.click("[data-plmore='1']"); await page.waitForFunction(() => document.querySelectorAll(".pl-c").length === 6);
+  await page.click("[data-plmore='1']"); await page.waitForFunction(() => document.querySelector("[data-plmore='1']").disabled && /Spätere/.test(document.querySelector("[data-plmore='1']").textContent)); eq(await page.locator(".pl-c").count(), 6);
+  eq(log.errors, []); await ctx.close();
+  // Standort nicht erlaubt: nichts von selbst, aber ein Knopf
+  const b = await setup(browser, { geo: false }); b.log.plans = []; await b.page.goto(BASE + "#/reise"); await b.page.waitForSelector("[data-plgps]"); await b.page.waitForTimeout(400); eq(await b.page.inputValue("#pfrom"), "");
+  await b.ctx.grantPermissions(["geolocation"]); await b.page.click("[data-plgps]"); await b.page.waitForFunction(() => /^Rapperswil/.test(document.querySelector("#pfrom").value)); eq(b.log.errors, []); await b.ctx.close();
 });
 
 await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {

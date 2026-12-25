@@ -1,9 +1,10 @@
 // Reisen ohne Oberfläche: Suche Von → Nach, Preise dazu, Speichern. Gebraucht von js/views/plan.js und von der nativen App.
 import { mine } from "./store.js";
 import { count } from "./lib/util.js";
-import { hm, dateShort, localInput, localDate, zurichDate, duration } from "./lib/format.js";
-import { searchStations, connections } from "./api.js";
-import { connInfo, planFrom, ms } from "./lib/plans.js";
+import { hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
+import { searchStations, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
+import { nearHalte } from "./lib/halte.js";
+import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg } from "./lib/plans.js";
 import { chf } from "./lib/fares.js";
 import { myAbos, priceFor } from "./fares.js";
 import { savePlan } from "./plans.js";
@@ -12,38 +13,71 @@ export const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(no
 export const PRICE_NOTE = "Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.";
 
 /** Eingaben und Treffer; price[k]: undefined = wird geholt, null = unbekannt */
-export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [] };
+export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], more: "", end: {}, ids: null, live: new Map(), gps: false };
 export const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_station])).slice(0, 5).map(([n]) => n);
 
 /** Verbindungen suchen. draw(): Seite neu zeichnen. Gibt zurück, was noch fehlt, sonst "" */
 export async function searchPlan(draw, onPrice) {
   if (!q.from || !q.to) return "Von und Nach ausfüllen.";
-  Object.assign(q, { busy: true, err: "", res: null, open: -1 }); draw();
+  Object.assign(q, { busy: true, err: "", res: null, open: -1, more: "", end: {}, ids: null }); q.live.clear(); draw();
   try {
     const [a, b] = await Promise.all([q.from, q.to].map(async (n) => (await searchStations(n))[0]));
     if (!a || !b) throw new Error(`«${!a ? q.from : q.to}» nicht gefunden.`);
-    q.from = a.name; q.to = b.name;
+    q.from = a.name; q.to = b.name; q.ids = [a.id, b.id];
     const when = q.date || q.time ? `${q.date || localDate(Date.now())}T${q.time || localInput(Date.now()).slice(11, 16)}` : "";
     q.res = (await connections(a.id, b.id, when, q.arr)).filter((c) => planFrom(c));
     if (!q.res.length) q.err = "Keine Verbindung gefunden. Versuch eine andere Zeit.";
-    if (q.res.length === 1) q.open = 0;
+    if (q.res.length === 1) { q.open = 0; checkHit(0, draw); }
   } catch (e) { q.err = /nicht gefunden/.test(e.message) ? e.message : "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals."; q.res = null; }
   q.busy = false; prices(onPrice); draw(); return "";
 }
+/** Frühere (dir -1) oder spätere (1) Verbindungen dazuholen. Gibt einen Hinweis zurück, wenn es keine gibt, sonst "" */
+export async function moreHits(dir, draw, onPrice) {
+  const R = q.res; if (!R?.length || q.more || !q.ids) return "";
+  q.more = dir < 0 ? "vor" : "nach"; draw(); let msg = "";
+  const t = ms(planFrom(dir < 0 ? R[0] : R.at(-1)).dep), none = dir < 0 ? "Keine früheren Verbindungen gefunden." : "Keine späteren Verbindungen gefunden.";
+  try {
+    const more = (await connections(...q.ids, localInput(dir < 0 ? t : t + 6e4), false, "", dir < 0 ? -1 : 0)).filter((c) => planFrom(c));
+    if (q.res !== R) return ""; // inzwischen neu gesucht
+    const all = mergeConns(R, more), open = R[q.open], old = new Map(R.map((c, i) => [c, q.price[i]]));
+    if (all.length === R.length) { msg = none; q.end[dir] = true; } else { q.res = all; q.open = open ? all.indexOf(open) : -1; prices(onPrice, old); }
+  } catch { msg = "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals."; }
+  q.more = ""; draw(); return msg;
+}
+/** Beim Aufklappen: Ausfall und Gleiswechsel von den Abfahrtstafeln holen (nur Züge der nächsten 2 Stunden; die Verbindungssuche liefert beides nicht). */
+export async function checkHit(k, draw) {
+  const c = q.res?.[k], p = planFrom(c); if (!p || q.live.has(c)) return;
+  const now = Date.now(), L = p.legs.map((l) => (ms(l.dep) > now - 6e5 && ms(l.dep) < now + 72e5 && l.from.id ? l : null)); if (!L.some(Boolean)) return;
+  q.live.set(c, []);
+  const X = await Promise.all(L.map(async (l) => { if (!l) return null; try { const j = matchLeg(await stationboard(l.from.id, localInput(ms(l.dep)), "all"), l); return j && { x: !!j.cancelled, pl: j.stop?.platform || "", was: j.stop?.platformPlan || "" }; } catch { return null; } }));
+  if (X.some((x) => x?.x || (x?.pl && x.was && x.pl !== x.was))) { q.live.set(c, X); draw(); }
+}
+/** Bahnhof in der Nähe als Start. auto: nur, wenn der Standort schon erlaubt ist (fragt nie von selbst). Gibt { name } oder { msg } zurück. */
+export async function nearFrom(auto = false) {
+  if (!navigator.geolocation) return { msg: auto ? "" : "Dieses Gerät kennt keinen Standort." };
+  if (auto && (await Promise.resolve(navigator.permissions?.query({ name: "geolocation" })).catch(() => null))?.state !== "granted") return { msg: "" };
+  try {
+    const { coords: { latitude: a, longitude: b } } = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 10000, maximumAge: 6e4 }));
+    const rail = nearHalte(await halteLoad(), a, b, .7)[0], name = rail?.name || (await nearbyStations(a, b))[0]?.name; // Bahnhof bis 700 m vor der nächsten Bushaltestelle
+    return name ? { name } : { msg: "Kein Bahnhof in der Nähe gefunden." };
+  } catch (e) { return { msg: auto ? "" : e?.code === 1 ? "Der Standort ist nicht erlaubt." : "Der Standort ist gerade nicht verfügbar." }; }
+}
 // Preise der Trefferliste holen: höchstens zwei Anfragen gleichzeitig, gleiche Züge nur einmal
 let run = 0;
-export function prices(onPrice) {
+export function prices(onPrice, old = null) { // old: schon bekannte Preise (beim Nachladen)
   const R = q.res, me = ++run, abos = myAbos(); q.price = []; if (!R) return;
   let i = 0;
-  const next = async () => { while (i < R.length) { const k = i++, p = await priceFor(R[k], abos).catch(() => null); if (me !== run || q.res !== R) return; q.price[k] = p; onPrice(k); } };
+  const next = async () => { while (i < R.length) { const k = i++; if (old?.get(R[k]) !== undefined) { q.price[k] = old.get(R[k]); onPrice(k); continue; } const p = await priceFor(R[k], abos).catch(() => null); if (me !== run || q.res !== R) return; q.price[k] = p; onPrice(k); } };
   next(); next();
 }
 export function priceText(k) { const p = q.price[k]; return p === undefined ? "" : p === null ? "Preis unbekannt" : p.all ? "im Abo" : `${p.max ? "höchstens " : p.part ? "Rest " : ""}${chf(p.chf)}`; }
-/** Zeile eines Treffers: Zeiten, Dauer mit Umstiegen und Tag, Züge mit Zwischenhalten (nur hier, gespeichert werden sie nicht) */
+/** Zeile eines Treffers (late: Verspätung, warn: was nicht klappt, live: Ausfall und Gleis pro Zug): Zeiten, Dauer mit Umstiegen und Tag, Züge mit Zwischenhalten (nur hier, gespeichert werden sie nicht) */
 export function connRow(c) {
   const x = connInfo(c); if (!x) return null;
   const mid = c.sections.filter((s) => s.journey).map((s) => (s.journey.passList || []).slice(1, -1).filter((p) => p.station?.name && (p.arrival || p.departure)));
-  return { t: `${hm(x.depMs)} → ${hm(x.arrMs)}`, sub: `${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}`, legs: x.legs, mid };
+  const late = connLate(c), live = q.live.get(c) || [], gone = live.findIndex((l) => l?.x);
+  const warn = gone >= 0 ? `${lineLabel({ category: x.legs[gone].category, train: x.legs[gone].line }) || "Zug"} fällt aus` : late.miss ? (late.miss.s === "weg" ? `Anschluss in ${late.miss.at} klappt wohl nicht` : `Anschluss in ${late.miss.at} wird knapp`) : "";
+  return { dep: hm(x.depMs), arr: hm(x.arrMs), late, warn, bad: gone >= 0 || late.miss?.s === "weg", live, t: `${hm(x.depMs)} → ${hm(x.arrMs)}`, sub: `${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}`, legs: x.legs, mid };
 }
 export const savedSub = (p) => `${dayText(ms(p.dep))} ${hm(ms(p.dep))}–${hm(ms(p.arr))} · ${p.legs.filter((l) => l.trip).length}/${p.legs.length} eingecheckt`;
 /** Treffer k als Reise speichern */

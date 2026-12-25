@@ -1,4 +1,4 @@
-// Mitteilungen von anderen (Check-ins, Likes, Kommentare, Störungen): Die App meldet sich wie ein Browser in push_subscriptions an, der Server braucht nichts Neues.
+// Mitteilungen von anderen (Check-ins, Likes, Kommentare, Störungen) und zu gespeicherten Reisen: Die App meldet sich wie ein Browser in push_subscriptions an, der Server braucht nichts Neues.
 // Die eigene Fahrt gehört nicht dazu, die zeigt die App selbst (LiveService). Android-Teil: Push.kt
 import { sb } from "../../../js/api.js";
 import { S, emit } from "../../../js/store.js";
@@ -6,9 +6,9 @@ import { toast, ask } from "../../../js/ui.js";
 import { askAbos } from "../../../js/konto.js";
 import { serverKey } from "../../../js/push.js";
 import { PUSH_GROUPS, groupOn, setGroup } from "../../../js/lib/pushprefs.js";
-const KEY = "komp-app-push", NONE = { checkin: false, social: false, sx: false, live: false, ticker: false }, ALL = { ...NONE, checkin: true, social: true, sx: true };
+const KEY = "komp-app-push", NONE = { checkin: false, social: false, sx: false, live: false, ticker: false, plan: false }, ALL = { ...NONE, checkin: true, social: true, sx: true, plan: true };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, write = (x) => { localStorage.setItem(KEY, JSON.stringify(x)); emit(); };
-const table = () => sb.from("push_subscriptions"), any = (p) => p.checkin || p.social || p.sx;
+const table = () => sb.from("push_subscriptions"), any = (p) => p.checkin || p.social || p.sx || p.plan !== false;
 let asked = false, error = "", running = null;
 
 export const notePage = () => { const st = read(); return { error, other: !!st.other, groups: PUSH_GROUPS.slice(1).map(([id, , t, sub]) => ({ id, t, sub, on: !!st.on && groupOn(st.prefs, id) })) }; };

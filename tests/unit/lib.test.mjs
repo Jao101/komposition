@@ -307,7 +307,7 @@ test("Fahrzeuge aus Europa: Länderkürzel, Baureihe, Land", () => {
 
 import { PUSH_GROUPS, groupOn, setGroup } from "../../js/lib/pushprefs.js";
 test("Mitteilungen: drei Schalter, die Arten dahinter bleiben erhalten", () => {
-  assert.deepEqual(PUSH_GROUPS.flatMap((g) => g[1]).sort(), ["checkin", "live", "social", "sx", "ticker"]);
+  assert.deepEqual(PUSH_GROUPS.flatMap((g) => g[1]).sort(), ["checkin", "live", "plan", "social", "sx", "ticker"]);
   assert.ok(PUSH_GROUPS.every((g) => groupOn({}, g[0]) && groupOn(null, g[0])), "nicht gesetzt = an");
   const p = { checkin: true, social: false, ticker: false };
   assert.ok(groupOn(p, "kollegen") && groupOn(p, "fahrt")); assert.ok(!groupOn({ sx: false }, "stoerung"));

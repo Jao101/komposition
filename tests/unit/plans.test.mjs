@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { planFrom, connInfo, matchLeg, nextLeg, activePlan, upcoming, prevTrip, ms } from "../../js/lib/plans.js";
+import { planFrom, connInfo, matchLeg, nextLeg, activePlan, upcoming, prevTrip, ms, connLate, mergeConns } from "../../js/lib/plans.js";
 const eq = assert.deepEqual;
 
 const C = JSON.parse(readFileSync("tests/fixtures/conn-rapperswil-bern.json", "utf8")).connections;
@@ -56,4 +56,15 @@ test("nextLeg, activePlan, upcoming, prevTrip", () => {
   assert.equal(activePlan([q], Date.parse("2026-12-22T11:00:00+01:00")), null, "vorbei");
   eq(upcoming([q, p], Date.parse("2026-12-22T10:15:00+01:00")).map((x) => x.id), [1, 2]);
   eq(upcoming([q, p], Date.parse("2026-12-22T11:30:00+01:00")).map((x) => x.id), []);
+});
+
+test("connLate: Verspätung und Anschluss, soweit der Dienst sie liefert", () => {
+  eq(connLate(C[0]), { dep: 0, arr: 0, miss: null }, "ohne Echtzeit");
+  const v = (a, b, c, d) => { const x = structuredClone(C[0]), s = x.sections.filter((y) => y.journey); s[0].departure.delay = a; s[0].arrival.delay = b; s[1].departure.delay = c; s[1].arrival.delay = d; return connLate(x); };
+  eq(v(3, 2, 0, 1), { dep: 3, arr: 1, miss: null }, "12 Min. Umsteigezeit reichen");
+  eq(v(3, 9, null, null).miss, { at: "Zürich HB", s: "knapp", buf: 3 }); eq(v(3, 11, 0, 0).miss, { at: "Zürich HB", s: "weg", buf: 1 });
+  eq(v(3, 11, 6, 6).miss, null, "der Anschluss ist auch später"); eq(connLate({ sections: [] }), { dep: 0, arr: 0, miss: null });
+});
+test("mergeConns: ohne doppelte, nach Abfahrt", () => {
+  eq(mergeConns([C[1]], [C[0], structuredClone(C[1])]), [C[0], C[1]]); eq(mergeConns(C, structuredClone(C)).length, C.length);
 });
