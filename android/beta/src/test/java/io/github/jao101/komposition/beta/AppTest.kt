@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -228,4 +229,29 @@ class AppTest {
   @Test fun einfuehrungNochmals() { ich("#/einstellungen", true); see("Angemeldet als"); tap("Einführung ansehen"); see("Willkommen bei Komposition"); tap("Zeig mir die App"); see("Mit dem Plus einchecken"); shot("to-1-dunkel"); tap("Überspringen"); gone("Mit dem Plus einchecken"); see("Angemeldet als") }
   @Test fun nachholen() { verbunden(); s.fill(false); s.find(6)!!.getJSONObject("details").put("trwlredo", "777"); start(); see("Check-in bei Träwelling nachgeholt"); assertEquals(1, s.status.size) }
   @Test fun traewellingImKontoSpeichern() { ctx.getSharedPreferences("speicher", 0).edit().putString("komposition-trwl", """{"access":"tok-1","refresh":"ref-1","exp":4102444800000,"user":"testperson"}""").commit(); s.fill(false); start(); see("Träwelling im Konto speichern"); shot("feed-trwl"); tap("Speichern"); logged("POST /rest/v1/trwl_link", "testperson"); gone("Träwelling im Konto speichern") }
+
+  /** Seitenwechsel mit Bewegung: Bilder mittendrin, danach muss alles stimmen */
+  private fun film(name: String, vararg ms: Long) { var t = 0L; ms.forEach { c.mainClock.advanceTimeBy(it - t); t = it; if (bilder.isNotEmpty()) { File(bilder).mkdirs(); File(bilder, "$name-$it.png").outputStream().use { o -> val v = c.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); c.runOnUiThread { v.draw(android.graphics.Canvas(b)) }; b.compress(Bitmap.CompressFormat.PNG, 100, o) } } } }
+  private fun bis(t: String) { val end = System.currentTimeMillis() + 15_000; while (c.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isEmpty()) { if (System.currentTimeMillis() > end) error("fehlt: $t"); c.mainClock.advanceTimeBy(50); Thread.sleep(20) } }
+  private fun klick(m: SemanticsMatcher) { c.onAllNodes(m).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+  @Test fun bewegung() { Settings.Global.putFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f); s.fill(); c.mainClock.autoAdvance = false; start(); bis("Oberdeck!"); c.mainClock.advanceTimeBy(1500)
+    klick(hasClickAction() and hasText("Rapperswil", substring = true)); film("bw-auf", 32, 120, 240, 400, 900); bis("Kommentare"); c.mainClock.advanceTimeBy(800); film("bw-auf-fertig", 16)
+    // an der Kopfzeile ein Stück ziehen und loslassen: Seite bleibt; weit ziehen: zurück
+    c.onNodeWithText("Fahrt").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 12f), 40) } }; c.mainClock.advanceTimeBy(32); film("bw-zug", 16); c.onNodeWithText("Fahrt").performTouchInput { repeat(4) { moveBy(Offset(0f, 0f), 60) }; up() }; c.mainClock.advanceTimeBy(1000); c.onNodeWithText("Fahrt").assertExists(); assertTrue(c.onAllNodesWithText("Feed").fetchSemanticsNodes().size == 1)
+    c.onNodeWithText("Fahrt").performTouchInput { down(center); repeat(20) { moveBy(Offset(0f, 30f), 30) }; up() }; film("bw-zu", 32, 120, 240, 900); bis("Oberdeck!"); assertTrue(c.onAllNodesWithText("Kommentare").fetchSemanticsNodes().isEmpty())
+    klick(hasClickAction() and hasText("Ich")); film("bw-tab", 32, 100, 200, 400); bis("Ich"); c.mainClock.advanceTimeBy(400); film("bw-ich", 100, 500, 2000) }
+  /** Seite wächst aus der angetippten Karte und kehrt dorthin zurück */
+  @Test fun bewegungKarte() { Settings.Global.putFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f); s.fill(); c.mainClock.autoAdvance = false; start(); bis("Oberdeck!"); c.mainClock.advanceTimeBy(1500)
+    c.onAllNodes(hasClickAction() and hasText("vor 12 Min", substring = true)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); film("bk-auf", 32, 80, 140, 220, 320, 600); bis("Kommentare"); c.mainClock.advanceTimeBy(900)
+    klick(hasContentDescription("Zurück")); film("bk-zu", 32, 80, 140, 220, 320, 420, 700); bis("Oberdeck!"); assertTrue(c.onAllNodesWithText("Kommentare").fetchSemanticsNodes().isEmpty())
+    klick(hasText("Rangliste") and hasClickAction()); film("bk-rang", 32, 120, 240); bis("30 Tage") }
+
+  /** Kleines Handy mit grosser Schrift und Querformat: alle Hauptseiten gehen auf */
+  private fun rundgang(n: String) { s.fill(); start(); see("Deine Fahrt läuft"); shot("$n-feed"); val weg = mutableListOf("Rangliste" to "30 Tage", "Fahrzeuge" to "Meine (", "Ich" to "Profil bearbeiten"); weg.forEach { (t, x) -> tap(t); see(x); shot("$n-" + t.lowercase()) }
+    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Angemeldet als"); shot("$n-einstellungen"); c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); shot("$n-live") }
+  @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinUndGross() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); rundgang("gr") }
+  @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun quer() = rundgang("qu")
+  @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinMehr() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/ich"); see("Profil bearbeiten"); tap("Statistik"); see("Überblick"); shot("gm-stat"); k?.close(); }
+  @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinKosten() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/kosten"); see("Abos"); shot("gm-kosten"); rolle("Billett"); shot("gm-kosten2") }
+  @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinFahrt() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); s.fill(); start(at = "#/fahrt/3"); see("Kommentare"); shot("gm-fahrt") }
 }

@@ -35,4 +35,11 @@ class KernTest {
       repeat(3) { k.view("feed") }; val t = System.nanoTime(); repeat(10) { k.view("feed"); k.view("live") }; println("Feed rechnen: %.1f ms".format((System.nanoTime() - t) / 10e6))
     } finally { k.close() }
   }
+
+  /** Start mit und ohne gemerkten Kern: gleiche Daten, schneller */
+  @Test fun startMerken() = runBlocking {
+    val s = Server().fill(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val f = java.io.File(ctx.codeCacheDir, "kern.bin"); f.delete(); val zeit = ArrayList<Long>()
+    repeat(5) { n -> val t = System.nanoTime(); val k = Kern(ctx, s.client()); try { k.view("shell"); zeit += (System.nanoTime() - t) / 1_000_000; assertTrue(f.exists()); if (n > 0) { val a = System.nanoTime(); k.until("feed") { it.getBoolean("loaded") }; println("Start $n Feed: ${(System.nanoTime() - a) / 1_000_000} ms") } } finally { k.close() } }
+    println("Start Kern (ms, erster ohne Merken): $zeit, ${f.length() / 1024} KB")
+  }
 }

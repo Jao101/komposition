@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
   private fun fragen(vararg p: String) { if (fragen.none { it[0] == p[0] }) { fragen.add(arrayOf(*p)); if (fragen.size == 1) weiter(fragen.first()) } }
 
   override fun onCreate(saved: Bundle?) {
-    super.onCreate(saved); enableEdgeToEdge(); if (saved == null) ziel.value = seite(intent)
+    super.onCreate(saved); enableEdgeToEdge(); if (saved == null) ziel.value = seite(intent)?.let { live(it) }
     app.ort.ask = { fragen(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) }
     val m = getSystemService(ConnectivityManager::class.java); if (m.activeNetwork == null) app.kern.online(false); m.registerDefaultNetworkCallback(net)
     // Mitteilungen erst fragen, wenn eine Fahrt da ist, und nur einmal
@@ -54,10 +54,14 @@ class MainActivity : ComponentActivity() {
       if (l.length > 2 && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(NOTIFY) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notify", false)) { prefs.edit().putBoolean("notify", true).apply(); fragen(NOTIFY) } } } }
     setContent { Rahmen { App(app.kern, app.bilder, app.kacheln, ziel = ziel) } }
   }
-  override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); seite(intent)?.let { ziel.value = it } }
+  override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); seite(intent)?.let { ziel.value = live(it) } }
   override fun onStart() { super.onStart(); app.kern.place(app.ort.allowed); app.kern.hidden(false); LiveService.kick(this) }
   override fun onStop() { app.kern.hidden(true); super.onStop() }
   override fun onDestroy() { app.ort.ask = null; getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net); super.onDestroy() }
+
+  /** Schnellzugriff «Live»: die laufende oder nächste Fahrt, sonst der Feed */
+  private fun live(h: String): String { if (h != "#/live") return h; val r = Ride.current(Ride.list(LiveService.prefs(this).getString("list", "[]")), System.currentTimeMillis())
+    if (r != null) return "#/live/" + r.id; android.widget.Toast.makeText(this, "Gerade keine Fahrt", android.widget.Toast.LENGTH_SHORT).show(); return "#/" }
 
   companion object {
     private const val NOTIFY = "android.permission.POST_NOTIFICATIONS"

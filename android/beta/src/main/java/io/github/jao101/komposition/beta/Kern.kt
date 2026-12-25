@@ -67,6 +67,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
 
   /** Bildschirm anlassen (Live-Seite) */
   val wach = MutableStateFlow(false)
+  /** Letzter Stand der Seiten (Name + Angaben → JSON), damit sie beim Öffnen sofort da sind */
+  val letzte = ConcurrentHashMap<String, String>()
   /** Eigene Fahrten für die Live-Mitteilung, als JSON-Liste */
   val fahrten = MutableStateFlow("")
 
@@ -109,8 +111,12 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       function("zone") { a -> zone(a[0].toString(), num(a[1]).toLong()) }
       function("emit") { a -> event(a[0].toString(), a[1].toString()); null }
     }
+    // Übersetzten Kern merken: spart beim nächsten Start das Einlesen. Android leert den Ordner bei jedem Update.
+    val f = File(app.codeCacheDir, "kern.bin"); val fertig = if (f.exists()) try { f.readBytes() } catch (e: IOException) { null } else null
+    if (fertig != null) try { js.evaluate<Any?>(fertig); return } catch (e: com.dokar.quickjs.QuickJsException) { Log.w(TAG, "Gemerkter Kern unbrauchbar", e); f.delete() }
     val code = withContext(kotlinx.coroutines.Dispatchers.IO) { app.assets.open("kern.js").use { it.readBytes().decodeToString() } }
-    js.evaluate<Any?>("$code;0", "kern.js")
+    val b = js.compile("$code;0", "kern.js", false); js.evaluate<Any?>(b)
+    try { val t = File(f.path + ".neu"); t.writeBytes(b); t.renameTo(f) } catch (e: IOException) { Log.w(TAG, "Kern merken", e) }
   }
 
   private suspend fun run(code: String) { lock.withLock { try { js.evaluate<Any?>("$code;0") } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Log.e(TAG, code.take(80), e) } } }
