@@ -99,6 +99,7 @@ fun Buehne(weg: Weg, seite: @Composable (String) -> Unit) {
       Box(Modifier.fillMaxSize().zIndex(z).graphicsLayer {
         if (unten) { val k = min(1f, s.zug.value / dp / 400); scaleX = .94f + .06f * k; scaleY = scaleX }
         else if (neu && s.zug.value > 0 && !s.laeuft) translationY = s.zug.value
+        else if (!neu && !s.laeuft) alpha = 0f // Bewegung fertig: die alte Seite ist noch ein Bild lang da, darf aber nicht mehr aufblitzen
         else if (s.laeuft) when {
           art == "open" && !neu -> { scaleX = mix(1f, .94f, s.k(480)); scaleY = scaleX }
           art == "open" && s.von == null -> { val k = s.k(480); translationY = 60 * dp * (1 - k); alpha = k.coerceIn(0f, 1f) }
