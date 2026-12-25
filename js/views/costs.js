@@ -2,37 +2,32 @@
 import { S, mine } from "../store.js";
 import { html } from "../lib/util.js";
 import { summarize, years } from "../lib/stats.js";
-import { num } from "../lib/format.js";
 import { emptyBox } from "../ui.js";
 import { myAbos } from "../fares.js";
 import { hasAbo } from "../lib/fares.js";
-import { worthOf, francs } from "../lib/worth.js";
+import { worthOf } from "../lib/worth.js";
 import { known, fillPrices, retryFailed, quotaSpent } from "../worth.js";
-import { ticketOf, ticketName } from "../lib/tickets.js";
+import { ticketOf } from "../lib/tickets.js";
 import { editManyTickets } from "../ticketpick.js";
 import { myPasses, passCard, editPass, assignPass } from "../passes.js";
 import { aboCard, bindAbos } from "../abocard.js";
+import { worthInfo } from "../kostenseite.js";
 
 let year = "", moreOpen = false;
-const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
 // ---------- Wert der Fahrten: Was hätten sie ohne Abo gekostet? ----------
 let worthOn = false, worthState = ""; // worthOn: ohne Abo erst auf Tipp rechnen; worthState: "" | "run" | "err"
-const aboName = (a) => (a.ga ? "Dein GA hat" : a.ht && !a.night && !a.routes.length ? "Dein Halbtax hat" : a.night && !a.ht && !a.routes.length ? "Dein GA Night hat" : a.routes.length === 1 && !a.ht && !a.night ? "Dein Strecken-Abo hat" : "Deine Abos haben");
 function worthBox(T) {
-  const a = myAbos(), tick = T.some(ticketOf), abo = hasAbo(a) || tick, w = worthOf(T, a, known, myPasses()), when = year ? ` ${year}` : "";
-  if (!T.length) return "";
-  if (!abo && !worthOn && !w.trips) return html`<div class="card p-worth" data-worth><b>Was hätten deine Fahrten gekostet?</b><p class="mu">Rechnet den Preis aller deiner Fahrten als Einzelbillette aus.</p><button class="btn s sm" data-worthgo>Ausrechnen</button> ${html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>`}</div>`;
-  const left = w.todo.length, saved = Math.max(0, w.full - w.pay), assign = html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>`;
+  const w = worthInfo(T, year, myPasses(), worthOn, worthState), assign = html`<button class="btn s sm" data-manytickets>Billette zuordnen</button>`;
+  if (!w) return "";
+  if (w.ask) return html`<div class="card p-worth" data-worth><b>${w.title}</b><p class="mu">${w.text}</p><button class="btn s sm" data-worthgo>Ausrechnen</button> ${assign}</div>`;
   return html`<div class="card p-worth" data-worth>
-    ${w.trips ? html`<div class="mu">${abo ? `${tick ? "Deine Abos und Billette haben" : aboName(a)} dir${when}${left ? " bisher" : ""} gespart` : `Deine Fahrten${when} als Einzelbillette`}</div><div class="p-chf">CHF ${francs(abo ? saved : w.full)}</div>
-      <p class="mu">${abo ? `Ohne Abo: CHF ${francs(w.full)}${w.pay ? ` · bezahlt: CHF ${francs(w.pay)}` : ""}` : `Mit Halbtax: CHF ${francs(w.half)}`}</p>` : html`<b>Preise deiner Fahrten</b>`}
-    <p class="mu">${w.trips} von ${w.total} Fahrten gerechnet${left ? "" : w.none ? ` · ${w.none} ohne Preis (zum Beispiel Ausland)` : ""}${w.open ? ` · bei ${w.open} fehlt dein bezahlter Preis (Tageskarte, Sparbillett)` : ""}${w.pass ? ` · ${w.pass} mit eigenem Billett oder Pass, siehe unten` : ""}</p>
-    ${w.by.length > 1 || (w.by[0]?.[0]) ? html`<div class="p-by">${w.by.map(([k, n, x]) => html`<div class="row"><span class="grow ell">${k ? ticketName(k) : hasAbo(a) ? "Wie meine Abos" : "Ohne Angabe"}</span><span class="mu">${plural(n, "Fahrt", "Fahrten")} · CHF ${francs(Math.max(0, x))} gespart</span></div>`)}</div>` : ""}
-    ${left ? (worthState === "run" ? html`<div class="pbar" role="img" aria-label="${w.trips} von ${w.total}"><i style="width:${Math.round((w.trips + w.none) / w.total * 100)}%"></i></div><p class="mu">Wird ausgerechnet. Du kannst die App normal weiter benützen, auf anderen Seiten macht es Pause.</p>`
-      : html`<p class="mu">${worthState === "err" ? "Der Preis-Dienst antwortet gerade nicht. " : ""}${left} ${left === 1 ? "Strecke fehlt" : "Strecken fehlen"} noch.${quotaSpent() ? " Für heute sind genug Preise geholt, morgen geht es weiter." : ""}</p>${quotaSpent() ? "" : html`<button class="btn s sm" data-worthgo>Weiter rechnen</button>`}`) : ""}
+    ${w.chf ? html`<div class="mu">${w.head}</div><div class="p-chf">${w.chf}</div><p class="mu">${w.sub}</p>` : html`<b>Preise deiner Fahrten</b>`}
+    <p class="mu">${w.count}</p>
+    ${w.by.length ? html`<div class="p-by">${w.by.map((x) => html`<div class="row"><span class="grow ell">${x.k}</span><span class="mu">${x.t}</span></div>`)}</div>` : ""}
+    ${w.run ? html`<div class="pbar" role="img" aria-label="${w.of}"><i style="width:${Math.round(w.f * 100)}%"></i></div>` : ""}${w.left ? html`<p class="mu">${w.left}</p>` : ""}${w.go ? html`<button class="btn s sm" data-worthgo>Weiter rechnen</button> ` : ""}
     ${assign}
-    <details class="more" data-worthmore ${moreOpen ? "open" : ""}><summary>So wird gerechnet</summary><p class="mu">Heutige Preise für eine erwachsene Person, ${a.kl}. Klasse. Direkte Umstiege zählen als ein Billett. Häufige Strecken kommen zuerst dran. Ist bei einer Fahrt ein Billett gewählt, gilt dieses, sonst gelten deine Abos. Mit einem Abo der 2. Klasse in der 1. Klasse gefahren: Es zählt der Klassenwechsel, mit GA oder Halbtax zum halben Preis, einzeln pro Strecke gerechnet. Nicht berücksichtigt: Kaufpreis des Abos, Tageskarten und Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.</p></details></div>`;
+    <details class="more" data-worthmore ${moreOpen ? "open" : ""}><summary>So wird gerechnet</summary><p class="mu">${w.info}</p></details></div>`;
 }
 
 export function costsView() {

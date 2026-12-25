@@ -297,7 +297,7 @@ body.has-band #toast{bottom:calc(var(--nav) + 88px + env(safe-area-inset-bottom)
 .p-bio{margin:10px 0 0}
 .p-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 4px;text-align:center}
 .p-big b{display:block;font-size:30px;letter-spacing:-1px;line-height:1.1}.p-big span{font-size:13px;color:var(--mu)}
-.p-head .btn.sm{margin-top:12px}
+.p-head .btn.sm{margin-top:12px}.p-head .btn:not(.s){color:#2b3c60}
 .p-side .kpis{gap:6px}.p-side .kpi{padding:8px 4px}.p-side .kpi b{font-size:17px}.p-side .kpi span{font-size:11px;line-height:1.2;display:block}
 .lnk{border:0;background:none;color:var(--link);font-weight:600;font-size:13px;text-transform:none;letter-spacing:0;cursor:pointer;padding:0}
 .kpi b small{font-size:13px;font-weight:600;letter-spacing:0;color:var(--mu)}

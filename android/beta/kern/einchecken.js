@@ -13,7 +13,7 @@ import { MODES, PICK } from "../../../js/lib/modes.js";
 import { typeFor, operatorChoices } from "../../../js/lib/types.js";
 import { fleetDefault, nrsOf } from "../../../js/views/fleetpick.js";
 import { suggested } from "../../../js/tripsave.js";
-import { abroad, openPass, endAfter, monthOf, today, PRESETS, AREAS } from "../../../js/lib/passes.js";
+import { abroad, openPass, passStats, endAfter, monthOf, today, PRESETS, AREAS } from "../../../js/lib/passes.js";
 import { myPasses, store } from "../../../js/passes.js";
 import { trwlLinked, mirrorOn } from "../../../js/traewelling.js";
 import { umLoad } from "../../../js/umsteig.js";
@@ -123,9 +123,11 @@ function manualPage() {
   return { ...x, f: { ...x.f, ...m }, modes: PICK.concat("metro").map((k) => ({ k, t: MODES[k].label })), ops: operatorChoices(mine().map((t) => t.operator)), tickets: tickets(x.f.ticket, {}) };
 }
 /** Fenster «Billett hinzufügen» (wie editPass in js/passes.js) */
-export function passPage({ day }) {
+export function passPage({ day, id }) {
+  const p = id && myPasses().find((x) => x.id === id), more = { names: PRESETS.map(([n]) => n), areas: AREAS.map(([k, t]) => ({ k, t })) };
+  if (p) return { f: { name: p.name, price: String(p.price ?? ""), currency: p.currency, from: p.starts_on, to: p.ends_on, area: p.area, class: p.class || "", days: String(p.days || "") }, ...more };
   const o = day ? null : openPass(mine(), myPasses()), d = day || today();
-  return { f: { name: o?.name || "", price: "", currency: day ? "EUR" : "CHF", from: o?.starts_on || d, to: o?.ends_on || d, area: day ? "abroad" : "all", class: "", days: String(o?.days || "") }, names: PRESETS.map(([n]) => n), areas: AREAS.map(([k, t]) => ({ k, t })) };
+  return { f: { name: o?.name || "", price: "", currency: day ? "EUR" : "CHF", from: o?.starts_on || d, to: o?.ends_on || d, area: day ? "abroad" : "all", class: "", days: String(o?.days || "") }, ...more };
 }
 
 const MANUAL = ["from", "to", "date", "zug", "op", "mode"], TEXT = ["note", "wagon", "class", "ticket", "price", "checked", "priv", "trwl"];
@@ -134,7 +136,8 @@ export const checkinActions = {
   async ckOpen({ st, board }) {
     isOpen = true; halteLoad(); umLoad().then((n) => n && redraw()).catch(() => {});
     let pre = null; try { pre = JSON.parse(sessionStorage.getItem("komp-ck") || "null"); sessionStorage.removeItem("komp-ck"); } catch { /* egal */ }
-    open(st || "", { pre, board: !!board, gps: true }); stop?.(); stop = watch(); redraw(); return {};
+    const late = !!sessionStorage.getItem("komposition-open-late"); sessionStorage.removeItem("komposition-open-late");
+    open(st || "", { pre, late, board: !!board, gps: true }); if (late) ck.late = true; stop?.(); stop = watch(); redraw(); return {};
   },
   async ckClose() { isOpen = false; stop?.(); stop = null; return {}; },
   /** Bahnhofsuche: sofort vom Gerät, nach kurzer Pause dazu die Dienste */
@@ -163,9 +166,11 @@ export const checkinActions = {
   async ckSet({ k, v }) { if (k === "nr") { ck.nrText = v; ck.picked = new Set(typed()); } else if (ck.manual && MANUAL.includes(k)) (ck.m ||= {})[k] = v; else if (TEXT.includes(k)) (ck.f ||= {})["d-" + k] = v; if (["checked", "priv", "trwl"].includes(k)) redraw(); return {}; },
   async passFill({ name }) { const x = PRESETS.find(([n]) => n.toLowerCase() === String(name).trim().toLowerCase()); return x ? { area: x[1], currency: x[2], span: x[3] || "" } : {}; },
   async passEnd({ from, months }) { return months === "month" ? { from: monthOf(from)[0], to: monthOf(from)[1] } : { from, to: +months ? endAfter(from, +months) : from }; },
-  async passSave({ f }) {
+  async passSave({ f, id, assign }) {
     const g = (k) => String(f[k] || "").trim(); if (!g("name")) return { msg: "Bitte einen Namen eingeben." }; if (g("to") < g("from")) return { msg: "«Gültig bis» liegt vor «Gültig von»." };
-    let n; try { n = await store({ kind: "pass", name: g("name"), class: g("class"), price: g("price") === "" ? null : +g("price"), currency: g("currency"), area: g("area"), days: +g("days") || null, starts_on: g("from"), ends_on: g("to") }); } catch (e) { return { msg: "Nicht gespeichert: " + e.message }; }
-    toast("Gespeichert"); if (ck.step === "confirm" && !ck.manual && suggested(rideNow()).some((x) => x.p.id === n.id)) { ck.f = { ...ck.f, "d-ticket": n.name }; if (n.class && !val("class")) ck.f["d-class"] = n.class; } again(); return { ok: true };
+    let n; try { n = await store({ kind: "pass", name: g("name"), class: g("class"), price: g("price") === "" ? null : +g("price"), currency: g("currency"), area: g("area"), days: +g("days") || null, starts_on: g("from"), ends_on: g("to") }, id); } catch (e) { return { msg: "Nicht gespeichert: " + e.message }; }
+    toast("Gespeichert"); if (ck.step === "confirm" && !ck.manual && suggested(rideNow()).some((x) => x.p.id === n.id)) { ck.f = { ...ck.f, "d-ticket": n.name }; if (n.class && !val("class")) ck.f["d-class"] = n.class; } again();
+    // Danach passende Fahrten anbieten: beim neuen Billett immer, beim geänderten nur, wenn der Pass zu viele Tage hat (wie die Website)
+    return { ok: true, assign: assign && (!id || (n.days && passStats(n, mine(), myPasses()).used > n.days)) ? n.id : 0 };
   },
 };

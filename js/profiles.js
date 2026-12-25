@@ -52,6 +52,18 @@ export async function shrink(file, max = 256) {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Bild nicht lesbar"))), "image/jpeg", 0.85));
 }
 
+/** Profil speichern. image: neues Bild (JPEG) oder null, drop: Bild entfernen. → Fehlertext oder "" */
+export async function saveProfile({ bio, image = null, drop = false }) {
+  const mine = profileOf(S.me.id), old = mine?.avatar_path || null, box = sb.storage.from("avatars"); let path = old;
+  // Reihenfolge: erst neues Bild hochladen, dann Datenbank umstellen, erst danach das alte Bild löschen.
+  if (image) { path = `${S.me.id}/avatar-${Date.now()}.jpg`; const { error } = await box.upload(path, image, { contentType: "image/jpeg" }); if (error) return error.message; }
+  if (drop) path = null;
+  const { error } = await sb.from("profiles").upsert({ user_id: S.me.id, bio: bio ?? mine?.bio ?? "", avatar_path: path });
+  if (error) { if (image) box.remove([path]); return error.message; }
+  if (old && old !== path) box.remove([old]);
+  await loadProfiles(); emit(); return "";
+}
+
 export function editProfile(onDone) {
   const mine = profileOf(S.me.id);
   const s = sheet(html`<h3>Profil bearbeiten</h3><form>
@@ -59,35 +71,16 @@ export function editProfile(onDone) {
     <label class="f">Bio (max. 200 Zeichen)</label><textarea name="bio" maxlength="200" rows="3">${mine?.bio || ""}</textarea>
     <button class="btn" style="margin-top:14px">Speichern</button>
     ${mine?.avatar_path ? html`<button class="btn s" type="button" data-rm>Bild entfernen</button>` : ""}</form>`);
-  const form = s.el.querySelector("form");
-  const save = async (patch) => {
-    const { error } = await sb.from("profiles").upsert({ user_id: S.me.id, bio: mine?.bio || "", avatar_path: mine?.avatar_path || null, ...patch });
-    if (error) { toast(error.message); return false; }
-    await loadProfiles(); emit(); s.close(); onDone?.(); toast("Gespeichert");
-    return true;
-  };
-  const btn = form.querySelector(".btn:not(.s)");
+  const form = s.el.querySelector("form"), btn = form.querySelector(".btn:not(.s)");
   const busy = (b) => form.querySelectorAll("button").forEach((x) => (x.disabled = b));
-  // Reihenfolge: erst neues Bild hochladen, dann Datenbank umstellen, erst danach das alte Bild löschen.
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    if (btn.disabled) return;
-    const f = e.target.img.files[0], patch = { bio: e.target.bio.value.trim() };
-    busy(true);
-    let uploaded = null;
-    try {
-      if (f) {
-        const path = `${S.me.id}/avatar-${Date.now()}.jpg`;
-        const { error } = await sb.storage.from("avatars").upload(path, await shrink(f), { contentType: "image/jpeg" });
-        if (error) throw error;
-        uploaded = path; patch.avatar_path = path;
-      }
-    } catch (err) { busy(false); return toast(err.message); }
-    if (await save(patch)) { if (uploaded && mine?.avatar_path) sb.storage.from("avatars").remove([mine.avatar_path]); }
-    else { busy(false); if (uploaded) sb.storage.from("avatars").remove([uploaded]); }
+  const save = async (what) => {
+    busy(true); let err; try { err = await saveProfile(await what()); } catch (e) { err = e.message; }
+    if (err) { busy(false); return toast(err); }
+    s.close(); onDone?.(); toast("Gespeichert");
   };
-  form.querySelector("[data-rm]")?.addEventListener("click", async () => {
-    busy(true);
-    if (await save({ avatar_path: null })) sb.storage.from("avatars").remove([mine.avatar_path]); else busy(false);
-  });
+  form.onsubmit = (e) => {
+    e.preventDefault(); if (btn.disabled) return;
+    const f = form.img.files[0]; save(async () => ({ bio: form.bio.value.trim(), image: f ? await shrink(f) : null }));
+  };
+  form.querySelector("[data-rm]")?.addEventListener("click", () => save(async () => ({ drop: true })));
 }

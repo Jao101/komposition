@@ -152,7 +152,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
     try {
       val h = o.getJSONObject("headers"); val headers = h.keys().asSequence().associateWith { h.getString(it) }
       val method = o.getString("method").uppercase(); val text = if (o.isNull("body")) null else o.getString("body")
-      val body = text?.toByteArray()?.toRequestBody((headers["content-type"] ?: "text/plain;charset=UTF-8").toMediaTypeOrNull()) ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody() else null
+      val body = (if (o.has("b64")) java.util.Base64.getDecoder().decode(o.getString("b64")) else text?.toByteArray())?.toRequestBody((headers["content-type"] ?: "text/plain;charset=UTF-8").toMediaTypeOrNull()) ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody() else null
       val c = http.newCall(Request.Builder().url(url).headers(headers.toHeaders()).header("User-Agent", AGENT).method(method, body).build()); calls[id] = c
       c.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = fail(e)

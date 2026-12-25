@@ -20,3 +20,4 @@ const ui = fs.readFileSync(path.join(js, "ui.js"), "utf8"), icons = Object.fromE
 if (Object.keys(icons).length < 25) throw new Error("Symbole aus js/ui.js nicht gefunden");
 const { FZ_ICON } = await import("../../../js/views/formation.js"); for (const [k, [, d]] of Object.entries(FZ_ICON)) icons["fz-" + k] = d; // Wagenreihung (Fläche 16 × 16)
 fs.writeFileSync(path.join(dir, "icons.json"), JSON.stringify(icons));
+const { ART } = await import("../../../js/lib/album.js"); fs.writeFileSync(path.join(dir, "art.json"), JSON.stringify(ART)); // Zeichnungen im Sammelalbum: [Wagen, Fenster, Räder]
