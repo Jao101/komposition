@@ -61,6 +61,8 @@ class Weg(start: List<String> = listOf("#/")) {
   /** Ist der letzte Wechsel ein Zurück? */
   var zurueck = false; private set
   fun go(h: String) { if (h == top) return; zurueck = false; if (h.startsWith("#/live/") && top.startsWith("#/live/")) stack[stack.lastIndex] = h else if (h in TABS) { stack.clear(); stack.add("#/"); if (h != "#/") stack.add(h) } else stack.add(h) }
+  /** Umschalter: andere Seite an gleicher Stelle, Zurück führt zur Seite davor */
+  fun statt(h: String) { if (h == top) return; zurueck = false; stack[stack.lastIndex] = h }
   /** Seite, die der Kern zeigen will: Check-in und alte Live-Seite sind danach fertig, Zurück führt nicht mehr dorthin */
   fun next(h: String) { zurueck = false; stack.removeAll { it.startsWith("#/checkin") || it.startsWith("#/abfahrten") || it.startsWith("#/live") }; if (h == "#/") { while (stack.size > 1) stack.removeAt(stack.lastIndex) } else if (stack.isEmpty() || top != h) stack.add(h) }
   fun back() { if (stack.size > 1) { zurueck = true; stack.removeAt(stack.lastIndex) } }

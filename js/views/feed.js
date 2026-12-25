@@ -146,7 +146,7 @@ const TAB_HASH = { feed: "#/", rang: "#/rangliste" };
 export function feedView(initial = "feed") {
   tab = initial;
   // Auf dem PC steht die laufende Fahrt rechts; auf dem Handy oben im Feed (m-only)
-  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${trwlHint()}<div class="card f-top">${sxBlock()}</div><div>${feedList()}</div>` : rankList();
+  const body = () => tab === "feed" ? html`<div class="m-only stack">${liveBlock()}</div>${trwlHint()}<div class="card f-top"><a class="f-row m-only" href="#/reise">${icon.cal}<span class="grow">Reise planen</span><span class="mu">›</span></a>${sxBlock()}</div><div>${feedList()}</div>` : rankList();
   const page = () => html`<div class="cols"><div class="colmain"><div class="seg m-seg" style="margin-bottom:12px">${[["feed", "Feed"], ["rang", "Rangliste"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div><div class="stack" id="fb">${body()}</div></div>
     ${tab === "feed" ? html`<aside class="side stack">${sideBlock()}</aside>` : ""}</div>`;
   const calcNet = async (main) => {

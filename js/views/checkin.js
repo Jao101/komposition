@@ -16,7 +16,7 @@ import { stepIn, fillTrack, doneButton, growFrom } from "../motion.js";
 import { inMin, LOAD } from "../lib/board.js";
 import { sectorBand, sectorSpan } from "../lib/coaches.js";
 import { trainStrip, stripLegend, clsText } from "./formation.js";
-import { planCard } from "./plan.js";
+import { planCard, planTabs } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
 import { trwlLinked, mirrorOn } from "../traewelling.js";
@@ -45,14 +45,13 @@ export function checkinView(preStation, opts = {}) {
   const transferCard = (t) => html`<button class="card ck-transfer" data-transfer="${t.id}"><div class="grow"><div class="mu">Umsteigen</div><b>Weiter ab ${t.to_station}</b></div><span class="chev">›</span></button>${walkCard(t)}`;
   function start() {
     const T = transfer(), { recent, routes } = startData();
-    return html`${ck.err ? errCard(ck.err) : ""}${planCard()}${T ? transferCard(T) : ""}
+    return html`${planTabs("checkin")}${ck.err ? errCard(ck.err) : ""}${planCard()}${T ? transferCard(T) : ""}
       <div class="card"><div class="row ck-find"><div class="search grow">${icon.search}<input id="q" placeholder="Bahnhof suchen" autocomplete="off" enterkeyhint="search" aria-label="Bahnhof suchen"></div><button class="btn s sm" data-gps title="Abfahrten in meiner Nähe" aria-label="Abfahrten in meiner Nähe">In der Nähe</button></div>
         <div id="hits" class="list" style="margin-top:8px"></div>
         <button class="btn g sm ck-ridefind" data-ridefind style="padding:6px 0">Schon unterwegs? Fahrt erkennen</button>
         ${recent.length ? html`<div class="chips ck-recent" style="margin-top:10px">${recent.map((n) => html`<button class="chip" data-st="${n}" title="${n}">${n}</button>`)}</div>` : ""}
         <div class="mu kbd-hint">Tipp: <kbd>/</kbd> sucht, <kbd>↑</kbd> <kbd>↓</kbd> und <kbd>Enter</kbd> wählen, <kbd>Esc</kbd> geht zurück.</div></div>
       ${routes.length ? html`<div><div class="sec">Meine Strecken</div><div class="card list">${routes.map(([a, b]) => html`<button class="li tap" data-st="${a}" data-hint="${b}"><div class="grow ell"><b>${a}</b> → ${b}</div><span class="chev">›</span></button>`)}</div></div>` : ""}
-      <a class="card ck-plan tap" href="#/reise"><span class="grow"><b>Reise planen</b><div class="mu">Verbindung suchen und speichern, später mit einem Tipp einchecken</div></span><span class="chev">›</span></a>
       <div class="card"><details id="late" ${ck.late ? "open" : ""}><summary style="font-weight:600;cursor:pointer">Andere Fahrt erfassen</summary>
           <p class="mu" style="margin:8px 0 0"><b>Nachtragen:</b> Datum, Zeit und Ziel wählen, dann oben den Bahnhof. Züge, die im Ziel halten, stehen zuoberst. Nachträglich gibt es nur 1 Punkt.</p>
           <div class="row"><div class="grow"><label class="f" for="qdate">Datum (leer = heute)</label><input id="qdate" type="date" value="${ck.when.slice(0, 10)}"></div><div class="grow"><label class="f" for="qtime">Zeit</label><input id="qtime" type="time" value="${ck.when.slice(11, 16)}"></div></div>
@@ -73,10 +72,10 @@ export function checkinView(preStation, opts = {}) {
   // ---------- Schritt 2: Abfahrtstafel (eine Tafel für Check-in und #/abfahrten) ----------
   function board() {
     const { B, now, T, gone, L, openGone, modes, multi, nearOn, filters, nearAll } = boardData();
-    return html`${steps()}${rideCard()}${T ? transferCard(T) : ""}${quickCard()}
+    return html`${planTabs("checkin")}${steps()}${rideCard()}${T ? transferCard(T) : ""}${quickCard()}
       <div class="row ck-head"><div class="grow"><h2 class="ell">${multi ? "In deiner Nähe" : ck.st?.name || html`<span class="spin"></span> Suche Bahnhof in der Nähe …`}</h2></div>
         <button class="chip" data-change aria-label="Anderer Bahnhof">${icon.search} Ändern</button></div>
-      ${ck.st ? html`<div class="chips scroll ck-more"><button class="ck-whent" data-whent aria-expanded="${ck.whenOpen ? "true" : "false"}">${whenText(ck.when)}<span aria-hidden="true"> ${ck.whenOpen ? "▴" : "▾"}</span></button>${!ck.locating && !ck.ride && !ck.when ? html`<button class="ck-ridefind" data-ridefind>Fahrt erkennen</button>` : ""}${ck.locating ? "" : html`<button data-latef>Nachtragen</button><a href="#/reise">Reise planen</a>`}</div>` : ""}
+      ${ck.st ? html`<div class="chips scroll ck-more"><button class="ck-whent" data-whent aria-expanded="${ck.whenOpen ? "true" : "false"}">${whenText(ck.when)}<span aria-hidden="true"> ${ck.whenOpen ? "▴" : "▾"}</span></button>${!ck.locating && !ck.ride && !ck.when ? html`<button class="ck-ridefind" data-ridefind>Fahrt erkennen</button>` : ""}${ck.locating ? "" : html`<button data-latef>Nachtragen</button>`}</div>` : ""}
       ${ck.whenOpen && ck.st ? html`<div class="row ck-when" style="margin:10px 0 0;flex-wrap:wrap"><button class="chip" data-shift="-30">−30 Min.</button><button class="chip ${ck.when ? "" : "on"}" data-now>Jetzt</button><button class="chip" data-shift="30">+30 Min.</button><input id="wdate" type="date" value="${ck.when.slice(0, 10)}" aria-label="Datum"><input id="wtime" type="time" value="${ck.when.slice(11, 16)}" aria-label="Zeit"></div>` : ""}
       ${nearOn ? html`<div class="chips scroll ck-tabs ck-near">${nearAll ? html`<button class="chip ${multi ? "on" : ""}" data-nearall>Alle in der Nähe</button>` : ""}${ck.near.map((x, i) => html`<button class="chip ${!multi && ck.st?.id === x.id ? "on" : ""}" data-near="${i}">${x.name}${x.distance ? html` <span class="mu">${num(Math.round(x.distance))} m</span>` : ""}</button>`)}</div>` : ""}
       ${modes.length > 1 || ck.mode !== "all" ? html`<div class="chips scroll ck-tabs ck-modes"><button class="chip ${ck.mode === "all" ? "on" : ""}" data-mode="all">Alle</button>${modes.map((k) => html`<button class="chip ${ck.mode === k ? "on" : ""}" data-mode="${k}">${MODES[k].label}</button>`)}</div>` : ""}

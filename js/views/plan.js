@@ -35,6 +35,10 @@ document.addEventListener("click", (e) => {
 
 // ---------- Seite ----------
 
+/** Umschalter oben beim Einchecken und bei den Reisen (nur Handy, am PC steht «Reisen» links) */
+export const planTabs = (on) => html`<div class="seg m-seg">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
+
 export function planView() {
   const legRow = (l) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell"><b>${hm(ms(l.dep))}</b> ${l.from.n}${l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
     <div><b>${hm(ms(l.arr))}</b> ${l.to.n}${l.plArr ? html` <span class="mu">Gl. ${l.plArr}</span>` : ""}</div><div class="mu ell" style="font-size:12px">Richtung ${l.dir}</div></div>${l.trip ? html`<span class="ok" title="eingecheckt">✓</span>` : ""}</div>`;
@@ -57,6 +61,7 @@ export function planView() {
       <details><summary class="mu">Züge</summary>${p.legs.map(legRow)}</details></div>`)}</div>`;
   };
   const page = () => html`<div class="stack">
+    ${planTabs("reise")}
     ${S.plansOk ? "" : html`<div class="banner warn pl-nodb">Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.</div>`}
     ${planCard()}
     <div class="card pl-form">

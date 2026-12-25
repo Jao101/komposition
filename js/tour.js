@@ -46,7 +46,7 @@ const PIC = {
   map: () => html`<svg class="to-map" viewBox="${BOX}">${raw(`<path d="${OPEN}" class="o"/><path d="${DRIVEN}" class="d"/>`)}</svg><div class="to-leg"><span class="d">gefahren</span><span class="o">noch offen</span></div>`,
   social: () => html`<div class="to-card"><div class="row"><span class="av" style="background:hsl(300 28% 42%)">M</span><span class="grow"><b>Mia</b><br><span class="mu">Heute · SBB</span></span><span class="mu">14 P.</span></div>
       <div class="row to-ride">${ln("ic", "IC 1")}<b>Bern → Zürich HB</b></div><p>Oberdeck!</p><div class="row mu to-acts">${icon.heart}<span>3</span>${icon.chat}<span>1</span><span class="grow"></span><span class="to-tog">Zusammen unterwegs</span></div></div>`,
-  more: () => html`<div class="to-card to-list">${[["cal", "Reise planen", "Unter dem Plus"], ["warn", "Störungen im öV", "Oben im Feed"], ["ticket", "Abos und Kosten", "Unter «Ich»"], ["trophy", `Dein Jahr ${new Date().getFullYear()}`, "Unter «Ich»"]].map(([i, t, w]) => html`<div>${icon[i]}<b class="grow">${t}</b><span class="mu">${w}</span></div>`)}</div>`,
+  more: () => html`<div class="to-card to-list">${[["cal", "Reise planen", "Oben im Feed"], ["warn", "Störungen im öV", "Oben im Feed"], ["ticket", "Abos und Kosten", "Unter «Ich»"], ["trophy", `Dein Jahr ${new Date().getFullYear()}`, "Unter «Ich»"]].map(([i, t, w]) => html`<div>${icon[i]}<b class="grow">${t}</b><span class="mu">${w}</span></div>`)}</div>`,
   go: () => html`<div class="to-logo big">${icon.check}</div>`,
 };
 export const STEPS = [

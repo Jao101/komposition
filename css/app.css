@@ -93,7 +93,6 @@ details.more>.badges{margin-top:10px}
 .search{position:relative}
 .search input{padding-left:42px;border-radius:var(--r-pill);background:var(--card)}
 .search:not(:has(svg)) input{padding-left:18px}
-.card+.ck-plan,.ck-plan+.card{margin-top:12px}
 .search svg{position:absolute;left:15px;top:50%;translate:0 -50%;width:18px;height:18px;color:var(--mu)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:14px 18px;border:0;border-radius:var(--r-pill);background:var(--ac);color:var(--ac-tx);font-weight:600;font-size:16px;transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
 .btn:active,.ib:active,.chip:active,.mbtn:active,.trip:has(>a:active){transform:scale(.97)}
@@ -599,7 +598,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pl-leg:first-child{border-top:0}
 .pl-saved details{margin-top:6px}
 .pl-saved summary{cursor:pointer;font-size:13px}
-.ck-plan{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
 /* Nähe-Tafel: Halt der Abfahrt, wenn nicht der nächste */
 .bd-at{font-weight:600;color:var(--tx)}
 .ex-card{border:2px solid var(--info)}
@@ -708,6 +706,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .trip .tags{gap:0 9px;margin-top:6px}.trip .tag,.trip .tag.pt{background:none;padding:0;color:var(--mu);font-weight:500}.trip a.tag{padding:0}
 /* Feed oben: Hinweise als schmale Zeilen in einer Karte, Auswahl als ruhige Reiter: die Fahrten kommen zuerst */
 .f-top{padding:0 14px}.f-top:not(:has(a)){display:none}.f-row{display:flex;align-items:center;gap:10px;min-height:var(--tap);min-width:0;flex:1;font-size:14px;color:inherit;text-decoration:none}
+#ck>.m-seg+.steps{margin-top:16px}
+.f-row.m-only+.sxblock:has(a){border-top:1px solid var(--ln)}@media(min-width:1000px){.f-row.m-only{display:none}.f-row.m-only+.sxblock:has(a){border-top:0}}
 .f-row svg{width:17px;height:17px;flex:none;color:var(--mu)}.sx-mine svg{color:var(--warn)}.f-row .mu{white-space:nowrap}
 .f-scope{display:flex;gap:18px;margin:-6px 2px 4px}.f-scope button{min-height:var(--tap);min-width:var(--tap);padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--mu);cursor:pointer}
 .f-scope button.on{color:var(--tx);font-weight:700;box-shadow:inset 0 -2px 0 var(--ac)}
@@ -813,7 +813,7 @@ main{overflow-x:clip}
 @media(max-width:999px){/* Live: grosse Nacht-Fläche bis an den Rand, die Kopfzeile gehört dazu */
 .app:has(.lv-top) .top{background:var(--board);color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}.app:has(.lv-top) .top .ib{background:rgba(255,255,255,.16);color:#fff}
 .app:has(.lv-top) main{padding-top:0}.lv-top{margin:0 -16px;padding:6px 20px 24px;border-radius:0 0 34px 34px}}
-#fzbox:not(:empty){margin-top:12px}.ck-plan{margin-top:12px}
+#fzbox:not(:empty){margin-top:12px}
 
 /* Startseite für neue Leute: grosse Nacht-Fläche, Inhalt kommt gestaffelt */
 .land-night{background:var(--board);margin:calc(-12px - env(safe-area-inset-top)) -18px 0;padding:calc(14px + env(safe-area-inset-top)) 22px 30px;border-radius:0 0 34px 34px}
