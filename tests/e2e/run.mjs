@@ -1839,6 +1839,13 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await page.locator("[data-del]").scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const b = await page.locator("[data-del]").boundingBox(), emit = () => page.evaluate(async () => { const s = await import(location.origin + "/js/store.js"); s.S.trips.find((t) => t.id === 2).note = "neu gezeichnet"; s.emit(); });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await emit(); await page.mouse.up();
+  await page.waitForSelector(".sheet [data-y]", { timeout: 3000 }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("neu gezeichnet"), null, { timeout: 3000 }); await ctx.close();
+});
+
 await test("Fahrt bearbeiten: Bahnhöfe, Datum, Zeiten, Zugnummer", async () => {
   const { ctx, page, log } = await setup(browser);
   log.trips = log.trips.map((x) => (x.id === 2 ? { ...x, details: { ...x.details, rv: 5, fz: { evu: "SBBP", no: "563", date: "2026-11-30" }, ojp: { j: "j1", d: "2026-11-30" } } } : x));
