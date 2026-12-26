@@ -124,6 +124,7 @@ export async function saveTrip(t, f, ask) {
   }
   if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
   const det = editDetails(d, { wagon: v("wagon"), class: v("class"), ticket: v("ticket"), checked: !!f.checked }, viaChanged || newRoute ? { via, viaChanged: true } : {});
+  if (f.early !== undefined) { const n = Math.min(60, Math.max(0, parseInt(v("early")) || 0)); if (n) det.early = n; else delete det.early; } // Minuten vor der Fahrplanzeit abgefahren
   if (v("line")) det.line = v("line"); else delete det.line;
   drop.forEach((k) => delete det[k]); if (more?.ojp2) det.ojp2 = more.ojp2;
   const nrs = nrsOf(v("nr"), v("op"));

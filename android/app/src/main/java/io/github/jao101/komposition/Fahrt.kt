@@ -141,7 +141,7 @@ suspend fun bearbeiten(kern: Kern, all: Blaetter, nr: Int) {
     Abschnitt("Fahrzeuge"); Flotte(kern, f, d.getString("ser")) { typ -> if (f["typ"] == typ0 || f["typ"].isEmpty()) f["typ"] = typ.ifEmpty { typ0 } }
     Feld("Oder Nummer eintippen (mit Komma)", f["nr"], { f["nr"] = it }); Feld("Fahrzeugtyp", f["typ"], { f["typ"] = it })
     FeldMit("Betreiber", f["op"], strs("ops"), { f["op"] = it.take(40) }, hint = "z. B. SBB")
-    Feld("Verspätung (Min.)", f["delay"], { f["delay"] = it.filter(Char::isDigit).take(4) }, KeyboardType.Number); Feld("Notiz", f["note"], { f["note"] = it.take(300) })
+    Zwei({ Feld("Verspätung (Min.)", f["delay"], { f["delay"] = it.filter(Char::isDigit).take(4) }, KeyboardType.Number) }, { Feld("Zu früh abgefahren (Min.)", f["early"], { f["early"] = it.filter(Char::isDigit).take(2) }, KeyboardType.Number) }); Feld("Notiz", f["note"], { f["note"] = it.take(300) })
     Zwei({ Feld("Wagen", f["wagon"], { f["wagon"] = it.take(20) }) }, { Wahl("Klasse", f["class"], listOf(Gruppe("", listOf("" to "–") + KLASSEN))) { f["class"] = it } })
     Billettfeld(f, d.getJSONObject("tickets")); Feld("Fährt über (ohne Halt, in Reihenfolge, mit Komma)", f["via"], { f["via"] = it.take(120) }, hint = "z. B. Thalwil")
     Haken("Ticket wurde kontrolliert", checked) { checked = it; b?.dirty = true }; Feld("Preis CHF (nur du)", f["price"], { f["price"] = num(it) }, KeyboardType.Decimal); Haken("Nur für mich sichtbar", priv) { priv = it; b?.dirty = true }

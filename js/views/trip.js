@@ -1,7 +1,7 @@
 import { sb } from "../api.js";
 import { S, tripById, load, mine } from "../store.js";
 import { html, esc, uniq } from "../lib/util.js";
-import { ago, hm, dateDe, duration, minutes, num, actualArr, depTz, arrTz } from "../lib/format.js";
+import { ago, hm, dateDe, duration, minutes, num, actualArr, earlyText, depTz, arrTz } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, icon, anAb } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
@@ -66,7 +66,7 @@ export function tripView(id) {
     const mates = ridesWith(x, S.trips);
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
-    const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
+    const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
@@ -176,7 +176,7 @@ function edit(t) {
     <label class="f">Fahrzeugtyp</label><input name="typ" value="${typ0}">
     <label class="f">Betreiber</label><input name="op" list="oplist" maxlength="40" autocomplete="off" placeholder="z. B. SBB" value="${t.operator || ""}">
     <datalist id="oplist">${operatorChoices(mine().map((x) => x.operator)).map((o) => html`<option value="${o}">`)}</datalist>
-    <label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min ?? 0}">
+    <div class="row"><div class="grow"><label class="f">Verspätung (Min.)</label><input name="delay" type="number" min="0" inputmode="numeric" value="${t.delay_min ?? 0}"></div><div class="grow"><label class="f">Zu früh abgefahren (Min.)</label><input name="early" type="number" min="0" max="60" inputmode="numeric" value="${d.early ?? 0}"></div></div>
     <label class="f">Notiz</label><input name="note" maxlength="300" value="${t.note ?? ""}">
     <div class="row"><div class="grow"><label class="f">Wagen</label><input name="wagon" maxlength="20" value="${d.wagon || ""}"></div><div class="grow"><label class="f">Klasse</label><select name="class"><option value="">–</option>${["1. Klasse", "2. Klasse"].map((c) => html`<option ${d.class === c ? "selected" : ""}>${c}</option>`)}</select></div></div>
     <label class="f" for="tk-ticket-s">Billett</label>${ticketField(d.ticket || "", { more: suggested(t).map((x) => x.p.name), trip: t })}
