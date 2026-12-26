@@ -3,7 +3,6 @@ package io.github.jao101.komposition
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -81,9 +80,7 @@ private val VORAUS = listOf("ich" to JSONObject().put("uid", "").put("year", "")
 fun ansicht(name: String, args: JSONObject = JSONObject(), tick: Long = 0): JSONObject? {
   val kern = LocalKern.current; val n by kern.changes.collectAsState(); val a = args.toString()
   val fest = name in SOFORT; var s by remember(name) { mutableStateOf(if (fest) kern.letzte[name + a] else null) }
-  val holen = suspend { try { s = kern.view(name, JSONObject(a)).also { if (fest) kern.letzte[name + a] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) } }
-  val life = androidx.lifecycle.compose.LocalLifecycleOwner.current // im Takt nur, solange die App zu sehen ist: sonst rechnete die Live-Seite bei gesperrtem Handy jede Sekunde weiter
-  LaunchedEffect(name, a, n) { holen(); if (tick > 0) { var neu = false; life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { if (neu) holen(); neu = true; while (true) { delay(tick); holen() } } } }
+  LaunchedEffect(name, a, n) { while (true) { try { s = kern.view(name, JSONObject(a)).also { if (fest) kern.letzte[name + a] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("App", name, e) }; if (tick <= 0) break; delay(tick) } }
   return remember(s) { s?.takeIf { it != "null" }?.let { JSONObject(it) } }
 }
 
