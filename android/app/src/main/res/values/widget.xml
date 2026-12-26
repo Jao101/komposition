@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farben des Widgets (Startbildschirm), hell wie Stil.kt -->
+<resources>
+  <color name="w_bg">#F4F4F6</color>
+  <color name="w_tx">#111114</color>
+  <color name="w_mu">#5F5F69</color>
+  <color name="w_warn">#8F4A0C</color>
+  <color name="w_bad">#A92638</color>
+  <color name="w_tile">#2B3C60</color>
+  <string name="w_name">Nächste Reise</string>
+  <string name="w_desc">Der nächste Zug deiner gespeicherten Reise mit Abfahrt, Gleis und Verspätung</string>
+</resources>

@@ -8,7 +8,7 @@ import { searchStations } from "../api.js";
 import { activePlan, upcoming, ms } from "../lib/plans.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans, deletePlan } from "../plans.js";
-import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, planPre, planLink, PRICE_NOTE } from "../reiseseite.js";
+import { planBack, planShareText, q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, planPre, planLink, PRICE_NOTE } from "../reiseseite.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 
@@ -25,6 +25,11 @@ export function planCard(now = Date.now()) {
       : html`<div class="mu" style="margin-top:8px">Abfahrt ${dayText(dep, now) === "heute" ? inMin(dep, now) : `${dayText(dep, now)} ${hm(dep)}`} · Einchecken geht ab 60 Minuten vorher</div>`}</div>`;
 }
 
+/** Text teilen; ohne Teilen-Menü (PC) in die Zwischenablage */
+async function shareText(text) {
+  if (navigator.share) return navigator.share({ text }).catch(() => {});
+  try { await navigator.clipboard.writeText(text); toast("Reise kopiert. Du kannst sie jetzt einfügen."); } catch { toast("Teilen geht auf diesem Gerät nicht."); }
+}
 const keepPre = (pre) => { try { sessionStorage.setItem("komp-ck", JSON.stringify(pre)); } catch { /* privat */ } };
 // Tipp auf «Einchecken»: Abschnitt für den Check-in merken (Zug und Ausstieg werden dort gleich gewählt), dann zum Check-in.
 document.addEventListener("click", (e) => {
@@ -38,7 +43,7 @@ document.addEventListener("click", (e) => {
 export const planTabs = (on) => html`<div class="seg m-seg" style="margin-bottom:14px">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
 
-let find = false; // Ersatz aus einer Mitteilung: gleich suchen
+let find = ""; // aus einem Link: "suchen" (Ersatz) oder "geteilt" (Treffer ist schon da)
 /** link: [Art, Reise, Abschnitt, ab] aus einer Mitteilung */
 export function planView(link = null) {
   // v: Ausfall und neues Gleis von der Abfahrtstafel (nur bei offenen Treffern)
@@ -60,16 +65,17 @@ export function planView(link = null) {
     const L = upcoming(myPlans());
     if (!L.length) return "";
     return html`<div class="sec">Gespeicherte Reisen</div><div class="stack">${L.map((p) => html`<div class="card pl-saved"><div class="row"><div class="grow ell"><b>${p.from_station} → ${p.to_station}</b>
-        <div class="mu">${savedSub(p)}</div></div>
-        <button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div>
-      <details><summary class="mu">Züge</summary>${p.legs.map((l) => legRow(l))}</details></div>`)}</div>`;
+        <div class="mu">${savedSub(p)}</div></div></div>
+      <details><summary class="mu">Züge</summary>${p.legs.map((l) => legRow(l))}</details>
+      <div class="pl-acts"><button class="btn q sm" data-plback="${p.id}">Rückreise</button><button class="btn q sm" data-plshare="${p.id}">Teilen</button><button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div></div>`)}</div>`;
   };
   // Ersatz aus einer Mitteilung: nur das Nötige, die Treffer stehen gleich darunter
   const swapCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.`}</div><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
+  const sharedCard = () => html`<div class="card pl-shared"><b>${q.shared.t}</b><div class="mu">${q.shared.sub}</div><button class="btn q sm" data-plother style="margin:8px 0 0 -14px">Andere Verbindung suchen</button></div>`;
   const page = () => html`<div class="stack">
     ${planTabs("reise")}
     ${S.plansOk ? "" : html`<div class="banner warn pl-nodb">Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.</div>`}
-    ${q.swap ? swapCard() : html`${planCard()}
+    ${q.swap ? swapCard() : q.shared ? sharedCard() : html`${planCard()}
     <div class="card pl-form">
       <div class="row" style="align-items:flex-end"><div class="grow"><label class="f" for="pfrom">Von</label><input id="pfrom" list="plst" value="${q.from}" autocomplete="off" placeholder="Bahnhof" enterkeyhint="next"></div>
         <button class="btn q sm" data-plswap aria-label="Von und Nach tauschen" title="Tauschen">⇅</button></div>
@@ -108,18 +114,22 @@ export function planView(link = null) {
         take(); if (set) q.from = r.name; draw(); if (r.msg) toast(r.msg);
       };
       if (link) {
-        planLink(...link).then((r) => { if (!location.hash.startsWith("#/reise/")) return; if (r.msg) toast(r.msg); if (r.pre) keepPre(r.pre); find = !!r.swap; location.replace(r.pre ? "#/checkin/" + encodeURIComponent(r.pre.st) : "#/reise"); });
+        planLink(...link).then((r) => { if (!location.hash.startsWith("#/reise/")) return; if (r.msg) toast(r.msg); if (r.pre) keepPre(r.pre); find = r.swap ? "suchen" : r.shared ? "geteilt" : ""; location.replace(r.pre ? "#/checkin/" + encodeURIComponent(r.pre.st) : "#/reise"); });
         return;
       }
       if (!q.from && !find) near(true);
       const search = async () => { take(); const err = await searchPlan(draw, onPrice); if (err) toast(err); };
-      if (find) { find = false; search(); }
+      if (find === "suchen") search(); else if (find) { prices(onPrice); checkHit(0, draw); }
+      find = "";
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
         if (d.plsearch !== undefined) search();
         else if (d.plgps !== undefined) near(false);
         else if (d.plmore) { const msg = await moreHits(+d.plmore, draw, onPrice); if (msg) toast(msg); }
+        else if (d.plother !== undefined) { q.shared = null; q.res = null; draw(); }
+        else if (d.plback) { if (planBack(+d.plback)) { draw(); window.scrollTo({ top: 0 }); } }
+        else if (d.plshare) { const p = myPlans().find((x) => x.id === +d.plshare); if (p) shareText(planShareText(p)); }
         else if (d.plkeep !== undefined) { q.swap = null; q.res = null; draw(); }
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }

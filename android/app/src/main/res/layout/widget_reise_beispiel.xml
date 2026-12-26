@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/w_card" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+  <LinearLayout android:id="@id/w_tile" android:layout_width="54dp" android:layout_height="54dp" android:background="@drawable/w_tile" android:gravity="center" android:orientation="vertical">
+    <TextView android:id="@id/w_small" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="11sp" android:text="Gleis" />
+    <TextView android:id="@id/w_big" android:layout_width="match_parent" android:layout_height="26dp" android:autoSizeMaxTextSize="21sp" android:autoSizeMinTextSize="10sp" android:autoSizeTextType="uniform" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:paddingHorizontal="4dp" android:textColor="#FFFFFF" android:textStyle="bold" android:text="3" />
+  </LinearLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/w_tx" android:textSize="16sp" android:textStyle="bold" android:text="08:04 S7" />
+    <TextView android:id="@id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2" android:textColor="@color/w_mu" android:textSize="13sp" android:text="Rapperswil SG → Zürich HB" />
+  </LinearLayout>
+</LinearLayout>

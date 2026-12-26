@@ -78,6 +78,8 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   val letzte = ConcurrentHashMap<String, String>()
   /** Eigene Fahrten für die Live-Mitteilung, als JSON-Liste */
   val fahrten = MutableStateFlow("")
+  /** Offene Züge der gespeicherten Reisen für das Widget, als JSON-Liste (leer = noch nichts gemeldet) */
+  val reisen = MutableStateFlow("")
 
   private val prefs = app.getSharedPreferences("speicher", Context.MODE_PRIVATE)
   private val dir = File(app.filesDir, "kv").apply { mkdirs() }
@@ -140,6 +142,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
       "erlaubnis" -> erlaubnis.tryEmit(data)
       "awake" -> wach.value = data == "1"
       "trips" -> fahrten.value = data
+      "plans" -> reisen.value = data
       "vibrate" -> vibrate(JSONArray(data))
       "ask" -> asks.tryEmit(JSONObject(data))
       "reply" -> JSONObject(data).let { waiting.remove(it.getInt("id"))?.complete(it.getJSONObject("r").put("failed", it.optBoolean("failed"))) }

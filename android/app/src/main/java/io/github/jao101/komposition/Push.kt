@@ -34,7 +34,7 @@ object Push {
 class PushDienst : PushService() {
   private val kern get() = (application as KompositionApp).kern
   override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) { val k = endpoint.pubKeySet ?: return; kern.send("pushSave", JSONObject().put("endpoint", endpoint.url).put("p256dh", k.pubKey).put("auth", k.auth)) }
-  override fun onMessage(message: PushMessage, instance: String) { if (message.decrypted) try { Mitteilung.zeigen(this, JSONObject(message.content.decodeToString())) } catch (e: JSONException) { Log.w("Push", "Mitteilung", e) } }
+  override fun onMessage(message: PushMessage, instance: String) { if (message.decrypted) try { JSONObject(message.content.decodeToString()).let { Mitteilung.zeigen(this, it); ReiseWidget.meldung(this, it) } } catch (e: JSONException) { Log.w("Push", "Mitteilung", e) } }
   override fun onRegistrationFailed(reason: FailedReason, instance: String) = kern.send("pushFail", JSONObject().put("google", reason == FailedReason.ACTION_REQUIRED))
   override fun onUnregistered(instance: String) {}
 }

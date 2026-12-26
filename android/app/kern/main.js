@@ -15,7 +15,7 @@ import { costPage, passTripsPage, manyPage, costActions } from "./kosten.js";
 import { settingsPage, privacyPage, tourPage, tourOpen, tourDone, offerTour, linkUp, setActions } from "./setzen.js";
 import { notePage, noteActions, pushOff } from "./mitteilungen.js";
 import { movePage, pushPage, moveActions } from "./umzug.js";
-import { planPage, planActions } from "./reise.js";
+import { planPage, planActions, startWidget, clearWidget } from "./reise.js";
 import { startLocShare } from "../../../js/locshare.js";
 import { startExitWatch } from "../../../js/checkout.js";
 import { shell, avatars } from "./shell.js";
@@ -36,11 +36,11 @@ async function show(session) {
   await booting;
   const u = session?.user || null;
   if (!u && storedUser()) { if (!S.name) setScreen("retry"); return; }
-  if (!u) { uid = null; Object.assign(S, { me: null, name: "", trips: [], syncAt: null, loaded: false }); return setScreen("login"); }
+  if (!u) { uid = null; clearWidget(); Object.assign(S, { me: null, name: "", trips: [], syncAt: null, loaded: false }); return setScreen("login"); }
   if (u.id === uid) { S.me = u; return; }
   uid = u.id;
   const same = localStorage.getItem(UID) === u.id, known = same ? localStorage.getItem(NAME) : "";
-  if (localStorage.getItem(UID) && !same) await clearDevice(); // andere Person an diesem Gerät
+  if (localStorage.getItem(UID) && !same) { clearWidget(); await clearDevice(); } // andere Person an diesem Gerät
   if (S.me?.id === u.id && S.name) S.me = u; else if (known) await begin(u, known); else Object.assign(S, { me: u, name: "" });
   let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
   if (uid !== u.id) return;
@@ -105,7 +105,7 @@ globalThis.__view = (name, args) => {
 
 { const u = storedUser(), n = u && localStorage.getItem(UID) === u.id ? localStorage.getItem(NAME) : ""; if (n) begin(u, n); }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
-setInterval(reload, 60000); startNotify();
+setInterval(reload, 60000); startNotify(); startWidget();
 document.addEventListener("visibilitychange", () => { if (document.hidden) sb.auth.stopAutoRefresh(); else { sb.auth.startAutoRefresh(); reload(); } });
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });

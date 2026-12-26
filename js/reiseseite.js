@@ -13,7 +13,7 @@ export const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(no
 export const PRICE_NOTE = "Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.";
 
 /** Eingaben und Treffer; price[k]: undefined = wird geholt, null = unbekannt */
-export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], more: "", end: {}, ids: null, live: new Map(), gps: false, swap: null };
+export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], more: "", end: {}, ids: null, live: new Map(), gps: false, swap: null, shared: null, fill: 0 }; // fill zählt hoch, wenn Von, Nach und Zeit von hier gesetzt werden
 export const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_station])).slice(0, 5).map(([n]) => n);
 
 // ---- Links aus Mitteilungen (supabase/functions/live-push/planwatch.js) ----
@@ -21,15 +21,44 @@ export const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_st
 export function planPre(id, i) { const p = myPlans().find((x) => x.id === id), leg = p?.legs[i]; return leg ? { st: leg.from.n, when: localInput(ms(leg.dep) - 5 * 6e4), leg, plan: id, i, prev: prevTrip(p, i) } : null; }
 const legText = (l) => `${lineLabel({ category: l.category, train: l.line }) || "Zug"} um ${hm(ms(l.dep))}`;
 /** kind: "einchecken" oder "ersatz" (ab at, Minuten seit 1970). Gibt { pre } für den Check-in, { swap: true } (Suche ist ausgefüllt) oder { msg } zurück. */
-export async function planLink(kind, id, i, at = 0, now = Date.now()) {
+export async function planLink(kind, id, i, at = 0, nrs = "", now = Date.now()) {
+  if (kind === "geteilt") return sharedLink(id, i, at, nrs, now);
   id = +id; i = +i; await Promise.race([loadPlans(true).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); // vielleicht auf einem anderen Gerät eingecheckt oder gespeichert
   const p = myPlans().find((x) => x.id === id), l = p?.legs[i];
   if (!l) return { msg: "Diese Reise gibt es nicht mehr." };
   if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
   if (kind === "einchecken") return ms(l.arr) < now ? { msg: "Dieser Zug ist schon angekommen." } : { pre: planPre(id, i) };
   const t = localInput(Math.max(now, at * 6e4 || ms(l.dep)));
-  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", swap: { id, i, from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
+  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", shared: null, fill: q.fill + 1, swap: { id, i, from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
   return { swap: true };
+}
+// ---- Reise teilen: Der Link nennt nur Bahnhöfe, Abfahrt und Zugnummern (#/reise/geteilt/<von>/<nach>/<Minuten seit 1970>/<Nummern>), der Rest kommt frisch vom Fahrplan ----
+const trainNr = (l) => String(l.name || "").replace(/^0+/, "").replace(/[^A-Za-z0-9]/g, "") || "0";
+const nrsOf = (p) => p.legs.map(trainNr).join("-");
+const place = (x) => encodeURIComponent(x.id || x.n);
+export const planUrl = (p, base = location.origin + location.pathname) => `${base}#/reise/geteilt/${place(p.legs[0].from)}/${place(p.legs.at(-1).to)}/${Math.round(ms(p.dep) / 6e4)}/${nrsOf(p)}`;
+/** Text zum Teilen: Züge zum Lesen auch ohne App, darunter der Link */
+export function planShareText(p, base) {
+  const row = (l) => `${hm(ms(l.dep))} ${l.from.n}${l.pl ? ` (Gleis ${l.pl})` : ""} – ${hm(ms(l.arr))} ${l.to.n}, ${lineLabel({ category: l.category, train: l.line }) || "Zug"}`;
+  return `${p.from_station} → ${p.to_station}, ${dateShort(new Date(ms(p.dep)).toISOString())}\n${p.legs.map(row).join("\n")}\n${planUrl(p, base)}`;
+}
+async function sharedLink(from, to, at, nrs, now) {
+  let a, b; try { a = decodeURIComponent(from || ""); b = decodeURIComponent(to || ""); } catch { /* kaputt */ } const t = +at * 6e4;
+  if (!a || !b || !Number.isFinite(t) || t <= 0) return { msg: "Dieser Link ist nicht vollständig." };
+  if (t < now - 12 * 36e5) return { msg: "Diese Reise ist schon vorbei." };
+  let R; try { R = (await connections(a, b, localInput(t))).filter((c) => planFrom(c)); } catch { return { msg: "Der Fahrplan-Dienst antwortet gerade nicht. Öffne den Link nochmals." }; }
+  if (!R.length) return { msg: "Diese Verbindung gibt es nicht mehr." };
+  const hit = R.find((c) => { const p = planFrom(c); return Math.abs(ms(p.dep) - t) < 6e4 && nrsOf(p) === nrs; }), p = planFrom(hit || R[0]), w = localInput(t);
+  Object.assign(q, { from: p.from_station, to: p.to_station, date: w.slice(0, 10), time: w.slice(11, 16), arr: false, err: "", more: "", end: {}, ids: [a, b], swap: null, res: hit ? [hit] : R, open: 0, price: [], fill: q.fill + 1,
+    shared: { t: `Geteilte Reise nach ${p.to_station}`, sub: hit ? `Abfahrt ${dayText(t)} um ${hm(t)} in ${p.from_station}.` : `Die geteilte Verbindung um ${hm(t)} fährt so nicht mehr. Das passt am besten.` } });
+  q.live.clear(); return { shared: true };
+}
+/** Rückreise zu einer gespeicherten Reise: Von und Nach getauscht, Zeit ab der Ankunft; gesucht wird erst auf Knopfdruck. */
+export function planBack(id, now = Date.now()) {
+  const p = myPlans().find((x) => x.id === id); if (!p) return false;
+  const t = localInput(Math.max(now, ms(p.arr)));
+  Object.assign(q, { from: p.to_station, to: p.from_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, swap: null, shared: null, fill: q.fill + 1 });
+  return true;
 }
 /** Treffer, die gehen: beim Ersatz ohne den Zug, der ausfällt oder nicht mehr erreicht wird */
 const usable = (c) => { const p = planFrom(c), s = q.swap; return !!p && !(s && p.legs.some((l) => l.name === s.name && Math.abs(ms(l.dep) - s.dep) < 6e4)); };
@@ -38,6 +67,7 @@ const usable = (c) => { const p = planFrom(c), s = q.swap; return !!p && !(s && 
 export async function searchPlan(draw, onPrice) {
   if (!q.from || !q.to) return "Von und Nach ausfüllen.";
   if (q.swap && (q.from !== q.swap.from || q.to !== q.swap.to)) q.swap = null; // etwas anderes gesucht
+  q.shared = null;
   Object.assign(q, { busy: true, err: "", res: null, open: -1, more: "", end: {}, ids: null }); q.live.clear(); draw();
   try {
     const [a, b] = await Promise.all([q.from, q.to].map(async (n) => (await searchStations(n))[0]));
@@ -102,8 +132,9 @@ export const savedSub = (p) => `${dayText(ms(p.dep))} ${hm(ms(p.dep))}–${hm(ms
 /** Treffer k als Reise speichern; beim Ersatz bleiben die Züge davor, die alte Reise geht weg (neue Nummer, damit die Mitteilungen von vorn beginnen). Gibt die Meldung zurück. */
 export async function saveHit(k) {
   const p = planFrom(q.res?.[k]), s = q.swap, old = s && myPlans().find((x) => x.id === s.id); if (!p) return "";
+  if (!s && myPlans().some((x) => ms(x.dep) === ms(p.dep) && nrsOf(x) === nrsOf(p))) return "Diese Reise hast du schon gespeichert.";
   const kept = old ? old.legs.slice(0, s.i) : [];
   await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs] } : p);
-  Object.assign(q, { res: null, open: -1, swap: null }); if (!old) return "Reise gespeichert";
+  Object.assign(q, { res: null, open: -1, swap: null, shared: null }); if (!old) return "Reise gespeichert";
   try { await deletePlan(old.id); return "Reise ersetzt"; } catch { return "Neue Reise gespeichert. Die alte liess sich nicht löschen."; }
 }

@@ -191,6 +191,8 @@ private fun LiveKapsel(l: JSONObject, onClick: () -> Unit) = Nacht { Row(Modifie
 /** Platz für den Inhalt einer Seite, zwischen Kopfzeile und Menü */
 val LocalPlatz = staticCompositionLocalOf { 600.dp }
 /** Kopfzeile, Hinweise und Inhalt einer Seite. band: unten Platz für die Live-Kapsel; eng: Inhalt geht bis knapp über das Menü (Karte) */
+/** Stelle der Seite, um von innen nach oben zu springen */
+val LocalRolle = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 @Composable
 fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, eng: Boolean = false, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
   val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0; val auf = LocalAuftritt.current
@@ -200,7 +202,7 @@ fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, n
       val n = sh.optInt("pending")
       if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
       if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
-      Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
+      Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalRolle provides scroll, LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
     }
     if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }
     Row(Modifier.fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

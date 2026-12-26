@@ -228,6 +228,17 @@ class AppTest {
   @Test fun reiseMitteilungEinchecken() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("In welchem Wagen sitzt du?"); see("Nur für mich sichtbar"); see("Winterthur") }
   @Test fun reiseMitteilungErsatz() { s.fill(false); s.reise(); s.plans.getJSONObject(0).put("to_station", "Zürich HB"); start(at = "#/reise/ersatz/300/0"); see("Ersatz für"); see("Reise ersetzen"); rolle("Reise ersetzen"); shot("re-ersatz"); tap("Reise ersetzen"); logged("POST /rest/v1/plans", "to_station"); logged("DELETE /rest/v1/plans", "300"); gone("Ersatz für") }
   @Test fun reiseMitteilungAlt() { s.fill(false); start(at = "#/reise/ersatz/999/0"); see("Diese Reise gibt es nicht mehr."); see("Verbindungen suchen") }
+  /** Link zu einer Verbindung des nachgebauten Fahrplans */
+  private fun geteilt(nr: String? = null): String { val x = s.verbindungen.getJSONArray("connections").getJSONObject(0).getJSONArray("sections"); val z = (0 until x.length()).map { x.getJSONObject(it) }.filter { !it.isNull("journey") }
+    val ab = java.time.OffsetDateTime.parse(z[0].getJSONObject("departure").getString("departure"), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ")).toEpochSecond() / 60
+    return "#/reise/geteilt/8503110/8503000/$ab/" + (nr ?: z.joinToString("-") { it.getJSONObject("journey").getString("name").trimStart('0') }) }
+  @Test fun reiseGeteilt() { s.fill(false); start(at = geteilt()); see("Geteilte Reise nach Bern"); see("Abfahrt heute um", true); see("Reise speichern"); assertTrue(c.onAllNodesWithText("Verbindungen suchen").fetchSemanticsNodes().isEmpty()); shot("re-geteilt"); tap("Reise speichern"); logged("POST /rest/v1/plans", "\"to_station\":\"Bern\""); gone("Geteilte Reise nach"); see("Gespeicherte Reisen")
+    c.waitUntil(8_000) { kern.reisen.value.contains("\"to\":\"Zürich HB\"") } }
+  @Test fun reiseGeteiltAnders() { s.fill(false); start(at = geteilt("1-2")); see("fährt so nicht mehr"); tap("Andere Verbindung suchen"); gone("Geteilte Reise nach"); see("Verbindungen suchen"); see("Rapperswil SG") }
+  @Test fun reiseRueckUndTeilen() { s.fill(false); s.reise(); start(at = "#/reise"); see("Gespeicherte Reisen"); rolle("Löschen"); shot("re-knoepfe"); tap("Teilen")
+    c.waitUntil(8_000) { org.robolectric.Shadows.shadowOf(ctx as android.app.Application).peekNextStartedActivity() != null }; val i = org.robolectric.Shadows.shadowOf(ctx as android.app.Application).nextStartedActivity.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!; val t = i.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+    assertTrue(t, t.startsWith("Rapperswil SG → Winterthur") && t.contains("(Gleis 3)") && t.contains("https://jao101.github.io/komposition/#/reise/geteilt/Rapperswil%20SG/Winterthur/"))
+    tap("Rückreise"); c.waitUntil(8_000) { runBlocking { JSONObject(kern.view("reise")).getString("from") } == "Winterthur" }; c.waitForIdle(); shot("re-rueck"); see("Winterthur") }
   @Test fun reiseUmschalter() { code = 1; ich("#/"); see("Reise planen"); shot("re-feed"); tap("Reise planen"); see("Verbindungen suchen"); shot("re-umschalter")
     c.onNode(hasText("Einchecken") and hasClickAction()).performClick(); see("Bahnhof suchen"); shot("re-einchecken"); c.onNode(hasText("Reise planen") and hasClickAction()).performClick(); see("Verbindungen suchen")
     c.runOnUiThread { c.activity.onBackPressedDispatcher.onBackPressed() }; see("Nur meine") }
