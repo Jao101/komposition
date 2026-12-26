@@ -6,8 +6,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
@@ -83,6 +85,7 @@ public class LiveService extends Service {
     alert.setDescription("Verspätung, Gleisänderung, Ausfall, Anschluss, gleich aussteigen"); alert.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
     m.createNotificationChannel(live); m.createNotificationChannel(alert);
     wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "komposition:fahrt"); wake.setReferenceCounted(false);
+    ContextCompat.registerReceiver(this, wach, new IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED);
   }
 
   @Override public int onStartCommand(Intent i, int flags, int startId) {
@@ -90,7 +93,7 @@ public class LiveService extends Service {
     if (i != null && HIDE.equals(i.getAction())) { prefs(this).edit().putLong("hidden", i.getLongExtra("id", 0)).apply(); return START_STICKY; }
     Ride r = Ride.current(rides, System.currentTimeMillis());
     Notification n = r != null ? build(r, System.currentTimeMillis()) : new NotificationCompat.Builder(this, LIVE).setSmallIcon(R.drawable.ic_stat).setContentTitle("Komposition").build();
-    ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
+    drawn = ""; ServiceCompat.startForeground(this, ID, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
     again();
     return START_STICKY;
   }
@@ -111,15 +114,28 @@ public class LiveService extends Service {
       Ride r = Ride.current(rides, now);
       if (r == null || r.departure() - now > Ride.EARLY) { if (r != null) alarm(LiveService.this, r.departure() - Ride.EARLY); ServiceCompat.stopForeground(LiveService.this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); return; }
       wake.acquire(5 * Ride.MIN);
-      if (prefs(LiveService.this).getLong("hidden", 0) != r.id) show(ID, null, build(r, now));
+      if (prefs(LiveService.this).getLong("hidden", 0) != r.id) draw(r, now);
       if (r.nearEnd(now) && prefs(LiveService.this).getLong("near", 0) != r.id) {
         prefs(LiveService.this).edit().putLong("near", r.id).apply(); Ride.Look k = r.look(now);
         alert("near", "Gleich aussteigen: " + r.stops.get(r.stops.size() - 1).name, k.text.replace("Nächster Halt, ", ""), "#/live/" + r.id + "/conn");
       }
-      if (!busy && now - polled >= 55_000) poll(r);
-      main.postDelayed(this, 10_000);
+      boolean on = screen();
+      if (!busy && now - polled >= r.ask(now, on)) poll(r);
+      main.postDelayed(this, Ride.tick(on));
     }
   };
+
+  private boolean screen() { return getSystemService(PowerManager.class).isInteractive(); }
+  /** Bildschirm geht an: gleich den neusten Stand zeigen */
+  private final BroadcastReceiver wach = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { again(); } };
+
+  /** Mitteilung nur ersetzen, wenn sich etwas Sichtbares geändert hat (Balken in Schritten von 0,5 %) */
+  private String drawn = "";
+  private void draw(Ride r, long now) {
+    Ride.Look k = r.look(now); String s = r.id + "|" + r.line + "|" + k.title + "|" + k.text + "|" + k.chip + "|" + k.tileSmall + "|" + k.tileBig + "|" + k.progress / 5 + "|" + k.points + "|" + k.cancelled + k.arrived;
+    if (s.equals(drawn) || !may()) return;
+    show(ID, null, build(r, now)); drawn = s;
+  }
 
   private boolean may() { return NotificationManagerCompat.from(this).areNotificationsEnabled(); }
   private void show(int id, String tag, Notification n) { if (may()) getSystemService(NotificationManager.class).notify(tag, id, n); }
@@ -205,6 +221,6 @@ public class LiveService extends Service {
   }
   private static void fit(Paint p, String s, float size) { p.setTextSize(size); float w = p.measureText(s); if (w > 164) p.setTextSize(size * 164 / w); }
 
-  @Override public void onDestroy() { if (LiveService.now == this) LiveService.now = null; main.removeCallbacksAndMessages(null); net.shutdownNow(); if (wake.isHeld()) wake.release(); }
+  @Override public void onDestroy() { if (LiveService.now == this) LiveService.now = null; unregisterReceiver(wach); main.removeCallbacksAndMessages(null); net.shutdownNow(); if (wake.isHeld()) wake.release(); }
   @Override public IBinder onBind(Intent i) { return null; }
 }

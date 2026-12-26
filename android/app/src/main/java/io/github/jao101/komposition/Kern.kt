@@ -89,7 +89,9 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
   private val waiting = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
   private val sockets = ConcurrentHashMap<Int, WebSocket>()
   private val ruck by lazy { Bewegung(app) { post("__motion(${JSONObject.quote(it)})") } }
-  private val ids = AtomicInteger()
+  private val ids = AtomicInteger(); private val takte = AtomicInteger()
+  /** Wie oft der Kern einen Zeitgeber gestellt hat (für den Akku-Test) */
+  fun takte() = takte.get()
 
   init { scope.launch { try { start(); ready.complete(Unit) } catch (e: Throwable) { Log.e(TAG, "Kern startet nicht", e); fehler.value = "${e.javaClass.simpleName}: ${e.message}".take(400); ready.completeExceptionally(e) } } }
 
@@ -98,7 +100,7 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
     js = QuickJs.create(thread).apply { maxStackSize = 8L shl 20; memoryLimit = 512L shl 20 }
     js.define("__host") {
       function("log") { a -> val s = a[0].toString(); if (s.startsWith("E")) Log.e(TAG, s.drop(2)) else Log.i(TAG, s.drop(2)); null }
-      function("timer") { a -> val id = num(a[0]).toInt(); val ms = num(a[1]).toLong(); timers.remove(id)?.cancel(); timers[id] = scope.launch { delay(ms); timers.remove(id); run("__fire($id)") }; null }
+      function("timer") { a -> takte.incrementAndGet(); val id = num(a[0]).toInt(); val ms = num(a[1]).toLong(); timers.remove(id)?.cancel(); timers[id] = scope.launch { delay(ms); timers.remove(id); run("__fire($id)") }; null }
       function("clear") { a -> timers.remove(num(a[0]).toInt())?.cancel(); null }
       function("fetch") { a -> fetch(num(a[0]).toInt(), a[1].toString(), JSONObject(a[2].toString())); null }
       function("abort") { a -> calls.remove(num(a[0]).toInt())?.cancel(); null }

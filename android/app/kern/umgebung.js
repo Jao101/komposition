@@ -6,9 +6,10 @@
   g.console = { log: say("D"), info: say("I"), debug() {}, warn: say("W"), error: say("E"), trace() {} };
 
   // ---- Zeitgeber ----
-  const T = new Map(); let tid = 0;
+  const T = new Map(), still = new Map(); let tid = 0;
   g.setTimeout = (f, ms = 0, ...a) => { const id = ++tid; T.set(id, () => { T.delete(id); f(...a); }); H.timer(id, Math.max(0, +ms || 0)); return id; };
-  g.setInterval = (f, ms = 0, ...a) => { const id = ++tid, go = () => { H.timer(id, Math.max(10, +ms || 0)); f(...a); }; T.set(id, go); H.timer(id, Math.max(10, +ms || 0)); return id; };
+  // Kurze Takte (unter einer Minute) zeichnen oder prüfen nur für den Bildschirm: Ist die App weg, ruhen sie und laufen beim Öffnen weiter. Das spart Akku.
+  g.setInterval = (f, ms = 0, ...a) => { const id = ++tid, every = Math.max(10, +ms || 0), next = () => { if (every < 6e4 && g.document?.hidden) still.set(id, every); else H.timer(id, every); }; T.set(id, () => { next(); f(...a); }); next(); return id; };
   g.clearTimeout = g.clearInterval = (id) => { if (T.delete(id)) H.clear(id); };
   g.__fire = (id) => { const f = T.get(id); if (f) try { f(); } catch (e) { console.error(e); } };
   g.requestAnimationFrame = (f) => setTimeout(() => f(Date.now()), 16); g.cancelAnimationFrame = clearTimeout;
@@ -51,7 +52,7 @@
   const place = { state: "prompt", onchange: null }; // Standort erlaubt? Meldet die App beim Start und nach jeder Antwort
   g.__place = (on) => { const s = on ? "granted" : "prompt"; if (place.state !== s) { place.state = s; place.onchange?.(); } };
   g.__online = (on) => { if (navigator.onLine === on) return; navigator.onLine = on; dispatchEvent(new Event(on ? "online" : "offline")); };
-  g.__hidden = (h) => { if (doc.hidden === h) return; doc.hidden = h; doc.visibilityState = h ? "hidden" : "visible"; doc.dispatchEvent(new Event("visibilitychange")); };
+  g.__hidden = (h) => { if (doc.hidden === h) return; doc.hidden = h; doc.visibilityState = h ? "hidden" : "visible"; if (!h) { for (const [id, ms] of still) if (T.has(id)) H.timer(id, ms); still.clear(); } doc.dispatchEvent(new Event("visibilitychange")); };
 
   // ---- Speicher (Text) ----
   const store = {

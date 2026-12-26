@@ -48,6 +48,17 @@ public class LiveServiceTest {
     c.destroy();
   }
 
+  /** Akku: gleicher Inhalt wird nicht nochmals gezeigt, beim Einschalten des Bildschirms gleich der neuste Stand */
+  @Test public void nurWennNeu() {
+    long now = System.currentTimeMillis(); if (android.os.Build.VERSION.SDK_INT >= 33) shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS");
+    android.os.PowerManager pm = app.getSystemService(android.os.PowerManager.class); shadowOf(pm).turnScreenOn(false);
+    LiveService.save(app, trip(12, now + 20 * Ride.MIN, now + 50 * Ride.MIN));
+    ServiceController<LiveService> c = Robolectric.buildService(LiveService.class, new Intent(app, LiveService.class)).create().startCommand(0, 1); Notification a = live(); assertNotNull(a);
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(65)); assertSame("unverändert neu gezeichnet", a, live());
+    LiveService.save(app, trip(12, now + 25 * Ride.MIN, now + 55 * Ride.MIN)); app.sendBroadcast(new Intent(Intent.ACTION_SCREEN_ON)); shadowOf(Looper.getMainLooper()).idle();
+    String t = live().extras.getString(Notification.EXTRA_TITLE); assertTrue(t, t.matches("Abfahrt in 2[45] Min\\.")); c.destroy();
+  }
+
   @Test public void vorbeiUndSpaeter() {
     long now = System.currentTimeMillis();
     LiveService.save(app, trip(8, now - 60 * Ride.MIN, now - 10 * Ride.MIN)); assertNull(shadowOf(app).getNextStartedService());

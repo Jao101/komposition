@@ -114,7 +114,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       }
       if (m === "POST" && log.failNet) return route.abort("failed");
       if (m === "POST" && Array.isArray(JSON.parse(req.postData()))) { const B = JSON.parse(req.postData()); log.posts.push(["trips-many", B]); B.forEach((x, i) => { log.trips = [mk({ ...x, id: 500 + log.trips.length + i, created_at: new Date().toISOString() }), ...log.trips]; }); return json(route, [], 201); }
-      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["trips", b]); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
+      if (m === "POST") { const b = JSON.parse(req.postData()); if (b.client_id && log.trips.some((t) => t.client_id === b.client_id)) return json(route, { code: "23505", message: "duplicate key" }, 409); log.posts.push(["trips", b]); if (log.postWait) await new Promise((ok) => setTimeout(ok, log.postWait)); const row = { ...b, id: 100 + log.posts.length, points: 12 }; log.trips = [mk({ ...row, created_at: new Date().toISOString() }), ...log.trips]; return json(route, [{ id: row.id, points: 12 }], 201); }
       if (m === "PATCH") { log.posts.push(["trips-patch", JSON.parse(req.postData())]); if (log.patchWait) await new Promise((ok) => setTimeout(ok, log.patchWait)); return json(route, [], 204); }
       if (m === "DELETE") { log.posts.push(["trips-delete", u.search]); return route.fulfill({ status: 204, headers: CORS }); }
     }
@@ -3390,7 +3390,7 @@ await test("Funkloch: Check-in ohne Netz erscheint sofort, Anschluss und offene 
   await S("(s) => s.load().catch(() => {})"); eq(await page.locator(".trip").count(), 3, "nach dem Abgleich weg");
   // Billett setzen landet in der Warteliste, verwerfen auch
   await S("(s, a, c) => c.saveTickets([a], 'GA', '2. Klasse')", a);
-  await page.evaluate((c) => { location.hash = "#/fahrt/" + c; }, c); await page.waitForSelector("[data-del]"); ok((await page.innerText("main")).includes("Wird gesendet, sobald du wieder Netz hast"), "Hinweis auf der Fahrt-Seite"); eq(await page.locator("[data-edit],[data-com],[data-like]").count(), 0); await shot(page, "wartet-fahrt");
+  await page.evaluate((c) => { location.hash = "#/fahrt/" + c; }, c); await page.waitForSelector("[data-del]"); ok((await page.innerText("main")).includes("Wird gesendet, sobald du wieder Netz hast"), "Hinweis auf der Fahrt-Seite"); eq(await page.locator("[data-com],[data-like]").count(), 0); eq(await page.locator("[data-edit]").count(), 1); await shot(page, "wartet-fahrt");
   await page.click("[data-del]"); await page.click(".sheet .btn:has-text('Verwerfen')"); await page.waitForFunction(() => location.hash === "#/"); eq(await S("(s) => s.pending().length"), 2);
   // Live-Seite offen, dann kommt das Netz zurück
   await page.evaluate((a) => { location.hash = "#/live/" + a; }, a); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Zürich HB")); await shot(page, "wartet-live");
@@ -3398,6 +3398,25 @@ await test("Funkloch: Check-in ohne Netz erscheint sofort, Anschluss und offene 
   eq(T.length, 2); eq(B.previous_id, A.id, "Anschluss"); eq(A.details.ticket, "GA"); ok(!T.some((t) => "wait" in t || t.id >= 2e9), "vorläufige Angaben gesendet");
   await tick(500); ok((await page.innerText("main")).includes("Zürich HB"), "offene Live-Seite verloren"); eq(await S("(s, a) => [s.tripById(a).id, s.S.trips.length, s.S.trips.some((t) => t.wait)]", a), [A.id, 2, false]);
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Funkloch: wartende Fahrt bearbeiten, auch wenn sie gerade gesendet wird oder schon angekommen ist", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(); log.trips.length = 0;
+  const S = (f, a) => page.evaluate(`(async (a) => { const s = await import(location.origin + "/js/store.js"); return (${f})(s, a); })(${JSON.stringify(a ?? null)})`);
+  const row = (n, x) => ({ client_id: "bbbbbbbb-0000-4000-8000-00000000000" + n, rider: "Dilan", from_station: "Rapperswil SG", to_station: "Zürich HB", stops: [st("Rapperswil SG", 47.2266, 8.8184, iso(x)), st("Meilen", 47.27, 8.645, iso(x + 15)), st("Zürich HB", 47.3779, 8.5403, iso(x + 40))], km: 30, traveled_on: today, dep: iso(x), arr: iso(x + 40), train: "S7", category: "S", vehicle_numbers: [], details: {}, note: "", ...{} });
+  await page.goto(BASE); await page.waitForSelector("main"); await tick(500); log.failNet = true;
+  const add = (r) => S("async (s, r) => { const x = await s.insertTrip(r); s.emit(); return x.tmp; }", r), a = await add(row(1, -10)), b = await add(row(2, 60)), c = await add(row(3, 200));
+  const change = async (id, f) => { await page.evaluate((h) => { location.hash = h; }, "#/fahrt/" + id); await page.waitForFunction((h) => location.hash === h && document.querySelector("[data-edit]"), "#/fahrt/" + id); await page.click("[data-edit]"); for (const [k, v] of Object.entries(f)) await page.fill(`.sheet [name=${k}]`, v); await page.click(".sheet form > .btn:last-child"); await page.waitForFunction(() => !document.querySelector(".sheet")); };
+  await change(a, { note: "Im Tunnel", wagon: "3", to: "Meilen", price: "4.5" }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Im Tunnel")); ok((await page.innerText("main")).includes("Rapperswil SG → Meilen"), "Ausstieg"); await shot(page, "wartet-bearbeitet");
+  eq(log.posts.filter((p) => /^trips/.test(p[0])).length, 0, "ohne Netz gesendet"); await page.reload(); await page.waitForFunction(() => document.querySelector("main")?.innerText.includes("Im Tunnel")); // bleibt nach einem Neustart
+  // b ist beim ersten Versuch schon angekommen (nur die Antwort fehlte) und wird danach bearbeitet, mit neuem Ausstieg
+  await change(b, { note: "Später", to: "Meilen" }); log.trips.push(mk({ ...row(2, 60), id: 77 }));
+  // c wird bearbeitet, während sie gerade gesendet wird
+  log.failNet = false; log.postWait = 1500; const run = S("(s) => s.flushQueue()"); for (let i = 0; i < 100 && !log.posts.some((p) => p[0] === "trips" && p[1].client_id.endsWith("3")); i++) await tick(100);
+  ok(await S("(s, id) => s.patchPending(id, () => ({ note: 'Unterwegs' }))", c), "Änderung während des Sendens"); await run;
+  const P = log.posts.filter((p) => p[0] === "trips").map((p) => p[1]), U = log.posts.filter((p) => p[0] === "trips-patch").map((p) => p[1]);
+  eq(P.map((x) => x.client_id.at(-1)), ["1", "3"], "nichts doppelt"); eq([P[0].note, P[0].to_station, P[0].details.wagon], ["Im Tunnel", "Meilen", "3"]); eq(U.map((x) => [x.note, x.to_station]), [["Später", "Meilen"], ["Unterwegs", "Zürich HB"]]);
+  ok(!U.some((x) => "client_id" in x || "wait" in x), "nur Angaben zur Fahrt"); ok(log.posts.some((p) => p[0] === "price" && p[1].price === 4.5), "Preis fehlt"); eq(await S("(s, id) => s.tripById(id)?.id", b), 77, "offene Seite findet die echte Fahrt"); eq(await S("(s) => [s.pending().length, s.S.trips.filter((t) => t.wait).length]"), [0, 0]); eq(log.errors, []); await ctx.close();
 });
 
 await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft löschen", async () => {

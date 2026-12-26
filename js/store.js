@@ -128,30 +128,36 @@ export const realId = (id) => (isTmp(id) && jget(ALIAS, {})[id]) || id;
 /** Fahrten, die auf dem Server stehen */
 export const saved = () => S.trips.filter((t) => !t.wait);
 function withPending(trips) {
-  const have = new Set(trips.map((t) => t.client_id).filter(Boolean)), now = new Map(S.trips.filter((t) => t.wait).map((t) => [t.id, t]));
+  const have = new Map(trips.filter((t) => t.client_id).map((t) => [t.client_id, t.id])), now = new Map(S.trips.filter((t) => t.wait).map((t) => [t.id, t]));
   const P = pending().filter((q) => q.row && !have.has(q.row.client_id)).map((q) => {
     const id = tmpId(q), at = new Date(q.at || Date.now()).toISOString();
     return now.get(id) || prepare([{ vehicle_type: "", delay_min: 0, ...structuredClone(q.row), id, points: 0, rider: S.name, user_id: S.me.id, created_at: at, updated_at: at, wait: true }], q.price !== "" && q.price != null ? [{ trip_id: id, price: q.price }] : [])[0];
   });
+  // Schon auf dem Server, nur die Antwort fehlte: offene Seiten zeigen gleich die echte Fahrt
+  for (const q of pending()) if (have.has(q.row?.client_id) && !jget(ALIAS, {})[tmpId(q)]) alias(tmpId(q), have.get(q.row.client_id));
   return byTime([...P, ...trips]);
 }
-/** Wartenden Check-in ändern. f(row) → geänderte Angaben. false: wartet nicht mehr */
-export function patchPending(id, f) {
+const alias = (old, id) => jset(ALIAS, Object.fromEntries([...Object.entries(jget(ALIAS, {})), [old, id]].slice(-50)));
+/** Wartenden Check-in ändern. f(row) → geänderte Angaben, price: neuer Preis ("" = keiner). false: wartet nicht mehr */
+export function patchPending(id, f, price) {
+  if (realId(id) !== id) return false; // eben gesendet
   const Q = jget(QUEUE, []), q = Q.find((x) => x.row && x.uid === S.me?.id && tmpId(x) === id), t = S.trips.find((x) => x.id === id); if (!q) return false;
-  const upd = f(q.row); Object.assign(q.row, upd); if (!jset(QUEUE, Q)) return false;
-  if (t) Object.assign(t, structuredClone(upd)); return true;
+  const upd = f(q.row); Object.assign(q.row, upd); q.v = (q.v || 0) + 1; if (price !== undefined) q.price = price; // v: geändert, seit der Check-in vorgemerkt wurde
+  if (!jset(QUEUE, Q)) return false;
+  if (t) { Object.assign(t, structuredClone(upd)); if (price !== undefined) t.price = price === "" || price == null ? null : +price; } return true;
 }
 /** Wartenden Check-in verwerfen. Läuft das Senden gerade, zuerst das abwarten: → Nummer der inzwischen gespeicherten Fahrt oder 0 */
 export async function dropPending(id) {
   if (flushing) await flushing.catch(() => {});
-  if (realId(id) !== id) return realId(id);
   const q = pending().find((x) => x.row && tmpId(x) === id);
-  jset(QUEUE, jget(QUEUE, []).filter((x) => !x.row || tmpId(x) !== id)); if (q) planLeg(q, 0);
+  jset(QUEUE, jget(QUEUE, []).filter((x) => !x.row || tmpId(x) !== id));
+  if (realId(id) !== id) return realId(id);
+  if (q) planLeg(q, 0);
   S.trips = withPending(saved()); emit(); return 0;
 }
 // Gesendet: vorläufige Nummer durch die echte ersetzen, auch als Anschluss in anderen wartenden Fahrten
 function settle(q, id, points) {
-  const old = tmpId(q); jset(ALIAS, Object.fromEntries([...Object.entries(jget(ALIAS, {})), [old, id]].slice(-50)));
+  const old = tmpId(q); alias(old, id);
   S.trips = S.trips.filter((t) => t.id !== old); for (const t of S.trips) if (t.previous_id === old) t.previous_id = id;
   addLocal(q.row, id, points || 0, q.price);
 }
@@ -161,7 +167,13 @@ const isNetErr = (e) => !navigator.onLine || /failed to fetch|network|load faile
 async function saveRow(row, ms) {
   const r = await sb.from("trips").insert(row).select("id,points").abortSignal(AbortSignal.timeout(ms));
   if (r.error?.code !== "23505" || !row.client_id) return r;
-  return sb.from("trips").select("id,points").eq("user_id", S.me.id).eq("client_id", row.client_id).abortSignal(AbortSignal.timeout(ms));
+  return { ...(await sb.from("trips").select("id,points").eq("user_id", S.me.id).eq("client_id", row.client_id).abortSignal(AbortSignal.timeout(ms))), old: true };
+}
+// Der wartende Check-in wurde bearbeitet, die Fahrt steht aber schon mit dem alten Stand auf dem Server (früherer Versuch kam an, oder während des Sendens geändert): dort nachtragen.
+const EDITED = ["traveled_on", "from_station", "to_station", "stops", "km", "dep", "arr", "route", "category", "train", "vehicle_numbers", "vehicle_type", "operator", "delay_min", "note", "is_private", "details"];
+async function sendEdit(q, id) {
+  const { error } = await sb.from("trips").update(Object.fromEntries(EDITED.filter((k) => k in q.row).map((k) => [k, q.row[k]]))).eq("id", id); if (error) throw error;
+  const P = sb.from("trip_prices"), r = q.price !== "" && q.price != null ? await P.upsert({ trip_id: id, price: +q.price }) : await P.delete().eq("trip_id", id); if (r.error) throw r.error;
 }
 // Neue Fahrt sofort anzeigen, auch wenn das Neuladen danach nicht klappt
 function addLocal(row, id, points, price) {
@@ -249,8 +261,11 @@ async function doFlush() {
   const done = new Set(), failed = [], retryPrice = [];
   let n = 0, there = 0;
   try {
-    for (const q of jget(QUEUE, [])) {
-      if (q.uid !== S.me.id) continue;
+    for (const q0 of jget(QUEUE, [])) {
+      if (q0.uid !== S.me.id) continue;
+      const read = () => jget(QUEUE, []).find((x) => qkey(x) === qkey(q0)); let q = read(); if (!q) continue; // neu lesen: vielleicht eben bearbeitet
+      // Ab hier steht die Fahrt auf dem Server: Änderungen nachtragen, auch solche, die während des Sendens kamen
+      const catchUp = async (id, sent) => { for (let x = read(); x && (x.v || 0) !== sent; x = read()) { await sendEdit(x, id); q = x; sent = x.v || 0; } };
       try {
         if (q.priceFor) { // nur noch der Preis einer schon gespeicherten Fahrt
           const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
@@ -258,12 +273,13 @@ async function doFlush() {
         } else {
           if (isTmp(realId(q.row.previous_id)) && jget(QUEUE, []).some((x) => x.row && !done.has(qkey(x)) && tmpId(x) === q.row.previous_id)) continue; // die Fahrt davor wartet noch
           const was = await alreadySaved(q); // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
-          if (was) { there++; settle(q, was); trwlLater(q, was); planLeg(q, was); done.add(qkey(q)); continue; }
-          const { data, error } = await saveRow(linked(q.row), 2e4);
-          if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
+          if (was) { await catchUp(was, 0); there++; settle(q, was); trwlLater(q, was); planLeg(q, was); done.add(qkey(q)); continue; }
+          const { data, error, old } = await saveRow(linked(q.row), 2e4), v = q.v || 0;
           if (error) throw error;
+          if (data?.[0]) await catchUp(data[0].id, old ? 0 : v);
+          if (data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           n++; if (data?.[0]) settle({ ...q, row: linked(q.row) }, data[0].id, data[0].points); trwlLater(q, data?.[0]?.id); planLeg(q, data?.[0]?.id);
-          if (q.price !== "" && q.price != null && data?.[0]) {
+          if (q.price !== "" && q.price != null && data?.[0] && (q.v || 0) === (old ? 0 : v)) { // sonst schon nachgetragen
             // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
             const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
             if (r.error) retryPrice.push({ id: newId(), uid: q.uid, priceFor: data[0].id, price: q.price, at: Date.now() });

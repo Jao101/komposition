@@ -46,7 +46,7 @@ export function sync() {
   const t = shareOn() && !document.hidden && navigator.geolocation ? shareTrip() : null;
   if (t && !watch) {
     trip = t;
-    watch = navigator.geolocation.watchPosition(fix, () => {}, { enableHighAccuracy: true, maximumAge: 2e3, timeout: 30e3 });
+    watch = navigator.geolocation.watchPosition(fix, () => {}, { enableHighAccuracy: true, maximumAge: 1e3, timeout: 30e3 });
   } else if (t && watch) {
     trip = t;
     if (lastPos && Date.now() - lastSent >= EVERY) send(lastPos);
@@ -86,15 +86,18 @@ export function startLocShare() {
 /**
  * Standorte in Echtzeit (Supabase Realtime). onRow(row) bei neuem/geändertem Standort, onGone(user_id) beim Löschen.
  * Realtime prüft die Policies; ohne Freigabe der Tabelle kommt einfach nichts (die Karte holt dann alle 15 s ab).
+ * Nur solange die App sichtbar ist: Die offene Verbindung hielte sonst auch bei gesperrtem Handy das Netz wach.
  * Gibt eine Abmelde-Funktion zurück.
  */
 export function subscribeLive(onRow, onGone) {
   if (missing || !sb.channel) return () => {};
-  const ch = sb.channel("live-positions")
+  let ch = null; const see = () => { if (document.hidden) { if (ch) sb.removeChannel(ch); ch = null; } else ch ||= join(onRow, onGone); };
+  see(); document.addEventListener("visibilitychange", see);
+  return () => { document.removeEventListener("visibilitychange", see); if (ch) sb.removeChannel(ch); ch = null; };
+}
+const join = (onRow, onGone) => sb.channel("live-positions")
     .on("postgres_changes", { event: "*", schema: "public", table: "live_positions" }, (m) => {
       if (m.eventType === "DELETE") onGone?.(m.old?.user_id);
       else if (m.new?.user_id) onRow(m.new);
     })
     .subscribe();
-  return () => { sb.removeChannel(ch); };
-}

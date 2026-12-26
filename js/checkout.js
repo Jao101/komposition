@@ -17,7 +17,7 @@ export const watchTrip = (now = Date.now()) => mine().filter((t) => t.dep && t.a
   .sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep))[0] || null;
 
 /** Vorschlag für eine Fahrt: { kind: "early", i, n } | { kind: "later" } | null */
-export const exitHint = (t) => (hint && t && hint.id === t.id && !nope().includes(t.id) && !(t.wait && hint.kind === "later") ? hint : null);
+export const exitHint = (t) => (hint && t && hint.id === t.id && !nope().includes(t.id) ? hint : null);
 /** Meldet neue Vorschläge (für Feed und Live-Seite). Gibt eine Abmelde-Funktion zurück. */
 export const onExitHint = (f) => (listeners.add(f), () => listeners.delete(f));
 const emit = () => listeners.forEach((f) => f());

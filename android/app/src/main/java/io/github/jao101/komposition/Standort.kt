@@ -46,7 +46,8 @@ class Standort(private val ctx: Context) : Ort {
     }
     on[id] = { m.removeUpdates(hear); h.removeCallbacks(late) }
     // laufend: nur eine Quelle, sonst springt die Position; einmal: was zuerst kommt
-    var n = 0; for (p in all) { try { m.requestLocationUpdates(p, 1000L, 0f, hear, Looper.getMainLooper()); n++; if (watch) break } catch (e: SecurityException) { /* nur ungefährer Standort erlaubt */ } }
+    val takt = if (watch) maxOf(1000L, maxAge) else 1000L // laufend nur so oft, wie es gebraucht wird
+    var n = 0; for (p in all) { try { m.requestLocationUpdates(p, takt, 0f, hear, Looper.getMainLooper()); n++; if (watch) break } catch (e: SecurityException) { /* nur ungefährer Standort erlaubt */ } }
     if (n == 0) { on.remove(id)?.invoke(); return answer(code(2)) }
     if (!watch && timeout > 0) h.postDelayed(late, timeout)
   }

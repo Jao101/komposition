@@ -33,6 +33,12 @@ public class RideTest {
     r.cancelled = true; assertEquals("Bus 591 fällt aus", r.look(m(10)).title);
   }
 
+  /** Akku: bei dunklem Bildschirm seltener, ausser Abfahrt oder Ankunft sind nah */
+  @Test public void takt() {
+    Ride r = Ride.list("[" + trip(1, 0, 60) + "]").get(0);
+    assertEquals(55_000, r.ask(m(30), true)); assertEquals(115_000, r.ask(m(30), false)); assertEquals(55_000, r.ask(m(-5), false)); assertEquals(55_000, r.ask(m(55), false)); assertEquals(115_000, r.ask(m(-25), false));
+  }
+
   @Test public void reihenfolge() {
     List<Ride> l = Ride.list("[" + trip(1, 0, 20) + "," + trip(2, 18, 40) + "]");
     assertEquals(1, Ride.current(l, m(19)).id); assertEquals(1, Ride.current(l, m(21)).id); assertEquals(2, Ride.current(l, m(22.5)).id); assertNull(Ride.current(l, m(43)));

@@ -36,6 +36,16 @@ class KernTest {
     } finally { k.close() }
   }
 
+  /** Akku: Ist die App weg, ruht der Kern, danach geht es weiter */
+  @Test fun ruhtImHintergrund() = runBlocking {
+    val s = Server().live(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val k = Kern(ctx, s.client())
+    try {
+      k.until("feed") { it.getBoolean("loaded") }; k.call("lvOpen", JSONObject().put("id", 9)); delay(1500); assertTrue("Live-Seite rechnet nicht", k.takte() > 0)
+      k.hidden(true); delay(1500); val n = k.takte(); delay(3000); assertEquals("im Hintergrund weitergerechnet", n, k.takte())
+      k.hidden(false); delay(2500); assertTrue("läuft danach nicht weiter", k.takte() > n)
+    } finally { k.close() }
+  }
+
   /** Start mit und ohne gemerkten Kern: gleiche Daten, schneller */
   @Test fun startMerken() = runBlocking {
     val s = Server().fill(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val f = java.io.File(ctx.codeCacheDir, "kern.bin"); f.delete(); val zeit = ArrayList<Long>()

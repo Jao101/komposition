@@ -1,7 +1,7 @@
 // Fahrt ändern: Regeln und Speichern ohne Oberfläche. Die Website (views/trip.js) und die native App (android/app) nutzen beide diese Datei.
 import { sb, searchStations } from "./api.js";
 import { rideOn } from "./weiter.js";
-import { S, mine, load, dropPending, tripById } from "./store.js";
+import { S, mine, load, dropPending, patchPending, realId, emit, tripById } from "./store.js";
 import { toast } from "./ui.js";
 import { retryRoute } from "./maps.js";
 import { notify } from "./push.js";
@@ -132,8 +132,13 @@ export async function saveTrip(t, f, ask) {
   // Nur nachfragen, was gerade geändert wurde
   const q = doubt({ ...t, ...upd, category: v("cat"), operator: v("op"), vehicle_numbers: nrs, delay_min: parseInt(v("delay")) || 0 }, mine(), { times: "dep" in upd || "arr" in upd, nrs: nrs.join() !== nrs0.join() });
   if (q && !(await ask(q))) return {};
-  const { error } = await sb.from("trips").update({ ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"),
-    vehicle_numbers: nrs, vehicle_type: v("typ") || typeFor(nrs, v("op")), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.priv, details: det }).eq("id", t.id);
+  const all = { ...upd, ...(newRoute ? { route: null } : {}), category: v("cat"), train: v("train"),
+    vehicle_numbers: nrs, vehicle_type: v("typ") || typeFor(nrs, v("op")), operator: v("op"), delay_min: Math.max(0, parseInt(v("delay")) || 0), note: v("note"), is_private: !!f.priv, details: det };
+  if (t.wait) { // noch nicht gesendet: im vorgemerkten Check-in ändern, er geht später als Ganzes weg
+    if (patchPending(t.id, () => all, v("price"))) return { done: async () => emit() };
+    const id = realId(t.id); if (id === t.id) return no("Nicht gespeichert: Dieser Check-in wartet nicht mehr."); t = tripById(id) || { ...t, id };
+  }
+  const { error } = await sb.from("trips").update(all).eq("id", t.id);
   if (error) return no(error.message);
   const r = await savePrice(t, v("price"));
   if (r.error) return no(r.error.message);
