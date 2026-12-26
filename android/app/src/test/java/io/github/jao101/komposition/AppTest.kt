@@ -30,7 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi", application = Application::class)
 class AppTest {
-  @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
+  // StandardTestDispatcher: Rückmeldungen vom Thread des Kerns warten auf den Haupt-Thread. Die Vorgabe (Unconfined) zeichnete manchmal gleich auf dem Kern-Thread weiter und stürzte ab.
+  @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) @get:Rule val c = createAndroidComposeRule<ComponentActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
   private val ctx = ApplicationProvider.getApplicationContext<Context>()
   private val s = Server(); private lateinit var kern: Kern; private var k: Kern? = null
   private val bilder = System.getProperty("bilder").orEmpty()
@@ -44,6 +45,13 @@ class AppTest {
     if (login) ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit()
     kern = Kern(ctx, s.client(), ort); k = kern; c.setContent { Rahmen(dark) { App(kern, null, Kacheln(s.client()), at) } }
   }
+  /** Wie die Funktion von Compose, stellt aber nach jedem Schritt die Uhr weiter: Die eingebaute fragt mit StandardTestDispatcher endlos nach, ohne dass die Animation läuft. Unten bleibt Platz für die Leiste. */
+  private fun androidx.compose.ui.test.SemanticsNodeInteraction.performScrollTo(): androidx.compose.ui.test.SemanticsNodeInteraction { val roll = androidx.compose.ui.semantics.SemanticsActions.ScrollBy; var vor: Any? = null
+    repeat(40) { c.waitForIdle(); val n = fetchSemanticsNode(); val a = n.positionInRoot; val e = Offset(a.x + n.size.width, a.y + n.size.height); if (a == vor) return this; vor = a
+      fun weg(von: Float, bis: Float, min: Float, max: Float) = if (von < min) von - min else if (bis > max) minOf(bis - max, von - min) else 0f
+      var p = n.parent; var dran = false; while (p != null && !dran) { if (roll in p.config) { val b = p.boundsInRoot; val x = weg(a.x, e.x, b.left, b.right); val y = weg(a.y, e.y, b.top, if (b.height > 700) b.bottom - 240 else b.bottom); if (x != 0f || y != 0f) { val f = p.config[roll].action!!; c.runOnUiThread { f(x, y) }; c.mainClock.advanceTimeBy(700); dran = true } }; p = p.parent }
+      if (!dran) return this }
+    return this }
   private fun see(t: String, sub: Boolean = true) = c.waitUntilAtLeastOneExists(hasText(t, substring = sub), 8_000)
   private fun tap(t: String) { c.onAllNodes(hasText(t) and hasClickAction() or (hasClickAction() and hasAnyDescendant(hasText(t)))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
   private fun shot(name: String) { if (bilder.isEmpty()) return; c.waitForIdle(); File(bilder).mkdirs(); File(bilder, "$name.png").outputStream().use { val v = c.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); c.runOnUiThread { v.draw(android.graphics.Canvas(b)) }; b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
@@ -171,7 +179,7 @@ class AppTest {
   private fun ich(at: String, dark: Boolean = false) { s.ich(); daten("daten-ich"); start(at = at, dark = dark) }
   private fun rolle(t: String) { see(t); c.onAllNodesWithText(t, substring = true).onFirst().performScrollTo() }
   @Test fun ichUebersicht() { ich("#/ich"); see("Fährt gerne S7"); see("Das bist du"); see("Abos und Kosten"); see("Längste Fahrt"); see("+70'"); Thread.sleep(400); shot("ich-oben"); rolle("Abzeichen ·"); shot("ich-abzeichen"); tap("Alle Abzeichen"); rolle("Letzte Fahrten"); shot("ich-unten")
-    c.onNode(hasText("Alle 1", substring = true) and hasText("→", substring = true)).performClick(); gone("Letzte Fahrten") }
+    c.onNode(hasText("Alle 1", substring = true) and hasText("→", substring = true)).performScrollTo().performClick(); gone("Letzte Fahrten") }
   @Test fun ichDunkel() { ich("#/ich", true); see("Fährt gerne S7"); see("Längste Fahrt"); Thread.sleep(400); shot("ich-oben-dunkel") }
   @Test fun ichStatistik() { ich("#/ich"); see("Fährt gerne S7"); tap("Statistik"); see("Unterwegs"); see("Pünktlichkeit"); shot("st-oben"); rolle("aktive Tage"); shot("st-kalender"); wahl("Anzeige", "Kilometer"); see(" km"); tap("Ranglisten"); see("Rapperswil → Zürich HB"); rolle("Bahnhöfe"); shot("st-rang") }
   @Test fun ichStatistikDunkel() { ich("#/ich", true); see("Fährt gerne S7"); tap("Statistik"); see("Pünktlichkeit"); shot("st-oben-dunkel"); rolle("aktive Tage"); shot("st-kalender-dunkel") }
@@ -222,7 +230,7 @@ class AppTest {
   @Test fun umzugCsv() { ich("#/umzug"); see("Deine Fahrten mitnehmen"); tap("CSV-Datei"); see("Eigene Liste mitnehmen"); ruf("csvFile", JSONObject().put("name", "liste.csv").put("text", "Datum;Von;Nach;Zug\n01.02.2026;Rapperswil SG;Zürich HB;S 7\nkaputt;A;B;C\n02.02.2026;Zürich HB;Rapperswil SG;S 7")); see("3 Zeilen gefunden"); see("liste.csv"); shot("mv-csv"); wahl("Notiz", "– nicht importieren –"); c.onNodeWithText("Importieren").performScrollTo(); tap("Importieren"); see("2 Fahrten importiert, 1 Zeilen übersprungen"); logged("POST /rest/v1/trips", "\"is_private\":true", "2026-02-01") }
   @Test fun dateiLesen() { val f = File(ctx.cacheDir, "x.csv").apply { writeText("Datum;Von\nZürich;1") }; assertEquals("Datum;Von\nZürich;1", lesen(ctx, android.net.Uri.fromFile(f))!!.second); assertNull(lesen(ctx, android.net.Uri.fromFile(File(ctx.cacheDir, "fehlt.csv")))) }
   @Test fun reise() { ich("#/reise"); see("Meine Abos"); shot("re-leer"); tap("Verbindungen suchen"); see("Von und Nach ausfüllen."); type("Von", "Rapperswil"); type("Nach", "Zürich HB"); c.onNodeWithText("An").performClick(); c.onNodeWithText("Ab").performClick(); c.onNodeWithText("Verbindungen suchen").performScrollTo(); tap("Verbindungen suchen"); see("1 Umstieg"); see("CHF"); rolle("Preise für eine"); shot("re-treffer")
-    c.onAllNodesWithText("1 Umstieg", substring = true).onFirst().performClick(); see("Richtung Genève-Aéroport"); c.onAllNodesWithText("Reise speichern").onFirst().performScrollTo(); shot("re-offen"); tap("Reise speichern"); logged("POST /rest/v1/plans", "\"to_station\":\"Bern\""); see("Gespeicherte Reisen"); see("0/2 eingecheckt"); see("Deine Reise nach"); rolle("Gespeicherte Reisen"); shot("re-gespeichert"); tap("Züge"); see("Richtung")
+    c.onAllNodesWithText("1 Umstieg", substring = true).onFirst().performScrollTo().performClick(); see("Richtung Genève-Aéroport"); c.onAllNodesWithText("Reise speichern").onFirst().performScrollTo(); shot("re-offen"); tap("Reise speichern"); logged("POST /rest/v1/plans", "\"to_station\":\"Bern\""); see("Gespeicherte Reisen"); see("0/2 eingecheckt"); see("Deine Reise nach"); rolle("Gespeicherte Reisen"); shot("re-gespeichert"); tap("Züge"); see("Richtung")
     tap("Löschen"); see("Deine Fahrten bleiben."); tap("Löschen"); logged("DELETE /rest/v1/plans"); gone("Gespeicherte Reisen") }
   @Test fun reiseNaeheUndFrueher() { code = 1; ich("#/reise"); see("Start in der Nähe"); shot("re-start"); code = 0; tap("Start in der Nähe"); gone("Start in der Nähe"); see("Rapperswil"); type("Nach", "Zürich HB"); c.onNodeWithText("Verbindungen suchen").performScrollTo(); tap("Verbindungen suchen"); see("1 Umstieg"); rolle("Frühere"); tap("Frühere"); see("Anschluss in Zürich HB klappt wohl nicht"); see("+4"); rolle("Anschluss in Zürich HB"); shot("re-verspaetung") }
   @Test fun reiseMitteilungEinchecken() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("In welchem Wagen sitzt du?"); see("Nur für mich sichtbar"); see("Winterthur") }
