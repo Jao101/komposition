@@ -21,7 +21,8 @@ import org.robolectric.annotation.Config;
 
 /** Der Dienst auf alten und neuen Android-Versionen: Mitteilung da, richtig gefüllt, wegwischbar, endet von selbst. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {28, 34, 36})
+// Ohne die eigene Application: Die räumt beim Start im Hintergrund alte Update-Dateien weg und löschte manchmal die Attrappe der Tests.
+@Config(sdk = {28, 34, 36}, application = android.app.Application.class)
 public class LiveServiceTest {
   private final Application app = RuntimeEnvironment.getApplication();
   private final NotificationManager nm = app.getSystemService(NotificationManager.class);
@@ -74,7 +75,7 @@ public class LiveServiceTest {
     java.io.File f = new java.io.File(app.getCacheDir(), "neu.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(1); }
     android.content.pm.PackageInstaller pi = app.getPackageManager().getPackageInstaller(); Updater.reset(); Updater.resume(Robolectric.buildActivity(android.app.Activity.class).get()); int n = pi.getMySessions().size();
     new Updater.Result().onReceive(app, new Intent().putExtra("android.content.pm.extra.STATUS", 3).putExtra("android.content.pm.extra.STATUS_MESSAGE", "INSTALL_FAILED_ABORTED: User rejected permissions"));
-    for (int i = 0; i < 300 && !Updater.log(app).contains("Rückfrage"); i++) Thread.sleep(50); assertEquals(n + 1, pi.getMySessions().size());
+    for (int i = 0; i < 300 && !Updater.log(app).contains("Rückfrage"); i++) Thread.sleep(50); assertEquals(Updater.log(app), n + 1, pi.getMySessions().size());
     String l = Updater.log(app); assertTrue(l, l.contains("Antwort 3 INSTALL_FAILED_ABORTED: User rejected permissions") && l.contains("Zweiter Versuch"));
   }
   /** Selbst abgelehnt: nicht nochmals fragen */
