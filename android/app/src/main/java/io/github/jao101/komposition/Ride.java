@@ -104,11 +104,6 @@ final class Ride {
   /** Kurz vor der Ankunft einmal melden (auch ohne Netz, z. B. im Tunnel). */
   boolean nearEnd(long now) { return !cancelled && now >= departure() && arrival() > now && arrival() - now <= 3 * MIN; }
 
-  /** So oft neu rechnen: bei dunklem Bildschirm sieht es niemand */
-  static long tick(boolean screen) { return screen ? 10_000 : 30_000; }
-  /** So oft den Server fragen: jede Minute. Bei dunklem Bildschirm alle 2 Min., ausser Abfahrt oder Ankunft sind nah (Gleis, Anschluss). */
-  long ask(long now, boolean screen) { return screen || Math.abs(departure() - now) <= 10 * MIN || Math.abs(arrival() - now) <= 10 * MIN ? 55_000 : 115_000; }
-
   static List<Ride> list(String json) {
     List<Ride> l = new ArrayList<>();
     try { JSONArray a = new JSONArray(json); for (int i = 0; i < a.length(); i++) { Ride r = fromPage(a.getJSONObject(i)); if (r.id > 0 && r.arrival() > r.departure()) l.add(r); } } catch (org.json.JSONException e) { /* leer */ }

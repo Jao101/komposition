@@ -46,7 +46,7 @@ export function sync() {
   const t = shareOn() && !document.hidden && navigator.geolocation ? shareTrip() : null;
   if (t && !watch) {
     trip = t;
-    watch = navigator.geolocation.watchPosition(fix, () => {}, { enableHighAccuracy: true, maximumAge: 1e3, timeout: 30e3 });
+    watch = navigator.geolocation.watchPosition(fix, () => {}, { enableHighAccuracy: true, maximumAge: 2e3, timeout: 30e3 });
   } else if (t && watch) {
     trip = t;
     if (lastPos && Date.now() - lastSent >= EVERY) send(lastPos);
