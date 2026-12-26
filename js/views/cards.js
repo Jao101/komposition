@@ -1,5 +1,5 @@
 import { sb } from "../api.js";
-import { S, emit, load } from "../store.js";
+import { S, emit, load, tripById } from "../store.js";
 import { html } from "../lib/util.js";
 import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num, depTz, arrTz, earlyOf } from "../lib/format.js";
@@ -33,12 +33,13 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}
     ${mates.length ? html`<div class="mu together">mit ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}
     ${others.length ? html`<div class="mu together">mit ${others.map((o, i) => html`${i ? ", " : ""}<a href="#/fahrt/${o.id}" class="u">${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${late0(o)}</a>`)} im selben ${vehicleWord(t)}</div>` : ""}
-    <div class="t-foot"><div class="tags">${tags}</div><div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button>
-      <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</a></div></div>
+    <div class="t-foot"><div class="tags">${tags}</div>${t.wait ? html`<span class="mu">wird noch gesendet</span>` : html`<div class="acts"><button data-like="${t.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button>
+      <a href="#/fahrt/${t.id}" aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</a></div>`}</div>
   </article>`;
 }
 
 export async function toggleLike(id) {
+  if (tripById(id)?.wait) return toast("Das geht, sobald die Fahrt gesendet ist.");
   const had = S.likes.some((l) => l.trip_id === id && l.user_id === S.me.id);
   S.likes = had ? S.likes.filter((l) => !(l.trip_id === id && l.user_id === S.me.id)) : [...S.likes, { trip_id: id, user_id: S.me.id }];
   emit();

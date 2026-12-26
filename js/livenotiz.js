@@ -36,6 +36,6 @@ export const tripSync = (post) => async function sync() {
     if (s !== last) { last = s; post(list); }
     return list;
   };
-  const miss = send().filter((t) => !t.k && /^\d+$/.test(t.id)).map((t) => t.id);
+  const miss = send().filter((t) => !t.k && t.id < 2e9 && /^\d+$/.test(t.id)).map((t) => t.id);
   if (miss.length && navigator.onLine) { await fetchKeys(miss); if (S.me) send(); }
 };

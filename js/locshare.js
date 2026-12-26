@@ -28,7 +28,7 @@ function fix(p) {
 }
 
 /** Laufende eigene Fahrt, die geteilt werden darf. */
-export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private && isActive(t, now)) || null;
+export const shareTrip = (now = Date.now()) => mine().find((t) => !t.is_private && !t.wait && isActive(t, now)) || null;
 
 async function send(p) {
   if (missing || !trip || !S.me) return;

@@ -177,7 +177,7 @@ export async function checkPush() {
   setPs({ phase: "check", n: 0 });
   try {
     await allTrips();
-    const L = await ownStatuses((n) => { ps.n = n; tellPush(true); }), plan = planPush(mine(), L.map(([s]) => s));
+    const L = await ownStatuses((n) => { ps.n = n; tellPush(true); }), plan = planPush(mine().filter((t) => !t.wait), L.map(([s]) => s));
     // direkt bei Träwelling eingecheckt (Zeit etwas anders): verknüpfen, damit sie nicht jedes Mal wieder auftauchen
     await saveLinks(plan.links);
     setPs({ phase: "preview", plan });

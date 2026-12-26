@@ -18,7 +18,7 @@ const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* voll */ } };
 
 export const mine = () => S.trips.filter((t) => t.user_id === S.me?.id);
-export const tripById = (id) => S.trips.find((t) => t.id == id);
+export const tripById = (id) => { const n = realId(id); return S.trips.find((t) => t.id == n); };
 export const visibleTo = (uid) => S.trips.filter((t) => t.user_id === uid && (uid === S.me?.id || !t.is_private));
 
 function prepare(rows, prices) {
@@ -71,20 +71,20 @@ async function doLoad() {
     ]);
     side.catch(() => {}); // wird unten abgewartet
     // Schon geladen (oder aus dem Offline-Speicher): nur Fahrten, die seit dem letzten Mal geändert wurden, und die Liste der IDs
-    const inc = S.syncAt && S.trips.length;
+    const base = saved(), inc = S.syncAt && base.length;
     let trips, fresh = true;
     if (inc) {
       const [ch, ids] = await Promise.all([fetchAllTrips("*", (q) => q.gt("updated_at", since(S.syncAt))), fetchAllTrips("id")]);
-      const was = new Map(S.trips.map((t) => [t.id, t.updated_at]));
-      fresh = ids.length !== S.trips.length || ids.some((r) => !was.has(r.id)) || ch.some((t) => was.get(t.id) !== t.updated_at);
-      trips = mergeTrips(S.trips, ch, ids.map((r) => r.id));
-    } else if (!S.trips.length) { // allererster Start: neuste Fahrten sofort zeigen, dann alles holen
+      const was = new Map(base.map((t) => [t.id, t.updated_at]));
+      fresh = ids.length !== base.length || ids.some((r) => !was.has(r.id)) || ch.some((t) => was.get(t.id) !== t.updated_at);
+      trips = mergeTrips(saved(), ch, ids.map((r) => r.id));
+    } else if (!base.length) { // allererster Start: neuste Fahrten sofort zeigen, dann alles holen
       const r = await sb.from("trips").select("*").order("traveled_on", { ascending: false }).order("id", { ascending: false }).limit(FIRST);
       if (r.error) throw r.error;
       if (r.data.length < FIRST) trips = r.data;
       else {
         if (gone()) return;
-        S.trips = byTime(prepare(r.data, [])); S.loaded = S.partial = true; S.offline = false; emit();
+        S.trips = withPending(prepare(r.data, [])); S.loaded = S.partial = true; S.offline = false; emit();
         trips = await fetchAllTrips();
       }
     } else trips = await fetchAllTrips();
@@ -95,10 +95,10 @@ async function doLoad() {
     if (!fresh && now === sig && S.loaded && !S.offline) return;
     sig = now;
     S.syncAt = lastStamp(trips);
-    S.trips = byTime(prepare(trips, prices)); Object.assign(S, { likes, comments });
+    S.trips = withPending(prepare(trips, prices)); Object.assign(S, { likes, comments });
     S.loaded = true; S.partial = false; S.offline = false;
     // Offline-Speicher (Linien kompakt); erst danach den alten Platz in localStorage räumen
-    kvSet(CACHE, { uid: me, likes, comments, trips: packTrips(S.trips), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
+    kvSet(CACHE, { uid: me, likes, comments, trips: packTrips(saved()), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
   } catch (err) {
     if (gone()) return;
     S.offline = isNetErr(err); // auch wenn das Netz da ist, aber nichts durchkommt
@@ -111,7 +111,7 @@ async function doLoad() {
 export async function cached() {
   const me = S.me?.id, c = (await kvGet(CACHE)) || jget(CACHE, null);
   if (!c || c.uid !== me || S.me?.id !== me || S.loaded) return;
-  Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
+  Object.assign(S, { trips: withPending(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
   await Promise.all([import("./profiles.js"), import("./follows.js")].map((p) => p.then((m) => m.restore()).catch(() => {})));
 }
 /** Beim allerersten Start fehlen kurz die älteren Fahrten: warten, bis alle da sind (für Export, Import und Abgleich). */
@@ -119,6 +119,42 @@ export const allTrips = async () => { while (S.partial && navigator.onLine) awai
 
 // ---- Check-ins ohne Netz werden vorgemerkt ----
 export const pending = () => jget(QUEUE, []).filter((q) => q.uid === S.me?.id);
+// Sie erscheinen sofort wie normale Fahrten (wait: true), mit einer vorläufigen Nummer ab 2 Milliarden. Nach dem Senden zeigt diese Nummer auf die echte Fahrt (ALIAS), offene Seiten laufen so weiter.
+const TMP = 2e9, ALIAS = "komp-alias";
+const isTmp = (id) => +id >= TMP;
+const tmpId = (q) => { let h = 7; for (const c of String(q.row?.client_id || qkey(q))) h = (h * 31 + c.charCodeAt(0)) % 147e6; return TMP + h; };
+/** Echte Nummer zu einer vorläufigen (solange nicht gesendet: die vorläufige selbst) */
+export const realId = (id) => (isTmp(id) && jget(ALIAS, {})[id]) || id;
+/** Fahrten, die auf dem Server stehen */
+export const saved = () => S.trips.filter((t) => !t.wait);
+function withPending(trips) {
+  const have = new Set(trips.map((t) => t.client_id).filter(Boolean)), now = new Map(S.trips.filter((t) => t.wait).map((t) => [t.id, t]));
+  const P = pending().filter((q) => q.row && !have.has(q.row.client_id)).map((q) => {
+    const id = tmpId(q), at = new Date(q.at || Date.now()).toISOString();
+    return now.get(id) || prepare([{ vehicle_type: "", delay_min: 0, ...structuredClone(q.row), id, points: 0, rider: S.name, user_id: S.me.id, created_at: at, updated_at: at, wait: true }], q.price !== "" && q.price != null ? [{ trip_id: id, price: q.price }] : [])[0];
+  });
+  return byTime([...P, ...trips]);
+}
+/** Wartenden Check-in ändern. f(row) → geänderte Angaben. false: wartet nicht mehr */
+export function patchPending(id, f) {
+  const Q = jget(QUEUE, []), q = Q.find((x) => x.row && x.uid === S.me?.id && tmpId(x) === id), t = S.trips.find((x) => x.id === id); if (!q) return false;
+  const upd = f(q.row); Object.assign(q.row, upd); if (!jset(QUEUE, Q)) return false;
+  if (t) Object.assign(t, structuredClone(upd)); return true;
+}
+/** Wartenden Check-in verwerfen. Läuft das Senden gerade, zuerst das abwarten: → Nummer der inzwischen gespeicherten Fahrt oder 0 */
+export async function dropPending(id) {
+  if (flushing) await flushing.catch(() => {});
+  if (realId(id) !== id) return realId(id);
+  const q = pending().find((x) => x.row && tmpId(x) === id);
+  jset(QUEUE, jget(QUEUE, []).filter((x) => !x.row || tmpId(x) !== id)); if (q) planLeg(q, 0);
+  S.trips = withPending(saved()); emit(); return 0;
+}
+// Gesendet: vorläufige Nummer durch die echte ersetzen, auch als Anschluss in anderen wartenden Fahrten
+function settle(q, id, points) {
+  const old = tmpId(q); jset(ALIAS, Object.fromEntries([...Object.entries(jget(ALIAS, {})), [old, id]].slice(-50)));
+  S.trips = S.trips.filter((t) => t.id !== old); for (const t of S.trips) if (t.previous_id === old) t.previous_id = id;
+  addLocal(q.row, id, points || 0, q.price);
+}
 const isNetErr = (e) => !navigator.onLine || /failed to fetch|network|load failed|abort|time.?out|timed out/i.test(`${e?.name || ""} ${e?.message || e}`);
 
 // Fahrt speichern. client_id macht jeden Check-in eindeutig: Kam ein früherer Versuch schon an, liefert das diese Fahrt statt einer zweiten.
@@ -131,7 +167,7 @@ async function saveRow(row, ms) {
 function addLocal(row, id, points, price) {
   if (tripById(id)) return;
   const now = new Date().toISOString();
-  S.trips = byTime([...prepare([{ vehicle_type: "", delay_min: 0, created_at: now, updated_at: now, ...row, id, points, user_id: S.me.id }], price !== "" && price != null ? [{ trip_id: id, price }] : []), ...S.trips]);
+  S.trips = byTime([...prepare([{ vehicle_type: "", delay_min: 0, created_at: now, updated_at: now, rider: S.name, ...row, id, points, user_id: S.me.id }], price !== "" && price != null ? [{ trip_id: id, price }] : []), ...S.trips]);
 }
 
 /** toTrwl: ohne Netz mit vormerken, damit die Fahrt nach dem Senden auch zu Träwelling geht (trwlsend.js holt sie dort nach). */
@@ -139,7 +175,9 @@ export async function insertTrip(row, price, toTrwl = false) {
   row = { client_id: newId(), ...row };
   try {
     if (!navigator.onLine || !(await hasSession())) throw new Error("network");
-    const { data, error } = await saveRow(row, 1e4);
+    // Anschluss an einen Check-in, der selbst noch wartet: zuerst jenen senden, sonst ohne Verknüpfung
+    if (isTmp(row.previous_id) && realId(row.previous_id) === row.previous_id) await Promise.race([flushQueue().catch(() => {}), new Promise((r) => setTimeout(r, 8e3))]);
+    const { data, error } = await saveRow(linked(row), 1e4);
     if (error) throw error;
     if (!data?.[0]) throw new Error("network: keine Antwort");
     let priceError = null;
@@ -148,17 +186,19 @@ export async function insertTrip(row, price, toTrwl = false) {
       priceError = r.error?.message || null;
     }
     if (!row.is_private) notify("checkin", data[0].id); // Mitteilung an Follower (die Edge-Funktion prüft alles)
-    addLocal(row, data[0].id, data[0].points, priceError ? "" : price);
+    addLocal(linked(row), data[0].id, data[0].points, priceError ? "" : price);
     return { id: data[0].id, points: data[0].points, priceError };
   } catch (e) {
     if (isFinalErr(e) || e instanceof TypeError && !isNetErr(e)) throw e;
     // Der Insert kann trotz Netzfehler angekommen sein: client_id verhindert dann eine zweite Fahrt.
-    const ok = jset(QUEUE, [...jget(QUEUE, []), { id: newId(), uid: S.me.id, row, price, at: Date.now(), ...(toTrwl ? { trwl: 1 } : {}) }]);
+    const q = { id: newId(), uid: S.me.id, row, price, at: Date.now(), ...(toTrwl ? { trwl: 1 } : {}) }, ok = jset(QUEUE, [...jget(QUEUE, []), q]);
     if (!ok) throw new Error("Speicher voll: Check-in konnte nicht vorgemerkt werden.");
-    return { queued: true };
+    S.trips = withPending(saved());
+    return { queued: true, tmp: tmpId(q) };
   }
 }
 
+const linked = (row) => { const p = realId(row.previous_id); return isTmp(p) ? { ...row, previous_id: null } : p !== row.previous_id ? { ...row, previous_id: p } : row; };
 export const newId = () => crypto.randomUUID();
 const qkey = (q) => q.id || `${q.uid}|${q.at}`;
 // DB-Fehler mit SQL-Code (RLS, Check-Constraint …) sind endgültig. Später nochmals versucht wird bei allem, was vorübergeht:
@@ -207,7 +247,7 @@ async function doFlush() {
   if (!(await hasSession()) || !S.me) return 0; // Anmeldung noch nicht erneuert: später
   if (!takeLock()) return 0;
   const done = new Set(), failed = [], retryPrice = [];
-  let n = 0;
+  let n = 0, there = 0;
   try {
     for (const q of jget(QUEUE, [])) {
       if (q.uid !== S.me.id) continue;
@@ -216,12 +256,13 @@ async function doFlush() {
           const { error } = await sb.from("trip_prices").insert({ trip_id: q.priceFor, price: +q.price });
           if (error) throw error;
         } else {
+          if (isTmp(realId(q.row.previous_id)) && jget(QUEUE, []).some((x) => x.row && !done.has(qkey(x)) && tmpId(x) === q.row.previous_id)) continue; // die Fahrt davor wartet noch
           const was = await alreadySaved(q); // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
-          if (was) { trwlLater(q, was); planLeg(q, was); done.add(qkey(q)); continue; }
-          const { data, error } = await saveRow(q.row, 2e4);
+          if (was) { there++; settle(q, was); trwlLater(q, was); planLeg(q, was); done.add(qkey(q)); continue; }
+          const { data, error } = await saveRow(linked(q.row), 2e4);
           if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           if (error) throw error;
-          n++; trwlLater(q, data?.[0]?.id); planLeg(q, data?.[0]?.id);
+          n++; if (data?.[0]) settle({ ...q, row: linked(q.row) }, data[0].id, data[0].points); trwlLater(q, data?.[0]?.id); planLeg(q, data?.[0]?.id);
           if (q.price !== "" && q.price != null && data?.[0]) {
             // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
             const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
@@ -238,9 +279,9 @@ async function doFlush() {
     // Neu lesen: Check-ins, die während des Laufs vorgemerkt wurden, dürfen nicht überschrieben werden.
     jset(QUEUE, [...jget(QUEUE, []).filter((q) => !done.has(qkey(q))), ...retryPrice]);
     if (failed.length) jset(FAILED, [...jget(FAILED, []), ...failed]);
-    freeLock();
+    freeLock(); S.trips = withPending(saved());
   }
-  if (n) await load().catch(() => {}); // gesendet ist gesendet, auch wenn das Neuladen scheitert
+  if (n || there) await load().catch(() => {}); // gesendet ist gesendet, auch wenn das Neuladen scheitert
   return n;
 }
 export const failedCheckins = () => jget(FAILED, []).filter((q) => q.uid === S.me?.id);
@@ -248,7 +289,7 @@ export const failedCheckins = () => jget(FAILED, []).filter((q) => q.uid === S.m
 export function retryFailed() {
   const mineF = failedCheckins();
   jset(QUEUE, [...jget(QUEUE, []), ...mineF.map(({ error, ...q }) => q)]);
-  jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit();
+  jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); S.trips = withPending(saved()); emit();
 }
 /** Beim Abmelden: alles Persönliche von diesem Gerät löschen. */
 export function clearDevice() {

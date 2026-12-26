@@ -1839,6 +1839,13 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
+  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await page.locator("[data-del]").scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const b = await page.locator("[data-del]").boundingBox(), emit = () => page.evaluate(async () => { const s = await import(location.origin + "/js/store.js"); s.S.trips.find((t) => t.id === 2).note = "neu gezeichnet"; s.emit(); });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await emit(); await page.mouse.up();
+  await page.waitForSelector(".sheet [data-y]", { timeout: 3000 }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("neu gezeichnet"), null, { timeout: 3000 }); await ctx.close();
+});
+
 await test("Fahrt bearbeiten: Bahnhöfe, Datum, Zeiten, Zugnummer", async () => {
   const { ctx, page, log } = await setup(browser);
   log.trips = log.trips.map((x) => (x.id === 2 ? { ...x, details: { ...x.details, rv: 5, fz: { evu: "SBBP", no: "563", date: "2026-11-30" }, ojp: { j: "j1", d: "2026-11-30" } } } : x));
@@ -3369,6 +3376,28 @@ await test("Funkloch: Reiseabschnitt bleibt eingecheckt, auch wenn Check-in oder
   await S("(s, p) => p.legDone(300, 1, 777)"); await tick(300); await S("(s) => s.load()"); eq(await legs(), [id, 777], "Markierung weg"); eq(log.plans[0].legs[1].trip ?? null, null);
   await page.unroute(/rest\/v1\/plans/, stop); await page.reload(); for (let i = 0; i < 60 && !log.plans[0].legs[1].trip; i++) await tick(100); eq(log.plans[0].legs.map((l) => l.trip), [id, 777], "nicht nachgeholt");
   await tick(200); eq(await page.evaluate(() => localStorage.getItem("komp-plans-legs")), "[]"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Funkloch: Check-in ohne Netz erscheint sofort, Anschluss und offene Seite überleben das Senden", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(); log.trips.length = 0;
+  const S = (f, a) => page.evaluate(`(async (a) => { const s = await import(location.origin + "/js/store.js"), c = await import(location.origin + "/js/passes.js"); return (${f})(s, a, c); })(${JSON.stringify(a ?? null)})`);
+  const row = (n, a, b, x, y, more = {}) => ({ client_id: "aaaaaaaa-0000-4000-8000-00000000000" + n, rider: "Dilan", from_station: a, to_station: b, stops: [st(a, 47.2266, 8.8184, iso(x)), st(b, 47.3779, 8.5403, iso(y))], km: 30, traveled_on: today, dep: iso(x), arr: iso(y), train: "S7", category: "S", vehicle_numbers: [], details: {}, ...more });
+  await page.goto(BASE); await page.waitForSelector("main"); await tick(500); log.failNet = true;
+  const add = (r) => S("async (s, r) => { const x = await s.insertTrip(r); s.emit(); return x.tmp; }", r);
+  const a = await add(row(1, "Rapperswil SG", "Zürich HB", -10, 30)), b = await add(row(2, "Zürich HB", "Bern", 40, 100, { previous_id: a })), c = await add(row(3, "Bern", "Thun", 120, 140));
+  ok(a >= 2e9 && a < 2 ** 31, "vorläufige Nummer " + a); await page.waitForSelector(".card.live"); eq(await page.locator(".trip").count(), 3); ok((await page.innerText(".trip")).includes("wird noch gesendet"), "Hinweis fehlt"); eq(await page.locator(".trip [data-like]").count(), 0); await shot(page, "wartet-feed");
+  // Neustart ohne Netz: noch da
+  await S("(s) => s.load().catch(() => {})"); eq(await page.locator(".trip").count(), 3, "nach dem Abgleich weg");
+  // Billett setzen landet in der Warteliste, verwerfen auch
+  await S("(s, a, c) => c.saveTickets([a], 'GA', '2. Klasse')", a);
+  await page.evaluate((c) => { location.hash = "#/fahrt/" + c; }, c); await page.waitForSelector("[data-del]"); ok((await page.innerText("main")).includes("Wird gesendet, sobald du wieder Netz hast"), "Hinweis auf der Fahrt-Seite"); eq(await page.locator("[data-edit],[data-com],[data-like]").count(), 0); await shot(page, "wartet-fahrt");
+  await page.click("[data-del]"); await page.click(".sheet .btn:has-text('Verwerfen')"); await page.waitForFunction(() => location.hash === "#/"); eq(await S("(s) => s.pending().length"), 2);
+  // Live-Seite offen, dann kommt das Netz zurück
+  await page.evaluate((a) => { location.hash = "#/live/" + a; }, a); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Zürich HB")); await shot(page, "wartet-live");
+  log.failNet = false; eq(await S("(s) => s.flushQueue()"), 2); const T = log.trips, A = T.find((t) => t.to_station === "Zürich HB"), B = T.find((t) => t.to_station === "Bern");
+  eq(T.length, 2); eq(B.previous_id, A.id, "Anschluss"); eq(A.details.ticket, "GA"); ok(!T.some((t) => "wait" in t || t.id >= 2e9), "vorläufige Angaben gesendet");
+  await tick(500); ok((await page.innerText("main")).includes("Zürich HB"), "offene Live-Seite verloren"); eq(await S("(s, a) => [s.tripById(a).id, s.S.trips.length, s.S.trips.some((t) => t.wait)]", a), [A.id, 2, false]);
+  eq(log.errors, []); await ctx.close();
 });
 
 await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft löschen", async () => {

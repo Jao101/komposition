@@ -1,6 +1,6 @@
 // Eigene Billette, Pässe und Tages-Upgrades (Tabelle «passes», nur eigene, supabase/migrations/20261222150000_passes.sql) und ihre Fenster und Karten.
 import { sb } from "./api.js";
-import { S, emit, mine, load } from "./store.js";
+import { S, emit, mine, load, realId, patchPending } from "./store.js";
 import { html } from "./lib/util.js";
 import { sheet, toast, confirmSheet } from "./ui.js";
 import { dateDe, dateShort, hm } from "./lib/format.js";
@@ -40,6 +40,7 @@ export async function setUpgrade(day, price) {
 
 /** Billett (und Klasse, null: unverändert) für eigene Fahrten setzen */
 export async function saveTickets(ids, ticket, cls) {
+  ids = ids.map(realId).filter((id) => !patchPending(id, (r) => ({ details: { ...(r.details || {}), ticket: ticket || undefined, ...(cls === null || cls === undefined ? {} : { class: cls || undefined }) } }))); // wartende Check-ins gleich in der Warteliste
   for (let i = 0; i < ids.length; i += 500) { const { error } = await sb.rpc("set_trip_tickets", { p_ids: ids.slice(i, i + 500), p_ticket: ticket, p_class: cls }); if (error) throw new Error(error.message); }
 }
 

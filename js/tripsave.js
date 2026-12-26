@@ -1,7 +1,7 @@
 // Fahrt ändern: Regeln und Speichern ohne Oberfläche. Die Website (views/trip.js) und die native App (android/app) nutzen beide diese Datei.
 import { sb, searchStations } from "./api.js";
 import { rideOn } from "./weiter.js";
-import { S, mine, load } from "./store.js";
+import { S, mine, load, dropPending, tripById } from "./store.js";
 import { toast } from "./ui.js";
 import { retryRoute } from "./maps.js";
 import { notify } from "./push.js";
@@ -63,6 +63,7 @@ export async function addComment(id, body) {
 export const alsoTrwl = (x) => !!(trwlLinked() && statusUrl(x) && !knownGone(x.details.trwl));
 /** how: "both" (auch bei Träwelling) oder "here" */
 export async function deleteTrip(x, how) {
+  if (x.wait) { const id = await dropPending(x.id); if (!id) { toast("Check-in verworfen"); return true; } x = tripById(id) || { ...x, id }; } // noch nicht gesendet
   const both = alsoTrwl(x);
   // Zuerst bei Träwelling: klappt das nicht, bleibt auch hier alles (sonst wäre die Verknüpfung weg)
   if (how === "both") try { await deleteStatus(x.details.trwl); } catch (er) { toast(er.message === "abgemeldet" ? "Nichts gelöscht: Bitte Träwelling in den Einstellungen neu verbinden." : "Nichts gelöscht: Träwelling antwortet gerade nicht richtig."); return false; }
