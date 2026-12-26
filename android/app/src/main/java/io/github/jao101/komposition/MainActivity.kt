@@ -28,7 +28,7 @@ class KompositionApp : Application() {
   val ort by lazy { Standort(this) }
   /** Eigene Fahrten gehen an die Live-Mitteilung */
   val kern by lazy { Kern(this, http, ort) { Uebernahme.wennNoetig(this) }.also { k -> MainScope().launch { k.fahrten.collect { if (it.isNotEmpty()) { LiveService.save(this@KompositionApp, it); ReiseWidget.kick(this@KompositionApp) } } }; MainScope().launch { k.reisen.collect { if (it.isNotEmpty()) ReiseWidget.save(this@KompositionApp, it) } }; Push.start(this, k, MainScope()) } }
-  override fun onCreate() { super.onCreate(); Absturz.merken(this) }
+  override fun onCreate() { super.onCreate(); Absturz.merken(this); kotlin.concurrent.thread { Updater.clean(this) } }
   val neu by lazy { Neu(this, http) }
   val bilder by lazy { Bilder(http) }
   val kacheln by lazy { Kacheln(http, java.io.File(cacheDir, "karte")) }
@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); oeffnen(intent) }
   override fun onStart() { super.onStart(); app.kern.place(app.ort.allowed); app.kern.hidden(false); LiveService.kick(this) }
   override fun onResume() { super.onResume(); Updater.resume(this) }
+  override fun onPause() { super.onPause(); Updater.pause() }
   override fun onStop() { app.kern.hidden(true); super.onStop() }
   override fun onDestroy() { app.ort.ask = null; getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net); super.onDestroy() }
 

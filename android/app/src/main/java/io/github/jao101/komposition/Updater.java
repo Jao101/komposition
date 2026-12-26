@@ -29,6 +29,11 @@ final class Updater {
   private static final long MAX = 60_000_000;
   private static boolean busy;
   static boolean waiting; // Erlaubnis zum Installieren wird gerade geholt
+  // Nur Hauptthread: Fenster von Android gehen nur auf, wenn die App vorne ist. Liegt noch die Sicherheitsprüfung darüber, wartet der nächste Schritt.
+  private static boolean front, again;
+  private static Runnable next;
+  private static File file(Context c) { return new File(c.getCacheDir(), "neu.apk"); }
+  private static void whenFront(Runnable r) { if (front) r.run(); else next = r; }
 
   static int code(Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException e) { return 0; } }
 
@@ -43,16 +48,32 @@ final class Updater {
       waiting = true; say(a, "Bitte erlauben, dass Komposition sich aktualisieren darf, dann zurück");
       a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); return;
     }
-    busy = true; say(a, "Neue Version wird geladen …"); Context c = a.getApplicationContext();
+    busy = true; reset(); say(a, "Neue Version wird geladen …"); Context c = a.getApplicationContext();
     new Thread(() -> {
-      File f = new File(c.getCacheDir(), "neu.apk");
-      try { load(f); if (!valid(c, f)) throw new IOException("keine neuere Version"); install(c, f); }
-      catch (IOException | RuntimeException e) { say(c, "Aktualisieren hat nicht geklappt. Später nochmals versuchen."); }
-      finally { f.delete(); busy = false; }
+      File f = file(c);
+      try { load(f); if (!valid(c, f)) throw new IOException("keine neuere Version"); install(c, f, true); }
+      catch (IOException | RuntimeException e) { f.delete(); say(c, "Aktualisieren hat nicht geklappt. Später nochmals versuchen."); }
+      finally { busy = false; }
     }).start();
   }
   /** Zurück aus den Einstellungen: weitermachen, wenn es jetzt erlaubt ist. */
-  static void resume(Activity a) { if (waiting) { waiting = false; if (a.getPackageManager().canRequestPackageInstalls()) start(a); } }
+  static void resume(Activity a) { front = true; Runnable r = next; next = null; if (r != null) r.run(); if (waiting) { waiting = false; if (a.getPackageManager().canRequestPackageInstalls()) start(a); } }
+
+  /** Neuer Anlauf */
+  static void reset() { again = false; next = null; }
+  static void pause() { front = false; }
+  /** App gestartet: Datei vom letzten Update wegräumen */
+  static void clean(Context c) { File f = file(c); if (!busy && f.exists() && !valid(c, f)) f.delete(); }
+
+  /** Die Sicherheitsprüfung (Play Protect) hat den ersten Versuch abgebrochen: mit der schon geladenen Datei einmal weitermachen, diesmal mit dem Fenster «Aktualisieren». */
+  private static boolean retry(Context c, String why) {
+    if (again || why.contains("INSTALL_FAILED_ABORTED") || why.contains("rejected") || !file(c).exists()) return false; // selbst abgelehnt oder schon versucht
+    again = true;
+    whenFront(() -> { busy = true; new Thread(() -> {
+      try { install(c, file(c), false); } catch (IOException | RuntimeException e) { say(c, "Aktualisieren hat nicht geklappt. Später nochmals versuchen."); } finally { busy = false; }
+    }).start(); });
+    return true;
+  }
 
   private static void load(File f) throws IOException {
     HttpURLConnection h = (HttpURLConnection) new URL(APK + "?" + System.currentTimeMillis()).openConnection();
@@ -73,11 +94,11 @@ final class Updater {
     return p != null && c.getPackageName().equals(p.packageName) && p.versionCode > code(c);
   }
 
-  private static void install(Context c, File f) throws IOException {
+  private static void install(Context c, File f, boolean quiet) throws IOException {
     PackageInstaller pi = c.getPackageManager().getPackageInstaller();
     PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
     sp.setAppPackageName(c.getPackageName());
-    if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // wo Android es erlaubt, ohne Rückfrage
+    if (quiet && Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // wo Android es erlaubt, ohne Rückfrage
     int id = pi.createSession(sp);
     try (PackageInstaller.Session s = pi.openSession(id)) {
       try (InputStream in = new FileInputStream(f); OutputStream o = s.openWrite("app", 0, f.length())) { copy(in, o); s.fsync(o); }
@@ -92,8 +113,11 @@ final class Updater {
   public static class Result extends BroadcastReceiver {
     @SuppressWarnings("deprecation") @Override public void onReceive(Context c, Intent i) {
       int s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-      if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT); if (ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-      else if (s != PackageInstaller.STATUS_SUCCESS && s != PackageInstaller.STATUS_FAILURE_ABORTED) say(c, "Aktualisieren hat nicht geklappt (" + s + ")");
+      if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT); Context a = c.getApplicationContext(); if (ask != null) whenFront(() -> a.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))); return; }
+      if (s == PackageInstaller.STATUS_SUCCESS) return;
+      String why = String.valueOf(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)); boolean stopped = s == PackageInstaller.STATUS_FAILURE_ABORTED || s == PackageInstaller.STATUS_FAILURE_BLOCKED;
+      if (stopped && retry(c.getApplicationContext(), why)) return;
+      file(c).delete(); if (s != PackageInstaller.STATUS_FAILURE_ABORTED || why.contains("VERIFICATION")) say(c, "Aktualisieren hat nicht geklappt (" + s + ")");
     }
   }
 }
