@@ -86,6 +86,13 @@ public class LiveServiceTest {
     assertEquals(n, app.getPackageManager().getPackageInstaller().getMySessions().size()); assertFalse(f.exists());
   }
 
+  /** Der Ablauf erscheint nur, wenn etwas nicht geklappt hat */
+  @Test public void updateAblaufNurBeiFehler() {
+    java.util.function.Function<String, String> f = l -> { app.getSharedPreferences("app", 0).edit().putString("update", l).commit(); return Updater.trouble(app); };
+    String ab = "1 Start mit 3\n2 Antwort 3 INSTALL_FAILED_VERIFICATION_FAILURE", gut = "\n3 Antwort 0 INSTALL_SUCCEEDED";
+    assertEquals("", f.apply("")); assertEquals("", f.apply(ab + gut)); assertEquals(ab, f.apply(ab)); assertEquals("zwei Anläufe", ab + "\n" + ab + gut, f.apply(ab + "\n" + ab + gut));
+  }
+
   @Test public void updateNurEchteDatei() throws Exception {
     java.io.File f = new java.io.File(app.getCacheDir(), "x.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("keine App".getBytes()); }
     assertFalse(Updater.valid(app, f)); assertFalse(Updater.valid(app, new java.io.File("fehlt")));
