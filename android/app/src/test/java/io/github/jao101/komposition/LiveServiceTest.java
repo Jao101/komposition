@@ -56,6 +56,27 @@ public class LiveServiceTest {
     assertTrue(shadowOf(c.get()).isStoppedBySelf()); c.destroy();
   }
 
+  /** Android bricht wegen der Sicherheitsprüfung ab: Sobald die App wieder vorne ist, geht es von selbst weiter, aber nur einmal */
+  @Test public void updateNachSicherheitspruefung() throws Exception {
+    android.app.Activity a = Robolectric.buildActivity(android.app.Activity.class).get(); java.io.File f = new java.io.File(app.getCacheDir(), "neu.apk"); android.content.pm.PackageInstaller pi = app.getPackageManager().getPackageInstaller();
+    try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(new byte[100]); }
+    Updater.reset(); Updater.pause(); int n = pi.getMySessions().size();
+    new Updater.Result().onReceive(app, new Intent().putExtra("android.content.pm.extra.STATUS", 3).putExtra("android.content.pm.extra.STATUS_MESSAGE", "INSTALL_FAILED_VERIFICATION_FAILURE")); Thread.sleep(300);
+    assertEquals("wartet, bis die Prüfung weg ist", n, pi.getMySessions().size());
+    Updater.resume(a); for (int i = 0; i < 50 && pi.getMySessions().size() == n; i++) Thread.sleep(50); assertEquals(n + 1, pi.getMySessions().size());
+    // Das Fenster «Aktualisieren» kommt erst, wenn die App vorne ist
+    Updater.pause(); new Updater.Result().onReceive(app, new Intent().putExtra("android.content.pm.extra.STATUS", -1).putExtra(Intent.EXTRA_INTENT, new Intent("frage"))); assertNull(shadowOf(app).getNextStartedActivity());
+    Updater.resume(a); assertEquals("frage", shadowOf(app).getNextStartedActivity().getAction()); Updater.resume(a); assertNull(shadowOf(app).getNextStartedActivity());
+    new Updater.Result().onReceive(app, new Intent().putExtra("android.content.pm.extra.STATUS", 3).putExtra("android.content.pm.extra.STATUS_MESSAGE", "INSTALL_FAILED_VERIFICATION_FAILURE")); Thread.sleep(200); assertEquals("nicht endlos", n + 1, pi.getMySessions().size()); assertFalse(f.exists());
+  }
+  /** Selbst abgelehnt: nicht nochmals fragen */
+  @Test public void updateAbgelehnt() throws Exception {
+    java.io.File f = new java.io.File(app.getCacheDir(), "neu.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(1); }
+    Updater.reset(); int n = app.getPackageManager().getPackageInstaller().getMySessions().size();
+    new Updater.Result().onReceive(app, new Intent().putExtra("android.content.pm.extra.STATUS", 3).putExtra("android.content.pm.extra.STATUS_MESSAGE", "INSTALL_FAILED_ABORTED: User rejected permissions")); Thread.sleep(200);
+    assertEquals(n, app.getPackageManager().getPackageInstaller().getMySessions().size()); assertFalse(f.exists());
+  }
+
   @Test public void updateNurEchteDatei() throws Exception {
     java.io.File f = new java.io.File(app.getCacheDir(), "x.apk"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("keine App".getBytes()); }
     assertFalse(Updater.valid(app, f)); assertFalse(Updater.valid(app, new java.io.File("fehlt")));
