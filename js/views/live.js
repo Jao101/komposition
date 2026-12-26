@@ -38,7 +38,7 @@ function connBody(I) {
       <div class="right"><b>${hm(c.j.stop.departure, I.z)}</b>${c.j.stop.delay > 0 ? html` <span class="bad">+${c.j.stop.delay}'</span>` : ""}<div class="cn-tag">${CONN_TEXT[c.state]}</div></div></button>`;
   return html`<div class="mu" style="margin-bottom:4px">${I.text}</div>${I.favs.length ? html`<div class="sec">Deine Strecken</div><div class="list">${I.favs.map(row)}</div>${I.shown.length ? html`<div class="sec">Weitere</div>` : ""}` : ""}<div class="list">${I.shown.map(row)}</div>
       ${I.more > 0 ? html`<button class="btn q sm" data-cnall>${I.more} weitere anzeigen</button>` : ""}
-      <div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div>`;
+      ${I.favs.length || I.shown.length ? html`<div class="mu" style="margin-top:6px">Tippen zum Einchecken.</div>` : ""}`;
 }
 // Perron-Ansicht, Aufbau wie beim Einchecken: Halt wählen, gross dein Wagen, Warnungen nur wenn nötig, Kurzinfo pro Sektor, Zugteile, Leiste, Legende, Wagen antippen für Details
 const fzSum = (F) => (F.mine ? html`${F.stay ? ic("warn") : ""}${F.name} · <b>Sektor ${F.sec}</b> <span class="mu">${F.where}</span>` : F.first ? html`1. Klasse: Sektor ${F.first} <span class="mu">${F.where}</span>` : html`<span class="mu">${F.where}</span>`);

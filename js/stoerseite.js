@@ -2,7 +2,7 @@
 import { mine } from "./store.js";
 import { hm, zurichDate, dateShort } from "./lib/format.js";
 import { sxAtStop, frequentStops } from "./lib/sx.js";
-import { sxList, sxReady, sxPlanList, sxPlanReady } from "./sx.js";
+import { sxList, sxReady, sxPlanList, sxPlanReady, sxFail } from "./sx.js";
 
 const OPEN = Date.parse("2400-01-01");
 const times = (x) => (x.periods?.length ? x.periods : [[x.from, x.to]]);
@@ -34,7 +34,8 @@ export function sxPage(tab, q) {
   let show = tab === "meine" ? mineL : tab === "geplant" ? P : L;
   if (q) show = show.filter((x) => key([x.title, x.operator, ...x.lines, ...x.stops.map((s) => s.n)].join(" ")).includes(key(q)));
   const lifts = show.filter((x) => x.lift), rest = show.filter((x) => !x.lift), max = q ? 200 : 60;
-  return { tab, tabs: [["meine", `Meine (${mineL.length})`], ["alle", `Aktuell (${L.length})`], ["geplant", `Geplant (${P.length})`]], ready: tab === "geplant" ? sxPlanReady() : sxReady(), list: rest.slice(0, max), lifts,
-    more: rest.length > max ? `und ${rest.length - max} weitere. Suche nach Bahnhof oder Linie.` : "", none: tab === "meine" && !q ? "Keine Störungen an deinen Bahnhöfen." : "Keine Störungen gefunden.", noneAt: tab === "meine" && !q ? my.slice(0, 6).join(", ") : "" };
+  const fail = sxFail(tab === "geplant"), n = (ok, k) => (ok ? ` (${k})` : ""); // ohne Daten keine Null: «0 Störungen» wäre falsch
+  return { tab, tabs: [["meine", "Meine" + n(sxReady() || sxPlanReady(), mineL.length)], ["alle", "Aktuell" + n(sxReady(), L.length)], ["geplant", "Geplant" + n(sxPlanReady(), P.length)]], ready: fail || (tab === "geplant" ? sxPlanReady() : sxReady()), list: rest.slice(0, max), lifts,
+    more: rest.length > max ? `und ${rest.length - max} weitere. Suche nach Bahnhof oder Linie.` : "", none: fail ? "Störungen konnten nicht geladen werden. Die App versucht es weiter." : tab === "meine" && !q ? "Keine Störungen an deinen Bahnhöfen." : "Keine Störungen gefunden.", noneAt: !fail && tab === "meine" && !q ? my.slice(0, 6).join(", ") : "" };
 }
 export const SX_NOTE = ["«Aktuell»: ungeplante Störungen, jede Minute neu. «Geplant»: Baustellen, Bahnersatz und Fahrplanänderungen der nächsten 3 Tage, stündlich neu. «Meine»: an Bahnhöfen, wo du mindestens zweimal ein- oder ausgestiegen bist. Quelle: ", "opentransportdata.swiss", " (Ereignisdaten öV)."];

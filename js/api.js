@@ -8,8 +8,9 @@ import { MODES } from "./lib/modes.js";
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
 export const SB_KEY = "sb_publishable_k92rls3cl_FDU40dCSXaQg_CcmQXaFN";
-// Jede Anfrage endet spätestens nach 90 s (hängendes Netz), sonst bliebe das Laden für immer stehen.
-export const sb = window.supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (u, o = {}) => fetch(u, { ...o, signal: o.signal || AbortSignal.timeout(9e4) }) } });
+// Jede Anfrage endet spätestens nach 90 s (hängendes Netz), sonst bliebe das Laden für immer stehen. Kleine Änderungen (Like, Kommentar, Speichern) schon nach 25 s: Dort wartet jemand auf die Antwort.
+const limit = (u, o) => (o.method && o.method !== "GET" && /\/rest\/v1\//.test(String(u)) && String(o.body ?? "").length < 1e5 ? 25e3 : 9e4);
+export const sb = window.supabase.createClient(SB_URL, SB_KEY, { global: { fetch: (u, o = {}) => fetch(u, { ...o, signal: o.signal || AbortSignal.timeout(limit(u, o)) }) } });
 const AUTH_KEY = `sb-${new URL(SB_URL).hostname.split(".")[0]}-auth-token`; // hier legt supabase-js die Anmeldung ab
 /** Auf diesem Gerät gespeicherter Nutzer (auch wenn die Anmeldung gerade nicht erneuert werden kann) oder null. */
 export const storedUser = () => { try { return JSON.parse(localStorage.getItem(AUTH_KEY))?.user || null; } catch { return null; } };
@@ -19,7 +20,7 @@ export const hasSession = (ms = 8000) => Promise.race([sb.auth.getSession().then
 export const API = "https://transport.opendata.ch/v1/";
 
 async function getJSON(url, opts) {
-  const r = await fetch(url, opts);
+  const r = await fetch(url, { signal: AbortSignal.timeout(25e3), ...opts });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }

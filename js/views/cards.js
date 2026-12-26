@@ -43,7 +43,7 @@ export async function toggleLike(id) {
   S.likes = had ? S.likes.filter((l) => !(l.trip_id === id && l.user_id === S.me.id)) : [...S.likes, { trip_id: id, user_id: S.me.id }];
   emit();
   const r = had ? await sb.from("likes").delete().match({ trip_id: id, user_id: S.me.id }) : await sb.from("likes").insert({ trip_id: id });
-  if (r.error) { toast(r.error.message); load(); }
+  if (r.error) { S.likes = had ? [...S.likes, { trip_id: id, user_id: S.me.id }] : S.likes.filter((l) => !(l.trip_id === id && l.user_id === S.me.id)); emit(); toast(r.error.message); load().catch(() => {}); } // nicht gespeichert: zurücknehmen
   else if (!had) notify("like", id);
 }
 

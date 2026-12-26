@@ -93,4 +93,4 @@ export function activePlan(plans, now = Date.now()) {
 export const upcoming = (plans, now = Date.now()) => [...(plans || [])].filter((p) => ms(p.arr) > now - 36e5).sort((a, b) => ms(a.dep) - ms(b.dep));
 
 /** Fahrt-ID des vorherigen, schon eingecheckten Abschnitts (für «Umsteigen»), sonst null. */
-export const prevTrip = (plan, i) => (i > 0 ? plan.legs[i - 1]?.trip ?? null : null);
+export const prevTrip = (plan, i) => (i > 0 && plan.legs[i - 1]?.trip > 0 ? plan.legs[i - 1].trip : null);

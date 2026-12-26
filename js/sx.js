@@ -8,6 +8,8 @@ const c = { at: 0, list: [], ok: false, p: null }, pc = { at: 0, list: [], ok: f
 /** Ungeplante Störungen, jetzt (leer, solange noch nichts geladen ist). */
 export const sxList = () => c.list;
 export const sxReady = () => c.ok;
+/** Noch nie geladen und der letzte Versuch ging schief (kein Netz) */
+export const sxFail = (planned) => { const s = planned ? pc : c; return !s.ok && !!s.fail; };
 /** Geplante Störungen der nächsten Tage (mit periods). */
 export const sxPlanList = () => pc.list;
 export const sxPlanReady = () => pc.ok;
@@ -20,10 +22,10 @@ export function sxNow(t = Date.now()) {
 function once(s, maxAge, url, read) {
   if (Date.now() - s.at < maxAge) return Promise.resolve(s.list);
   if (s.p) return s.p;
-  s.p = fetch(url, { cache: "no-cache" })
+  s.p = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(3e4) })
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-    .then((x) => { s.list = read(x); s.ok = true; s.at = Date.now(); return s.list; })
-    .catch(() => { s.at = Date.now() - maxAge + 15e3; return s.list; })
+    .then((x) => { s.list = read(x); s.ok = true; s.fail = false; s.at = Date.now(); return s.list; })
+    .catch(() => { s.fail = true; s.at = Date.now() - maxAge + 15e3; return s.list; })
     .finally(() => { s.p = null; });
   return s.p;
 }

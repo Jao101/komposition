@@ -3322,6 +3322,44 @@ await test("Service Worker: zweiter Start ganz ohne Server", async () => {
   await ctx.setOffline(true); await page.reload(); await page.waitForSelector(".trip", { timeout: 5000 }); await ctx.close();
 });
 
+// ---------- Funklöcher ----------
+await test("Funkloch: Folgen und Bio bleiben, Likes und Kommentare gehen nicht verloren", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  log.profiles = [{ user_id: ME, bio: "Hallo Bio", avatar_path: null }]; log.follows = [{ follower_id: ME, followee_id: FRIEND }];
+  log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));
+  await page.goto(BASE); await page.waitForSelector(".trip"); await waitCache(page, (c) => c.trips.length); await page.waitForFunction(() => localStorage.getItem("komp-follows") && localStorage.getItem("komp-profiles"));
+  await page.route(/^https:/, (r) => r.abort("internetdisconnected")); await page.reload(); await page.waitForSelector(".trip"); await page.waitForSelector(".banner:has-text('Kein Netz')"); // Kaltstart ohne Netz
+  await page.evaluate(() => { location.hash = "#/ich"; }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Hallo Bio")); ok((await page.innerText("main")).includes("folgt 1"), "Folgen verschwunden");
+  await page.evaluate((f) => { location.hash = "#/profil/" + f; }, FRIEND); await page.waitForSelector("[data-follow]"); await page.click("[data-follow]"); await tick(500);
+  ok((await page.innerText("[data-follow]")).includes("Folge ich"), "Entfolgen ohne Netz muss zurückspringen");
+  await page.evaluate(() => { location.hash = "#/fahrt/3"; }); await page.waitForSelector("[data-like='3']"); await page.click("[data-like='3']"); await tick(500);
+  eq(await page.evaluate(async () => (await import(location.origin + "/js/store.js")).S.likes.length), 0, "Like ohne Netz bleibt fälschlich stehen");
+  await page.fill("[data-com] input", "Gute Fahrt"); await page.press("[data-com] input", "Enter"); await tick(500); eq(await page.inputValue("[data-com] input"), "Gute Fahrt", "Text des Kommentars weg");
+  await page.evaluate(() => { location.hash = "#/stoerungen"; }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Störungen konnten nicht geladen werden")); ok(!(await page.innerText("main")).includes("(0)"), "«0 Störungen» ohne Daten");
+  await page.evaluate(() => { location.hash = "#/live/21/conn"; }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("Ohne Netz gibt es keine Anschlüsse"));
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Funkloch: Reiseabschnitt bleibt eingecheckt, auch wenn Check-in oder Reise erst später gesendet werden", async () => {
+  const { ctx, page, log } = await setup(browser); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
+  const leg = (a, b, x, y) => ({ dep: iso(x), arr: iso(y), from: { n: a }, to: { n: b }, dir: b, cat: "S", line: "7", no: "1" });
+  log.plans = [{ id: 300, user_id: ME, from_station: "Rapperswil", to_station: "Bern", dep: iso(10), arr: iso(120), created_at: iso(-90), legs: [leg("Rapperswil SG", "Zürich HB", 10, 45), leg("Zürich HB", "Bern", 60, 120)] }];
+  const S = (f, a) => page.evaluate(`(async (a) => { const s = await import(location.origin + "/js/store.js"), p = await import(location.origin + "/js/plans.js"); return (${f})(s, p, a); })(${JSON.stringify(a ?? null)})`);
+  const legs = () => S("(s) => s.S.plans[0].legs.map((l) => l.trip ?? null)");
+  await page.goto(BASE); await page.waitForSelector(".pl-next");
+  // 1. Check-in selbst nur vorgemerkt
+  log.failNet = true; const row = { client_id: "aaaaaaaa-0000-4000-8000-000000000001", rider: "Dilan", from_station: "Rapperswil SG", to_station: "Zürich HB", stops: [], km: 30, traveled_on: today, dep: iso(10), arr: iso(45), train: "S7", category: "S", vehicle_numbers: [], details: {} };
+  eq(await S("async (s, p, r) => { const x = await s.insertTrip(r); p.legDone(300, 0, x.id, r.client_id); return !!x.queued; }", row), true, "nicht vorgemerkt");
+  eq(await legs(), ["wartet", null]); await S("(s) => s.load().catch(() => {})"); eq(await legs(), ["wartet", null], "nach dem Abgleich weg"); ok(!log.posts.some((x) => x[0] === "plan-patch"), "zu früh gesendet");
+  log.failNet = false; await S("(s) => s.flushQueue()"); for (let i = 0; i < 40 && !log.posts.some((x) => x[0] === "plan-patch"); i++) await tick(100);
+  const id = log.trips.find((t) => t.client_id === row.client_id)?.id; ok(id, "Fahrt fehlt"); eq(log.plans[0].legs.map((l) => l.trip ?? null), [id, null], "Abschnitt im Konto"); eq(await legs(), [id, null]);
+  // 2. Fahrt gespeichert, aber die Reise liess sich nicht ändern: nach dem Neustart nachgeholt
+  const stop = (r) => (r.request().method() === "PATCH" ? r.abort("failed") : r.fallback()); await page.route(/rest\/v1\/plans/, stop);
+  await S("(s, p) => p.legDone(300, 1, 777)"); await tick(300); await S("(s) => s.load()"); eq(await legs(), [id, 777], "Markierung weg"); eq(log.plans[0].legs[1].trip ?? null, null);
+  await page.unroute(/rest\/v1\/plans/, stop); await page.reload(); for (let i = 0; i < 60 && !log.plans[0].legs[1].trip; i++) await tick(100); eq(log.plans[0].legs.map((l) => l.trip), [id, 777], "nicht nachgeholt");
+  await tick(200); eq(await page.evaluate(() => localStorage.getItem("komp-plans-legs")), "[]"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft löschen", async () => {
   const { ctx, page, log } = await setup(browser, { share: false }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));

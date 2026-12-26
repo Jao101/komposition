@@ -63,8 +63,8 @@ async function doLoad() {
     if (gone()) return;
     const side = Promise.all([
       fetchAll("likes", { order: [["trip_id"], ["user_id"]] }), fetchAll("comments"), fetchAll("trip_prices", { order: [["trip_id"]] }),
-      import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { S.profilesOk = false; }),
-      import("./follows.js").then((m) => m.loadFollows()).catch(() => { S.followsOk = false; }),
+      import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { /* letzter Stand bleibt */ }),
+      import("./follows.js").then((m) => m.loadFollows()).catch(() => { /* letzter Stand bleibt */ }),
       import("./plans.js").then((m) => m.loadPlans(true)).catch(() => { /* Reisen sind optional */ }),
       import("./konto.js").then((m) => { m.syncKonto(); }).catch(() => { /* Gerät reicht */ }),
       import("./passes.js").then((m) => m.loadPasses()).catch(() => { /* Pässe sind optional */ }),
@@ -101,7 +101,7 @@ async function doLoad() {
     kvSet(CACHE, { uid: me, likes, comments, trips: packTrips(S.trips), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
   } catch (err) {
     if (gone()) return;
-    S.offline = !navigator.onLine || /fetch|network/i.test(String(err?.message));
+    S.offline = isNetErr(err); // auch wenn das Netz da ist, aber nichts durchkommt
     if (!S.offline) throw err;
   }
   emit();
@@ -112,6 +112,7 @@ export async function cached() {
   const me = S.me?.id, c = (await kvGet(CACHE)) || jget(CACHE, null);
   if (!c || c.uid !== me || S.me?.id !== me || S.loaded) return;
   Object.assign(S, { trips: byTime(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
+  await Promise.all([import("./profiles.js"), import("./follows.js")].map((p) => p.then((m) => m.restore()).catch(() => {})));
 }
 /** Beim allerersten Start fehlen kurz die älteren Fahrten: warten, bis alle da sind (für Export, Import und Abgleich). */
 export const allTrips = async () => { while (S.partial && navigator.onLine) await load(); };
@@ -171,7 +172,8 @@ export function flushQueue() {
 }
 /** Knopf «Aktualisieren»: Vorgemerktes senden, alles neu laden. Gibt den Text für die Meldung zurück. */
 export async function refreshAll() {
-  await flushQueue().catch(() => 0); await load();
+  const all = flushQueue().catch(() => 0).then(() => load()), slow = await Promise.race([all.then(() => false), new Promise((r) => setTimeout(r, 2e4, true))]);
+  if (slow) { all.catch(() => {}); return "Das Netz ist gerade sehr langsam. Du siehst den letzten Stand."; }
   return S.offline ? "Kein Netz. Du siehst den letzten Stand." : "Aktualisiert";
 }
 // Sperre über mehrere Tabs (localStorage ist geteilt). Läuft nach 60 s ab, falls ein Tab mitten im Lauf schliesst.
@@ -196,6 +198,9 @@ async function alreadySaved(q) {
 // Nachgesendete Fahrt für Träwelling vormerken (gleiche Liste wie in trwlsend.js, dort wird zuerst geprüft, ob sie schon da ist)
 function trwlLater(q, id) { if (q.trwl && id) jset("komposition-trwl-wait", [...jget("komposition-trwl-wait", []).filter((x) => x.id !== id), { id, uid: q.uid, at: Date.now(), n: 0 }]); }
 
+// Gehört der Check-in zu einer geplanten Reise? Dann dort die Fahrt eintragen (0 = abgelehnt)
+const planLeg = (q, id) => { if (q.row?.client_id) import("./plans.js").then((m) => m.legSent(q.row.client_id, id)).catch(() => {}); };
+
 async function doFlush() {
   if (!S.me || !navigator.onLine) return 0;
   if (!jget(QUEUE, []).some((q) => q.uid === S.me.id)) return 0;
@@ -212,11 +217,11 @@ async function doFlush() {
           if (error) throw error;
         } else {
           const was = await alreadySaved(q); // Prüfung gescheitert: wirft, der Eintrag bleibt vorgemerkt
-          if (was) { trwlLater(q, was); done.add(qkey(q)); continue; }
+          if (was) { trwlLater(q, was); planLeg(q, was); done.add(qkey(q)); continue; }
           const { data, error } = await saveRow(q.row, 2e4);
           if (!error && data?.[0] && !q.row.is_private) notify("checkin", data[0].id);
           if (error) throw error;
-          n++; trwlLater(q, data?.[0]?.id);
+          n++; trwlLater(q, data?.[0]?.id); planLeg(q, data?.[0]?.id);
           if (q.price !== "" && q.price != null && data?.[0]) {
             // Schlägt der Preis fehl, wird er einzeln nochmals versucht (die Fahrt wird nicht doppelt gesendet).
             const r = await sb.from("trip_prices").insert({ trip_id: data[0].id, price: +q.price });
@@ -225,7 +230,7 @@ async function doFlush() {
         }
         done.add(qkey(q));
       } catch (e) {
-        if (isFinalErr(e)) { done.add(qkey(q)); failed.push({ ...q, error: String(e.message || e) }); }
+        if (isFinalErr(e)) { done.add(qkey(q)); failed.push({ ...q, error: String(e.message || e) }); planLeg(q, 0); }
         // sonst bleibt der Eintrag in der Warteschlange
       }
     }
