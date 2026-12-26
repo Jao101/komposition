@@ -170,6 +170,8 @@ fun Marke(text: String, color: Color = F.tx, onClick: (() -> Unit)? = null) = if
 fun Frueh(min: Int) = Box(Modifier.clip(Pill).background(F.warn.copy(.12f)).padding(8.dp, 1.dp).semantics { contentDescription = "$min Min. zu früh abgefahren" }) { T("−$min'", size = 12, weight = 700, color = F.warn, lines = 1) }
 @Composable
 fun Spaet(min: Int) = Box(Modifier.clip(Pill).background(F.bad.copy(.12f)).padding(8.dp, 1.dp)) { T("+$min'", size = 12, weight = 700, color = F.bad, lines = 1) }
+/** Breite, die mit der Schrift wächst (für feste Spalten wie «an», «ab») */
+@Composable fun mitSchrift(dp: Int) = (dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
 /** Schrift wächst mit der Einstellung des Handys mit, aber höchstens so weit, wie Platz ist */
 @Composable fun Schrift(max: Float, content: @Composable () -> Unit) { val d = androidx.compose.ui.platform.LocalDensity.current; CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, max)), content = content) }
 @Composable

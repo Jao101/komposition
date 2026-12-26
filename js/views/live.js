@@ -70,7 +70,7 @@ export function liveView(id, want) {
     const V = M0.data();
     if (!V) return { top: html`<div class="card">${emptyBox("Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, mid: "", rest: "", foot: "" };
     const { x, D, next: N, F, c, I, M, bigM, cur } = V, late = V.late > 0 ? html`<b class="lv-late">+${V.late}'</b>` : html`<b class="lv-ok">pünktlich</b>`;
-    const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${V.own ? "Deine Fahrt" : x.rider}</div><b class="ell">nach ${x.to_station}</b></div>
+    const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${V.own ? "Deine Fahrt" : x.rider}</div><b class="ell lv-to">nach ${x.to_station}</b></div>
       <div class="lv-hr"><div class="lv-clock" id="lvclock">${V.clock}</div><a class="lv-det" href="#/fahrt/${x.id}">Fahrt-Details ›</a></div></div>`;
     const big = V.arrived
       ? html`<div class="lv-next"><div class="lv-sm">${N.small}</div><div class="lv-name">${N.name}</div><div>${N.time}</div></div>`
