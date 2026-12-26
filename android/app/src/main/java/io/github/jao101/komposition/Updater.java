@@ -48,7 +48,7 @@ final class Updater {
       waiting = true; say(a, "Bitte erlauben, dass Komposition sich aktualisieren darf, dann zurück");
       a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); return;
     }
-    busy = true; reset(); note(a, "Start mit " + name(a)); say(a, "Neue Version wird geladen …"); Context c = a.getApplicationContext();
+    busy = true; reset(); if (done(log(a))) a.getSharedPreferences("app", Context.MODE_PRIVATE).edit().remove("update").commit(); note(a, "Start mit " + name(a)); say(a, "Neue Version wird geladen …"); Context c = a.getApplicationContext();
     new Thread(() -> {
       File f = file(c);
       try { load(f); if (!valid(c, f)) throw new IOException("keine neuere Version"); install(c, f, true); }
@@ -61,8 +61,11 @@ final class Updater {
 
   /** Neuer Anlauf */
   static void reset() { again = false; asked = false; next = null; }
-  /** Ablauf der letzten Updates, zu sehen in den Einstellungen unter «Über». Bleibt auf dem Gerät. */
+  /** Ablauf seit dem letzten geglückten Update. Bleibt auf dem Gerät. */
   static String log(Context c) { return c.getSharedPreferences("app", Context.MODE_PRIVATE).getString("update", ""); }
+  private static boolean done(String l) { return l.substring(l.lastIndexOf('\n') + 1).contains(" Antwort 0 "); }
+  /** Für die Einstellungen unter «Über»: leer, wenn das letzte Update in einem Anlauf ging */
+  static String trouble(Context c) { String l = log(c); return l.isEmpty() || done(l) && l.indexOf(" Start mit ") == l.lastIndexOf(" Start mit ") ? "" : l; }
   private static synchronized void note(Context c, String t) {
     String s = log(c) + (log(c).isEmpty() ? "" : "\n") + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.GERMANY).format(new java.util.Date()) + " " + t;
     String[] z = s.split("\n"); if (z.length > 14) s = String.join("\n", java.util.Arrays.copyOfRange(z, z.length - 14, z.length));

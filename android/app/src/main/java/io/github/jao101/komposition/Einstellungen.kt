@@ -80,7 +80,7 @@ fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
       Knopf("Exportieren", "s", true, enabled = !busy) { busy = true; co.launch { val r = kern.call("setExport"); busy = false; if (r.has("text")) { csv = r.getString("text"); sichern.launch(r.getString("name")) } else sagen(r.optString("msg")) } } } }
     Abschnitt("Kollegen einladen"); Karte { Mu("Jeder Link gilt 7 Tage und für eine Person."); Luft(10); Einladen("Einladungslink erstellen", small = false) }
     Abschnitt("Über"); Karte { val n by (LocalNeu.current?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); T("App-Version ${BuildInfo.version(ctx)}", weight = 700); Mu(if (n.isEmpty()) "Neue Versionen bietet die App von selbst an." else "Version $n ist da.", Modifier.padding(top = 4.dp)); if (n.isNotEmpty()) { Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } }
-      val log = remember { Updater.log(ctx) }; if (log.isNotEmpty()) { Luft(10); Mu("Ablauf der letzten Updates"); Mu(log, Modifier.padding(top = 4.dp)) } }
+      val log = remember { Updater.trouble(ctx) }; if (log.isNotEmpty()) { Luft(10); Mu("Ablauf des letzten Updates"); Mu(log, Modifier.padding(top = 4.dp)) } }
     Luft(12); Karte(onClick = { tour() }) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Einführung ansehen", weight = 700); Mu("Was Komposition alles kann") }; T("›", color = F.mu) } }
     Luft(12); Karte { val l = v.getJSONArray("about"); for (i in 0 until l.length()) { if (i > 0) Luft(8); T(Verlinkt(l.getJSONArray(i)), size = 13, color = F.mu) } }
   }
