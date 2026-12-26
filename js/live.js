@@ -1,3 +1,4 @@
+import { lineOf } from "./lib/seil.js";
 import { searchStations, stationboard, trTrip, ojpLive, sb } from "./api.js";
 import { joinLive } from "./lib/joinlive.js";
 import { infoOf } from "./lib/modes.js";
@@ -122,7 +123,7 @@ export function progressOf(t, now = Date.now(), gps = null) {
   const stops = (t.stops || []).map((s, i) => (i && i < n - 1 && s.t && !s.ab && rows?.[i]?.ab && Date.parse(rows[i].ab) >= Date.parse(s.t) ? { ...s, ab: rows[i].ab } : s));
   const delays = stops.map((_, i) => rows?.[i]?.d ?? null);
   if (!delays.some((d) => d != null)) delays[stops.length - 1] = delayOf(t);
-  const line = t.route?.length > 1 ? t.route : stops.filter((s) => s.c).map((s) => s.c);
+  const line = lineOf(t);
   const r = liveProgress({ line, stops, delays, depDelays: stops.map((_, i) => rows?.[i]?.dd ?? null), dep: t.dep, arr: t.arr, now, gps });
   return { ...r, stops, platforms: stops.map((_, i) => rows?.[i]?.pl || null), platformPlan: stops.map((_, i) => rows?.[i]?.plPlan || null),
     gone: stops.map((_, i) => !!rows?.[i]?.gone), info: liveInfo[t.id] || null };

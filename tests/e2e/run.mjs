@@ -3427,6 +3427,15 @@ await test("Funkloch: wartende Fahrt bearbeiten, auch wenn sie gerade gesendet w
   ok(!U.some((x) => "client_id" in x || "wait" in x), "nur Angaben zur Fahrt"); ok(log.posts.some((p) => p[0] === "price" && p[1].price === 4.5), "Preis fehlt"); eq(await S("(s, id) => s.tripById(id)?.id", b), 77, "offene Seite findet die echte Fahrt"); eq(await S("(s) => [s.pending().length, s.S.trips.filter((t) => t.wait).length]"), [0, 0]); eq(log.errors, []); await ctx.close();
 });
 
+await test("Standseilbahn: Karte zeigt den echten Verlauf, Luftseilbahn bleibt gerade", async () => {
+  const { ctx, page, log } = await setup(browser);
+  log.trips = [mk({ id: 91, category: "GB", train: "2225", from_station: "Crans-Montana gare", to_station: "Sierre/Siders (funi)", route: null, details: {}, stops: [st("Crans-Montana gare", 46.31296, 7.48922), st("Bluche", 46.31109, 7.49914), st("Sierre/Siders (funi)", 46.29278, 7.52989)] }),
+    mk({ id: 92, category: "GB", train: "26", from_station: "Adliswil (Luftseilbahnstation)", to_station: "Felsenegg", route: null, details: {}, stops: [st("Adliswil (Luftseilbahnstation)", 47.31318, 8.52004), st("Felsenegg", 47.31014, 8.50741)] }), ...log.trips];
+  const bends = async (id) => { await page.goto(BASE + "#/fahrt/" + id); await page.waitForFunction(() => [...document.querySelectorAll(".leaflet-overlay-pane path")].some((p) => /L/.test(p.getAttribute("d")))); await tick(300); return page.evaluate(() => Math.max(...[...document.querySelectorAll(".leaflet-overlay-pane path")].map((p) => (p.getAttribute("d").match(/L/g) || []).length))); };
+  const n = await bends(91); ok(n > 8, "gerade Linie: " + n); await shot(page, "standseilbahn"); await page.goto(BASE + "#/einstellungen"); await page.waitForFunction(() => !document.querySelector(".leaflet-overlay-pane")); eq(await bends(92), 1);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Standort teilen: erst fragen, Nein gilt, Rest nach der Ankunft löschen", async () => {
   const { ctx, page, log } = await setup(browser, { share: false }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-10), arr: iso(20), stops: [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))] }));

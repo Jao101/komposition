@@ -1,6 +1,7 @@
 // Ungefähre Position einer laufenden Fahrt auf ihrer Linie. Zeiten der Halte (s.t) plus Verspätung (Minuten).
 // Zwischen zwei Halten wird nach der Zeit verteilt (Halt am Bahnhof wird nicht abgezogen, es ist eine Schätzung).
 import { dist } from "./geo.js";
+import { lineOf } from "./seil.js";
 
 function nearestIdx(line, c, from) {
   let bi = from, bd = Infinity;
@@ -26,7 +27,7 @@ function along(line, i, j, f) {
  */
 export function positionOf(t, now = Date.now(), delay = 0) {
   const stops = (t.stops || []).filter((s) => s.c);
-  const line = t.route?.length > 1 ? t.route : stops.map((s) => s.c);
+  const line = lineOf(t);
   if (line.length < 2) return line[0] || null;
   const shift = (x) => +new Date(x) + delay * 6e4;
   // Halte mit Zeit; erster Halt nimmt die Abfahrt, letzter die Ankunft
