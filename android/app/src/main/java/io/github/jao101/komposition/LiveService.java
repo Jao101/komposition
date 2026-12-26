@@ -147,8 +147,13 @@ public class LiveService extends Service {
     return b.toString("UTF-8");
   }
 
+  /** Letzter Stand für das Widget */
+  private void stand(long id, JSONObject v) {
+    try { String s = new JSONObject().put("id", id).put("v", v).toString(); if (s.equals(prefs(this).getString("stand", ""))) return; prefs(this).edit().putString("stand", s).apply(); ReiseWidget.Companion.kick(this); } catch (org.json.JSONException e) { /* bleibt beim alten Stand */ }
+  }
+
   private void got(long id, JSONObject o) {
-    for (Ride r : rides) if (r.id == id) { JSONObject v = o.optJSONObject("v"); if (v != null) { r.live = v; r.apply(v); } }
+    for (Ride r : rides) if (r.id == id) { JSONObject v = o.optJSONObject("v"); if (v != null) { r.live = v; r.apply(v); stand(id, v); } }
     JSONArray ms = o.optJSONArray("ms"); if (ms == null) return;
     long seen = Math.max(prefs(this).getLong("seen", 0), started - 2 * Ride.MIN), top = seen;
     for (int i = 0; i < ms.length(); i++) {

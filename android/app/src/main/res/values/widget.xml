@@ -8,5 +8,5 @@
   <color name="w_bad">#A92638</color>
   <color name="w_tile">#2B3C60</color>
   <string name="w_name">Nächste Reise</string>
-  <string name="w_desc">Der nächste Zug deiner gespeicherten Reise mit Abfahrt, Gleis und Verspätung</string>
+  <string name="w_desc">Der nächste Zug deiner gespeicherten Reise mit Abfahrt, Gleis und Verspätung, während der Fahrt der nächste Halt</string>
 </resources>

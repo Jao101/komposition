@@ -5,9 +5,9 @@ import { S, mine, load, allTrips } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { num, dateDe, hm, depTz, arrTz } from "./lib/format.js";
 import { clashes } from "./lib/tripedit.js";
-import { parseCSV, parseDate, guessColumns, unCell } from "./lib/csv.js";
+import { parseCSV, parseDate, parseTime, guessColumns, unCell } from "./lib/csv.js";
 import { usernameOf, fetchStatuses, toTrip, fillCategories, pairUp, fill, sameStation, lineNameOf, planPush } from "./lib/trwl.js";
-import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp, service } from "./lib/viaduct.js";
+import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp, service, zonedIso } from "./lib/viaduct.js";
 import { CODE, modeOf } from "./lib/modes.js";
 import { normNr } from "./lib/types.js";
 import { pathKm } from "./lib/geo.js";
@@ -121,14 +121,24 @@ export function openMove(src = "") {
 export function readCsv(text) {
   const rows = parseCSV(text);
   if (rows.length && isViaduct(rows[0])) return { kind: "via", rows: [] };
-  return rows.length < 2 ? { kind: "empty", rows: [] } : { kind: "ok", rows, head: rows[0], guess: guessColumns(rows[0]) };
+  return rows.length < 2 ? { kind: "empty", rows: [] } : { kind: "ok", rows, head: rows[0], guess: guessColumns(rows[0], rows.slice(1)) };
 }
-/** Zeilen übernehmen. M: Feld → Spalte (−1 = nicht). onStep(i, von). → { need } Zuordnung fehlt, { err } Fehler oder { n, text } */
+/** Abfahrt und Ankunft einer Zeile (Schweizer Zeit) oder null: Es braucht beide. Ankunft vor der Abfahrt heisst: am nächsten Tag. */
+export function csvTimes(d, dep, arr) {
+  const a = parseTime(dep), b = parseTime(arr); if (!a || !b) return null;
+  const x = a.iso || zonedIso(d, a.t); let y = b.iso || zonedIso(b.d || d, b.t); if (!x || !y) return null;
+  if (y < x && !b.iso && !b.d) { const n = new Date(d + "T12:00:00Z"); n.setUTCDate(n.getUTCDate() + 1); y = zonedIso(n.toISOString().slice(0, 10), b.t); }
+  return y > x && Date.parse(y) - Date.parse(x) < 48 * 36e5 ? { dep: x, arr: y } : null;
+}
+const withTimes = (stops, w) => stops.map((s, i) => (i === 0 ? { ...s, t: w.dep } : i === stops.length - 1 ? { ...s, t: w.arr } : s));
+/** Zeilen übernehmen. Schon vorhandene Fahrten ohne Uhrzeit bekommen sie aus der Datei. M: Feld → Spalte (−1 = nicht). onStep(i, von). → { need } Zuordnung fehlt, { err } Fehler oder { n, text } */
 export async function importCsv(rows, M, onStep = () => {}) {
   if (M.date < 0 || M.from < 0 || M.to < 0) return { need: "Datum, Von und Nach müssen zugeordnet sein." };
   await allTrips();
-  const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = []; let skip = 0, dup = 0;
-  const key = (t) => [t.traveled_on, t.from_station, t.to_station, service(t.train, "").train].join("|").toLowerCase(), have = new Set(mine().map(key));
+  const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = [], U = []; let skip = 0, dup = 0;
+  const key = (t) => [t.traveled_on, t.from_station, t.to_station, service(t.train, "").train].join("|").toLowerCase(), have = new Map(), keep = (t) => have.set(key(t), [...(have.get(key(t)) || []), t]); mine().forEach(keep);
+  // Gleicher Tag, gleiche Strecke, gleicher Zug: dieselbe Fahrt, ausser beide Abfahrten sind bekannt und verschieden
+  const same = (t) => (have.get(key(t)) || []).find((h) => !h.dep || !t.dep || Math.abs(Date.parse(h.dep) - Date.parse(t.dep)) <= 6e5);
   const data = rows.slice(1);
   for (const [i, r] of data.entries()) {
     onStep(i + 1, data.length);
@@ -139,13 +149,18 @@ export async function importCsv(rows, M, onStep = () => {}) {
       if (!(n in C)) { try { const L = await searchStations(n), x = L.find((y) => sameStation(n, y.name)) || L[0]; C[n] = x ? { n: x.name, c: [x.coordinate.x, x.coordinate.y] } : { n, c: null }; } catch { C[n] = { n, c: null }; } await sleep(350); }
       s.push(C[n]);
     }
+    const w = csvTimes(d, g(r, "dep"), g(r, "arr"));
     const v = service(g(r, "train"), ""), m = modeOf(v.category); // «IC 5», «Bus 880»: Gattung und Nummer trennen
-    const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => normNr(x)).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
-    if (have.has(key(t))) { dup++; continue; } have.add(key(t)); T.push(t);
+    const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: w ? withTimes(s, w) : s, ...(w || {}), km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => normNr(x)).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
+    const h = same(t);
+    if (h) { if (h.id && !h.dep && t.dep) { U.push([h.id, { ...w, stops: withTimes(h.stops, w) }]); Object.assign(h, w); } else dup++; continue; }
+    keep(t); T.push(t);
   }
-  if (T.length) { const { error } = await sb.from("trips").insert(T); if (error) return { err: error.message }; }
+  // gleiche Felder in jeder Zeile: sonst füllt der Server fehlende mit leer statt mit der Vorgabe
+  if (T.length) { const { error } = await sb.from("trips").insert(T.map((t) => ({ dep: null, arr: null, ...t }))); if (error) return { err: error.message }; }
+  let add = 0; for (let i = 0; i < U.length; i += 10) add += (await Promise.all(U.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)))).filter((x) => !x.error).length;
   await load();
-  return { n: T.length, text: `${T.length} Fahrten importiert${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.` };
+  return { n: T.length, text: `${T.length} Fahrten importiert${add ? `, bei ${add} die Uhrzeiten ergänzt` : ""}${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.` };
 }
 
 // ---------- Alle Fahrten zu Träwelling senden ----------

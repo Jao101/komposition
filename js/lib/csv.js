@@ -25,16 +25,38 @@ export function parseDate(v) {
   return !isNaN(t) && t.toISOString().startsWith(s) ? s : null;
 }
 
+/**
+ * Uhrzeit aus einer Zelle: «8:15», «08.15», «8:15 PM», auch hinter einem Datum («02.01.2026 08:15»).
+ * Gibt { t: "08:15", d: Datum oder null } zurück, mit Zeitzone («2026-01-02T07:15:00Z») { iso }; sonst null.
+ */
+export function parseTime(v) {
+  v = String(v || "").trim(); const d = parseDate(v);
+  if (d && /T?\d\d:\d\d(:\d\d(\.\d+)?)?\s*(Z|[+-]\d\d:?\d\d)$/.test(v)) { const x = Date.parse(v.replace(" ", "T").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")); return Number.isFinite(x) ? { iso: new Date(x).toISOString() } : null; }
+  if (d) v = v.replace(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[.\/]\s?\d{1,2}[.\/]\s?\d{2,4})[T,\s]*/, "");
+  const m = v.match(/^(\d{1,2})[:.h](\d\d)(?:[:.]\d\d)?(?:\.\d+)?\s*(am|pm|uhr)?$/i); if (!m) return null;
+  let h = +m[1]; const ap = (m[3] || "").toLowerCase(); if (ap === "pm" && h < 12) h += 12; if (ap === "am" && h === 12) h = 0;
+  return h > 23 || +m[2] > 59 ? null : { t: `${String(h).padStart(2, "0")}:${m[2]}`, d };
+}
+
 export const FIELDS = [
   ["date", "Datum *", /datum|date|depart|abfahrt(?!sort)|start.*(time|zeit)/i],
   ["from", "Von *", /^von|from|origin|start|abfahrtsort/i],
   ["to", "Nach *", /^nach|^to|dest|ziel|arrival|ankunft/i],
+  ["dep", "Abfahrt (Uhrzeit)", /abfahrt(?!sort)|depart|(start|ab).?(time|zeit)|^ab$/i],
+  ["arr", "Ankunft (Uhrzeit)", /ankunft(?!sort)|arriv|(end|an).?(time|zeit)|^an$/i],
   ["train", "Zug", /^zug|line|linie|train|number/i],
   ["typ", "Fahrzeugtyp", /typ|category|rolling/i],
   ["nrs", "Fahrzeuge", /fahrzeuge|vehicle|unit/i],
   ["note", "Notiz", /notiz|note|body|text/i],
 ];
-export const guessColumns = (header) =>
+/** rows: ein paar Zeilen darunter. Eine Spalte gilt nur als Uhrzeit, wenn dort auch welche stehen; ohne eigene Spalte zählt die Uhrzeit beim Datum. */
+export function guessColumns(header, rows = []) {
+  const G = guess(header), X = rows.slice(0, 20), hat = (i) => i >= 0 && X.some((r) => parseTime(r[i])), H = header.map((c, i) => [c.trim(), i]);
+  for (const k of ["dep", "arr"]) { const re = FIELDS.find((f) => f[0] === k)[2]; G[k] = H.find(([c, i]) => re.test(c) && i !== G.from && i !== G.to && hat(i))?.[1] ?? -1; }
+  if (G.dep < 0 && hat(G.date)) G.dep = G.date;
+  return G;
+}
+const guess = (header) =>
   Object.fromEntries(FIELDS.map(([k, , re]) => {
     const H = header.map((c) => c.trim()), time = /zeit|time|uhr/i, veh = /fahrzeug|vehicle|wagen/i;
     const no = (c) => (k === "from" || k === "to" ? time.test(c) : k === "train" ? veh.test(c) : k === "date" ? time.test(c) && !/date|datum/i.test(c) : false);

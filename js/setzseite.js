@@ -4,11 +4,12 @@ import { sb } from "./api.js";
 import { S, mine, allTrips, pending, failedCheckins } from "./store.js";
 import { tagsOf } from "./lib/tags.js";
 import { toCSV } from "./lib/csv.js";
+import { hm } from "./lib/format.js";
 
 /** Alle eigenen Fahrten als CSV-Text */
 export async function exportCsv() {
   await allTrips();
-  return toCSV([["Datum", "Von", "Nach", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])]);
+  return toCSV([["Datum", "Von", "Nach", "Abfahrt", "Ankunft", "Zug", "Typ", "Fahrzeuge", "km", "Verspätung", "Notiz", "Tags", "Ticket kontrolliert"], ...mine().map((t) => [t.traveled_on, t.from_station, t.to_station, t.dep ? hm(t.dep) : "", t.arr ? hm(t.arr) : "", t.train, t.vehicle_type, t.vehicle_numbers.join(" / "), t.km, t.delay_min, t.note, tagsOf(t).join(" "), t.details?.checked ? "ja" : ""])]);
 }
 export const CSV_NAME = "komposition-fahrten.csv";
 

@@ -1228,9 +1228,12 @@ await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen 
   const { ctx, page, log } = await setup(browser); log.plans = []; await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; }); await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
   await page.click("[data-plshare]"); const text = await page.waitForFunction(() => window.__shared?.text).then((x) => x.jsonValue()), link = text.split("\n").at(-1);
-  ok(/^Rapperswil SG → Bern, /.test(text) && text.includes("(Gleis 4)") && text.split("\n").length === 4, text); ok(/#\/reise\/geteilt\/8503110\/8507000\/\d+\/\w+-710$/.test(link) && link.length < 150, link);
+  ok(/^Rapperswil SG → Bern, /.test(text) && text.includes("(Gleis 4)") && text.split("\n").length === 4, text); ok(/#\/reise\/geteilt\/8503110\/8507000\/\d+\/\w+-710\/8503000$/.test(link) && link.length < 150, link);
   await page.locator(".pl-saved").scrollIntoViewIfNeeded(); await shot(page, "77-reise-knoepfe");
   await page.click("[data-plback]"); await page.waitForFunction(() => document.querySelector("#pfrom")?.value === "Bern"); eq(await page.inputValue("#pto"), "Rapperswil SG"); ok(await page.inputValue("#ptime")); eq(await page.locator(".pl-c").count(), 0, "sucht nicht von selbst");
+  // Kalender-Datei
+  const [cal] = await Promise.all([page.waitForEvent("download"), page.click("[data-plcal]")]); eq(cal.suggestedFilename(), "reise.ics"); const ics = fs.readFileSync(await cal.path(), "utf8");
+  ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && /\r\nDTSTART:\d{8}T\d{6}Z\r\nDTEND:\d{8}T\d{6}Z\r\nSUMMARY:Rapperswil SG → Bern\r\n/.test(ics) && ics.endsWith("END:VCALENDAR\r\n"), ics); ok(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "Zeilen zu lang"); ok(ics.replace(/\r\n /g, "").includes("#/reise/geteilt/8503110/8507000/"));
   // Schon gespeichert: nicht doppelt
   const h = link.slice(link.indexOf("#")); await page.goto(BASE + "?1" + h); await page.waitForSelector("[data-plsave='0']"); eq(await page.evaluate(() => location.hash), "#/reise"); eq(await page.locator(".pl-c").count(), 1); eq(await page.locator("#pfrom").count(), 0);
   await page.click("[data-plsave='0']"); await page.waitForFunction(() => document.body.innerText.includes("schon gespeichert")); eq(log.plans.length, 1);
@@ -1238,9 +1241,17 @@ await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen 
   log.plans = []; await page.goto(BASE + "?2" + h); await page.waitForSelector("[data-plsave='0']"); ok((await page.textContent(".pl-shared")).includes("Geteilte Reise nach Bern")); await page.waitForFunction(() => /CHF|unbekannt/.test(document.querySelector("[data-price='0']")?.textContent || "")); await shot(page, "78-reise-geteilt");
   await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); eq(log.plans.length, 1); eq(await page.locator(".pl-shared").count(), 0);
   // Verbindung gibt es so nicht mehr, Reise vorbei, Link kaputt
-  await page.goto(BASE + "?3" + h.replace(/[^/]+$/, "1-2")); await page.waitForSelector(".pl-shared"); ok((await page.textContent(".pl-shared")).includes("fährt so nicht mehr")); await page.click("[data-plother]"); await page.waitForSelector("#pfrom"); eq(await page.inputValue("#pfrom"), "Rapperswil SG");
+  await page.goto(BASE + "?3" + h.replace(/[^/]+\/[^/]+$/, "1-2")); await page.waitForSelector(".pl-shared"); ok((await page.textContent(".pl-shared")).includes("fährt so nicht mehr")); await page.click("[data-plother]"); await page.waitForSelector("#pfrom"); eq(await page.inputValue("#pfrom"), "Rapperswil SG");
   await page.goto(BASE + "?4#/reise/geteilt/8503110/8507000/1000/710"); await page.waitForFunction(() => document.body.innerText.includes("schon vorbei"));
   await page.goto(BASE + "?5#/reise/geteilt/%E0%A4%A/8507000"); await page.waitForFunction(() => document.body.innerText.includes("nicht vollständig")); eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise: Zwischenhalt einblenden, über diesen suchen, wieder ohne", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom"); eq(await page.locator("#pvia").count(), 0);
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plvia]"); await page.waitForSelector("#pvia"); eq(await page.evaluate(() => document.activeElement.id), "pvia"); eq(await page.inputValue("#pto"), "Bern"); eq(await page.locator("[data-plvia]").count(), 0);
+  await page.fill("#pvia", "Zürich HB"); await shot(page, "79-reise-ueber"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); eq(new URLSearchParams(log.connHits.at(-1)).get("via"), "8503110"); // der Testserver findet immer Rapperswil SG; die richtige Nummer prüft AppTest.reiseUeber
+  await page.click("[data-plmore='1']"); await page.waitForFunction(() => !document.querySelector("[data-plmore='1']")?.textContent.includes("Sucht")); eq(new URLSearchParams(log.connHits.at(-1)).get("via"), "8503110", "Spätere auch über den Zwischenhalt");
+  await page.fill("#pvia", ""); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); eq(new URLSearchParams(log.connHits.at(-1)).get("via"), null); eq(log.errors, []); await ctx.close();
 });
 
 await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {
@@ -1708,10 +1719,10 @@ await test("Einstellungen: Gruppen in fester Reihenfolge; Fahrten übernehmen: C
   await shot(page, "12b-settings"); await page.click(".mv-cta"); await page.click("[data-mvsrc='csv']");
   ok(await page.isVisible("#filebtn") && !(await page.isVisible("#file")), "eigener Datei-Knopf fehlt"); eq((await page.textContent("#filebtn")).trim(), "CSV-Datei wählen"); await shot(page, "12c-uebernehmen-csv");
   // Import über den eigenen Knopf: Datei wird gelesen und die Spalten-Zuordnung erscheint
-  await page.setInputFiles("#file", { name: "fahrten.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach\n2026-01-02;Bern;Thun\n") });
+  await page.setInputFiles("#file", { name: "fahrten.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach;Abfahrt;Ankunft\n2026-01-02;Bern;Thun;23:50;0:08\n") });
   await page.waitForSelector("[data-doimport]"); eq((await page.textContent("#filename")).trim(), "fahrten.csv");
   await page.click("[data-doimport]"); await page.waitForFunction(() => /1 Fahrten importiert/.test(document.querySelector("#mapping").textContent));
-  const im = log.posts.filter((p) => p[0].startsWith("trips")).at(-1)[1]; eq((Array.isArray(im) ? im[0] : im).traveled_on, "2026-01-02");
+  const im = log.posts.filter((p) => p[0].startsWith("trips")).at(-1)[1]; eq((Array.isArray(im) ? im[0] : im).traveled_on, "2026-01-02"); const ro = Array.isArray(im) ? im[0] : im; eq([ro.dep, ro.arr, ro.stops[0].t, ro.stops.at(-1).t], ["2026-01-02T22:50:00.000Z", "2026-01-02T23:08:00.000Z", "2026-01-02T22:50:00.000Z", "2026-01-02T23:08:00.000Z"], "Uhrzeiten, Ankunft nach Mitternacht");
   eq(log.errors, []); await ctx.close();
 });
 

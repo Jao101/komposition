@@ -5,7 +5,7 @@ import { toast } from "../ui.js";
 import { readCsv, importCsv } from "../umzugseite.js";
 
 export const csvCard = () => html`<div class="card"><h3>Eigene Liste mitnehmen</h3>
-  <p class="mu set-lead">Zum Beispiel aus Excel. Nötig sind Datum, Von und Nach. Die Spalten ordnest du danach zu. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
+  <p class="mu set-lead">Zum Beispiel aus Excel. Nötig sind Datum, Von und Nach. Gibt es Abfahrt und Ankunft, kommen die Uhrzeiten mit. Die Spalten ordnest du danach zu. Importierte Fahrten sind zuerst nur für dich sichtbar.</p>
   <input type="file" id="file" class="set-file" accept=".csv,.tsv,.txt" aria-label="CSV-Datei wählen" tabindex="-1"><label for="file" class="btn" id="filebtn" tabindex="0" role="button">CSV-Datei wählen</label>
   <span id="filename" class="mu"></span><div id="mapping"></div></div>`;
 
