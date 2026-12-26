@@ -104,9 +104,9 @@ private fun Strecke(t: JSONObject) { val c = F.line(t.getJSONObject("badge").get
     Box(Modifier.width(14.dp).height(52.dp).drawBehind { val u = 1.dp.toPx(); val top = 7 * u; val h = size.height - 14 * u
       drawRoundRect(c, Offset(5 * u, top + 4 * u), Size(4 * u, h - 8 * u), CornerRadius(4 * u)); val a = Offset(7 * u, top + 5 * u); val b = Offset(7 * u, top + h - 5 * u); drawCircle(card, 7 * u, a); drawCircle(c, 5 * u, a, style = Stroke(4 * u)); drawCircle(c, 7 * u, b) })
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-      Halt(t.getString("from"), t.getString("dep"), 0); Halt(t.getString("to"), t.getString("arr"), if (t.getString("arr").isEmpty()) 0 else t.getInt("late")) } } }
+      Halt(t.getString("from"), t.getString("dep"), -t.getInt("early")); Halt(t.getString("to"), t.getString("arr"), if (t.getString("arr").isEmpty()) 0 else t.getInt("late")) } } }
 @Composable
-private fun Halt(n: String, z: String, late: Int) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { T(n, Modifier.weight(1f), 19, 600, ls = -.02, lh = 1.3, lines = 1); Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (late > 0) Spaet(late); if (z.isNotEmpty()) T(z, size = 16, weight = 500, color = F.mu, lh = 1.3, lines = 1) } }
+private fun Halt(n: String, z: String, late: Int) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { T(n, Modifier.weight(1f), 19, 600, ls = -.02, lh = 1.3, lines = 1); Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (late > 0) Spaet(late) else if (late < 0) Frueh(-late); if (z.isNotEmpty()) T(z, size = 16, weight = 500, color = F.mu, lh = 1.3, lines = 1) } }
 
 /** Eine Fahrt als Karte (wie tripCard in js/views/cards.js) */
 @OptIn(ExperimentalLayoutApi::class)

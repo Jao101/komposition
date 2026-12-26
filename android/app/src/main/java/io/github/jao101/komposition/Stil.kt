@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
@@ -165,6 +166,8 @@ fun Linie(b: JSONObject, size: Number = 14, minWidth: Dp = 46.dp, pad: Dp = 8.dp
 @Composable
 fun Marke(text: String, color: Color = F.tx, onClick: (() -> Unit)? = null) = if (onClick != null) Box(Modifier.heightIn(min = 44.dp).clip(Pill).background(F.soft).tap(onClick = onClick).padding(12.dp, 4.dp), Alignment.Center) { T(text, size = 13, weight = 600, color = F.link, lines = 1) }
   else Box(Modifier.clip(Pill).background(F.soft).padding(9.dp, 3.dp)) { T(text, size = 13, color = color, lines = 1) }
+@Composable
+fun Frueh(min: Int) = Box(Modifier.clip(Pill).background(F.warn.copy(.12f)).padding(8.dp, 1.dp).semantics { contentDescription = "$min Min. zu früh abgefahren" }) { T("−$min'", size = 12, weight = 700, color = F.warn, lines = 1) }
 @Composable
 fun Spaet(min: Int) = Box(Modifier.clip(Pill).background(F.bad.copy(.12f)).padding(8.dp, 1.dp)) { T("+$min'", size = 12, weight = 700, color = F.bad, lines = 1) }
 /** Schrift wächst mit der Einstellung des Handys mit, aber höchstens so weit, wie Platz ist */

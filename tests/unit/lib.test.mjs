@@ -7,7 +7,7 @@ import { previewPoints, baseFor } from "../../js/lib/points.js";
 import { parseCSV, parseDate, parseTime, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
 import { html, esc } from "../../js/lib/util.js";
-import { duration, ago, actualArr, earlyText, lineLabel, lineKind } from "../../js/lib/format.js";
+import { duration, ago, actualArr, earlyText, earlyOf, lineLabel, lineKind } from "../../js/lib/format.js";
 
 test("Distanz Zürich–Bern ~ 95 km Luftlinie", () => {
   const d = dist([47.378, 8.54], [46.949, 7.439]);
@@ -179,6 +179,7 @@ test("Pünktlichkeit mit eigener Schwelle", () => {
 
 test("Tatsächliche Ankunft", () => {
   assert.equal(earlyText({ dep: "2026-01-01T10:00:00.000Z", details: { early: 2 } }), "2 Min. zu früh (10:58)");
+  const E = { from_station: "A", dep: "2026-01-01T10:00:00Z" }, e2 = { ...E, details: { early: 2 } }; assert.equal(earlyOf(E, [e2]), 2); assert.equal(earlyOf(E, [{ ...e2, from_station: "B" }]), 0); assert.equal(earlyOf(e2), 2); assert.equal(earlyOf(E), 0);
   assert.equal(earlyText({ details: { early: 3 } }), "3 Min. zu früh"); assert.equal(earlyText({ dep: "2026-01-01T10:00:00.000Z", details: {} }), "");
   assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 7 }), "2026-01-01T10:07:00.000Z");
   assert.equal(actualArr({ arr: "2026-01-01T10:00:00.000Z", delay_min: 0 }), null);

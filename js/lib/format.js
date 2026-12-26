@@ -25,9 +25,13 @@ export const zurichLocalInput = (d) => new Date(d).toLocaleString("sv", { timeZo
 export function minutes(t) {
   return t.dep && t.arr ? Math.max(0, Math.round((new Date(t.arr) - new Date(t.dep)) / 6e4)) : 0;
 }
-/** Zu früh abgefahren (details.early, Minuten): «2 Min. zu früh (15:28)» oder leer */
+/** Minuten vor der Fahrplanzeit abgefahren (details.early), sonst 0 */
+export const earlyMin = (t) => Math.max(0, +t.details?.early || 0);
+/** Für eine Karte mit mehreren Leuten im selben Zug: auch wenn nur jemand mit gleichem Einstieg es eingetragen hat */
+export const earlyOf = (t, others = []) => earlyMin(t) || Math.max(0, ...others.filter((o) => o.from_station === t.from_station && +new Date(o.dep) === +new Date(t.dep)).map(earlyMin));
+/** Zu früh abgefahren: «2 Min. zu früh (15:28)» oder leer */
 export function earlyText(t) {
-  const n = +t.details?.early || 0; if (!(n > 0)) return "";
+  const n = earlyMin(t); if (!n) return "";
   return `${n} Min. zu früh${t.dep ? ` (${hm(+new Date(t.dep) - n * 6e4, depTz(t))})` : ""}`;
 }
 /** Tatsächliche Ankunft = geplante Ankunft + Verspätung (null ohne Ankunftszeit oder ohne Verspätung). */
