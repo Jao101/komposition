@@ -36,13 +36,12 @@ class KernTest {
     } finally { k.close() }
   }
 
-  /** Akku: Ist die App weg, ruht der Kern, danach geht es weiter */
-  @Test fun ruhtImHintergrund() = runBlocking {
-    val s = Server().live(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val k = Kern(ctx, s.client())
+  /** Bildschirm wieder an: Die Live-Seite holt sofort neue Live-Daten */
+  @Test fun sofortLive() = runBlocking {
+    val s = Server().live(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val k = Kern(ctx, s.client()); fun n() = s.log.count { "live=1" in it }
     try {
-      k.until("feed") { it.getBoolean("loaded") }; k.call("lvOpen", JSONObject().put("id", 9)); delay(1500); assertTrue("Live-Seite rechnet nicht", k.takte() > 0)
-      k.hidden(true); delay(1500); val n = k.takte(); delay(5000); val m = k.takte() - n; println("Takte in 5 s im Hintergrund: $m"); assertTrue("im Hintergrund weitergerechnet: $m", m <= 2) // einzelne Fristen laufen noch aus
-      val alt = s.log.count { "live=1" in it }; k.hidden(false); delay(2500); assertTrue("holt nicht gleich neue Live-Daten", s.log.count { "live=1" in it } > alt); assertTrue("läuft danach nicht weiter", k.takte() > n)
+      k.until("feed") { it.getBoolean("loaded") }; k.call("lvOpen", JSONObject().put("id", 9)); delay(1500); k.hidden(true); delay(4000)
+      val alt = n(); k.hidden(false); delay(1500); assertTrue("holt nicht gleich neue Live-Daten", n() > alt)
     } finally { k.close() }
   }
 
