@@ -5,7 +5,7 @@
 // - jede Meldung nur einmal pro Änderung (Zustand in live_watch)
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
-// Gespeicherte Reisen (Einstellung «plan», Standard: an): ab 90 Min. vor der Abfahrt Ausfall, Verspätung, Gleisänderung, Anschluss, solange nicht eingecheckt.
+// Gespeicherte Reisen (Einstellung «plan», Standard: an): ab 90 Min. vor der Abfahrt Ausfall, Verspätung, Gleisänderung, Anschluss (mit Ersatz bis ans Ziel) und 7 Min. vorher «Einchecken», solange nicht eingecheckt.
 // Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text mit Countdown, der sich jede Minute ersetzt.
 //   Weggewischt: der Service Worker ruft ?quiet=<Fahrt>.<Schlüssel> auf, dann bleibt sie für diese Fahrt weg.
 // Android-App (android/): holt mit ?open= die Schlüssel eigener Fahrten und fragt dann mit ?app=<Fahrt>.<Schlüssel> jede Minute den Stand.
@@ -129,6 +129,11 @@ Deno.serve(async (req) => {
         find: async (l: { from: { id?: string }; dep: string }) => {
           if (!/^85\d{5}$/.test(l.from.id ?? '')) return null;
           try { const x = await ojp(requestXML(l.from.id, new Date(ms(l.dep)).toISOString(), 40)); return x ? findLeg(parseBoard(x, null), l)?.ojp ?? null : null; } catch { return null; }
+        },
+        // Ersatz bis ans Ziel der Reise: gleicher Dienst wie die Suche in der App, nur bei Ausfall oder verpasstem Anschluss
+        next: async (l: { from: { id?: string; n: string } }, at: number) => {
+          const [date, time] = new Date(at).toLocaleString('sv-SE', { timeZone: 'Europe/Zurich' }).split(' '), end = p.legs.at(-1).to;
+          try { const r = await fetch('https://transport.opendata.ch/v1/connections?' + new URLSearchParams({ from: l.from.id || l.from.n, to: end.id || end.n, date, time: time.slice(0, 5), limit: '5' }), { headers: { 'User-Agent': 'komposition (github.com/Jao101/komposition)' }, signal: AbortSignal.timeout(8000) }); return r.ok ? (await r.json()).connections : []; } catch { return []; }
         },
         live: journey, um: umOf, alts: (l: { from: { id?: string }; to: { n: string } }, ae: number) => (l.from.id ? altsFor(l.from.id, ae, l.to.n) : []),
       });

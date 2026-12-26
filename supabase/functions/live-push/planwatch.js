@@ -1,4 +1,4 @@
-// Gespeicherte Reisen (Tabelle «plans») vor der Abfahrt überwachen: Ausfall, Verspätung, Gleisänderung, Anschluss.
+// Gespeicherte Reisen (Tabelle «plans») vor der Abfahrt überwachen: Ausfall, Verspätung, Gleisänderung, Anschluss, Erinnerung zum Einchecken.
 // Nur Abschnitte, die noch nicht eingecheckt sind; danach übernimmt watch.js. Ohne Datenbank und ohne Netz (getestet in tests/unit/planwatch.test.mjs).
 import { connWatch, lineName, boardUrl, norm } from "./watch.js";
 
@@ -17,6 +17,16 @@ export function findLeg(board, l) {
   const C = (board || []).filter((j) => j.ojp?.j && Math.abs(Date.parse(j.stop?.departure) - ms(l.dep)) < MIN && (j.passList || []).slice(1).some((p) => norm(p.station?.name) === to));
   return C.find((j) => nr && digits(j.trainNumber) === nr) || C.find((j) => l.number && String(j.number) === String(l.number)) || null;
 }
+
+/** Erste Verbindung (transport.opendata.ch), die ab «at» (ms) noch geht und den Zug l nicht enthält: { line, dep, arr, n: Umstiege } oder null. */
+export function pickNext(conns, l, at) {
+  const L = (conns || []).map((c) => (c.sections || []).filter((s) => s.journey)).filter((R) => R.length && !R.some((s) => Math.abs(ms(s.departure?.departure) - ms(l.dep)) < MIN && digits(s.journey.name) === digits(l.name)))
+    .map((R) => { const a = R[0].departure, b = R.at(-1).arrival, j = R[0].journey; return { line: lineName({ category: j.category || "", train: j.number || "" }) || "Zug", dep: ms(a?.departure) + (a?.delay || 0) * MIN, arr: ms(b?.arrival) + (b?.delay || 0) * MIN, n: R.length - 1 }; })
+    .filter((x) => x.dep >= at && Number.isFinite(x.arr));
+  return L.sort((x, y) => x.arr - y.arr || y.dep - x.dep)[0] || null;
+}
+const nextText = (n) => `${n.line} um ${hm(n.dep)}, am Ziel um ${hm(n.arr)}${n.n ? ` (${n.n} Umstieg${n.n > 1 ? "e" : ""})` : ""}`;
+export const REMIND = 7 * MIN; // so lange vor der Abfahrt kommt die Erinnerung zum Einchecken
 
 /** Was hat sich an einem Abschnitt geändert? prev = letzter Zustand oder null. null, wenn der Einstieg im Verlauf fehlt. */
 export function legEvents(l, live, prev, now) {
@@ -43,15 +53,17 @@ export function legEvents(l, live, prev, now) {
 }
 
 /**
- * Ein Durchgang für eine Reise. prev = letzter Zustand { r: Fahrt-Kennungen, l: Abschnitte, c: Anschlüsse }.
+ * Ein Durchgang für eine Reise. prev = letzter Zustand { r: Fahrt-Kennungen, l: Abschnitte, c: Anschlüsse, k: schon ans Einchecken erinnert }.
  * o: { now, done: [eingecheckt?], tripOf: (i) → Zustand der eingecheckten Fahrt (live_watch) oder null,
- *      find: (leg) → { j, d } oder null, live: (ref) → parseTripLive oder null, um: () → Umsteigezeiten, alts: (leg, ae) → Alternativen }
+ *      find: (leg) → { j, d } oder null, live: (ref) → parseTripLive oder null, um: () → Umsteigezeiten, alts: (leg, ae) → Alternativen, next: (leg, at) → Verbindungen ab dem Einstieg von leg bis ans Ziel der Reise }
  * Gibt { state, msgs, asked } zurück; asked = Anzahl Anfragen beim Fahrplandienst.
  */
 export async function planStep(plan, prev, o) {
-  const { now } = o, st = { r: { ...prev?.r }, l: { ...prev?.l }, c: { ...prev?.c } }, msgs = [], G = plan.legs || [];
+  const { now } = o, st = { r: { ...prev?.r }, l: { ...prev?.l }, c: { ...prev?.c }, k: { ...prev?.k } }, msgs = [], G = plan.legs || [];
   let asked = 0;
   const soon = (i) => G[i] && !o.done[i] && ms(G[i].dep) <= now + AHEAD && now < (st.l[i]?.de ?? ms(G[i].dep)) + MIN;
+  // Ersatz für Abschnitt i ab «at»: Text und Knopf; der Link sucht in der App das Gleiche und ersetzt die Reise (js/reiseseite.js planLink)
+  const other = async (i, at) => { asked++; const n = pickNext(await o.next(G[i], at), G[i], at); return { n, act: ["Andere Verbindung", `./#/reise/ersatz/${plan.id}/${i}/${Math.ceil(at / MIN)}`] }; };
   for (let i = 0; i < G.length; i++) {
     const l = G[i], old = st.l[i];
     if (o.done[i] || ms(l.dep) > now + AHEAD) continue;
@@ -64,6 +76,8 @@ export async function planStep(plan, prev, o) {
       if (!f?.j) continue;
     }
     asked++; const e = legEvents(l, await o.live(st.r[i]), old, now); if (!e) continue; // keine Antwort: alter Zustand bleibt
+    const x = e.state.x && e.msgs.find((m) => m.kind === "cancel");
+    if (x) { const a = await other(i, Math.max(now, ms(l.dep))); if (a.n) x.body += `\nNächste Verbindung: ${nextText(a.n)}`; x.acts = [a.act, ...x.acts]; }
     st.l[i] = e.state; msgs.push(...e.msgs.map((m) => ({ ...m, i })));
   }
   for (let i = 0; i + 1 < G.length; i++) { // Anschlüsse, sobald beide Züge bekannt sind
@@ -73,8 +87,16 @@ export async function planStep(plan, prev, o) {
     if (!o.done[i] && now - a.at > 10 * MIN) continue;
     const base = { t: legTrip(G[i]), n: legTrip(G[i + 1]), ae: a.ae, de: b.de, plA: b.pl, plB: a.plB, prev: st.c[i] || null, um: await o.um(), now };
     let w = connWatch(base);
-    if (w.msgs.length && w.conn.s === "weg") { asked++; w = connWatch({ ...base, alts: await o.alts(G[i + 1], a.ae) }); }
+    if (w.msgs.length && w.conn.s === "weg") {
+      const at = a.ae + 2 * MIN, e = await other(i + 1, at); if (!e.n) asked++;
+      w = connWatch({ ...base, alts: e.n ? [nextText(e.n)] : await o.alts(G[i + 1], a.ae) }); w.msgs[0].acts = [e.act, ...w.msgs[0].acts];
+    }
     st.c[i] = { s: w.conn.s }; msgs.push(...w.msgs.map((m) => ({ ...m, i: i + 1 })));
+  }
+  for (let i = 0; i < G.length; i++) { // Erinnerung: beim ersten Zug, danach nur, wenn der Zug davor eingecheckt ist
+    const l = G[i], s = st.l[i], de = s?.de ?? ms(l.dep); if (o.done[i] || st.k[i] || (i && !o.done[i - 1]) || s?.x || st.c[i - 1]?.s === "weg" || now >= de || de - now > REMIND) continue;
+    const gl = s?.pl || l.pl, L = lineName(legTrip(l)) || "Zug"; st.k[i] = 1;
+    msgs.push({ i, kind: "ckin", title: `${L} fährt um ${hm(de)}${gl ? ` ab Gleis ${gl}` : ""}`, body: `${l.from.n} → ${l.to.n}\nJetzt einchecken?`, tile: gl ? ["Gleis", gl] : ["Abfahrt", hm(de)], acts: [["Einchecken", `./#/reise/einchecken/${plan.id}/${i}`]] });
   }
   return { state: st, msgs, asked };
 }

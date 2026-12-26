@@ -152,7 +152,7 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
         h == "#/datenschutz" -> DatenschutzSeite(sh, band)
         h.startsWith("#/umzug") -> UmzugSeite(when (h.removePrefix("#/umzug/")) { "viaduct" -> "via"; "traewelling" -> "trwl"; "csv" -> "csv"; else -> "" }, sh, band)
         h == "#/zu-traewelling" -> SendenSeite(sh, band)
-        h == "#/reise" -> ReiseSeite(sh, band)
+        h == "#/reise" || h.startsWith("#/reise/") -> ReiseSeite(h.removePrefix("#/reise").removePrefix("/"), sh, band)
         else -> KommtNoch(h, sh, band)
       }
     }

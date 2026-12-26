@@ -21,7 +21,8 @@ import { sleep } from "../../../js/lib/util.js";
 import { toast, confirmSheet } from "../../../js/ui.js";
 import { askAgain } from "./mitteilungen.js";
 import { shareAsked, setShare } from "../../../js/locshare.js";
-import { badge, tx, stripData, planData, planPre } from "./teile.js";
+import { badge, tx, stripData, planData } from "./teile.js";
+import { planPre } from "../../../js/reiseseite.js";
 import { tickets } from "./fahrt.js";
 
 const redraw = () => __host.emit("change", ""), goTo = (h) => __host.emit("go", h);
