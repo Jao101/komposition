@@ -51,6 +51,11 @@
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
+    <!-- Widget «Nächste Reise» -->
+    <receiver android:name=".ReiseWidget" android:exported="false" android:label="@string/w_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_reise" />
+    </receiver>
     <receiver android:name=".Updater$Result" android:exported="false" />
     <provider android:name="androidx.core.content.FileProvider" android:authorities="io.github.jao101.komposition.files" android:exported="false" android:grantUriPermissions="true">
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/paths" />

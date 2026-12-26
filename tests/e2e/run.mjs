@@ -1224,6 +1224,25 @@ await test("Reise aus der Mitteilung: «Einchecken» wählt den Zug, «Andere Ve
   await page.goto(BASE + "?5#/reise/ersatz/999/0"); await page.waitForFunction(() => document.body.innerText.includes("gibt es nicht mehr")); eq(await page.evaluate(() => location.hash), "#/reise"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen und speichern", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; }); await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
+  await page.click("[data-plshare]"); const text = await page.waitForFunction(() => window.__shared?.text).then((x) => x.jsonValue()), link = text.split("\n").at(-1);
+  ok(/^Rapperswil SG → Bern, /.test(text) && text.includes("(Gleis 4)") && text.split("\n").length === 4, text); ok(/#\/reise\/geteilt\/8503110\/8507000\/\d+\/\w+-710$/.test(link) && link.length < 150, link);
+  await page.locator(".pl-saved").scrollIntoViewIfNeeded(); await shot(page, "77-reise-knoepfe");
+  await page.click("[data-plback]"); await page.waitForFunction(() => document.querySelector("#pfrom")?.value === "Bern"); eq(await page.inputValue("#pto"), "Rapperswil SG"); ok(await page.inputValue("#ptime")); eq(await page.locator(".pl-c").count(), 0, "sucht nicht von selbst");
+  // Schon gespeichert: nicht doppelt
+  const h = link.slice(link.indexOf("#")); await page.goto(BASE + "?1" + h); await page.waitForSelector("[data-plsave='0']"); eq(await page.evaluate(() => location.hash), "#/reise"); eq(await page.locator(".pl-c").count(), 1); eq(await page.locator("#pfrom").count(), 0);
+  await page.click("[data-plsave='0']"); await page.waitForFunction(() => document.body.innerText.includes("schon gespeichert")); eq(log.plans.length, 1);
+  // Bei jemand anderem: speichern
+  log.plans = []; await page.goto(BASE + "?2" + h); await page.waitForSelector("[data-plsave='0']"); ok((await page.textContent(".pl-shared")).includes("Geteilte Reise nach Bern")); await page.waitForFunction(() => /CHF|unbekannt/.test(document.querySelector("[data-price='0']")?.textContent || "")); await shot(page, "78-reise-geteilt");
+  await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); eq(log.plans.length, 1); eq(await page.locator(".pl-shared").count(), 0);
+  // Verbindung gibt es so nicht mehr, Reise vorbei, Link kaputt
+  await page.goto(BASE + "?3" + h.replace(/[^/]+$/, "1-2")); await page.waitForSelector(".pl-shared"); ok((await page.textContent(".pl-shared")).includes("fährt so nicht mehr")); await page.click("[data-plother]"); await page.waitForSelector("#pfrom"); eq(await page.inputValue("#pfrom"), "Rapperswil SG");
+  await page.goto(BASE + "?4#/reise/geteilt/8503110/8507000/1000/710"); await page.waitForFunction(() => document.body.innerText.includes("schon vorbei"));
+  await page.goto(BASE + "?5#/reise/geteilt/%E0%A4%A/8507000"); await page.waitForFunction(() => document.body.innerText.includes("nicht vollständig")); eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");

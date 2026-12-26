@@ -6,5 +6,5 @@ import android.content.Intent;
 
 /** Weckt die Live-Mitteilung: 30 Min. vor der Abfahrt (Wecker), nach einem Neustart und nach einem Update. */
 public class WakeReceiver extends BroadcastReceiver {
-  @Override public void onReceive(Context c, Intent i) { LiveService.kick(c); }
+  @Override public void onReceive(Context c, Intent i) { LiveService.kick(c); ReiseWidget.Companion.kick(c); }
 }
