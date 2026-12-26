@@ -165,6 +165,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     fun eq(k: String) = r.url.queryParameter(k)?.removePrefix("eq.")
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/locations")) return json(if (r.url.queryParameter("query") == "Zürich HB") hbOrt else orte)
     if (r.url.host == "traewelling.de") return traewelling(p, m, r.url.queryParameter("page"), body).let { (x, k) -> json(x, k) }
+    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) log += "GET $p ${r.url.query}"
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) return json(verbindung(r.url.queryParameter("from")!!, r.url.queryParameter("to")!!))
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/fare")) return json("""{"currency":"CHF","product":"Streckenbillett","fares":{"2nd":{"full":18,"halfFare":9},"1st":{"full":30,"halfFare":15}}}""")

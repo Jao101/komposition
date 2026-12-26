@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { pathKm, dist } from "../../js/lib/geo.js";
 import { parseEvn, extractUnits, unitsOnRide, localName, typeOf, typeFor, countryOf, normNr } from "../../js/lib/types.js";
 import { previewPoints, baseFor } from "../../js/lib/points.js";
-import { parseCSV, parseDate, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
+import { parseCSV, parseDate, parseTime, guessColumns, toCSV, unCell } from "../../js/lib/csv.js";
 import { summarize, longestStreak, badges, punctuality, calendar } from "../../js/lib/stats.js";
 import { html, esc } from "../../js/lib/util.js";
 import { duration, ago, actualArr, lineLabel, lineKind } from "../../js/lib/format.js";
@@ -88,7 +88,7 @@ test("CSV", () => {
   assert.equal(r[1][2], 'Zürich "HB"');
   assert.equal(parseDate("17.12.2026"), "2026-12-17");
   assert.equal(parseDate("2026-02-30"), null);
-  assert.deepEqual(guessColumns(r[0]), { date: 0, from: 1, to: 2, train: -1, typ: -1, nrs: -1, note: -1 });
+  assert.deepEqual(guessColumns(r[0]), { date: 0, from: 1, to: 2, train: -1, typ: -1, nrs: -1, note: -1, dep: -1, arr: -1 });
   assert.match(toCSV([["=1+1"]]), /"'=1\+1"/);
 });
 
@@ -147,6 +147,18 @@ test("Tags und Zusatzangaben", () => {
   assert.deepEqual(tagsOf({ details: { tags: ["a", 3, "b"] } }), ["a", "b"]); assert.deepEqual(tagsOf({}), []);
   assert.deepEqual(buildDetails({ wagon: " 12 ", class: "", checked: true }), { wagon: "12", checked: true });
   assert.deepEqual(buildDetails({}), {});
+});
+
+test("CSV: Uhrzeiten lesen und Spalten dazu erkennen", () => {
+  for (const [v, t] of [["8:15", "08:15"], ["08.15", "08:15"], ["8h05", "08:05"], ["08:15:30", "08:15"], ["8:15 PM", "20:15"], ["12:05 am", "00:05"], ["02.01.2026 23:59", "23:59"], ["2026-01-02T07:15", "07:15"], ["8.15 Uhr", "08:15"]]) assert.equal(parseTime(v)?.t, t, v);
+  assert.equal(parseTime("02.01.2026 23:59").d, "2026-01-02");
+  assert.equal(parseTime("2026-01-02T07:15:00Z").iso, "2026-01-02T07:15:00.000Z"); assert.equal(parseTime("2026-01-02 08:15+0100").iso, "2026-01-02T07:15:00.000Z");
+  for (const v of ["", "Bern", "02.01.2026", "2026-01-02", "25:00", "8:75", "815", "S 7"]) assert.equal(parseTime(v), null, v);
+  const g = (h, r) => { const { date, from, to, dep, arr } = guessColumns(h, [r]); return [date, from, to, dep, arr]; };
+  assert.deepEqual(g(["Datum", "Von", "Nach", "Abfahrt", "Ankunft"], ["2.1.2026", "Bern", "Thun", "8:15", "8:33"]), [0, 1, 2, 3, 4]);
+  assert.deepEqual(g(["Datum", "Von", "Nach", "Abfahrt", "Ankunft"], ["2.1.2026", "Bern", "Thun", "", "x"]), [0, 1, 2, -1, -1], "keine Uhrzeiten drin");
+  assert.deepEqual(g(["departure_time", "arrival_time", "date", "from", "to"], ["8:15", "8:33", "2026-01-02", "Bern", "Thun"]), [2, 3, 4, 0, 1]);
+  assert.deepEqual(g(["Abfahrt", "Ankunft", "Von", "Nach"], ["2.1.2026 8:15", "2.1.2026 8:33", "Bern", "Thun"]), [0, 2, 3, 0, 1], "Datum und Uhrzeit in einer Spalte");
 });
 
 test("CSV: Leerzeichen vor dem Anführungszeichen, Tab-Zellen, Abfahrtsort", () => {

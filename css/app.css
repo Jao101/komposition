@@ -598,8 +598,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pl-leg:first-child{border-top:0}
 .pl-c .late,.pl-legs .late{color:var(--bad);font-weight:700}.pl-warn{color:var(--warn);font-size:13px;font-weight:600}.pl-warn.bad{color:var(--bad)}.pl-more{display:block;width:100%;text-align:center;color:var(--lk,var(--info))}
 .pl-saved details{margin-top:6px}
-.pl-acts{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 -6px -14px}
-.pl-acts .btn{margin:0}
+.pl-acts{display:flex;flex-wrap:wrap;margin:6px 0 -6px -10px}
+.pl-acts .btn{margin:0;padding:10px}
 .pl-saved summary{cursor:pointer;font-size:13px}
 /* Nähe-Tafel: Halt der Abfahrt, wenn nicht der nächste */
 .bd-at{font-weight:600;color:var(--tx)}

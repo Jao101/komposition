@@ -27,7 +27,7 @@ class KompositionApp : Application() {
   val http by lazy { Kern.client() }
   val ort by lazy { Standort(this) }
   /** Eigene Fahrten gehen an die Live-Mitteilung */
-  val kern by lazy { Kern(this, http, ort) { Uebernahme.wennNoetig(this) }.also { k -> MainScope().launch { k.fahrten.collect { if (it.isNotEmpty()) LiveService.save(this@KompositionApp, it) } }; MainScope().launch { k.reisen.collect { if (it.isNotEmpty()) ReiseWidget.save(this@KompositionApp, it) } }; Push.start(this, k, MainScope()) } }
+  val kern by lazy { Kern(this, http, ort) { Uebernahme.wennNoetig(this) }.also { k -> MainScope().launch { k.fahrten.collect { if (it.isNotEmpty()) { LiveService.save(this@KompositionApp, it); ReiseWidget.kick(this@KompositionApp) } } }; MainScope().launch { k.reisen.collect { if (it.isNotEmpty()) ReiseWidget.save(this@KompositionApp, it) } }; Push.start(this, k, MainScope()) } }
   override fun onCreate() { super.onCreate(); Absturz.merken(this) }
   val neu by lazy { Neu(this, http) }
   val bilder by lazy { Bilder(http) }

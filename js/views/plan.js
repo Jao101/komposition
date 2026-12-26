@@ -8,7 +8,7 @@ import { searchStations } from "../api.js";
 import { activePlan, upcoming, ms } from "../lib/plans.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans, deletePlan } from "../plans.js";
-import { planBack, planShareText, q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, planPre, planLink, PRICE_NOTE } from "../reiseseite.js";
+import { planBack, planShareText, planIcs, q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, planPre, planLink, PRICE_NOTE } from "../reiseseite.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 
@@ -30,6 +30,13 @@ async function shareText(text) {
   if (navigator.share) return navigator.share({ text }).catch(() => {});
   try { await navigator.clipboard.writeText(text); toast("Reise kopiert. Du kannst sie jetzt einfügen."); } catch { toast("Teilen geht auf diesem Gerät nicht."); }
 }
+/** In den Kalender: iPhone über das Teilen-Menü (Downloads gehen in der Home-Bildschirm-App nicht), sonst als Datei, die der Kalender öffnet */
+function toCalendar(p) {
+  const file = new File([planIcs(p)], "reise.ics", { type: "text/calendar" });
+  if ("standalone" in navigator && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
+  toast("Kalender-Datei gespeichert. Öffne sie, um die Reise einzutragen.");
+}
 const keepPre = (pre) => { try { sessionStorage.setItem("komp-ck", JSON.stringify(pre)); } catch { /* privat */ } };
 // Tipp auf «Einchecken»: Abschnitt für den Check-in merken (Zug und Ausstieg werden dort gleich gewählt), dann zum Check-in.
 document.addEventListener("click", (e) => {
@@ -43,6 +50,7 @@ document.addEventListener("click", (e) => {
 export const planTabs = (on) => html`<div class="seg m-seg" style="margin-bottom:14px">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
 
+let viaOn = false; // Feld «Über» eingeblendet
 let find = ""; // aus einem Link: "suchen" (Ersatz) oder "geteilt" (Treffer ist schon da)
 /** link: [Art, Reise, Abschnitt, ab] aus einer Mitteilung */
 export function planView(link = null) {
@@ -67,7 +75,7 @@ export function planView(link = null) {
     return html`<div class="sec">Gespeicherte Reisen</div><div class="stack">${L.map((p) => html`<div class="card pl-saved"><div class="row"><div class="grow ell"><b>${p.from_station} → ${p.to_station}</b>
         <div class="mu">${savedSub(p)}</div></div></div>
       <details><summary class="mu">Züge</summary>${p.legs.map((l) => legRow(l))}</details>
-      <div class="pl-acts"><button class="btn q sm" data-plback="${p.id}">Rückreise</button><button class="btn q sm" data-plshare="${p.id}">Teilen</button><button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div></div>`)}</div>`;
+      <div class="pl-acts"><button class="btn q sm" data-plback="${p.id}">Rückreise</button><button class="btn q sm" data-plshare="${p.id}">Teilen</button><button class="btn q sm" data-plcal="${p.id}" aria-label="In den Kalender">Kalender</button><button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div></div>`)}</div>`;
   };
   // Ersatz aus einer Mitteilung: nur das Nötige, die Treffer stehen gleich darunter
   const swapCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.`}</div><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
@@ -80,8 +88,9 @@ export function planView(link = null) {
       <div class="row" style="align-items:flex-end"><div class="grow"><label class="f" for="pfrom">Von</label><input id="pfrom" list="plst" value="${q.from}" autocomplete="off" placeholder="Bahnhof" enterkeyhint="next"></div>
         <button class="btn q sm" data-plswap aria-label="Von und Nach tauschen" title="Tauschen">⇅</button></div>
       <label class="f" for="pto">Nach</label><input id="pto" list="plst" value="${q.to}" autocomplete="off" placeholder="Bahnhof" enterkeyhint="search">
+      ${viaOn || q.via ? html`<label class="f" for="pvia">Über</label><input id="pvia" list="plst" value="${q.via}" autocomplete="off" placeholder="Bahnhof (freiwillig)" enterkeyhint="search">` : ""}
       <datalist id="plst"></datalist>
-      ${html`<div class="chips" style="margin-top:8px">${q.from ? "" : html`<button class="chip" data-plgps ${q.gps ? "disabled" : ""}>${q.gps ? "Sucht Standort …" : "Start in der Nähe"}</button>`}${recent().map((n) => html`<button class="chip" data-plst="${n}">${n}</button>`)}</div>`}
+      ${html`<div class="chips" style="margin-top:8px">${q.from ? "" : html`<button class="chip" data-plgps ${q.gps ? "disabled" : ""}>${q.gps ? "Sucht Standort …" : "Start in der Nähe"}</button>`}${viaOn || q.via ? "" : html`<button class="chip" data-plvia>Zwischenhalt</button>`}${recent().map((n) => html`<button class="chip" data-plst="${n}">${n}</button>`)}</div>`}
       <div class="row" style="margin-top:10px;gap:8px;align-items:flex-end"><div class="grow"><label class="f" for="pdate">Datum</label><input id="pdate" type="date" value="${q.date}"></div>
         <div class="grow"><label class="f" for="ptime">Zeit</label><input id="ptime" type="time" value="${q.time}"></div>
         <div class="seg" role="group" aria-label="Zeit ist"><button class="${q.arr ? "" : "on"}" data-plarr="0">Ab</button><button class="${q.arr ? "on" : ""}" data-plarr="1">An</button></div></div>
@@ -98,7 +107,7 @@ export function planView(link = null) {
     mount(main) {
       const draw = () => { main.innerHTML = String(page()); };
       const val = (id) => main.querySelector("#" + id)?.value.trim() || "";
-      const take = () => { if (!main.querySelector("#pfrom")) return; q.from = val("pfrom"); q.to = val("pto"); q.date = val("pdate"); q.time = val("ptime"); };
+      const take = () => { if (!main.querySelector("#pfrom")) return; q.from = val("pfrom"); q.to = val("pto"); q.via = val("pvia"); q.date = val("pdate"); q.time = val("ptime"); };
       const fill = debounce(async (s) => {
         if (s.length < 2) return;
         let L = []; try { L = await searchStations(s); } catch { return; }
@@ -130,6 +139,8 @@ export function planView(link = null) {
         else if (d.plother !== undefined) { q.shared = null; q.res = null; draw(); }
         else if (d.plback) { if (planBack(+d.plback)) { draw(); window.scrollTo({ top: 0 }); } }
         else if (d.plshare) { const p = myPlans().find((x) => x.id === +d.plshare); if (p) shareText(planShareText(p)); }
+        else if (d.plcal) { const p = myPlans().find((x) => x.id === +d.plcal); if (p) toCalendar(p); }
+        else if (d.plvia !== undefined) { take(); viaOn = true; draw(); main.querySelector("#pvia")?.focus(); }
         else if (d.plkeep !== undefined) { q.swap = null; q.res = null; draw(); }
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }
@@ -144,8 +155,8 @@ export function planView(link = null) {
           try { await deletePlan(+d.pldel); draw(); } catch (err) { toast("Nicht gelöscht: " + (err.message || "Fehler")); }
         }
       });
-      main.addEventListener("input", (e) => { if (/^(pfrom|pto)$/.test(e.target.id)) fill(e.target.value.trim()); });
-      main.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target.id === "pto" || e.target.id === "pfrom")) { e.preventDefault(); if (e.target.id === "pfrom") main.querySelector("#pto")?.focus(); else search(); } });
+      main.addEventListener("input", (e) => { if (/^(pfrom|pto|pvia)$/.test(e.target.id)) fill(e.target.value.trim()); });
+      main.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^(pto|pfrom|pvia)$/.test(e.target.id)) { e.preventDefault(); if (e.target.id === "pfrom") main.querySelector("#pto")?.focus(); else search(); } });
     },
   };
 }
