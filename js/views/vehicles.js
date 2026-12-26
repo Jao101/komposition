@@ -32,7 +32,7 @@ export function fleetView() {
     const M = ownFleet(q);
     return html`<div class="seg" style="margin-bottom:12px">${[["meine", `Meine (${M.all})`], ["album", "Sammelalbum"]].map(([k, l]) => html`<button class="${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`)}</div>
     ${tab === "meine" ? html`<div class="search" style="margin-bottom:12px"><input id="vq" type="search" enterkeyhint="search" autocorrect="off" spellcheck="false" placeholder="Fahrzeug oder Typ suchen" value="${q}"></div>
-      ${M.list.length ? html`<div class="card list">${M.list.map((x) => html`<a class="li tap" href="#/fahrzeug/${encodeURIComponent(x.nr)}"><span class="ln">${x.nr}</span><div class="grow"><b>${x.t}</b><div class="mu">${x.sub}</div></div><b class="right">${x.n}</b></a>`)}</div>` : html`<div class="card">${(M.all ? emptyBox("Nichts gefunden.") : emptyBox(html`Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`))}</div>`}` :
+      ${M.list.length ? html`<div class="card list">${M.list.map((x) => html`<a class="li tap fl-li" href="#/fahrzeug/${encodeURIComponent(x.nr)}"><span class="ln">${x.nr}</span><div class="grow"><b>${x.t}</b><div class="mu">${x.sub}</div></div><b class="right">${x.n}</b></a>`)}</div>` : html`<div class="card">${(M.all ? emptyBox("Nichts gefunden.") : emptyBox(html`Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.<br><a class="btn sm" style="margin-top:12px" href="#/checkin">Jetzt einchecken</a>`))}</div>`}` :
       album()}`;
   };
   return {
