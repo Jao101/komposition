@@ -2,7 +2,7 @@ import { sb } from "../api.js";
 import { S, emit, load } from "../store.js";
 import { html } from "../lib/util.js";
 import { tagsOf } from "../lib/tags.js";
-import { ago, hm, dateShort, duration, minutes, num, depTz, arrTz } from "../lib/format.js";
+import { ago, hm, dateShort, duration, minutes, num, depTz, arrTz, earlyOf } from "../lib/format.js";
 import { avatar, lineBadge, lineClass, vehicleLinks, vtype, toast, icon } from "../ui.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
@@ -17,7 +17,7 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
   // Graue Zeile: Datum, Zeit, Betreiber, Fahrzeugtyp. Höchstens 3 Tags: km und Dauer, Fahrzeug, Hashtag.
   // Die Verspätung steht nur einmal: «+5'» bei der Ankunft (ohne Zeiten als Status-Badge).
   const op = t.operator ? t.operator.replace(/-.*/, "") : "", grey = [showUser && dateShort(t.traveled_on), ago(t.created_at), t.is_private && "privat", op, vtype(t)].filter(Boolean).join(" · ");
-  const late = t.delay_min > 0 ? html`<span class="st bad">+${t.delay_min}'</span>` : "", hasTimes = t.dep && t.arr;
+  const late = t.delay_min > 0 ? html`<span class="st bad">+${t.delay_min}'</span>` : "", hasTimes = t.dep && t.arr, early = earlyOf(t, others);
   const nrs = t.vehicle_numbers || [];
   const tags = [t.km ? html`<span class="tag">${num(t.km)} km${hasTimes ? ` · ${duration(min)}` : ""}</span>` : hasTimes ? html`<span class="tag">${duration(min)}</span>` : "", nrs.length ? html`${vehicleLinks(nrs.slice(0, 1))}${nrs.length > 1 ? html`<span class="tag">+${nrs.length - 1}</span>` : ""}` : "",
     ...tagsOf(t).map((g) => html`<span class="tag">#${g}</span>`)].filter(Boolean).slice(0, 3);
@@ -27,7 +27,7 @@ export function tripCard(t, { showUser = true, group = null } = {}) {
       <div class="head">${showUser ? (others.length ? html`<span class="av-stack">${[t, ...others].slice(0, 3).map((o) => avatar(o.rider || who, "", o.user_id))}</span>` : avatar(who, "", t.user_id)) : ""}<div class="grow"><b class="ell">${showUser ? names.join(" · ") : dateShort(t.traveled_on)}</b>
         <div class="mu ell">${grey}</div></div>
         ${lineBadge(t)}</div>
-      <div class="od ${lineClass(t)}"><span class="rail"><i></i><i></i></span><span class="ell">${t.from_station}</span><span class="t">${hasTimes ? hm(t.dep, depTz(t)) : ""}</span>
+      <div class="od ${lineClass(t)}"><span class="rail"><i></i><i></i></span><span class="ell">${t.from_station}</span><span class="t">${hasTimes ? html`${early ? html`<span class="st warn" title="zu früh abgefahren" aria-label="${early} Min. zu früh abgefahren">−${early}'</span>` : ""}${hm(t.dep, depTz(t))}` : ""}</span>
         <span class="ell">${t.to_station}</span><span class="t">${hasTimes ? html`${late}${hm(t.arr, arrTz(t))}` : ""}</span></div>
     </a>
     ${t.note ? html`<div class="note">${t.note}</div>` : ""}

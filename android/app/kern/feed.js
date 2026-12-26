@@ -1,7 +1,7 @@
 // Feed und Rangliste: gleiche Auswahl und Texte wie js/views/feed.js und js/views/cards.js, als Daten statt HTML
 import { S, mine } from "../../../js/store.js";
 import { uniq } from "../../../js/lib/util.js";
-import { hm, num, arrTz, depTz, lineNo, ago, dateShort, duration, minutes } from "../../../js/lib/format.js";
+import { hm, num, arrTz, depTz, lineNo, ago, dateShort, duration, minutes, earlyOf } from "../../../js/lib/format.js";
 import { followingIds } from "../../../js/follows.js";
 import { isActive, progressOf, refreshDelay, saveRealDelay } from "../../../js/live.js";
 import { livePositions } from "../../../js/locshare.js";
@@ -55,7 +55,7 @@ export function card(t, { showUser = true, group = null } = {}) {
   return {
     id: t.id, av: showUser ? [t, ...others].slice(0, 3).map((o) => av(o.rider || who, o.user_id)) : [], title: showUser ? [who, ...others.map((o) => o.rider || "?")].join(" · ") : dateShort(t.traveled_on),
     grey: [showUser && dateShort(t.traveled_on), ago(t.created_at), t.is_private && "privat", t.operator ? t.operator.replace(/-.*/, "") : "", vtype(t)].filter(Boolean).join(" · "), badge: badge(t),
-    from: t.from_station, to: t.to_station, dep: times ? hm(t.dep, depTz(t)) : "", arr: times ? hm(t.arr, arrTz(t)) : "", late: t.delay_min > 0 ? t.delay_min : 0, note: t.note || "",
+    from: t.from_station, to: t.to_station, dep: times ? hm(t.dep, depTz(t)) : "", arr: times ? hm(t.arr, arrTz(t)) : "", late: t.delay_min > 0 ? t.delay_min : 0, early: times ? earlyOf(t, others) : 0, note: t.note || "",
     mates: mates.length ? `mit ${mates.join(", ")} im selben ${vehicleWord(t)}` : "",
     with: others.length ? { list: others.map((o) => ({ id: o.id, t: `${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${o.delay_min > 0 ? ` +${o.delay_min}'` : ""}` })), end: ` im selben ${vehicleWord(t)}` } : null,
     tags, likes: L.length, liked: L.some((l) => l.user_id === S.me.id), comments: C.length,
