@@ -171,7 +171,7 @@ private fun Anschluesse(c: JSONObject) { val kern = LocalKern.current; val weg =
     if (favs.isNotEmpty()) { Spacer(Modifier.height(22.dp)); Box(Modifier.padding(horizontal = 4.dp)) { Titel("Deine Strecken") }; favs.forEachIndexed { i, r -> if (i > 0) Strich(); Zug(r) { kern.lv("take", r.getString("key")) } }; if (rows.isNotEmpty()) { Spacer(Modifier.height(26.dp)); Box(Modifier.padding(horizontal = 4.dp)) { Titel("Weitere") } } }
     rows.forEachIndexed { i, r -> if (i > 0) Strich(); Zug(r) { kern.lv("take", r.getString("key")) } }
     a.getString("more").let { if (it.isNotEmpty()) Box(Modifier.heightIn(min = 44.dp).tap { kern.lv("more") }.padding(14.dp, 8.dp), Alignment.Center) { T(it, size = 14, weight = 600, color = F.mu) } }
-    Mu("Tippen zum Einchecken.", Modifier.padding(top = 6.dp)) } }
+    if (favs.isNotEmpty() || rows.isNotEmpty()) Mu("Tippen zum Einchecken.", Modifier.padding(top = 6.dp)) } }
 }
 @Composable private fun Zug(r: JSONObject, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Linie(r.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(r.getString("to"), weight = 700, lines = 1); Mu(r.getString("sub"), lines = if (r.getBoolean("wrap")) 3 else 1) }; Zeit(r) }
 

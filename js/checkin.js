@@ -392,7 +392,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
     const r = await insertTrip(row, g("price"), toTrwl), plan = ck.plan;
     let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
-    if (plan && r.id) await legDone(plan.id, plan.i, r.id); // gespeicherte Reise: Abschnitt ist eingecheckt (vor dem Neuladen)
+    if (plan) legDone(plan.id, plan.i, r.id, row.client_id); // gespeicherte Reise: Abschnitt ist eingecheckt, auch wenn der Check-in erst vorgemerkt ist
     if (row.route && row.details?.rs === "tr" && r.id) harvestRoute(r.id);
     if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) ui.leave("#/"); return; }
     // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite

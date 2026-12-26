@@ -10,6 +10,7 @@ async function call(params, body) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) throw new Error("nicht angemeldet");
   const r = await fetch(`${SB_URL}/functions/v1/push?` + new URLSearchParams(params), {
+    signal: AbortSignal.timeout(2e4),
     method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + session.access_token, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });

@@ -9,7 +9,7 @@ let net = null, netAt = 0, netP = null, rtAt = 0, rtOk = false;
 /** Fahrplan der Züge, aufbereitet. Nach drei Stunden neu, bei Fehler bleibt der alte. */
 export function loadTrains() {
   if (net && Date.now() - netAt < AGE) return Promise.resolve(net);
-  return (netP ||= fetch(TRAINS_URL).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  return (netP ||= fetch(TRAINS_URL, { signal: AbortSignal.timeout(6e4) }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then((d) => { net = buildTrains(d); netAt = Date.now(); rtAt = 0; return net; })
     .catch((e) => { if (net) return net; throw e; }).finally(() => { netP = null; }));
 }

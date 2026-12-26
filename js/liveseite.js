@@ -52,7 +52,7 @@ export function liveSeite(id, want) {
   const spd = new Map(); // Tempo der anderen aus ihren letzten zwei Standorten (Echtzeit)
   const clock = () => { const o = { hour: "2-digit", minute: "2-digit" }; try { return new Date().toLocaleTimeString("de-CH", { ...o, timeZone: clockTz }); } catch { return new Date().toLocaleTimeString("de-CH", o); } };
   // Anschlüsse am Ziel (nur eigene Fahrt): Abfahrtstafel ab der echten Ankunft, alle 2 Min. neu
-  let connAll = false, conn = { board: null, at: 0, st: null, busy: false, arr: 0 };
+  let connAll = false, conn = { board: null, at: 0, st: null, busy: false, arr: 0, fail: false };
   async function loadConn(x, arr) {
     if (conn.busy || (Date.now() - conn.at < 12e4 && Math.abs(arr - conn.arr) < 3 * 6e4)) return false;
     conn.busy = true; conn.at = Date.now(); conn.arr = arr;
@@ -61,7 +61,8 @@ export function liveSeite(id, want) {
       const w = walkTo(umData(), x.to_station); // Bus- oder Tramhaltestelle: Züge am Bahnhof daneben
       conn.walk = w; conn.st ||= w ? { id: w.id, name: w.name } : (await searchStations(x.to_station))[0] || null;
       if (conn.st) conn.board = await stationboard(conn.st.id, localInput(arr - 2 * 6e4, conn.st.tz || arrTz(x) || "Europe/Zurich"), "train", conn.st.tz || "");
-    } catch { /* offline: alte Liste bleibt */ } finally { conn.busy = false; }
+      conn.fail = false;
+    } catch { conn.fail = !conn.board; conn.at = Date.now() - 1e5; /* ohne Netz: alte Liste bleibt, in 20 s nochmals */ } finally { conn.busy = false; }
     return true;
   }
   // Gewählter Anschluss (eingecheckte Folgefahrt) mit echter Umsteigezeit
@@ -74,6 +75,7 @@ export function liveSeite(id, want) {
   };
   // Anschlüsse am Ziel oder null: { busy } solange geladen wird
   const connInfo = (x, arr, now, track) => {
+    if (!conn.board && conn.fail) return { text: "Ohne Netz gibt es keine Anschlüsse. Die App versucht es weiter.", favs: [], shown: [], more: 0 };
     if (!conn.board) return conn.st === null && conn.at ? null : { busy: true };
     const w = conn.walk, at = w ? w.name : x.to_station;
     const usual = count(S.trips.filter((o) => o.user_id === x.user_id && o.id !== x.id && o.from_station === at && o.to_station !== x.from_station).map((o) => o.to_station)).map(([n]) => n).slice(0, 5);

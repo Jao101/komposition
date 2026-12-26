@@ -13,7 +13,7 @@ export const accData = () => c.data;
 export function accLoad() {
   if (Date.now() - c.at < MAX) return Promise.resolve(false);
   if (c.p) return c.p;
-  c.p = fetch(ACC_URL, { cache: "no-cache" })
+  c.p = fetch(ACC_URL, { cache: "no-cache", signal: AbortSignal.timeout(3e4) })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d) => {
       if (!d?.st) return false;

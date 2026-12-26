@@ -11,9 +11,10 @@ try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c?.plans) {
 export async function loadPlans(quiet = false) { // quiet: der Aufrufer zeichnet selbst neu
   if (!S.me) return;
   if (S.plansUid && S.plansUid !== S.me.id) S.plans = [];
+  const before = todo(); // wird ein Abschnitt gesendet, während diese Antwort unterwegs ist, kennt sie ihn noch nicht
   const r = await sb.from("plans").select("*").gt("arr", new Date(Date.now() - 864e5).toISOString()).order("dep");
   if (r.error) { if (/plans|relation|schema cache|does not exist/i.test(r.error.message || "")) S.plansOk = false; return; } // ohne Netz: alter Stand bleibt
-  S.plansOk = true; S.plans = r.data || []; S.plansUid = S.me.id; keep(); if (!quiet) emit();
+  S.plansOk = true; S.plans = withTodo(r.data || [], before); S.plansUid = S.me.id; keep(); if (!quiet) emit(); sendTodo();
 }
 
 export async function savePlan(p) {
@@ -29,12 +30,35 @@ export async function deletePlan(id) {
   S.plans = (S.plans || []).filter((p) => p.id !== id); keep(); emit();
 }
 
-/** Abschnitt i als eingecheckt markieren (Fahrt-ID). Fehler sind egal: dann bleibt der Knopf einfach stehen. */
-export async function legDone(id, i, trip) {
-  const p = (S.plans || []).find((x) => x.id === id); if (!p || !p.legs[i]) return;
-  const legs = p.legs.map((l, k) => (k === i ? { ...l, trip } : l));
-  p.legs = legs; keep(); emit();
-  await sb.from("plans").update({ legs }).eq("id", id).then(() => {}, () => {});
+// Eingecheckte Abschnitte, die noch nicht im Konto stehen: [{ uid, id, i, trip, cid }]. trip fehlt, solange der Check-in selbst noch vorgemerkt ist (cid = seine client_id).
+const TODO = "komp-plans-legs";
+const todo = () => { try { return JSON.parse(localStorage.getItem(TODO)) || []; } catch { return []; } };
+const setTodo = (L) => { try { localStorage.setItem(TODO, JSON.stringify(L)); } catch { /* voll oder privat */ } };
+const withTodo = (plans, before = []) => { const T = [...todo(), ...before].filter((x) => x.uid === S.me?.id); return T.length ? plans.map((p) => { const M = T.filter((x) => x.id === p.id); return M.length ? { ...p, legs: p.legs.map((l, k) => { const m = M.find((x) => x.i === k); return m && !(l.trip > 0) ? { ...l, trip: m.trip || "wartet" } : l; }) } : p; }) : plans; };
+const show = () => { S.plans = withTodo(S.plans || []); keep(); emit(); };
+let sending = null;
+/** Offene Abschnitte ins Konto schreiben. Ohne Netz bleiben sie stehen und kommen beim nächsten Laden dran. */
+function sendTodo() {
+  return sending ||= (async () => {
+    for (const x of todo().filter((t) => t.uid === S.me?.id && t.trip)) {
+      const p = (S.plans || []).find((q) => q.id === x.id);
+      if (p) { const legs = p.legs.map((l, k) => (k === x.i ? { ...l, trip: x.trip } : l.trip === "wartet" ? { ...l, trip: undefined } : l)); const { error } = await sb.from("plans").update({ legs }).eq("id", x.id); if (error) return; }
+      setTodo(todo().filter((t) => !(t.id === x.id && t.i === x.i))); // Reise gelöscht oder vorbei: auch erledigt
+    }
+  })().catch(() => {}).finally(() => { sending = null; });
+}
+/** Abschnitt i als eingecheckt markieren: mit der Fahrt-ID oder, wenn der Check-in vorgemerkt ist, mit seiner client_id. */
+export function legDone(id, i, trip, cid = "") {
+  if (!(S.plans || []).find((x) => x.id === id)?.legs[i]) return;
+  setTodo([...todo().filter((t) => !(t.id === id && t.i === i)), { uid: S.me.id, id, i, trip: trip || null, cid }]);
+  show(); if (trip) sendTodo();
+}
+/** Vorgemerkter Check-in ist gesendet (trip = Fahrt-ID) oder endgültig abgelehnt (trip = 0) */
+export function legSent(cid, trip) {
+  const T = todo(); if (!cid || !T.some((t) => t.cid === cid)) return;
+  if (trip) { setTodo(T.map((t) => (t.cid === cid ? { ...t, trip } : t))); S.plans = (S.plans || []).map((p) => ({ ...p, legs: p.legs.map((l, k) => (l.trip === "wartet" && T.some((t) => t.cid === cid && t.id === p.id && t.i === k) ? { ...l, trip } : l)) })); }
+  else { const M = T.filter((t) => t.cid === cid); setTodo(T.filter((t) => t.cid !== cid)); S.plans = (S.plans || []).map((p) => ({ ...p, legs: p.legs.map((l, k) => (l.trip === "wartet" && M.some((t) => t.id === p.id && t.i === k) ? { ...l, trip: undefined } : l)) })); }
+  show(); if (trip) sendTodo();
 }
 
 /** Reisen der angemeldeten Person (leer, solange nichts geladen ist oder die Tabelle fehlt). */

@@ -78,6 +78,13 @@ class AppTest {
     c.onNodeWithContentDescription("Passwort").performTextReplacement(s.password); c.onNodeWithContentDescription("Passwort").performImeAction(); see("Oberdeck!") }
   @Test fun ohneNetz() { s.fill(false); start(); see("Oberdeck!"); Thread.sleep(500); kern.close(); s.down = true
     val zwei = Kern(ctx, s.client()); try { runBlocking { var j = JSONObject(); repeat(100) { j = JSONObject(zwei.view("shell")); if (j.getString("screen") == "app") return@repeat; Thread.sleep(50) }; assertEquals("app", j.getString("screen")); assertTrue(JSONObject(zwei.view("feed")).getJSONArray("cards").length() > 3) } } finally { k = zwei } }
+  /** Kaltstart im Funkloch: Bio und Folgen sind noch da, Störungen und Anschlüsse sagen, was los ist */
+  @Test fun funklochKaltstart() { s.ich(); start(); see("Oberdeck!"); Thread.sleep(800); kern.close(); s.down = true; kern = Kern(ctx, s.client(), ort); k = kern
+    fun warte(n: String, a: String, t: String) { var x = ""; repeat(160) { x = view(n, a).toString(); if (x.contains(t)) return; Thread.sleep(50) }; throw AssertionError("$t fehlt in $n: ${x.take(600)}") }
+    warte("shell", "{}", "\"screen\":\"app\""); warte("ich", "{}", "Fährt gerne S7"); kern.send("sxOpen"); warte("stoerungen", "{}", "Störungen konnten nicht geladen werden") }
+  /** Reise im Funkloch eingecheckt: Der Abschnitt ist gleich abgehakt und kommt später mit der Fahrt ins Konto */
+  @Test fun funklochReise() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("1 Check-in wartet auf Netz"); gone("Deine Reise nach"); assertFalse(s.log.any { it.startsWith("PATCH /rest/v1/plans") })
+    s.down = false; kern.online(false); kern.online(true); logged("PATCH /rest/v1/plans", "trip"); gone("wartet auf Netz"); assertTrue(s.plans.getJSONObject(0).getJSONArray("legs").getJSONObject(0).getInt("trip") > 0) }
   @Test fun einladung() { s.fill(false); s.member = false; start(); see("Noch nicht freigeschaltet"); c.onNodeWithContentDescription("Einladungslink").performTextInput("https://jao101.github.io/komposition/?einladung=abc123"); tap("Weiter"); see("Dein Vorname"); shot("beitreten")
     c.onNodeWithContentDescription("Dein Vorname (für Feed und Rangliste)").performTextInput("Dilan"); tap("Beitreten"); see("Oberdeck!"); assertTrue(s.log.any { it.contains("redeem_invite") && it.contains("abc123") }) }
   @Test fun netz() { s.fill(false); start(); see("Oberdeck!"); tap("Rangliste"); see("Schweiz"); tap("Schweiz"); see("Noch keine öffentlichen Zugfahrten") }

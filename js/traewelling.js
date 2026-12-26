@@ -70,7 +70,7 @@ export async function connect(back = "#/einstellungen") {
 }
 
 async function token(body) {
-  const r = await fetch(`${SITE}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
+  const r = await fetch(`${SITE}/oauth/token`, { signal: AbortSignal.timeout(2e4), method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ client_id: CLIENT_ID, ...body }) });
   if (!r.ok) { const e = new Error("token " + r.status); e.gone = r.status >= 400 && r.status < 500 && r.status !== 429; throw e; } // gone: Zugang gilt nicht mehr
   const j = await r.json();
   return { access: j.access_token, refresh: j.refresh_token || null, exp: Date.now() + (j.expires_in || 0) * 1000 };
@@ -116,7 +116,7 @@ async function renew(a) {
 export async function api(path, { method = "GET", body } = {}, retry = true) {
   const a = trwlAccount();
   if (!a?.access) throw new Error("nicht verbunden");
-  const r = await fetch(TRWL + path, { method, headers: { Authorization: "Bearer " + a.access, Accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(TRWL + path, { signal: AbortSignal.timeout(2e4), method, headers: { Authorization: "Bearer " + a.access, Accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 401 && retry && (a.refresh || a.saved)) {
     await (renewing ||= renew(a).finally(() => (renewing = null)));
     return api(path, { method, body }, false);
@@ -128,7 +128,7 @@ export async function api(path, { method = "GET", body } = {}, retry = true) {
 }
 
 /** Fetch mit Token, für den Umzug (dann kommen auch private Fahrten). */
-export const authedFetch = (url, o = {}) => fetch(url, { ...o, headers: { ...(o.headers || {}), Authorization: "Bearer " + trwlAccount()?.access } });
+export const authedFetch = (url, o = {}) => fetch(url, { signal: AbortSignal.timeout(3e4), ...o, headers: { ...(o.headers || {}), Authorization: "Bearer " + trwlAccount()?.access } });
 
 const nearest = async (c) => {
   if (!Array.isArray(c) || c[0] == null) return null;
@@ -240,7 +240,7 @@ export async function pushTrip(t, cache, tries = 3) {
 /** Gibt es den Check-in dort nicht mehr (gelöscht)? Ohne Anmeldung gefragt; nicht öffentliche melden 403 und gelten als da. */
 const goneIds = new Map();
 export async function statusGone(id) {
-  if (!goneIds.has(id)) try { goneIds.set(id, (await fetch(`${TRWL}/status/${id}`, { headers: { Accept: "application/json" } })).status === 404); } catch { return false; }
+  if (!goneIds.has(id)) try { goneIds.set(id, (await fetch(`${TRWL}/status/${id}`, { signal: AbortSignal.timeout(1e4), headers: { Accept: "application/json" } })).status === 404); } catch { return false; }
   return goneIds.get(id);
 }
 export const knownGone = (id) => goneIds.get(id) === true;

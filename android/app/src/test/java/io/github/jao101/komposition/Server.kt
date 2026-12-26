@@ -196,6 +196,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       p == "/rest/v1/trwl_link" -> { if (m == "POST") { link = JSONObject(body); json("", 201) } else if (m == "DELETE") { link = null; json("", 204) } else if (m == "PATCH") json("", 204) else json(JSONArray().also { a -> link?.let { a.put(it) } }) }
       p == "/rest/v1/rpc/delete_my_account" -> json("null")
       p == "/rest/v1/plans" && m == "POST" -> { val o = JSONObject(body).put("id", 400 + plans.length()).put("user_id", ME); plans.put(o); json(JSONArray().put(o), 201) }
+      p == "/rest/v1/plans" && m == "PATCH" -> { val o = JSONObject(body); (0 until plans.length()).map { plans.getJSONObject(it) }.filter { it.getInt("id") == eq("id")!!.toInt() }.forEach { x -> o.keys().forEach { x.put(it, o.get(it)) } }; json("", 204) }
       p == "/rest/v1/plans" && m == "DELETE" -> { plans.drop { it.getInt("id") == eq("id")!!.toInt() }; json("", 204) }
       p == "/rest/v1/trips" && m == "POST" -> { val o = JSONObject(body.trim().removePrefix("[").removeSuffix("]")); val id = nextId++; o.put("id", id).put("user_id", ME).put("points", 9).put("created_at", iso(0)); if (!o.has("details")) o.put("details", JSONObject()); trips.put(o); touch(o); json(JSONArray().put(JSONObject().put("id", id).put("points", 9)), 201) }
       p == "/rest/v1/trips" && m == "PATCH" -> { val t = find(eq("id")!!.toInt())!!; JSONObject(body).let { o -> o.keys().forEach { t.put(it, o.get(it)) } }; touch(t); json("", 204) }

@@ -16,10 +16,19 @@ export async function inviteFriend() {
 }
 export const profileOf = (uid) => S.profiles?.find((p) => p.user_id === uid) || null;
 
+const KEY = "komp-profiles"; // letzter Stand auf dem Gerät (Start ohne Netz)
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ uid: S.me?.id, rows: S.profiles })); } catch { /* voll oder privat */ } };
+/** Gespeicherten Stand zeigen, bevor das Netz antwortet */
+export function restore() {
+  if (!S.profilesOk) try { const c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c?.rows && c.uid === S.me?.id) { S.profiles = c.rows; S.profilesOk = true; } } catch { /* kaputt */ }
+}
+/** Ohne Netz bleibt der letzte Stand. Nur wenn die Tabelle fehlt, wird alles dazu ausgeblendet. */
 export async function loadProfiles() {
+  const me = S.me?.id;
   const r = await sb.from("profiles").select("*");
-  S.profilesOk = !r.error && Array.isArray(r.data);
-  S.profiles = S.profilesOk ? r.data : [];
+  if (S.me?.id !== me) return;
+  if (r.error) { if (/^(42P01|PGRST205)$/.test(r.error.code || "") || /schema cache|does not exist/i.test(r.error.message || "")) { S.profilesOk = false; S.profiles = []; } return; }
+  S.profilesOk = Array.isArray(r.data); S.profiles = r.data || []; keep();
 }
 
 const urls = new Map(); // path → {url, at}
