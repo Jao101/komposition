@@ -823,6 +823,14 @@ await test("Live Schweiz (OJP): Gleis채nderung, Halt f채llt aus, Meldung, Versp�
   const list = (await page.textContent("#lvrest")).replace(/\s+/g, " ");
   ok(list.includes("Meilen f채llt aus") && list.includes("Gl. 41/42 33"), "Halte-Liste: " + list);
   await page.waitForTimeout(400); await shot(page, "46-live-ojp");
+  // Bildschirm aus und wieder an: sofort neue Live-Daten auf Live-Seite und im Feed, nicht erst beim n채chsten Takt
+  const screen = (off) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { value: h, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, off);
+  const relight = async (late, sel) => {
+    await screen(true); await page.waitForTimeout(6000); log.ojpLive.calls[3] = c("Z체rich HB", 20, late, "44", "33"); const n = log.ojpLiveHits.length;
+    await page.waitForTimeout(500); eq(log.ojpLiveHits.length, n, "fragt bei dunklem Bildschirm"); await screen(false);
+    const t = Date.now(); await page.waitForFunction(([s, x]) => document.querySelector(s)?.textContent.includes(x), [sel, `+${late}'`], { timeout: 1500 }).catch(() => { throw new Error("nicht sofort aktuell: " + sel); }); ok(Date.now() - t < 1500);
+  };
+  await relight(9, "#lvtop"); await page.goto(BASE + "#/"); await page.waitForSelector(".card.live"); await relight(12, ".card.live");
   eq(log.errors, []); await ctx.close();
 });
 

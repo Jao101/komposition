@@ -222,13 +222,13 @@ export function liveSeite(id, want) {
     start(paint, fast) {
       let stop = false;
       const again = (ch) => ch && !stop && paint(), redraw = () => again(true);
-      const tick = async () => {
+      const tick = async (gap = 3e4) => {
         const x = t(); if (stop || document.hidden || !x) return;
         keepAwake(isActive(x));
-        refreshDelay(x, redraw, 3e4); saveRealDelay(x); ruheSenden().then(again);
+        refreshDelay(x, redraw, gap); saveRealDelay(x); ruheSenden().then(again);
         const p = prog(x), arr = p.eta.at(-1);
         loadFz(x).then(again); umLoad().then(again); accLoad().then(again);
-        const nx = x.user_id === S.me.id && nextTrip(x, S.trips, umData()); if (nx) refreshDelay(nx, redraw, 3e4); // Live-Daten des Anschlusses
+        const nx = x.user_id === S.me.id && nextTrip(x, S.trips, umData()); if (nx) refreshDelay(nx, redraw, gap); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then(again);
         if (Date.now() - locsAt > 3e4) { locsAt = Date.now(); locs = await livePositions().catch(() => locs); } // Echtzeit unten; das hier nur zur Sicherheit
         redraw();
@@ -242,9 +242,12 @@ export function liveSeite(id, want) {
       }, (uid) => { locs = locs.filter((l) => l.user_id !== uid); });
       const offOwn = onOwnPos(() => { if (!stop && !document.hidden) fast(); }); // eigener GPS-Punkt: sofort
       const sxTick = () => { if (!document.hidden) sxLoad().then(redraw); };
+      // Bildschirm wieder an: gleich weiterrücken und sofort neue Live-Daten holen, nicht erst beim nächsten Takt
+      const wake = () => { if (stop || document.hidden) return; fast(); locsAt = 0; tick(3e3); sxTick(); };
+      document.addEventListener("visibilitychange", wake);
       tick(); sxTick();
-      const ivs = [setInterval(tick, 5000), setInterval(sxTick, 60e3), setInterval(() => { if (!stop && !document.hidden) fast(); }, 1000)];
-      return () => { stop = true; ruheStop(); ivs.forEach(clearInterval); offRt(); offOwn(); keepAwake(false); };
+      const ivs = [setInterval(() => tick(), 5000), setInterval(sxTick, 60e3), setInterval(() => { if (!stop && !document.hidden) fast(); }, 1000)];
+      return () => { stop = true; document.removeEventListener("visibilitychange", wake); ruheStop(); ivs.forEach(clearInterval); offRt(); offOwn(); keepAwake(false); };
     },
   };
 }
