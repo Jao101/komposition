@@ -1,8 +1,8 @@
 // Bausteine, die mehrere Seiten brauchen
-import { hue, initials, hm, zurichDate, dateShort, localInput } from "../../../js/lib/format.js";
+import { hue, initials, hm, zurichDate, dateShort } from "../../../js/lib/format.js";
 import { sectorBand } from "../../../js/lib/coaches.js";
 import { carIcons, clsText, FZ_ICON } from "../../../js/views/formation.js";
-import { activePlan, ms, prevTrip } from "../../../js/lib/plans.js";
+import { activePlan, ms } from "../../../js/lib/plans.js";
 import { myPlans } from "../../../js/plans.js";
 import { lineClass, lineText } from "../../../js/ui.js";
 export const badge = (t) => ({ t: lineText(t), k: lineClass(t) });
@@ -29,5 +29,3 @@ export function planData(now = Date.now()) {
   const m = Math.round((dep - now) / 6e4), rel = m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`;
   return { id: plan.id, i, to: plan.to_station, nr: n > 1 ? `Zug ${i + 1} von ${n}` : "", badge: badge(leg), t: `${hm(dep)} ab ${leg.from.n}`, pl: leg.pl ? `· Gleis ${leg.pl}` : "", sub: `nach ${leg.to.n} · an ${hm(ms(leg.arr))}`, soon: !!soon, wait: `Abfahrt ${day(dep) === "heute" ? rel : `${day(dep)} ${hm(dep)}`} · Einchecken geht ab 60 Minuten vorher` };
 }
-/** «Einchecken» beim nächsten Zug der Reise: Abschnitt für den Check-in oder null */
-export function planPre(id, i) { const p = myPlans().find((x) => x.id === id), leg = p?.legs[i]; return leg ? { st: leg.from.n, when: localInput(ms(leg.dep) - 5 * 6e4), leg, plan: id, i, prev: prevTrip(p, i) } : null; }

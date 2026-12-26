@@ -12,7 +12,8 @@ import { infoOf } from "../../../js/lib/modes.js";
 import { lineOf } from "../../../js/maps.js";
 import { vtype } from "../../../js/ui.js";
 import { askSave } from "../../../js/traewelling.js";
-import { badge, tx, stripData, planData, planPre } from "./teile.js";
+import { badge, tx, stripData, planData } from "./teile.js";
+import { planPre } from "../../../js/reiseseite.js";
 
 const redraw = () => __host.emit("change", "");
 let M = null, id = null, stop = null, key = "";

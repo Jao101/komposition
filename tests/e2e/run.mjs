@@ -1206,6 +1206,24 @@ await test("Reise: Start in der Nähe, Verspätung und Anschluss in den Treffern
   await b.ctx.grantPermissions(["geolocation"]); await b.page.click("[data-plgps]"); await b.page.waitForFunction(() => /^Rapperswil/.test(document.querySelector("#pfrom").value)); eq(b.log.errors, []); await b.ctx.close();
 });
 
+await test("Reise aus der Mitteilung: «Einchecken» wählt den Zug, «Andere Verbindung» ersetzt die Reise", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); eq(await page.locator(".pl-c").count(), 2);
+  await page.click("[data-plc='0']"); eq((await page.textContent("[data-plsave='0']")).trim(), "Reise speichern"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); const old = log.plans[0];
+  // Ersatz für den ersten Zug: ohne diesen Zug, erster Treffer offen, alte Reise geht weg
+  await page.goto(BASE + "?1#/reise/ersatz/300/0"); await page.waitForSelector("[data-plsave='0']"); eq(await page.evaluate(() => location.hash), "#/reise"); eq(await page.locator("#pfrom").count(), 0, "ohne Formular");
+  const swap = await page.textContent(".pl-swap"); ok(swap.includes("Ersatz für S 15 um") || swap.includes("Ersatz für S15 um"), swap); eq((await page.textContent("[data-plsave='0']")).trim(), "Reise ersetzen"); const n = await page.locator(".pl-c").count(); eq(n, 1, "ohne den ausgefallenen Zug");
+  await shot(page, "76-reise-ersatz"); await page.click("[data-plsave='0']"); await page.waitForFunction(() => document.body.innerText.includes("Reise ersetzt")); eq(await page.locator(".pl-saved").count(), 1); eq(await page.locator(".pl-swap").count(), 0);
+  eq(log.plans.length, 1); ok(log.plans[0].id !== old.id && log.plans[0].dep !== old.dep, JSON.stringify(log.plans[0]).slice(0, 200)); ok(log.posts.some((x) => x[0] === "plan-delete" && x[1].includes("eq.300")));
+  // Schon eingecheckter Zug bleibt in der Reise, ersetzt wird nur der Rest
+  log.plans = [{ ...old, legs: old.legs.map((l, i) => (i ? l : { ...l, trip: 2 })) }]; await page.goto(BASE + "?2#/reise/ersatz/300/1"); await page.waitForSelector("[data-plsave='0']"); await page.click("[data-plsave='0']"); await page.waitForFunction(() => document.body.innerText.includes("Reise ersetzt"));
+  const neu = log.plans[0]; eq([neu.from_station, neu.legs[0].trip, neu.dep], [old.from_station, 2, old.dep]); ok(neu.legs.length > 1);
+  // Einchecken
+  log.plans = [old]; await page.goto(BASE + "?3#/reise/einchecken/300/0"); await page.waitForFunction(() => location.hash.startsWith("#/checkin/Rapperswil"));
+  log.plans = [{ ...old, legs: old.legs.map((l) => ({ ...l, trip: 2 })) }]; await page.goto(BASE + "?4#/reise/einchecken/300/0"); await page.waitForFunction(() => document.body.innerText.includes("schon eingecheckt"));
+  await page.goto(BASE + "?5#/reise/ersatz/999/0"); await page.waitForFunction(() => document.body.innerText.includes("gibt es nicht mehr")); eq(await page.evaluate(() => location.hash), "#/reise"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: ohne Tabelle Hinweis, Speichern aus, Feed unverändert", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");

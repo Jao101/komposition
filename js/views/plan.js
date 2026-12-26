@@ -2,13 +2,13 @@
 // Später zeigt der Feed den nächsten Zug der Reise mit «Einchecken»: Der Check-in öffnet sich mit Zug und Ausstieg schon gewählt.
 import { S } from "../store.js";
 import { html, debounce } from "../lib/util.js";
-import { hm, localInput } from "../lib/format.js";
+import { hm } from "../lib/format.js";
 import { lineBadge, emptyBox, toast, anAb } from "../ui.js";
 import { searchStations } from "../api.js";
-import { activePlan, upcoming, ms, prevTrip } from "../lib/plans.js";
+import { activePlan, upcoming, ms } from "../lib/plans.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans, deletePlan } from "../plans.js";
-import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, PRICE_NOTE } from "../reiseseite.js";
+import { q, dayText, recent, searchPlan, prices, priceText, connRow, savedSub, saveHit, moreHits, checkHit, nearFrom, planPre, planLink, PRICE_NOTE } from "../reiseseite.js";
 
 const inMin = (t, now) => { const m = Math.round((t - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 
@@ -25,12 +25,11 @@ export function planCard(now = Date.now()) {
       : html`<div class="mu" style="margin-top:8px">Abfahrt ${dayText(dep, now) === "heute" ? inMin(dep, now) : `${dayText(dep, now)} ${hm(dep)}`} · Einchecken geht ab 60 Minuten vorher</div>`}</div>`;
 }
 
+const keepPre = (pre) => { try { sessionStorage.setItem("komp-ck", JSON.stringify(pre)); } catch { /* privat */ } };
 // Tipp auf «Einchecken»: Abschnitt für den Check-in merken (Zug und Ausstieg werden dort gleich gewählt), dann zum Check-in.
 document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-plck]"); if (!b) return;
-  const [id, i] = b.dataset.plck.split(":").map(Number), plan = myPlans().find((p) => p.id === id), leg = plan?.legs[i];
-  if (!leg) return;
-  try { sessionStorage.setItem("komp-ck", JSON.stringify({ st: leg.from.n, when: localInput(ms(leg.dep) - 5 * 6e4), leg, plan: id, i, prev: prevTrip(plan, i) })); } catch { /* privat */ }
+  const pre = planPre(...b.dataset.plck.split(":").map(Number)); if (pre) keepPre(pre);
 });
 
 // ---------- Seite ----------
@@ -39,7 +38,9 @@ document.addEventListener("click", (e) => {
 export const planTabs = (on) => html`<div class="seg m-seg" style="margin-bottom:14px">${[["checkin", "Einchecken"], ["reise", "Reise planen"]].map(([k, l]) => html`<button class="${k === on ? "on" : ""}" aria-pressed="${String(k === on)}" data-pltab="${k}">${l}</button>`)}</div>`;
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-pltab]"); if (b && !b.classList.contains("on")) location.hash = "#/" + b.dataset.pltab; });
 
-export function planView() {
+let find = false; // Ersatz aus einer Mitteilung: gleich suchen
+/** link: [Art, Reise, Abschnitt, ab] aus einer Mitteilung */
+export function planView(link = null) {
   // v: Ausfall und neues Gleis von der Abfahrtstafel (nur bei offenen Treffern)
   const legRow = (l, v) => html`<div class="pl-leg">${lineBadge(l)}<div class="grow ell">${v?.x ? html`<div class="late">Fällt aus</div>` : ""}<b>${hm(ms(l.dep))}</b> ${l.from.n}${v?.pl && v.was && v.pl !== v.was ? html` <span class="late">neu Gl. ${v.pl}</span>` : l.pl ? html` <span class="mu">Gl. ${l.pl}</span>` : ""}
     <div><b>${hm(ms(l.arr))}</b> ${l.to.n}${l.plArr ? html` <span class="mu">Gl. ${l.plArr}</span>` : ""}</div><div class="mu ell" style="font-size:12px">Richtung ${l.dir}</div></div>${l.trip ? html`<span class="ok" title="eingecheckt">✓</span>` : ""}</div>`;
@@ -50,7 +51,7 @@ export function planView() {
     return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.dep}${plus(x.late.dep)} → ${x.arr}${plus(x.late.arr)}</b>
       <div class="mu">${x.sub}</div>${x.warn ? html`<div class="pl-warn ${x.bad ? "bad" : ""}">${x.warn}</div>` : ""}</div>
       <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
-      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>Reise speichern</button></div>` : ""}</div>`;
+      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>${q.swap ? "Reise ersetzen" : "Reise speichern"}</button></div>` : ""}</div>`;
   };
   const plus = (d) => (d > 0 ? html` <span class="late">+${d}</span>` : "");
   const more = (dir, w, l) => html`<button class="btn q sm pl-more" data-plmore="${dir}" ${q.more || q.end[dir] ? "disabled" : ""}>${q.more === w ? "Sucht …" : l}</button>`;
@@ -63,10 +64,12 @@ export function planView() {
         <button class="btn q sm" data-pldel="${p.id}" aria-label="Reise löschen">Löschen</button></div>
       <details><summary class="mu">Züge</summary>${p.legs.map((l) => legRow(l))}</details></div>`)}</div>`;
   };
+  // Ersatz aus einer Mitteilung: nur das Nötige, die Treffer stehen gleich darunter
+  const swapCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.`}</div><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
   const page = () => html`<div class="stack">
     ${planTabs("reise")}
     ${S.plansOk ? "" : html`<div class="banner warn pl-nodb">Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.</div>`}
-    ${planCard()}
+    ${q.swap ? swapCard() : html`${planCard()}
     <div class="card pl-form">
       <div class="row" style="align-items:flex-end"><div class="grow"><label class="f" for="pfrom">Von</label><input id="pfrom" list="plst" value="${q.from}" autocomplete="off" placeholder="Bahnhof" enterkeyhint="next"></div>
         <button class="btn q sm" data-plswap aria-label="Von und Nach tauschen" title="Tauschen">⇅</button></div>
@@ -78,7 +81,7 @@ export function planView() {
         <div class="seg" role="group" aria-label="Zeit ist"><button class="${q.arr ? "" : "on"}" data-plarr="0">Ab</button><button class="${q.arr ? "on" : ""}" data-plarr="1">An</button></div></div>
       <button class="btn" data-plsearch style="width:100%;margin-top:12px" ${q.busy ? "disabled" : ""}>${q.busy ? "Sucht …" : "Verbindungen suchen"}</button>
       <p class="mu" style="font-size:12px;margin:8px 0 0">Speichere deine Reise. Mit Mitteilungen erfährst du Ausfall, Verspätung und neues Gleis schon vor der Abfahrt. Danach checkst du im Feed mit einem Tipp ein.</p></div>
-    ${aboCard()}
+    ${aboCard()}`}
     ${q.err ? html`<div class="card">${emptyBox(q.err)}</div>` : ""}
     ${q.res ? html`<div class="sec">Verbindungen</div>${more(-1, "vor", "Frühere")}<div class="card list pl-res">${q.res.map(result)}</div>${more(1, "nach", "Spätere")}<p class="mu pl-note">${PRICE_NOTE}</p>` : ""}
     ${saved()}</div>`;
@@ -89,7 +92,7 @@ export function planView() {
     mount(main) {
       const draw = () => { main.innerHTML = String(page()); };
       const val = (id) => main.querySelector("#" + id)?.value.trim() || "";
-      const take = () => { q.from = val("pfrom"); q.to = val("pto"); q.date = val("pdate"); q.time = val("ptime"); };
+      const take = () => { if (!main.querySelector("#pfrom")) return; q.from = val("pfrom"); q.to = val("pto"); q.date = val("pdate"); q.time = val("ptime"); };
       const fill = debounce(async (s) => {
         if (s.length < 2) return;
         let L = []; try { L = await searchStations(s); } catch { return; }
@@ -104,21 +107,27 @@ export function planView() {
         if (auto) { if (set) { f.value = r.name; main.querySelector("[data-plgps]")?.remove(); } return; } // nichts neu zeichnen: wer schon tippt, verliert den Fokus nicht
         take(); if (set) q.from = r.name; draw(); if (r.msg) toast(r.msg);
       };
-      if (!q.from) near(true);
+      if (link) {
+        planLink(...link).then((r) => { if (!location.hash.startsWith("#/reise/")) return; if (r.msg) toast(r.msg); if (r.pre) keepPre(r.pre); find = !!r.swap; location.replace(r.pre ? "#/checkin/" + encodeURIComponent(r.pre.st) : "#/reise"); });
+        return;
+      }
+      if (!q.from && !find) near(true);
       const search = async () => { take(); const err = await searchPlan(draw, onPrice); if (err) toast(err); };
+      if (find) { find = false; search(); }
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         const d = b.dataset;
         if (d.plsearch !== undefined) search();
         else if (d.plgps !== undefined) near(false);
         else if (d.plmore) { const msg = await moreHits(+d.plmore, draw, onPrice); if (msg) toast(msg); }
+        else if (d.plkeep !== undefined) { q.swap = null; q.res = null; draw(); }
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }
         else if (d.plst) { take(); if (!q.from) q.from = d.plst; else q.to = d.plst; draw(); }
         else if (d.plc) { q.open = q.open === +d.plc ? -1 : +d.plc; draw(); if (q.open >= 0) checkHit(q.open, draw); }
         else if (d.plsave) {
           b.disabled = true;
-          try { await saveHit(+d.plsave); draw(); toast("Reise gespeichert"); }
+          try { const t = await saveHit(+d.plsave); draw(); toast(t); }
           catch (err) { b.disabled = false; toast("Nicht gespeichert: " + (err.message || "Fehler")); }
         } else if (d.pldel) {
           if (!confirm("Diese Reise löschen?")) return;
