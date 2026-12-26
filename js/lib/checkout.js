@@ -3,12 +3,10 @@
 //   früher ausgestiegen: man war an einem Zwischenhalt und ist danach weit weg vom Laufweg oder bleibt dort, während der Zug weiterfährt
 //   weitergefahren:      nach der Ankunft am Ziel fährt man weiter schnell, weit weg vom Ziel
 import { meters, project } from "./detect.js";
+import { lineOf as rideLine } from "./seil.js";
 
 const NEAR = 250, OFF = 500; // m: «am Halt», «weg vom Laufweg»
-const lineOf = (t) => {
-  const r = Array.isArray(t.route) && t.route.length > 1 ? t.route : (t.stops || []).map((s) => s?.c).filter(Boolean);
-  return r.filter((c) => Array.isArray(c) && Number.isFinite(+c[0]) && Number.isFinite(+c[1]));
-};
+const lineOf = (t) => rideLine(t).filter((c) => Array.isArray(c) && Number.isFinite(+c[0]) && Number.isFinite(+c[1]));
 const P = (f) => [f.lat, f.lon];
 
 /**

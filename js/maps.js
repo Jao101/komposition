@@ -42,8 +42,7 @@ export function glide(m, to, ms = 1000) {
   m._glide = requestAnimationFrame(step);
 }
 
-export const lineOf = (t) => t.route || (t.stops || []).filter((s) => s.c).map((s) => s.c);
-
+export { lineOf } from "./lib/seil.js";
 export { ROUTE_VERSION, needsRoute };
 const tried = new Set();
 export const retryRoute = (id) => tried.delete(id);
