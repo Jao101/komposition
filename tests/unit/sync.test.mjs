@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lastStamp, since, mergeTrips, encodePolyline, packTrips, unpackTrips } from "../../js/lib/sync.js";
+import { lastStamp, since, mergeTrips, encodePolyline, packTrips, unpackTrips, lineMark } from "../../js/lib/sync.js";
 import { decodePolyline } from "../../js/lib/transitous.js";
 
 test("lastStamp: späteste Änderung, ohne Zeitstempel null", () => {
@@ -28,4 +28,11 @@ test("packTrips/unpackTrips: Linie kompakt und zurück, auf etwa 1 m genau", () 
   assert.equal(U[1].route, null);
   assert.ok(!("routeP" in U[0]));
   assert.deepEqual(decodePolyline(encodePolyline([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]), 5), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+});
+
+test("Linie aus dem Offline-Speicher wird erst entpackt, wenn sie jemand braucht", () => {
+  const route = [[47.1, 8.5], [47.2, 8.6], [47.3, 8.7]], [p] = packTrips([{ id: 1, route }]), [t] = unpackTrips([p]), before = lineMark(t);
+  assert.ok("get" in Object.getOwnPropertyDescriptor(t, "route")); assert.deepEqual(packTrips([t]), [{ id: 1, routeP: p.routeP }]); assert.ok("get" in Object.getOwnPropertyDescriptor(t, "route"), "beim Speichern entpackt");
+  assert.deepEqual(t.route, route); assert.equal(lineMark(t), before, "Kennzahl ändert sich beim Entpacken"); assert.equal(packTrips([t])[0].routeP, p.routeP);
+  const [u] = unpackTrips([p]); Object.assign(u, { route: null }); assert.equal(u.route, null); assert.equal(packTrips([u])[0].route, null); assert.equal(lineMark(u), 0);
 });

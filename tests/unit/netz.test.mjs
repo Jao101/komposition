@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildNet, newSeen, cover, coverTrips, counts, progress, pct, discovered } from "../../js/lib/netz.js";
+import { buildNet, newSeen, cover, coverTrips, coverCalm, counts, progress, pct, discovered } from "../../js/lib/netz.js";
 import { badges } from "../../js/lib/stats.js";
 import { encodePolyline } from "../../js/lib/sync.js";
 
@@ -68,4 +68,9 @@ test("Abzeichen: Prozent der Schweiz und Kanton komplett", () => {
   assert.deepEqual(ok(null), []); assert.deepEqual(ok({ part: 0.0999, full: 0 }), []);
   assert.deepEqual(ok({ part: 0.334, full: 1 }), ["10 % der Schweiz", "25 % der Schweiz", "Kanton komplett"]);
   assert.equal(badges([], { part: 0.334, full: 0 }).find((b) => b.name === "50 % der Schweiz").have, 33);
+});
+
+test("in Häppchen gerechnet kommt das Gleiche heraus", async () => {
+  const j = JSON.parse(fs.readFileSync(new URL("../../data/netz.json", import.meta.url))), net = buildNet(j), T = net.segs.filter((_, i) => i % 7 === 0).map((s) => ({ category: "IC", route: s.line }));
+  const a = coverTrips(net, T), b = await coverCalm(net, T, undefined, 0); assert.deepEqual(b, a); assert.ok(progress(net, a).km > 0);
 });

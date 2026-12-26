@@ -56,9 +56,9 @@ export function longestStreak(dates) {
 }
 
 /** album: { owned, full } aus lib/album.js. netz: Stand von «Schweiz freifahren» { part, full }, falls schon gerechnet. */
-export function badges(trips, netz = null, album = null) {
-  const s = summarize(trips);
-  const hour = (t) => (t.dep ? +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24 : -1);
+export function badges(trips, netz = null, album = null, s = summarize(trips)) {
+  // Stunde in der Schweiz genau rechnen ist langsam: nur, wenn sie nach UTC überhaupt nachts sein kann
+  const hour = (t) => { const u = t.dep ? new Date(t.dep).getUTCHours() : 12; return u > 4 && u < 21 ? 12 : +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24; };
   // [Symbol, Name, erreicht, bisher, Ziel]: bisher/Ziel nur bei Abzeichen, die man Schritt für Schritt sammelt (für «Nächstes Ziel»)
   const top = s.vehicles[0]?.[1] || 0;
   const part = netz?.part || 0, p100 = Math.floor(part * 100 + 1e-9), full = netz?.full || 0;

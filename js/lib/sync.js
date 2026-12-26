@@ -32,7 +32,19 @@ export function encodePolyline(pts, precision = 5) {
   return out;
 }
 const isLine = (r) => Array.isArray(r) && r.length > 1 && r.every((c) => Array.isArray(c) && Number.isFinite(+c[0]) && Number.isFinite(+c[1]));
+const texts = new WeakMap(), sleeping = new WeakMap(); // schon gerechnet: Linie → Text; Fahrt → Text, solange ihre Linie niemand gebraucht hat
+const textOf = (r) => { let p = texts.get(r); if (!p) texts.set(r, (p = encodePolyline(r))); return p; };
+/** Kennzahl der Linie einer Fahrt (ändert sich mit ihr), ohne sie zu entpacken */
+export const lineMark = (t) => { const p = sleeping.get(t); if (p !== undefined) return p.length; const r = t.route; return Array.isArray(r) ? texts.get(r)?.length ?? r.length : 0; };
 /** Für den Offline-Speicher: Linie als Text (etwa 5-mal kleiner). */
-export const packTrips = (T) => (T || []).map((t) => (isLine(t.route) ? { ...t, route: undefined, routeP: encodePolyline(t.route) } : t));
-/** Aus dem Offline-Speicher: Linie wieder als Punkte. */
-export const unpackTrips = (T) => (T || []).map((t) => { if (typeof t.routeP !== "string") return t; const { routeP, ...r } = t; return { ...r, route: decodePolyline(routeP, 5) }; });
+export const packTrips = (T) => (T || []).map((t) => {
+  const p = sleeping.get(t); if (p === undefined) return isLine(t.route) ? { ...t, route: undefined, routeP: textOf(t.route) } : t;
+  const o = { routeP: p }; for (const k of Object.keys(t)) if (k !== "route") o[k] = t[k]; return o;
+});
+/** Aus dem Offline-Speicher: Linie wieder als Punkte, aber erst, wenn sie jemand braucht (alle auf einmal bremst den Start). */
+export const unpackTrips = (T) => (T || []).map((t) => {
+  if (typeof t.routeP !== "string") return t;
+  const { routeP, ...r } = t, put = (value) => { sleeping.delete(r); Object.defineProperty(r, "route", { value, writable: true, enumerable: true, configurable: true }); return value; };
+  sleeping.set(r, routeP);
+  return Object.defineProperty(r, "route", { enumerable: true, configurable: true, get() { const l = decodePolyline(routeP, 5); texts.set(l, routeP); return put(l); }, set: put });
+});

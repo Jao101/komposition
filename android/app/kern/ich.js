@@ -20,10 +20,10 @@ const whoIs = (uid) => uid || S.me.id;
 export function mePage({ uid: u = "", year = "", tab = "ueb", shown = 30 }) {
   const uid = whoIs(u), isMe = uid === S.me.id, T = visibleTo(uid); if (!S.loaded && !T.length) return { loaded: false };
   const Y = years(T); if (!Y.includes(year)) year = "";
-  const s = summarize(T, year), name = nameOf(uid, isMe, T), h = headInfo(uid, isMe, T, s);
+  const s = summarize(T, year), all = year ? summarize(T, "") : s, name = nameOf(uid, isMe, T), h = headInfo(uid, isMe, T, s);
   const o = {
     loaded: true, me: isMe, uid, name, av: av(name, uid), sub: h.sub, bio: h.bio, big: pairs(h.big), n: s.n, any: T.length > 0, year, years: Y.length > 1 ? Y : [],
-    follow: S.followsOk && !isMe ? (following(uid) ? "Folge ich ✓" : "Folgen") : "", edit: isMe && !!S.profilesOk, share: s.n ? `${shareText(isMe ? S.name : T[0]?.rider || "Profil", summarize(T, ""))}\n${location.origin}${location.pathname}#/profil/${uid}` : "", tabs: pairs(PTABS), tab,
+    follow: S.followsOk && !isMe ? (following(uid) ? "Folge ich ✓" : "Folgen") : "", edit: isMe && !!S.profilesOk, share: s.n ? `${shareText(isMe ? S.name : T[0]?.rider || "Profil", all)}\n${location.origin}${location.pathname}#/profil/${uid}` : "", tabs: pairs(PTABS), tab,
   };
   if (!s.n) return o;
   if (tab === "stat") {
@@ -32,7 +32,7 @@ export function mePage({ uid: u = "", year = "", tab = "ueb", shown = 30 }) {
       cal: { title: c.title, text: c.text, m: c.m, metrics: pairs(CAL_METRICS), weeks: c.c.weeks.map((w) => w.map((d) => (d ? d.level : "-")).join("")), months: c.c.months }, ranks: [rank("str", "Strecken", s.routes), rank("bhf", "Bahnhöfe", s.stations)].filter((r) => r.rows.length) };
   }
   if (tab === "fahrten") return { ...o, cards: cards(s.trips.slice(0, shown)), more: Math.max(0, s.trips.length - shown) };
-  const b = badges(T, lastStand(uid), albumOf(T)), got = b.filter((x) => x.ok), next = nextGoal(b), r = reviewInfo(isMe, T, year);
+  const b = badges(T, lastStand(uid), albumOf(T), all), got = b.filter((x) => x.ok), next = nextGoal(b), r = reviewInfo(isMe, T, year);
   return { ...o,
     links: [r && { to: `#/rueckblick/${r.y}${isMe ? "" : "/" + uid}`, t: r.t, sub: r.sub }, isMe ? { to: "#/kosten", t: "Abos und Kosten", sub: costText() } : { to: "#/netz/" + uid, t: "Schweiz freifahren", sub: netzText(uid) }].filter(Boolean),
     records: records(s), badges: { title: `Abzeichen · ${got.length} von ${b.length}`, got, open: b.filter((x) => !x.ok), next }, cards: cards(s.trips.slice(0, 3)), total: s.trips.length };
