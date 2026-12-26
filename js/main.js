@@ -208,8 +208,18 @@ root.addEventListener("click", (e) => {
   if (prev && !prev.startsWith("#/checkin")) { e.preventDefault(); history.back(); }
 });
 
+// Während eines Tippens nicht neu zeichnen: sonst verschwindet der Knopf unter dem Finger und das Tippen geht verloren
+let pressed = false, late = false;
+const redraw = () => {
+  if (pressed) { late = true; return; }
+  if (!current?.refresh) return;
+  const m = root.querySelector("main"), y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root);
+};
+const released = () => setTimeout(() => { pressed = false; if (late) { late = false; redraw(); } }, 0); // erst nach dem «click»
+addEventListener("pointerdown", () => { pressed = true; }, true);
+for (const e of ["pointerup", "pointercancel", "dragend", "blur"]) addEventListener(e, released, true);
 let wasOffline = S.offline;
-on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } if (current?.refresh) { const m = root.querySelector("main"); const y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root); } });
+on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } redraw(); });
 window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); offerAbos(); offerApp(); });
 // Tooltips (PC): Symbol-Knöpfe ohne sichtbaren Text zeigen ihre Beschriftung beim Darüberfahren.
 const tips = (el) => el.querySelectorAll("[aria-label]:not([title])").forEach((e) => { if (e.matches("a,button,select") && !e.textContent.trim()) e.title = e.getAttribute("aria-label"); });
