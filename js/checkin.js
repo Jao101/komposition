@@ -5,7 +5,7 @@ import { isTr, cutLine } from "./lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "./lib/detect.js";
 import { ROUTE_VERSION } from "./lib/linecalc.js";
 import { doubt } from "./lib/tripedit.js";
-import { S, mine, insertTrip, load, emit, newId, pending } from "./store.js";
+import { S, mine, insertTrip, load, emit, newId, pending, realId, tripById } from "./store.js";
 import { buildDetails } from "./lib/tags.js";
 import { sleep, count, uniq } from "./lib/util.js";
 import { zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
@@ -72,7 +72,7 @@ export function transfer() {
   return last && Date.now() - new Date(last.arr) < 3 * 36e5 && Date.now() - new Date(last.arr) > -36e5 ? last : null;
 }
 // Vorherige Fahrt für die Verknüpfung. Wurde sie gelöscht und neu eingecheckt (die gespeicherte Reise kennt noch die alte), gilt die letzte Fahrt.
-const prevId = () => (!ck.prev || mine().some((t) => t.id === ck.prev) ? ck.prev : transfer()?.id ?? null);
+const prevId = () => (!ck.prev || tripById(ck.prev) ? ck.prev && realId(ck.prev) : transfer()?.id ?? null);
 /** Haltestelle neben einem Bahnhof: dort gleich die Züge anbieten */
 export const walkOf = (t) => walkTo(umData(), t.to_station);
 /** Häufige Bahnhöfe und Strecken */
@@ -394,9 +394,13 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
     if (plan) legDone(plan.id, plan.i, r.id, row.client_id); // gespeicherte Reise: Abschnitt ist eingecheckt, auch wenn der Check-in erst vorgemerkt ist
     if (row.route && row.details?.rs === "tr" && r.id) harvestRoute(r.id);
-    if (r.queued) { const h = here(); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet."); if (h) ui.leave("#/"); return; }
     // Fahrt läuft gerade oder beginnt in der nächsten Stunde: gleich auf die Live-Seite; Nachgetragenes auf die Fahrt-Seite
     const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
+    const running = (id) => live && mine().find((t) => t.id !== id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
+    if (r.queued) { // ohne Netz: Die Fahrt ist schon da, gesendet wird sie später
+      const h = here(), run = running(r.tmp); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet.");
+      if (h) ui.leave(live ? "#/live/" + (run ? run.id : r.tmp) : "#/"); return;
+    }
     if (!r.priceError) try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ }
     let h = here(); if (h) { await ui.done(); h = here(); } // erst der Haken, dann neu zeichnen
     if (r.priceError) toast("Fahrt gespeichert, Preis nicht: " + r.priceError);
@@ -405,7 +409,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     if (ck === my) reset();
     load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
     if (!h) { emit(); return; }
-    const run = live && mine().find((t) => t.id !== r.id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
+    const run = running(r.id);
     ui.leave(run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id, r.id);
     await ui.after({ live, row });
   } catch (e) { toast(/violates|constraint|relation|column/i.test(e.message) ? "Speichern hat nicht geklappt. Versuch es nochmals." : e.message || "Fehler beim Speichern"); }

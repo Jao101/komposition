@@ -62,7 +62,7 @@ fun FahrtSeite(nr: Int, sh: JSONObject, band: Boolean) {
         x.getJSONArray("album").list().forEach { a -> Neu(a.getString("t"), a.getString("sub")) { weg.go("#/album/" + a.getString("key")) } }
         x.optJSONObject("net")?.let { n -> Neu(n.getString("t"), n.getString("sub")) { weg.go(n.getString("to")) } }
         if (x.getBoolean("live")) { Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(Pill).background(F.ac).tap { weg.go("#/live/$nr") }, Alignment.Center) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Puls(F.acTx); T("Live ansehen", weight = 600, color = F.acTx) } } }
-        Row(Modifier.padding(top = 6.dp).fillMaxWidth().ueber(8, 8, 8), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { val liked = x.getBoolean("liked"); val c = x.getJSONArray("comments").length()
+        val wait = x.getString("wait"); if (wait.isNotEmpty()) Mu(wait, Modifier.padding(top = 12.dp)) else Row(Modifier.padding(top = 6.dp).fillMaxWidth().ueber(8, 8, 8), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { val liked = x.getBoolean("liked"); val c = x.getJSONArray("comments").length()
           Aktion("heart", "${x.getInt("likes")}", "Gefällt mir, ${x.getInt("likes")}", if (liked) F.ac else F.mu, liked) { kern.send("like", id(nr)) }; Aktion("chat", "$c", "Kommentare, $c") { focus.requestFocus() }; Spacer(Modifier.weight(1f))
           if (own) Aktion("", "Bearbeiten") { co.launch { bearbeiten(kern, all, nr) } }; Aktion("", "Teilen") { co.launch { teilen(ctx, kern.call("share", id(nr))) } } }
       }
@@ -82,9 +82,9 @@ fun FahrtSeite(nr: Int, sh: JSONObject, band: Boolean) {
         if (sug.isNotEmpty()) add { Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) { Mu("Passendes Billett"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { sug.forEach { p -> Chip(p.getString("t") + " übernehmen") { kern.send("passUse", id(nr).put("pass", p.getInt("id"))) } } } } } }) }
       x.getString("trwl").let { u -> if (u.isNotEmpty()) Liste(listOf({ Row(Modifier.fillMaxWidth().tap { go(u) }.padding(16.dp, 13.dp)) { T("Bei Träwelling ansehen", Modifier.weight(1f), weight = 700); T("›", color = F.mu) } })) }
       val stops = x.getJSONArray("stops").list(); if (stops.isNotEmpty()) Halte(stops)
-      Karte { Titel("Kommentare"); x.getJSONArray("comments").list().forEach { c -> Column(Modifier.padding(top = 4.dp, bottom = 8.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { T(c.getString("author"), weight = 700); Mu(" " + c.getString("ago")); if (c.getBoolean("own")) Box(Modifier.size(44.dp, 24.dp).tap { kern.send("commentDelete", JSONObject().put("id", c.getInt("id"))) }.semantics { contentDescription = "Kommentar löschen" }, Alignment.Center) { Symbol("x", 18.dp, F.mu) } }; T(c.getString("body")) } }
+      if (x.getString("wait").isEmpty()) Karte { Titel("Kommentare"); x.getJSONArray("comments").list().forEach { c -> Column(Modifier.padding(top = 4.dp, bottom = 8.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { T(c.getString("author"), weight = 700); Mu(" " + c.getString("ago")); if (c.getBoolean("own")) Box(Modifier.size(44.dp, 24.dp).tap { kern.send("commentDelete", JSONObject().put("id", c.getInt("id"))) }.semantics { contentDescription = "Kommentar löschen" }, Alignment.Center) { Symbol("x", 18.dp, F.mu) } }; T(c.getString("body")) } }
         Schreiben(nr, focus) }
-      if (own) Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap { co.launch { if (kern.call("tripDelete", id(nr)).optBoolean("ok")) weg.go("#/") } }, Alignment.Center) { T("Fahrt löschen", weight = 600, color = F.mu) }
+      if (own) Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap { co.launch { if (kern.call("tripDelete", id(nr)).optBoolean("ok")) weg.go("#/") } }, Alignment.Center) { T(if (x.getString("wait").isEmpty()) "Fahrt löschen" else "Check-in verwerfen", weight = 600, color = F.mu) }
     }
   }
 }

@@ -116,7 +116,7 @@ export function bandText(t, now = Date.now()) {
 const pend = document.createElement("a"); pend.className = "banner warn pend"; pend.href = "#/einstellungen";
 function paintPending() {
   const n = S.name ? pending().length : 0, top = root.querySelector("header.top");
-  if (!n || !top) return pend.remove();
+  if (!n || !top || /^#\/live\//.test(curHash)) return pend.remove(); // auf der Live-Seite läge er unter dem Kopf
   pend.textContent = n === 1 ? "1 Check-in wartet auf Netz und wird automatisch gesendet." : `${n} Check-ins warten auf Netz und werden automatisch gesendet.`;
   if (top.nextElementSibling !== pend) top.after(pend);
 }

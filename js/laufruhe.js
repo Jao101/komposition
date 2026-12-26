@@ -1,7 +1,7 @@
 // Versuch «Laufruhe messen»: Handy eine Minute flach auf den Tisch legen, der Wert kommt zur Fahrt (details.ruhe).
 // Vorerst nur für ein Konto sichtbar; auf anderen Geräten zum Testen mit localStorage komp-ruhe = 1.
 import { sb } from "./api.js";
-import { S, mine } from "./store.js";
+import { S, mine, realId, tripById } from "./store.js";
 import { html } from "./lib/util.js";
 import { messung, ruheOf, ruheText, nachTyp, WARMUP, DAUER } from "./lib/ruhe.js";
 
@@ -56,13 +56,14 @@ export async function ruheSenden() {
   try {
     for (const w of wartend()) {
       const done = () => warte(wartend().filter((x) => x.m.at !== w.m.at));
-      const { data, error } = await sb.from("trips").select("details").eq("id", w.id).maybeSingle();
+      const id = realId(w.id); if (tripById(w.id)?.wait) continue; // Check-in selbst noch nicht gesendet
+      const { data, error } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
       if (error) break;
       if (!data) { done(); continue; } // Fahrt gibt es nicht mehr
       const old = Array.isArray(data.details?.ruhe) ? data.details.ruhe : [], ruhe = old.some((x) => x.at === w.m.at) ? old : [...old, w.m].slice(-20);
-      const u = await sb.from("trips").update({ details: { ...(data.details || {}), ruhe } }).eq("id", w.id);
+      const u = await sb.from("trips").update({ details: { ...(data.details || {}), ruhe } }).eq("id", id);
       if (u.error) break;
-      done(); const t = mine().find((x) => x.id === w.id); if (t) t.details = { ...(t.details || {}), ruhe }; ok = true;
+      done(); const t = mine().find((x) => x.id === id); if (t) t.details = { ...(t.details || {}), ruhe }; ok = true;
     }
   } catch { /* kein Netz: später nochmals */ } finally { busy = false; }
   return ok;

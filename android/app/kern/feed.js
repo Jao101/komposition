@@ -58,7 +58,7 @@ export function card(t, { showUser = true, group = null } = {}) {
     from: t.from_station, to: t.to_station, dep: times ? hm(t.dep, depTz(t)) : "", arr: times ? hm(t.arr, arrTz(t)) : "", late: t.delay_min > 0 ? t.delay_min : 0, early: times ? earlyOf(t, others) : 0, note: t.note || "",
     mates: mates.length ? `mit ${mates.join(", ")} im selben ${vehicleWord(t)}` : "",
     with: others.length ? { list: others.map((o) => ({ id: o.id, t: `${o.rider}${o.from_station !== t.from_station || o.to_station !== t.to_station ? ` (${o.from_station} → ${o.to_station})` : ""}${o.delay_min > 0 ? ` +${o.delay_min}'` : ""}` })), end: ` im selben ${vehicleWord(t)}` } : null,
-    tags, likes: L.length, liked: L.some((l) => l.user_id === S.me.id), comments: C.length,
+    wait: !!t.wait, tags, likes: L.length, liked: L.some((l) => l.user_id === S.me.id), comments: C.length,
   };
 }
 /** Laufende Fahrten und Störungen: wird im Feed alle 2 s neu gerechnet, darum getrennt vom Rest */

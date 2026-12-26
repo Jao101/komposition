@@ -1,7 +1,7 @@
 // Auto-Checkout: Während einer eigenen Fahrt und bis 20 Min. nach der Ankunft GPS-Punkte sammeln (nur im Speicher, nie gesendet)
 // und prüfen, ob der Ausstieg stimmt. Fragt nie selbst nach der GPS-Erlaubnis: nur wenn sie schon erteilt ist.
 import { sb } from "./api.js";
-import { S, mine, load } from "./store.js";
+import { S, mine, load, realId, patchPending } from "./store.js";
 import { exitCheck, cutAt } from "./lib/checkout.js";
 import { liveDelay } from "./live.js";
 import { pathKm } from "./lib/geo.js";
@@ -17,7 +17,7 @@ export const watchTrip = (now = Date.now()) => mine().filter((t) => t.dep && t.a
   .sort((a, b) => Date.parse(a.dep) - Date.parse(b.dep))[0] || null;
 
 /** Vorschlag für eine Fahrt: { kind: "early", i, n } | { kind: "later" } | null */
-export const exitHint = (t) => (hint && t && hint.id === t.id && !nope().includes(t.id) ? hint : null);
+export const exitHint = (t) => (hint && t && hint.id === t.id && !nope().includes(t.id) && !(t.wait && hint.kind === "later") ? hint : null);
 /** Meldet neue Vorschläge (für Feed und Live-Seite). Gibt eine Abmelde-Funktion zurück. */
 export const onExitHint = (f) => (listeners.add(f), () => listeners.delete(f));
 const emit = () => listeners.forEach((f) => f());
@@ -55,7 +55,8 @@ export function dismissExit(id) {
 export async function applyEarlyExit(t, i) {
   const upd = cutAt(t, i, pathKm), det = { ...(t.details || {}), exit: { from: t.to_station, src: "gps" } };
   delete det.rt; // echte Ankunft galt für das alte Ziel
-  const { error } = await sb.from("trips").update({ ...upd, route: null, details: det }).eq("id", t.id);
+  if (t.wait && patchPending(t.id, () => ({ ...upd, route: null, details: det }))) { hint = null; emit(); changed(); return; } // noch nicht gesendet: dort ändern
+  const { error } = await sb.from("trips").update({ ...upd, route: null, details: det }).eq("id", realId(t.id));
   if (error) throw error;
   hint = null; emit();
   await load();

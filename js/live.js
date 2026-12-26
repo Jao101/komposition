@@ -135,7 +135,7 @@ export function progressOf(t, now = Date.now(), gps = null) {
 const saving = new Set();
 export async function saveRealDelay(t, now = Date.now()) {
   if (saving.has(t.id)) return false;
-  if (!S.me || t.user_id !== S.me.id || t.details?.rt || !t.arr || liveStops[t.id] == null || liveDelay[t.id] == null) return false;
+  if (!S.me || t.wait || t.user_id !== S.me.id || t.details?.rt || !t.arr || liveStops[t.id] == null || liveDelay[t.id] == null) return false;
   const d = Math.max(0, Math.round(liveDelay[t.id])), real = +new Date(t.arr) + d * 6e4;
   if (now < real || now > real + 30 * 6e4) return false;
   const details = { ...(t.details || {}), rt: { d, arr: new Date(real).toISOString(), src: liveInfo[t.id]?.src || "app" } };

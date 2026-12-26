@@ -124,7 +124,7 @@ fun FahrtKarte(t: JSONObject) { val weg = LocalWeg.current; val kern = LocalKern
       FlowRow(Modifier.weight(1f), Arrangement.spacedBy(9.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         t.getJSONArray("tags").list().forEach { g -> val v = g.optString("v"); Etikett(g.getString("t"), if (v.isEmpty()) null else ({ weg.go("#/fahrzeug/" + android.net.Uri.encode(v)) })); g.optString("more").let { if (it.isNotEmpty()) Etikett(it) } }
         if (t.getString("arr").isEmpty() && t.getInt("late") > 0) Spaet(t.getInt("late")) }
-      Row(Modifier.offset(x = 10.dp)) { val liked = t.getBoolean("liked")
+      if (t.getBoolean("wait")) Mu("wird noch gesendet") else Row(Modifier.offset(x = 10.dp)) { val liked = t.getBoolean("liked")
         Zahl("heart", t.getInt("likes"), if (liked) F.ac else F.mu, "Gefällt mir, ${t.getInt("likes")}", liked) { kern.send("like", JSONObject().put("id", id)) }
         Zahl("chat", t.getInt("comments"), F.mu, "Kommentare, ${t.getInt("comments")}", false) { weg.go("#/fahrt/$id") } } }
   } }

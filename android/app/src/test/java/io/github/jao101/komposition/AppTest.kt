@@ -82,8 +82,13 @@ class AppTest {
   @Test fun funklochKaltstart() { s.ich(); start(); see("Oberdeck!"); Thread.sleep(800); kern.close(); s.down = true; kern = Kern(ctx, s.client(), ort); k = kern
     fun warte(n: String, a: String, t: String) { var x = ""; repeat(160) { x = view(n, a).toString(); if (x.contains(t)) return; Thread.sleep(50) }; throw AssertionError("$t fehlt in $n: ${x.take(600)}") }
     warte("shell", "{}", "\"screen\":\"app\""); warte("ich", "{}", "Fährt gerne S7"); kern.send("sxOpen"); warte("stoerungen", "{}", "Störungen konnten nicht geladen werden") }
+  /** Check-in ohne Netz: Fahrt gleich im Feed und in der Live-Ansicht, nach dem Senden die echte */
+  @Test fun funklochFahrt() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("Fahrt-Details")
+    val f = JSONObject(view("feed")).getJSONArray("cards"); val x = (0 until f.length()).map { f.getJSONObject(it) }.first { it.getBoolean("wait") }; val id = x.getInt("id"); assertTrue("$id", id >= 2_000_000_000)
+    see("Fahrt-Details"); shot("wartet-live"); tap("Fahrt-Details ›"); see("Wird gesendet, sobald du wieder Netz hast"); see("Check-in verwerfen"); shot("wartet-fahrt")
+    s.down = false; kern.online(false); kern.online(true); gone("Wird gesendet, sobald"); see("Fahrt löschen"); assertFalse(view("feed").contains("\"wait\":true")) }
   /** Reise im Funkloch eingecheckt: Der Abschnitt ist gleich abgehakt und kommt später mit der Fahrt ins Konto */
-  @Test fun funklochReise() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("1 Check-in wartet auf Netz"); gone("Deine Reise nach"); assertFalse(s.log.any { it.startsWith("PATCH /rest/v1/plans") })
+  @Test fun funklochReise() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("Fahrt-Details"); assertTrue(view("shell").contains("\"pending\":1")); assertFalse(s.log.any { it.startsWith("PATCH /rest/v1/plans") })
     s.down = false; kern.online(false); kern.online(true); logged("PATCH /rest/v1/plans", "trip"); gone("wartet auf Netz"); assertTrue(s.plans.getJSONObject(0).getJSONArray("legs").getJSONObject(0).getInt("trip") > 0) }
   @Test fun einladung() { s.fill(false); s.member = false; start(); see("Noch nicht freigeschaltet"); c.onNodeWithContentDescription("Einladungslink").performTextInput("https://jao101.github.io/komposition/?einladung=abc123"); tap("Weiter"); see("Dein Vorname"); shot("beitreten")
     c.onNodeWithContentDescription("Dein Vorname (für Feed und Rangliste)").performTextInput("Dilan"); tap("Beitreten"); see("Oberdeck!"); assertTrue(s.log.any { it.contains("redeem_invite") && it.contains("abc123") }) }

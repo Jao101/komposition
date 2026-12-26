@@ -200,8 +200,8 @@ fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, n
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back || action != null) 66.dp else 61.dp; val low = nav + (if (eng) 82.dp else 100.dp) + if (band) 76.dp else 0.dp
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).graphicsLayer { val k = auf(); if (k != 1f) { alpha = k.coerceIn(0f, 1f); translationY = 18.dp.toPx() * (1 - k) } }.padding(top = head, bottom = low + if (foot != null) fh + 22.dp else 0.dp)) {
       val n = sh.optInt("pending")
-      if (n > 0) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
-      if (sh.optBoolean("offline")) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
+      if (n > 0 && !night) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
+      if (sh.optBoolean("offline") && !night) Hinweis("Kein Netz. Du siehst den letzten Stand; Check-ins werden später gesendet.")
       Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalRolle provides scroll, LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
     }
     if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }

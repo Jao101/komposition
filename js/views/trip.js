@@ -39,7 +39,7 @@ export function tripView(id) {
   };
   // Eigene Fahrt: Was kostet sie als Einzelbillett, was mit den eigenen Abos? Wird nach dem Zeichnen geholt.
   const fareBox = () => {
-    const x = t(), f = x && x.user_id === S.me.id && fareInfo(x); if (!f) return "";
+    const x = t(), f = x && x.user_id === S.me.id && !x.wait && fareInfo(x); if (!f) return "";
     return html`<div class="card list t-fare"><button class="li tap" data-ticket><span class="mu" style="flex:none">Billett</span><b class="val">${f.ticket}</b><span class="lk">Ändern</span></button>
       ${f.rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}
       ${f.sug.length ? html`<div class="t-sug"><span class="mu">Passendes Billett</span><div class="chips">${f.sug.map(({ p }) => html`<button class="chip" data-usepass="${p.id}">${p.name} übernehmen</button>`)}</div></div>` : ""}</div>`;
@@ -75,7 +75,7 @@ export function tripView(id) {
         ${x.dep && x.arr ? html`<div class="row times" style="margin-top:8px;font-size:17px"><b>${hm(x.dep, depTz(x))}</b><span class="bar"></span><span class="mu">${duration(min)}</span><span class="bar"></span>${actualArr(x) ? html`<span><span class="was">${hm(x.arr, arrTz(x))}</span> <b class="bad">${hm(actualArr(x), arrTz(x))}</b></span>` : html`<b>${hm(x.arr, arrTz(x))}</b>`}</div>` : ""}
         <div class="mu t-meta">${[x.km ? `${num(x.km)} km` : "", x.delay_min ? html`<b class="bad">+${x.delay_min}' Verspätung</b>` : x.dep && x.arr && +new Date(x.arr) < Date.now() ? "pünktlich" : ""].filter(Boolean).map((v, i) => html`${i ? " · " : ""}${v}`)}</div>
         ${own ? albumBox(x) : ""}<div data-new>${newBox()}</div>
-        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}<div class="acts t-acts"><button data-like="${x.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button><button data-tocom aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</button><span class="grow"></span>${own ? html`<button data-edit>Bearbeiten</button>` : ""}<button data-share>Teilen</button></div></div>
+        ${isActive(x) ? html`<a class="btn" href="#/live/${x.id}" style="margin-top:10px"><span class="pulse"></span>Live ansehen</a>` : ""}${x.wait ? html`<div class="mu" style="margin-top:12px">Wird gesendet, sobald du wieder Netz hast. Danach kannst du die Fahrt bearbeiten.</div>` : html`<div class="acts t-acts"><button data-like="${x.id}" class="${liked ? "on" : ""}" aria-pressed="${String(liked)}" aria-label="Gefällt mir, ${L.length}">${icon.heart}${L.length}</button><button data-tocom aria-label="Kommentare, ${C.length}">${icon.chat}${C.length}</button><span class="grow"></span>${own ? html`<button data-edit>Bearbeiten</button>` : ""}<button data-share>Teilen</button></div>`}</div>
       ${mates.length ? html`<div class="card"><h3>Zusammen unterwegs</h3><div class="list">${mates.map((o) => { const sp = sharedPart(x, o); return html`<a class="li tap" href="#/fahrt/${o.id}" style="padding:8px 0">${avatar(o.rider, "", o.user_id)}<div class="grow ell"><b>${o.rider}</b><div class="mu ell">im selben ${vehicleWord(x)}${sp ? html` · gemeinsam ${sp.from} → ${sp.to}` : html` · ${o.from_station} → ${o.to_station}`}</div></div></a>`; })}</div></div>` : ""}
       <div class="t-map"><div class="map sm" id="tmap"></div></div>
       <div class="t-rest stack">
@@ -85,9 +85,9 @@ export function tripView(id) {
       ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
       <div data-fare>${fareBox()}</div><div data-trwl>${trwlBox()}</div>
       ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${i ? anAb(s.t, i < stops.length - 1 ? s.ab : null, s.z) : anAb(null, s.t, s.z)}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
-      <div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
-        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>
-      ${own ? html`<button class="btn q" data-del>Fahrt löschen</button>` : ""}
+      ${x.wait ? "" : html`<div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
+        <form data-com style="margin-top:10px" class="row"><input maxlength="500" required enterkeyhint="send" placeholder="Kommentar schreiben …" class="grow"><button class="btn s sm">Senden</button></form></div>`}
+      ${own ? html`<button class="btn q" data-del>${x.wait ? "Check-in verwerfen" : "Fahrt löschen"}</button>` : ""}
     </div></div>`;
   };
 
@@ -119,7 +119,7 @@ export function tripView(id) {
       if (x) ensureRoute(x).then((ok) => { if (ok && main.isConnected) { drawMap(main); calcNew(main); } }); calcNew(main); calcFare(main); checkTrwl(main);
       if (location.hash.endsWith("#k")) main.querySelector("#k")?.scrollIntoView();
       let ed = null; try { ed = sessionStorage.getItem("komp-edit"); sessionStorage.removeItem("komp-edit"); } catch { /* privat */ }
-      if (x && ed && +ed === x.id && x.user_id === S.me.id) { edit(x); const to = document.querySelector(".sheet [name=to]"); to?.focus(); to?.select(); } // «Weitergefahren?»: gleich das Ziel ändern
+      if (x && ed && +ed === x.id && !x.wait && x.user_id === S.me.id) { edit(x); const to = document.querySelector(".sheet [name=to]"); to?.focus(); to?.select(); } // «Weitergefahren?»: gleich das Ziel ändern
       bindCards(main); // auch «Gefällt mir»
       main.addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return; const x = t();
@@ -131,7 +131,7 @@ export function tripView(id) {
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
           const name = `${x.from_station} → ${x.to_station}`, both = alsoTrwl(x);
-          const how = both ? await askWhere(name) : (await confirmSheet("Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen")) && "here";
+          const how = both ? await askWhere(name) : (await confirmSheet(...(x.wait ? ["Check-in verwerfen?", `${name} wird nicht gesendet.`, "Verwerfen"] : ["Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen"]))) && "here";
           if (how && (await deleteTrip(x, how))) location.hash = "#/";
         }
       });

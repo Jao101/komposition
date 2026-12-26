@@ -17,7 +17,7 @@ export async function saveLinks(links) {
 const tried = new Set(); // Fahrten, für die in dieser Sitzung schon gesucht wurde
 /** Fahrt ohne Nummer geöffnet: bei Träwelling nachschauen und gleich alle fehlenden verknüpfen. → true, wenn etwas dazukam */
 export async function linkMissing(id) {
-  const now = Date.now(), L = mine().filter((t) => !t.details?.trwl && t.dep && t.arr && Date.parse(t.dep) <= now && !tried.has(t.id));
+  const now = Date.now(), L = mine().filter((t) => !t.wait && !t.details?.trwl && t.dep && t.arr && Date.parse(t.dep) <= now && !tried.has(t.id));
   const x = L.find((t) => t.id === id); if (!trwlLinked() || !x) return false;
   const from = Date.parse(x.dep) - 36e5, R = L.filter((t) => Date.parse(t.dep) >= from + 30 * 6e4);
   R.forEach((t) => tried.add(t.id));

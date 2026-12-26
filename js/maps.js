@@ -66,7 +66,7 @@ async function ensureForeign(t) {
   return true;
 }
 async function ensureOwn(t) {
-  if (!infoOf(t).route || !needsRoute(t) || t.user_id !== S.me.id || tried.has(t.id)) return false;
+  if (!infoOf(t).route || !needsRoute(t) || t.wait || t.user_id !== S.me.id || tried.has(t.id)) return false;
   tried.add(t.id);
   const r = await calc(t);
   if (!r) return false;
