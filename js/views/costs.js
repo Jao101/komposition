@@ -34,7 +34,7 @@ export function costsView() {
   const page = () => {
     const T = mine(), Y = years(T);
     if (year && !Y.includes(year)) year = "";
-    const list = summarize(T, year).trips;
+    const list = year ? T.filter((t) => t.traveled_on.startsWith(year)) : T;
     return html`<div class="stack">${aboCard()}
       ${Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : ""}
       ${worthBox(list)}${passCard()}
@@ -46,7 +46,7 @@ export function costsView() {
   async function worth(main) {
     if (gone || mineRuns || !(hasAbo(myAbos()) || worthOn || mine().some(ticketOf))) return;
     if (worthState === "run") return void setTimeout(() => worth(main), 1500); // eine frühere Seite hört gerade erst auf
-    const list = () => summarize(mine(), year).trips, todo = () => worthOf(list(), myAbos(), known, myPasses()).todo;
+    const list = () => mine().filter((t) => t.traveled_on.startsWith(year)), todo = () => worthOf(list(), myAbos(), known, myPasses()).todo;
     if (!todo().length || quotaSpent()) return;
     const show = () => { const el = main.querySelector("[data-worth]"); if (el) el.outerHTML = String(worthBox(list())); };
     worthState = "run"; mineRuns = true; show();

@@ -44,11 +44,12 @@ export function cover(net, line, seen) {
   for (let i = 1; i < line.length; i++) {
     const ax = line[i - 1][1] * KX, ay = line[i - 1][0] * KY, dx = line[i][1] * KX - ax, dy = line[i][0] * KY - ay, q = dx * dx + dy * dy;
     if (!(q > 0)) continue;
-    const l = Math.sqrt(q), m = Math.ceil(l / (CELL / 2)), done = new Set();
+    const l = Math.sqrt(q), m = Math.ceil(l / (CELL / 2)), done = [];
     for (let s = 0; s <= m; s++) {
       const cx = ax + dx * s / m, cy = ay + dy * s / m;
-      for (const ox of [-NEAR, NEAR]) for (const oy of [-NEAR, NEAR]) {
-        const c = key(cx + ox, cy + oy); if (done.has(c)) continue; done.add(c);
+      const x0 = Math.floor((cx - NEAR) / CELL), x1 = Math.floor((cx + NEAR) / CELL), y0 = Math.floor((cy - NEAR) / CELL), y1 = Math.floor((cy + NEAR) / CELL);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+        const c = x * 4096 + y; if (done.includes(c)) continue; done.push(c); // wie key
         const list = grid.get(c); if (!list) continue;
         for (const p of list) {
           if (seen[p]) continue;
@@ -61,15 +62,21 @@ export function cover(net, line, seen) {
   return seen;
 }
 
-/** Fahrten eintragen. Gleiche Strecken werden nur einmal gerechnet. */
-export function coverTrips(net, trips, seen = newSeen(net)) {
+function* covering(net, trips, seen) {
   const had = new Set();
   for (const t of trips) {
+    yield;
     if (!counts(t)) continue;
     const r = t.route, id = r.length + "|" + r[0] + "|" + r[r.length >> 1] + "|" + r[r.length - 1];
     if (had.has(id)) continue;
     had.add(id); cover(net, r, seen);
   }
+}
+/** Fahrten eintragen. Gleiche Strecken werden nur einmal gerechnet. */
+export function coverTrips(net, trips, seen = newSeen(net)) { for (const _ of covering(net, trips, seen)); return seen; }
+/** Wie coverTrips, aber in Häppchen: Dazwischen kann die App zeichnen und auf Tippen reagieren. */
+export async function coverCalm(net, trips, seen = newSeen(net), ms = 12) {
+  let t = Date.now(); for (const _ of covering(net, trips, seen)) if (Date.now() - t > ms) { await new Promise((r) => setTimeout(r)); t = Date.now(); }
   return seen;
 }
 
@@ -87,12 +94,12 @@ export function progress(net, seen) {
   return { done, km, total: net.km, part: net.km ? km / net.km : 0, cantons, next };
 }
 
-/** Was war auf dieser Fahrt neu? trips: alle Fahrten der Person, neuste zuerst (byTime). Verglichen wird mit allen früheren Fahrten.
+/** Was war auf dieser Fahrt neu? before: schon gerechneter Stand aller früheren Fahrten. trips: alle Fahrten der Person, neuste zuerst (byTime). Verglichen wird mit allen früheren Fahrten.
  *  @returns { km, cantons: [frisch komplette Kantone] } oder null, wenn die Fahrt nicht zählt */
-export function discovered(net, trips, id) {
+export function discovered(net, trips, id, before = null) {
   const i = trips.findIndex((t) => t.id == id);
   if (i < 0 || !counts(trips[i])) return null;
-  const seen = coverTrips(net, trips.slice(i + 1)), a = progress(net, seen), b = progress(net, cover(net, trips[i].route, seen));
+  const seen = before || coverTrips(net, trips.slice(i + 1)), a = progress(net, seen), b = progress(net, cover(net, trips[i].route, seen));
   const had = new Set(a.cantons.filter((c) => c.full).map((c) => c.k));
   return { km: b.km - a.km, cantons: b.cantons.filter((c) => c.full && !had.has(c.k)).map((c) => c.name) };
 }

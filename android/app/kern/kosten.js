@@ -16,7 +16,7 @@ import { prices } from "../../../js/reiseseite.js";
 import { dateDe, dateShort, hm } from "../../../js/lib/format.js";
 
 let year = "", on = false, state = "", run = 0, open = false; // on: ohne Abo erst auf Tipp rechnen; run: Nummer der offenen Seite
-const list = () => summarize(mine(), year).trips;
+const list = () => (year ? mine().filter((t) => t.traveled_on.startsWith(year)) : mine());
 /** Fehlende Preise holen, solange die Seite offen ist */
 async function fill() {
   if (!open || !(hasAbo(myAbos()) || on || mine().some(ticketOf))) return;
