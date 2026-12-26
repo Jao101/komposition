@@ -86,7 +86,8 @@ class AppTest {
   @Test fun funklochFahrt() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("Fahrt-Details")
     val f = JSONObject(view("feed")).getJSONArray("cards"); val x = (0 until f.length()).map { f.getJSONObject(it) }.first { it.getBoolean("wait") }; val id = x.getInt("id"); assertTrue("$id", id >= 2_000_000_000)
     see("Fahrt-Details"); shot("wartet-live"); tap("Fahrt-Details ›"); see("Wird gesendet, sobald du wieder Netz hast"); see("Check-in verwerfen"); shot("wartet-fahrt")
-    s.down = false; kern.online(false); kern.online(true); gone("Wird gesendet, sobald"); see("Fahrt löschen"); assertFalse(view("feed").contains("\"wait\":true")) }
+    tap("Bearbeiten"); see("Fahrt bearbeiten"); type("Notiz", "Im Tunnel"); type("Wagen", "3"); tap("Speichern"); see("Im Tunnel"); shot("wartet-bearbeitet"); assertFalse(s.log.any { it.startsWith("PATCH /rest/v1/trips") })
+    s.down = false; kern.online(false); kern.online(true); gone("Wird gesendet, sobald"); see("Fahrt löschen"); assertFalse(view("feed").contains("\"wait\":true")); assertTrue(s.log.any { it.startsWith("POST /rest/v1/trips") && "Im Tunnel" in it }) }
   /** Reise im Funkloch eingecheckt: Der Abschnitt ist gleich abgehakt und kommt später mit der Fahrt ins Konto */
   @Test fun funklochReise() { s.fill(false); s.reise(); start(at = "#/reise/einchecken/300/0"); see("Nur für mich sichtbar"); s.down = true; tap("Einchecken"); see("Fahrt-Details"); assertTrue(view("shell").contains("\"pending\":1")); assertFalse(s.log.any { it.startsWith("PATCH /rest/v1/plans") })
     s.down = false; kern.online(false); kern.online(true); logged("PATCH /rest/v1/plans", "trip"); gone("wartet auf Netz"); assertTrue(s.plans.getJSONObject(0).getJSONArray("legs").getJSONObject(0).getInt("trip") > 0) }

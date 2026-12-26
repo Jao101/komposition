@@ -175,10 +175,10 @@ export function feedView(initial = "feed") {
         else if (t.dataset.period) { period = t.dataset.period === "netz" ? "netz" : +t.dataset.period; redraw(); calcNet(main); }
       });
       // Live-Teil alle 2 s neu rechnen (ohne die ganze Seite neu aufzubauen), alle 10 s Verspätung und Standorte nachladen
-      const liveTick = async () => {
+      const liveTick = async (gap) => {
         if (document.hidden || !main.isConnected) return;
         const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private));
-        act.forEach((t) => refreshDelay(t, paintLive));
+        act.forEach((t) => refreshDelay(t, paintLive, gap));
         // eben angekommen (bis 30 Min.): echte Verspätung holen und speichern, auch wenn die Fahrt nicht mehr live angezeigt wird
         const now = Date.now(), done = S.trips.filter((t) => t.user_id === S.me.id && !t.details?.rt && t.arr && !isActive(t, now) && now > +new Date(t.dep) && now - new Date(t.arr) < 60 * 6e4);
         done.forEach((t) => { refreshDelay(t, () => saveRealDelay(t)); saveRealDelay(t); });
@@ -198,13 +198,15 @@ export function feedView(initial = "feed") {
           nu._h = h; el.replaceWith(nu);
         });
       };
-      kick = liveTick; liveTick();
+      kick = () => liveTick(); liveTick();
+      const wake = () => { if (document.hidden) return; paintLive(); locsAt = 0; liveTick(3e3); }; // Bildschirm wieder an: sofort aktuell
+      document.addEventListener("visibilitychange", wake);
       const paintSx = () => { if (!main.isConnected) return; const h = String(sxBlock()); main.querySelectorAll(".sxblock").forEach((el) => { if (el._h === h) return; const tpl = document.createElement("template"); tpl.innerHTML = h; const nu = tpl.content.firstElementChild; nu._h = h; el.replaceWith(nu); }); };
       const sxTick = () => { if (!document.hidden) sxLoad().then(paintSx); };
       paintSx(); sxTick(); const iv3 = setInterval(sxTick, 60e3);
-      const iv = setInterval(liveTick, 10000), iv2 = setInterval(() => { if (!document.hidden && Date.now() - paintAt > 1500) paintLive(); }, 2000);
+      const iv = setInterval(() => liveTick(), 10000), iv2 = setInterval(() => { if (!document.hidden && Date.now() - paintAt > 1500) paintLive(); }, 2000);
       const off = onOwnPos(() => { if (Date.now() - paintAt > 2e3) paintLive(); }); // eigener GPS-Punkt: bald neu zeichnen
-      return () => { clearInterval(iv); clearInterval(iv2); clearInterval(iv3); off(); kick = () => {}; };
+      return () => { document.removeEventListener("visibilitychange", wake); clearInterval(iv); clearInterval(iv2); clearInterval(iv3); off(); kick = () => {}; };
     },
   };
 }

@@ -63,13 +63,15 @@ export function liveSource(draw) {
     at = Date.now(); locs = await livePositions(); again();
   }
   // alle 15 s weiterrücken und Standorte holen, Verspätung höchstens 1× pro Minute
-  const tick = async () => { if (stop || document.hidden) return; liveTrips().forEach((t) => refreshDelay(t, again)); await pull(true); again(); };
+  const tick = async (gap) => { if (stop || document.hidden) return; liveTrips().forEach((t) => refreshDelay(t, again, gap)); await pull(true); again(); };
   tick();
+  const wake = () => { if (stop || document.hidden) return; again(); tick(3e3); }; // Bildschirm wieder an: sofort aktuell
+  document.addEventListener("visibilitychange", wake);
   // eigener GPS-Punkt kommt etwa jede Sekunde: höchstens alle 2 s neu zeichnen (Tooltips bleiben bedienbar)
   const offOwn = onOwnPos(() => { if (stop || Date.now() - ownAt < 2e3) return; ownAt = Date.now(); again(); });
   // Zug-Symbole alle 2 s weiterrücken (nur Rechnen, keine Abfrage)
-  const iv = [setInterval(tick, 15e3), setInterval(() => { if (!document.hidden && liveTrips().length) again(); }, 2000)];
+  const iv = [setInterval(() => tick(), 15e3), setInterval(() => { if (!document.hidden && liveTrips().length) again(); }, 2000)];
   // Standorte anderer sofort, sobald sie gesendet werden (Realtime)
   const offRt = subscribeLive((r) => { locs = [...locs.filter((x) => x.user_id !== r.user_id), r]; again(); }, (uid) => { if (uid) { locs = locs.filter((x) => x.user_id !== uid); again(); } });
-  return { locs: () => locs, pull, stop() { stop = true; iv.forEach(clearInterval); offOwn(); offRt(); } };
+  return { locs: () => locs, pull, stop() { stop = true; document.removeEventListener("visibilitychange", wake); iv.forEach(clearInterval); offOwn(); offRt(); } };
 }

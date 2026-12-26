@@ -39,7 +39,7 @@ export function tripPage({ id }) {
   const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
   const fare = own && !x.wait ? fareInfo(x) : null;
   return {
-    id: x.id, own, wait: x.wait ? "Wird gesendet, sobald du wieder Netz hast. Danach kannst du die Fahrt bearbeiten." : "", uid: x.user_id, av: av(x.rider, x.user_id), rider: x.rider || "", sub: `${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}`, points: x.points ? `${x.points} P.` : "",
+    id: x.id, own, wait: x.wait ? "Wird gesendet, sobald du wieder Netz hast." : "", uid: x.user_id, av: av(x.rider, x.user_id), rider: x.rider || "", sub: `${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}`, points: x.points ? `${x.points} P.` : "",
     badge: badge(x), route: route(x), dep: times ? hm(x.dep, depTz(x)) : "", arr: times ? hm(x.arr, arrTz(x)) : "", real: times && late ? hm(late, arrTz(x)) : "", dur: times ? duration(minutes(x)) : "",
     km: x.km ? `${num(x.km)} km` : "", late: x.delay_min ? `+${x.delay_min}' Verspätung` : "", ontime: !x.delay_min && times && +new Date(x.arr) < Date.now(),
     album: own ? newInAlbum(mine(), x.id).map((n) => ({ key: n.card.key, t: n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`, sub: n.have ? `${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt` : "" })) : [],
@@ -63,7 +63,7 @@ export const tickets = (value, t) => {
 };
 /** Angaben für «Fahrt bearbeiten» */
 export function editPage({ id }) {
-  const t = tripById(id); if (!t || t.wait) return null;
+  const t = tripById(id); if (!t) return null;
   const d = t.details && typeof t.details === "object" ? t.details : {}, s = (v) => String(v ?? "");
   const v = [t.from_station, t.to_station, dateOf(t), timeOf(t.dep, depTz(t)), timeOf(t.arr, arrTz(t)), t.category, t.train, d.line, (t.vehicle_numbers || []).join(", "), t.vehicle_type, t.operator, t.delay_min ?? 0, d.early ?? 0, t.note, d.wagon, d.class, d.ticket, viaNamesOf(d).join(", "), t.price];
   return { v: Object.fromEntries(KEYS.map((k, i) => [k, s(v[i])])), checked: !!d.checked, priv: !!t.is_private, ser: fleetDefault(t.operator), stops: uniq((t.stops || []).map((x) => x?.n).filter(Boolean)), cats: ["S", "SN", "R", "RE", "IR", "IC", "ICE", "EC", "RJX", "NJ", "T", "B", "M", "BAT", "GB"], ops: operatorChoices(mine().map((x) => x.operator)), tickets: tickets(s(d.ticket), t) };

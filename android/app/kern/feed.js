@@ -79,13 +79,15 @@ export function rankPage({ period = 30 }) {
   const R = Object.values(m).sort((a, b) => b.p - a.p), top = R[0]?.p || 1;
   return { period, rows: R.map((x) => ({ id: x.id, av: av(x.r, x.id), name: x.r, sub: `${x.n} ${x.n === 1 ? "Fahrt" : "Fahrten"} · ${num(x.km)} km`, val: `${x.p} P.`, f: x.p / top })) };
 }
+let woke = false; document.addEventListener("visibilitychange", () => { if (!document.hidden) woke = true; });
 export const feedActions = {
   async like({ id }) { await toggleLike(id); return {}; },
   /** Solange der Feed offen ist: Verspätungen, Standorte und Störungen nachladen (js/views/feed.js: liveTick) */
   async tick() {
     if (!S.me) return {};
     const act = S.trips.filter((t) => isActive(t) && (t.user_id === S.me.id || !t.is_private)), redraw = () => __host.emit("change", "");
-    act.forEach((t) => refreshDelay(t, redraw));
+    const gap = woke ? 3e3 : undefined; if (woke) { woke = false; locsAt = 0; } // Bildschirm wieder an: sofort aktuell
+    act.forEach((t) => refreshDelay(t, redraw, gap));
     const now = Date.now(); S.trips.filter((t) => t.user_id === S.me.id && !t.details?.rt && t.arr && !isActive(t, now) && now > +new Date(t.dep) && now - new Date(t.arr) < 36e5).forEach((t) => { refreshDelay(t, () => saveRealDelay(t)); saveRealDelay(t); });
     if (act.length && now - locsAt > 14e3) { locsAt = now; locs = await livePositions().catch(() => []); }
     const was = sxReady() && sxList(); await sxLoad(); if (sxList() !== was) redraw();
