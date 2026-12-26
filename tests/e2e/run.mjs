@@ -3007,7 +3007,7 @@ await test("Zug hört im Fahrplan vor dem Ziel auf: Rest kommt dazu, sonst steht
 
 await test("Weitergefahren über den Trennbahnhof: Ziel ändern holt Halte und Live-Daten des zweiten Zugteils", async () => {
   const { ctx, page, log } = await setup(browser);
-  const iso = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const min0 = Math.floor(Date.now() / 6e4) * 6e4, iso = (m) => new Date(min0 + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
   const z = (category, number, j, ...L) => ({ name: category + number, category, number, trainNumber: "1", operator: "BLS", to: L.at(-1)[0], ojp: { j, d: today }, stop: { departure: iso(L[0][1]), platform: "9", delay: 0, prognosis: {} },
     passList: L.map(([name, m, x, y], i) => ({ station: { name, coordinate: { type: "WGS84", x, y } }, arrival: i ? iso(m) : null, departure: i < L.length - 1 ? iso(m) : null, delay: 0, platform: null })) });
   const BE = ["Bern", -50, 46.9488, 7.4391], TH = ["Thun", -30, 46.7549, 7.6296], SP = (m) => ["Spiez", m, 46.6864, 7.6801];
@@ -3025,7 +3025,7 @@ await test("Weitergefahren über den Trennbahnhof: Ziel ändern holt Halte und L
 
 await test("Träwelling, Flügelzug: Zugteil nach Brig über den Trennbahnhof gefunden, keine eigene Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
-  const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString();
+  const min0 = Math.floor(Date.now() / 6e4) * 6e4, at = (m) => new Date(min0 - 36e5 + m * 6e4).toISOString();
   const X = { Bern: [11, 46.94896, 7.43858], Spiez: [12, 46.68654, 7.67968], Goppenstein: [13, 46.36775, 7.75502], Zweisimmen: [14, 46.5533, 7.3733] };
   const halt = (n, m, ab = m) => ({ id: 100 + m, station: { id: X[n][0], name: n === "Bern" ? "Bern, Hauptbahnhof" : n, latitude: X[n][1], longitude: X[n][2] }, arrivalPlanned: at(m), departurePlanned: at(ab) });
   const st2 = (n, m, ab) => ({ n, c: X[n].slice(1), t: at(m), ...(ab ? { ab: at(ab) } : {}) });
@@ -3051,7 +3051,7 @@ await test("Träwelling, Flügelzug: Zugteil nach Brig über den Trennbahnhof ge
 
 await test("Falscher Check-in bei Träwelling: beim Öffnen gelöscht und richtig neu eingecheckt", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false }); const tw = []; let sent = null;
-  const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 - 36e5 + m * 6e4).toISOString(), P = [["Jona, Molkereistrasse", [47.23045, 8.8371], 0], ["Jona, Bahnhof", [47.2298, 8.83484], 0], ["Jona, Bollwies", [47.22968, 8.84252], 2], ["Jona, Jona-Center", [47.23004, 8.84791], 2]];
+  const min0 = Math.floor(Date.now() / 6e4) * 6e4, at = (m) => new Date(min0 - 36e5 + m * 6e4).toISOString(), P = [["Jona, Molkereistrasse", [47.23045, 8.8371], 0], ["Jona, Bahnhof", [47.2298, 8.83484], 0], ["Jona, Bollwies", [47.22968, 8.84252], 2], ["Jona, Jona-Center", [47.23004, 8.84791], 2]];
   const row = mk({ id: 77, user_id: ME, category: "B", train: "995", from_station: "Jona, Bahnhof", to_station: "Jona, Jona-Center", dep: at(0), arr: at(2), stops: [1, 3].map((i) => ({ n: P[i][0], c: P[i][1], t: at(P[i][2]) })), details: { trwlredo: 555, rt: { d: 1 } } }); log.trips = [row, ...log.trips];
   await page.addInitScript(() => localStorage.setItem("komposition-trwl", JSON.stringify({ access: "t", refresh: "r", exp: Date.now() + 864e5, user: "testperson" })));
   await page.route("https://traewelling.de/**", (r) => {
@@ -3604,7 +3604,7 @@ await test("Billett im Ausland: beim Einchecken erfassen, danach automatisch vor
 });
 
 await test("An- und Abfahrtszeit an jedem Halt: Einchecken, gespeichert, Fahrt-Seite, Live-Seite, Reisen", async () => {
-  const { ctx, page, log } = await setup(browser); const at = (m) => new Date(Math.floor(Date.now() / 6e4) * 6e4 + m * 6e4).toISOString(), hm = (s) => page.evaluate((x) => new Date(x).toLocaleTimeString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }), s);
+  const { ctx, page, log } = await setup(browser); const min0 = Math.floor(Date.now() / 6e4) * 6e4, at = (m) => new Date(min0 + m * 6e4).toISOString(), hm = (s) => page.evaluate((x) => new Date(x).toLocaleTimeString("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }), s);
   const p = (n, a, d, c) => ({ station: { name: n, coordinate: { type: "WGS84", x: c[0], y: c[1] } }, arrival: a, departure: d, delay: 0, platform: "1" });
   const T = [at(5), at(15), at(18), at(30), at(31), at(45)];
   log.ojp = { stationboard: [{ name: "IC 3", category: "IC", number: "3", operator: "11", to: "Chur", stop: { departure: T[0], platform: "8", delay: 0, prognosis: {} }, passList: [p("Rapperswil SG", null, T[0], [47.225, 8.817]), p("Ziegelbrücke", T[1], T[2], [47.137, 9.06]), p("Sargans", T[3], T[4], [47.045, 9.446]), p("Chur", T[5], null, [46.853, 9.529])] }] };
