@@ -85,7 +85,7 @@ public class LiveService extends Service {
     alert.setDescription("Verspätung, Gleisänderung, Ausfall, Anschluss, gleich aussteigen"); alert.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
     m.createNotificationChannel(live); m.createNotificationChannel(alert);
     wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "komposition:fahrt"); wake.setReferenceCounted(false);
-    ContextCompat.registerReceiver(this, wach, new IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED);
+    registerReceiver(wach, new IntentFilter(Intent.ACTION_SCREEN_ON)); // darf nur Android selbst senden
   }
 
   @Override public int onStartCommand(Intent i, int flags, int startId) {
