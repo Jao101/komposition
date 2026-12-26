@@ -1,7 +1,7 @@
 // Fahrt-Seite, Bearbeiten, Billett, Löschen, Teilen: gleiche Auswahl und Texte wie js/views/trip.js, als Daten statt HTML
 import { S, tripById, mine } from "../../../js/store.js";
 import { uniq } from "../../../js/lib/util.js";
-import { ago, hm, dateDe, dateShort, duration, minutes, num, actualArr, depTz, arrTz } from "../../../js/lib/format.js";
+import { ago, hm, dateDe, dateShort, duration, minutes, num, actualArr, earlyText, depTz, arrTz } from "../../../js/lib/format.js";
 import { lineOf, ensureRoute } from "../../../js/maps.js";
 import { infoOf } from "../../../js/lib/modes.js";
 import { ruheZeile } from "../../../js/laufruhe.js";
@@ -36,7 +36,7 @@ export function tripPage({ id }) {
   const own = x.user_id === S.me.id, d = x.details || {}, L = S.likes.filter((l) => l.trip_id === x.id), C = S.comments.filter((c) => c.trip_id === x.id), nrs = x.vehicle_numbers || [];
   const mates = ridesWith(x, S.trips), same = nrs.length ? uniq(S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && (o.vehicle_numbers || []).some((n) => nrs.includes(n))).map((o) => o.rider)) : [];
   const prev = x.previous_id && tripById(x.previous_id), stops = (x.stops || []).filter((s) => s.n), late = actualArr(x), f = found.get(x.id), m = infoOf(x), P = (x.stops || []).filter((s) => s.c), times = !!(x.dep && x.arr);
-  const rows = [d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
+  const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
   const fare = own ? fareInfo(x) : null;
   return {
     id: x.id, own, uid: x.user_id, av: av(x.rider, x.user_id), rider: x.rider || "", sub: `${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}`, points: x.points ? `${x.points} P.` : "",
@@ -56,7 +56,7 @@ export function tripPage({ id }) {
   };
 }
 
-const KEYS = ["from", "to", "date", "dep", "arr", "cat", "train", "line", "nr", "typ", "op", "delay", "note", "wagon", "class", "ticket", "via", "price"];
+const KEYS = ["from", "to", "date", "dep", "arr", "cat", "train", "line", "nr", "typ", "op", "delay", "early", "note", "wagon", "class", "ticket", "via", "price"];
 export const tickets = (value, t) => {
   const swiss = abroad(t) === false, more = uniq(suggested(t).map((x) => x.p.name)).filter((n) => !TICKETS.some(([k]) => k === n)), T = [TICKETS[0], ...more.map((n) => [n, n]), ...TICKETS.slice(1)];
   return { list: T.map(([k, l]) => ({ k, t: k ? ticketName(k, swiss) : l })), other: !!value && !T.some(([k]) => k === value) };
@@ -65,7 +65,7 @@ export const tickets = (value, t) => {
 export function editPage({ id }) {
   const t = tripById(id); if (!t) return null;
   const d = t.details && typeof t.details === "object" ? t.details : {}, s = (v) => String(v ?? "");
-  const v = [t.from_station, t.to_station, dateOf(t), timeOf(t.dep, depTz(t)), timeOf(t.arr, arrTz(t)), t.category, t.train, d.line, (t.vehicle_numbers || []).join(", "), t.vehicle_type, t.operator, t.delay_min ?? 0, t.note, d.wagon, d.class, d.ticket, viaNamesOf(d).join(", "), t.price];
+  const v = [t.from_station, t.to_station, dateOf(t), timeOf(t.dep, depTz(t)), timeOf(t.arr, arrTz(t)), t.category, t.train, d.line, (t.vehicle_numbers || []).join(", "), t.vehicle_type, t.operator, t.delay_min ?? 0, d.early ?? 0, t.note, d.wagon, d.class, d.ticket, viaNamesOf(d).join(", "), t.price];
   return { v: Object.fromEntries(KEYS.map((k, i) => [k, s(v[i])])), checked: !!d.checked, priv: !!t.is_private, ser: fleetDefault(t.operator), stops: uniq((t.stops || []).map((x) => x?.n).filter(Boolean)), cats: ["S", "SN", "R", "RE", "IR", "IC", "ICE", "EC", "RJX", "NJ", "T", "B", "M", "BAT", "GB"], ops: operatorChoices(mine().map((x) => x.operator)), tickets: tickets(s(d.ticket), t) };
 }
 /** Fahrzeug aus Liste (wie js/views/fleetpick.js) */

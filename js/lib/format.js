@@ -25,6 +25,11 @@ export const zurichLocalInput = (d) => new Date(d).toLocaleString("sv", { timeZo
 export function minutes(t) {
   return t.dep && t.arr ? Math.max(0, Math.round((new Date(t.arr) - new Date(t.dep)) / 6e4)) : 0;
 }
+/** Zu früh abgefahren (details.early, Minuten): «2 Min. zu früh (15:28)» oder leer */
+export function earlyText(t) {
+  const n = +t.details?.early || 0; if (!(n > 0)) return "";
+  return `${n} Min. zu früh${t.dep ? ` (${hm(+new Date(t.dep) - n * 6e4, depTz(t))})` : ""}`;
+}
 /** Tatsächliche Ankunft = geplante Ankunft + Verspätung (null ohne Ankunftszeit oder ohne Verspätung). */
 export const actualArr = (t) => (t.arr && t.delay_min > 0 ? new Date(+new Date(t.arr) + t.delay_min * 6e4).toISOString() : null);
 export function duration(min) {
