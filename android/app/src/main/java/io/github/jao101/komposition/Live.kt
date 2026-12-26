@@ -86,7 +86,7 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
 @Composable
 private fun Kopf(v: JSONObject, d: JSONObject?, onDetails: () -> Unit) = Nacht { val n = v.getJSONObject("next"); val leise = Color.White.copy(.75f); val dez = { k: String -> d?.optString(k) ?: "" }; val big = (LocalConfiguration.current.screenWidthDp * .12f).coerceIn(38f, 54f); val move = bewegt()
   Column(Modifier.ueber(16, 16, 0, 4).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).background(Board).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Linie(v.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(v.getString("who"), size = 13, color = leise, lines = 1); T("nach " + v.getString("to"), weight = 700, lines = 1) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Linie(v.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(v.getString("who"), size = 13, color = leise, lines = 1); T("nach " + v.getString("to"), weight = 700, lines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f) 2 else 1) }
       Column(horizontalAlignment = Alignment.End) { T(dez("clock"), size = 24, weight = 700, ls = -.02, lh = 1.0); Box(Modifier.ueber(0, 0, 13).tap(onClick = onDetails).padding(vertical = 13.dp)) { T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append("Fahrt-Details ›") } }, size = 12, color = Color.White.copy(.8f)) } } }
     Column(Modifier.padding(top = 22.dp, bottom = 14.dp)) { val gone = n.getBoolean("gone")
       T(n.getString("small"), size = 13, color = leise)

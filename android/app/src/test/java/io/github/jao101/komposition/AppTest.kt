@@ -171,6 +171,9 @@ class AppTest {
   @Test fun liveWagen() { live("#/live/9/fz"); see("Dein Wagen"); see("Ziel Zürich HB"); shot("lv-wagen"); c.onNodeWithContentDescription("Sektor D", substring = true).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("60 Plätze 2. Klasse"); tap("Einstieg Rapperswil SG"); see("beim Einstieg"); shot("lv-wagen-unten") }
   @Test fun liveAnschluss() { live("#/live/9/conn"); see("Dein Anschluss"); see("zum Umsteigen"); see("Alternativen"); see("Lausanne"); shot("lv-anschluss"); c.onNodeWithText("Tippen zum Einchecken.").performScrollTo(); shot("lv-anschluss-unten"); tap("Lausanne"); see("Wo steigst du aus?") }
   @Test fun liveKarteUndMeldung() { live("#/live/9/map"); c.waitUntilAtLeastOneExists(hasContentDescription("Zug"), 8_000); see("geschätzt"); shot("lv-karte"); tap("Meldungen 1"); see("Gleisänderungen möglich."); shot("lv-meldung") }
+  /** Grosse Schrift: Zeiten in der Halteliste bleiben auf einer Zeile */
+  @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun liveGross() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); live(anschluss = false); c.onNodeWithText("Weiter ab Zürich HB").performScrollTo(); shot("lv-gross")
+    for (t in listOf("an", "ab")) for (n in c.onAllNodesWithText(t).fetchSemanticsNodes()) assertTrue("$t umgebrochen: ${n.size}", n.size.height < 60) }
   @Test fun liveDunkel() { live("#/live/9/conn", dark = true); see("Lausanne"); shot("lv-anschluss-dunkel"); tap("Halte"); see("Gl. 3"); shot("lv-halte-dunkel") }
   @Test fun liveAusfall() { live(ausfall = true, halt = true); see("Dieser Zug fällt aus"); see("Zug hält nicht in Meilen"); see("Danach"); shot("lv-ausfall") }
   @Test fun liveFremd() { s.live(); start(at = "#/live/8"); see("＋ Neue Fahrt einchecken"); see("Mia"); c.onNodeWithText("Weiter ab Zürich HB").assertDoesNotExist() }
