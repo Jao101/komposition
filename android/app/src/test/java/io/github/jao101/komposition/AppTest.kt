@@ -53,7 +53,7 @@ class AppTest {
       if (!dran) return this }
     return this }
   private fun see(t: String, sub: Boolean = true) = c.waitUntilAtLeastOneExists(hasText(t, substring = sub), 8_000)
-  private fun tap(t: String) { c.onAllNodes(hasText(t) and hasClickAction() or (hasClickAction() and hasAnyDescendant(hasText(t)))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
+  private fun tap(t: String) { val m = hasText(t) and hasClickAction() or (hasClickAction() and hasAnyDescendant(hasText(t))); c.waitUntilAtLeastOneExists(m, 8_000); c.onAllNodes(m).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
   private fun shot(name: String) { if (bilder.isEmpty()) return; c.waitForIdle(); File(bilder).mkdirs(); File(bilder, "$name.png").outputStream().use { val v = c.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); c.runOnUiThread { v.draw(android.graphics.Canvas(b)) }; b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
   private fun view(n: String, a: String = "{}") = runBlocking { kern.view(n, JSONObject(a)) }
 
