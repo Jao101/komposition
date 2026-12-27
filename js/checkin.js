@@ -54,7 +54,7 @@ const fresh = () => ({ mode: "all", group: [], boardSt: null, step: "start", st:
   near: [], err: null, locating: false, auto: false, whenOpen: false, late: false, at: 0, nrOpen: null, ser: null, ride: null, slow: false, more: false });
 export let ck = fresh();
 let lookupSeq = 0; // lookupSeq: zählt über alle Check-ins, damit eine späte Fahrzeug-Antwort nie beim nächsten Zug landet
-export const reset = () => (ck = fresh());
+export const reset = () => { fresh20.clear(); return (ck = fresh()); };
 let gpsSeq = 0, boardSeq = 0, rideSeq = 0, rideWatch = null, rideTimer = null; // spätere Antworten von GPS bzw. Tafel verwerfen, wenn inzwischen etwas anderes gewählt wurde
 const GONE_MS = 15 * 6e4; // so weit zurück zeigt die Tafel «ab jetzt» eben abgefahrene Züge (eingeklappt)
 const offline = () => navigator.onLine === false || S.offline;
@@ -139,7 +139,7 @@ export function setStation(st, { hint = null, auto = false } = {}) {
   return loadBoard();
 }
 const tracksOf = (B, st) => { tracksNow(B, st); return B; };
-// Eben geholte Tafel (bis 20 s) nochmals verwenden: Der Bahnhof wird schon geladen, während die Halte rundum noch gesucht werden
+// Eben geholte Tafel (bis 20 s) im gleichen Check-in nochmals verwenden: Der Bahnhof wird schon geladen, während die Halte rundum noch gesucht werden
 const fresh20 = new Map();
 function boardOf(g, api, again) {
   const key = [g.id, ck.when, api].join("|"), was = fresh20.get(key);
