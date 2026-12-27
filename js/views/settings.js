@@ -1,11 +1,12 @@
 import { androidWeb, apkButton, APK_HELP } from "../install.js";
 import { PUSH_GROUPS, groupOn, setGroup } from "../lib/pushprefs.js";
 import { sb, dropSession } from "../api.js";
-import { S, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice } from "../store.js";
+import { S, pending, flushQueue, failedCheckins, retryFailed, clearFailed, clearDevice, on } from "../store.js";
 import { html } from "../lib/util.js";
 import { toast, confirmSheet, sheet } from "../ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, disconnect, forget, saveLink } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
+import { viaNow, viaOpen, viaFile } from "../viaductseite.js";
 import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, ABOUT } from "../setzseite.js";
 import { linked } from "./privacy.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
@@ -44,6 +45,15 @@ function deleteAccount() {
   };
 }
 
+const saveFile = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click(); };
+/** «Neue Fahrten für Viaduct»: nur für Leute, die Fahrten aus Viaduct übernommen haben */
+function viaCard(main) {
+  const v = viaNow(), box = main.querySelector("#viacard"); if (!box) return; box.hidden = !v.show; if (!v.show) return;
+  box.innerHTML = String(html`<div class="row"><div class="grow"><b>Neue Fahrten für Viaduct</b><div class="mu" role="status">${v.text}</div></div>${v.n ? html`<button class="btn s sm" data-via="new">Datei erstellen</button>` : ""}</div>
+    ${v.made ? html`<a class="btn" style="margin-top:12px" href="${v.url}" target="_blank" rel="noopener">Import bei Viaduct öffnen</a>` : ""}
+    ${v.again ? html`<button class="btn g sm" style="margin-top:8px" data-via="again">Letzte Datei nochmals</button>` : ""}`);
+}
+
 export function settingsView() {
   const q = pending().length, bad = failedCheckins();
   const page = () => html`<div class="stack set">
@@ -71,6 +81,7 @@ export function settingsView() {
     <h2 class="sec">Meine Daten</h2>
     <a class="card tap mv-cta" href="#/umzug"><div class="grow"><b>Fahrten übernehmen</b><div class="mu">Von Träwelling, aus Viaduct oder einer CSV-Datei</div></div><span class="chev">›</span></a>
     <div class="card row"><div class="grow"><b>Fahrten exportieren</b><div class="mu">Als CSV-Datei, zum Beispiel für Excel</div></div><button class="btn s sm" data-export>Exportieren</button></div>
+    <div class="card" id="viacard" hidden></div>
 
     <h2 class="sec">Kollegen einladen</h2>
     <div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn s" data-invite>Einladungslink erstellen</button>
@@ -110,6 +121,7 @@ export function settingsView() {
         box.innerHTML = String(html`${PUSH_GROUPS.map(([id, , t, sub]) => html`<label class="chk" style="min-height:40px;margin-top:0"><input type="checkbox" data-pp="${id}" ${groupOn(p, id) ? "checked" : ""}><span><b>${t}</b><span class="mu" style="display:block">${sub}</span></span></label>`)}
           <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
       };
+      const off = on(() => (main.querySelector("#viacard") ? viaCard(main) : off())); viaOpen().catch(() => {});
       pushBody(); const onApp = () => (main.querySelector("#pushbody") ? pushBody() : document.removeEventListener("kompapp", onApp)); document.addEventListener("kompapp", onApp);
       main.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-pp]")) return;
@@ -149,7 +161,12 @@ export function settingsView() {
         else if (d.invite !== undefined) { const { data, error } = await sb.rpc("create_invite"); if (error) return toast(error.message); main.querySelector("#invlink").value = location.origin + location.pathname + "?einladung=" + data; main.querySelector("#invout").hidden = false; }
         else if (d.copy !== undefined) { try { await navigator.clipboard.writeText(main.querySelector("#invlink").value); toast("Link kopiert"); } catch { main.querySelector("#invlink").select(); } }
         else if (d.export !== undefined) {
-          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([await exportCsv()], { type: "text/csv" })); a.download = CSV_NAME; a.click();
+          saveFile(CSV_NAME, await exportCsv());
+        }
+        else if (d.via !== undefined) {
+          b.disabled = true; const r = await viaFile(d.via === "again"); b.disabled = false;
+          if (r.msg) return toast(r.msg);
+          saveFile(r.name, r.text); 
         }
       });
       main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert"); };

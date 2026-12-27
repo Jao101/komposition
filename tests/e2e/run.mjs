@@ -701,6 +701,28 @@ await test("Umzug von Viaduct: CSV wählen, Bahnhöfe suchen, Vorschau, überneh
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Neue Fahrten für Viaduct: nur nach einem Umzug sichtbar, Datei, danach nichts mehr offen", async () => {
+  const { ctx, page, log } = await setup(browser);
+  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-export]"); await page.waitForTimeout(500); ok(!(await page.isVisible("#viacard")), "ohne Viaduct keine Karte");
+  let meta = {}; const puts = [];
+  await page.route("**/auth/v1/user*", async (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS }); if (r.request().method() === "PUT") { const d = JSON.parse(r.request().postData()); puts.push(d); meta = { ...meta, ...d.data }; } return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ ...SESSION.user, user_metadata: meta }) }); });
+  const at = (h) => new Date(Date.now() - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
+  log.trips.length = 0; log.trips.push(
+    mk({ id: 503, category: "B", train: "880", from_station: "Rapperswil SG", to_station: "Jona", traveled_on: day(5), dep: at(5), arr: at(4.8), stops: [] }),
+    mk({ id: 502, category: "S", train: "5", from_station: "Rapperswil SG", to_station: "Zürich HB", traveled_on: day(8), dep: at(8), arr: at(7), note: "Mit Mia, spät" }),
+    mk({ id: 501, category: "IC", train: "5", from_station: "Zürich HB", to_station: "Olten", traveled_on: day(80), dep: at(80), arr: at(79), details: { viaduct: "1" } }),
+    mk({ id: 500, category: "IC", train: "5", from_station: "Olten", to_station: "Biel", traveled_on: day(100), dep: at(100), arr: at(99) }));
+  await page.reload(); await page.waitForSelector("[data-via='new']", { timeout: 8000 });
+  ok((await page.textContent("#viacard")).includes("1 Fahrt bereit, auch private. Busse und Gondeln"), "Text: " + await page.textContent("#viacard")); await shot(page, "viaduct-datei-1");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-via='new']")]); ok(/^komposition-viaduct-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()));
+  const csv = fs.readFileSync(await dl.path(), "utf8").trim().split("\r\n"); eq(csv.length, 2); ok(csv[0].startsWith("departure_date,departure_time,") && csv[1].includes(",Rapperswil SG,Zürich HB,") && csv[1].includes('"Mit Mia, spät'), csv[1]);
+  eq([puts[0].data.viaduct.upto, puts[0].data.viaduct.ids], [503, [502]]);
+  eq(await page.getAttribute("#viacard a", "href"), "https://viaduct.world/importer/csv"); await page.locator("#viacard").scrollIntoViewIfNeeded(); await shot(page, "viaduct-datei-2");
+  await page.reload(); await page.waitForSelector("[data-via='again']"); ok((await page.textContent("#viacard")).includes("Alles schon in einer Datei.") && !(await page.$("[data-via='new']")));
+  const [d2] = await Promise.all([page.waitForEvent("download"), page.click("[data-via='again']")]); eq(fs.readFileSync(await d2.path(), "utf8").trim().split("\r\n"), csv);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Jahresrückblick: Karte bei «Ich», durchblättern, als Bild speichern; nichts davon im Feed", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));

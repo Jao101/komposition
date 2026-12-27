@@ -22,6 +22,9 @@ const OPS = {
 };
 export const shortOp = (o) => OPS[String(o || "").trim()] || String(o || "").trim();
 
+/** Kürzel → langer Name, wie ihn Viaduct schreibt */
+export const longOp = (o, cat = "") => { const s = String(o || "").trim(); return s === "DB" ? (/^(ICE|IC|EC|ECE|EN|NJ)$/.test(cat) ? "DB Fernverkehr" : "DB Regio") : Object.keys(OPS).find((k) => OPS[k] === s) || s; };
+
 /** Ortszeit («2026-09-06», «05:54») in der Zeitzone `tz` → ISO-Zeit in UTC. */
 export function zonedIso(date, time, tz = "Europe/Zurich") {
   if (!/^\d{4}-\d\d-\d\d$/.test(date || "") || !/^\d\d:\d\d/.test(time || "")) return null;

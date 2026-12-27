@@ -78,6 +78,7 @@ fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
     Abschnitt("Meine Daten"); Karte(pad = 0.dp) { Row(Modifier.fillMaxWidth().tap { weg.go("#/umzug") }.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten übernehmen", weight = 700); Mu("Von Träwelling, aus Viaduct oder einer CSV-Datei") }; T("›", color = F.mu) } }
     Luft(12); Karte { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten exportieren", weight = 700); Mu("Als CSV-Datei, zum Beispiel für Excel") }; var busy by remember { mutableStateOf(false) }
       Knopf("Exportieren", "s", true, enabled = !busy) { busy = true; co.launch { val r = kern.call("setExport"); busy = false; if (r.has("text")) { csv = r.getString("text"); sichern.launch(r.getString("name")) } else sagen(r.optString("msg")) } } } }
+    ViaductDatei(v.getJSONObject("via"), sagen) { name, text -> csv = text; sichern.launch(name) }
     Abschnitt("Kollegen einladen"); Karte { Mu("Jeder Link gilt 7 Tage und für eine Person."); Luft(10); Einladen("Einladungslink erstellen", small = false) }
     Abschnitt("Über"); Karte { val neu = LocalNeu.current; var sucht by remember { mutableStateOf(false) }; var antwort by remember { mutableStateOf("") }; val n by (neu?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); T("App-Version ${BuildInfo.version(ctx)}", weight = 700); Mu(if (n.isEmpty()) antwort.ifEmpty { "Neue Versionen bietet die App von selbst an." } else "Version $n ist da.", Modifier.padding(top = 4.dp)); if (n.isNotEmpty()) { Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } }
       else if (neu != null) { Luft(10); Knopf(if (sucht) "Wird gesucht…" else "Nach Update suchen", "s", true, enabled = !sucht) { sucht = true; co.launch { try { antwort = neu.suchen() } finally { sucht = false } } } }
@@ -86,6 +87,15 @@ fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
     Luft(12); Karte { val l = v.getJSONArray("about"); for (i in 0 until l.length()) { if (i > 0) Luft(8); T(Verlinkt(l.getJSONArray(i)), size = 13, color = F.mu) } }
   }
 }
+/** «Neue Fahrten für Viaduct» (js/viaductseite.js): nur für Leute, die Fahrten aus Viaduct übernommen haben */
+@Composable
+private fun ViaductDatei(d: JSONObject, sagen: (String) -> Unit, sichern: (String, String) -> Unit) { val kern = LocalKern.current; val co = rememberCoroutineScope(); val go = offnen(); var busy by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) { kern.send("viaOpen") }
+  if (!d.getBoolean("show")) return
+  val datei = { again: Boolean -> busy = true; co.launch { val r = kern.call("viaFile", JSONObject().put("again", again)); busy = false; if (r.has("text")) sichern(r.getString("name"), r.getString("text")) else sagen(r.optString("msg")) }; Unit }
+  Luft(12); Karte { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Neue Fahrten für Viaduct", weight = 700); Mu(d.getString("text")) }; if (d.getInt("n") > 0) Knopf("Datei erstellen", "s", true, enabled = !busy) { datei(false) } }
+    if (d.getBoolean("made")) { Luft(12); Knopf("Import bei Viaduct öffnen") { go(d.getString("url")) } }
+    if (d.getBoolean("again")) { Luft(8); Knopf("Letzte Datei nochmals", "s", true, enabled = !busy) { datei(true) } } } }
 /** Zeile zum Aufklappen (details.more) */
 @Composable fun Klapp(t: String, open: Boolean, onClick: () -> Unit) = Row(Modifier.ueber(0, 0, 8, 8).heightIn(min = 40.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { Dreieck(open, F.link); T(t, size = 14, weight = 600, color = F.link) }
 
