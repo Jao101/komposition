@@ -12,14 +12,14 @@ const errLine = () => (mv.err ? html`<p class="bad" role="alert" style="margin:1
 
 function introTrwl() {
   const me = trwlAccount()?.user || "";
-  return html`<div class="card"><h3>Deine Fahrten mitnehmen</h3>
+  return html`<div class="card"><h3 aria-level="2">Deine Fahrten mitnehmen</h3>
   <p class="mu set-lead">${me ? html`Verbunden als <b>@${me}</b>: Die App holt alle deine Fahrten, auch private, mit Strecke, Linie, Verspätung und Notiz.` : "Gib deinen Benutzernamen bei Träwelling ein. Die App holt alle öffentlichen Fahrten mit Strecke, Linie, Verspätung und Notiz."} Nichts wird bei Träwelling geändert.</p>
   <form id="mv-form" class="row" style="gap:8px"><input id="mv-user" class="grow" placeholder="@benutzername" autocomplete="off" autocapitalize="off" spellcheck="false" value="${mv.user || me}" aria-label="Benutzername bei Träwelling" required><button class="btn" style="width:auto">Fahrten holen</button></form>
   ${errLine()}
   ${me ? "" : html`<details class="more"><summary>Private Fahrten?</summary><p class="mu">Fahrten, die bei Träwelling nur für Follower oder privat sind, sieht die App erst, wenn du dein Konto verbindest.</p><button class="btn s sm" data-mvcon>Mit Träwelling verbinden</button></details>`}</div>`;
 }
 
-const introVia = () => html`<div class="card"><h3>Deine Fahrten mitnehmen</h3>
+const introVia = () => html`<div class="card"><h3 aria-level="2">Deine Fahrten mitnehmen</h3>
   <ol class="mu set-lead" style="padding-left:18px;margin:0 0 12px"><li>Öffne Viaduct im Browser und geh zu deinen Fahrten.</li><li>Über der Tabelle: als CSV herunterladen.</li><li>Die Datei hier wählen.</li></ol>
   <p class="mu set-lead">Züge, Tram, Metro, Bus und Schiff kommen mit Zeit, Linie, Betreiber, Verspätung und Klasse. Die Strecke auf der Karte rechnet die App danach selbst.</p>
   <input type="file" id="mv-file" class="set-file" accept=".csv,text/csv" aria-label="Viaduct-Datei wählen" tabindex="-1"><label for="mv-file" class="btn" id="mv-filebtn" tabindex="0" role="button">Viaduct-Datei wählen</label>

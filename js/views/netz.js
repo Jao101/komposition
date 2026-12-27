@@ -22,7 +22,7 @@ export function netzView(who) {
       ${isMe ? html`<div class="nz-share"><button class="btn s sm" data-share>Als Bild teilen</button>${I.priv ? html`<span class="mu">${I.priv}</span>` : ""}</div>` : ""}</div>
     ${I.next ? html`<button class="card tap nz-next" data-k="${I.next.k}"><span class="grow"><span class="mu">Nächstes Ziel</span><b>${I.next.name}</b><span class="mu">${I.next.t}</span></span><span class="chev">›</span></button>` : ""}
     ${I.open ? html`<p class="mu" style="margin-bottom:0">${I.open}</p>` : ""}`;
-  const list = (I) => html`<div class="card"><h3>Kantone</h3><p class="mu" style="margin:0 0 4px">Antippen zeigt den Kanton auf der Karte.</p>${I.cantons.map(row)}</div>
+  const list = (I) => html`<div class="card"><h3 aria-level="2">Kantone</h3><p class="mu" style="margin:0 0 4px">Antippen zeigt den Kanton auf der Karte.</p>${I.cantons.map(row)}</div>
     <details class="card nz-info"><summary>So wird gezählt</summary>${I.info.map((t) => html`<p class="mu">${t}</p>`)}</details>`;
   const shell = () => html`<div class="nz"><div class="nz-map"><div id="nmap" class="map"></div><div class="mu nz-leg"><i style="background:${DONE}"></i> gefahren <i style="background:${OPEN}"></i> noch offen <button class="lnk" data-ch hidden>Ganze Schweiz</button></div></div>
     <div class="stack nz-side" id="nzside"><div class="card"><div class="mu">Bahnnetz wird geladen …</div></div></div></div>`;

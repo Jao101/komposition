@@ -1,5 +1,6 @@
 package io.github.jao101.komposition
 
+import androidx.compose.ui.semantics.heading
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -50,7 +51,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Überschrift eines Abschnitts (.set>.sec) */
-@Composable fun Abschnitt(t: String, first: Boolean = false) = T(t, Modifier.padding(start = 4.dp, end = 4.dp, top = if (first) 4.dp else 28.dp, bottom = 10.dp), 17, 650, ls = -.015, lh = 1.45)
+@Composable fun Abschnitt(t: String, first: Boolean = false) = T(t, Modifier.padding(start = 4.dp, end = 4.dp, top = if (first) 4.dp else 28.dp, bottom = 10.dp).semantics { heading() }, 17, 650, ls = -.015, lh = 1.45)
 /** Text mit Links: [{ t, u }] */
 @Composable fun Verlinkt(a: JSONArray): AnnotatedString { val go = offnen(); val s = TextLinkStyles(SpanStyle(color = F.link)); return buildAnnotatedString { a.each { p -> val u = p.getString("u"); if (u.isEmpty()) append(p.getString("t")) else withLink(LinkAnnotation.Clickable(u, s) { go(u) }) { append(p.getString("t")) } } } }
 @Composable private fun Zeile(t: String, color: Color = F.tx, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(onClick = onClick).padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(t, Modifier.weight(1f), weight = 700, color = color); T("›", color = F.mu) }

@@ -455,7 +455,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 /* Strecke als durchgehende Linie: gefahren kräftig, der Rest hell */
 .lv-s::before{content:"";position:absolute;left:131px;top:0;bottom:0;width:4px;background:var(--ln)}.lv-s.done::before{background:var(--prog)}
 .lv-s:first-child::before{top:50%;border-radius:4px 4px 0 0}.lv-s:last-child::before{bottom:50%}.lv-s.cur::before{background:linear-gradient(var(--prog) 50%,var(--ln) 50%)}.lv-s.cur:last-child::before{background:var(--prog)}
-.lv-s.done>:not(.lv-dot){opacity:.55}
+.lv-s.done>:not(.lv-dot){opacity:.66}
 .lv-s.cur b.grow{color:var(--info)}
 .lv-t{width:114px;flex:none;font-size:14px}
 .anab{display:inline-grid;grid-template-columns:auto auto;gap:0 6px;justify-content:start;font-variant-numeric:tabular-nums;font-size:14px;line-height:1.35;flex:none;white-space:nowrap}.anab b{font-weight:600}
@@ -835,3 +835,5 @@ nav.tabs,.steps,.lband{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .fl-li.li{flex-wrap:wrap}.fl-li>.grow{flex:1 1 9em}
 #mv-form{flex-wrap:wrap}#mv-form>.grow{flex:1 1 9em}
 .lv-to.ell{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}
+/* Seite im Browser stark vergrössert: Menü-Wörter nebeneinander, Zusatz in der Abfahrtstafel ganz lesbar */
+@media(max-width:300px){nav.tabs a:not(.fab){font-size:8.5px}.bd-row .mu.ell{white-space:normal}}

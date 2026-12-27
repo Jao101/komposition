@@ -302,6 +302,16 @@ class AppTest {
   private fun rundgang(n: String) { s.fill(); start(); see("Deine Fahrt läuft"); shot("$n-feed"); val weg = mutableListOf("Rangliste" to "30 Tage", "Fahrzeuge" to "Meine (", "Ich" to "Profil bearbeiten"); weg.forEach { (t, x) -> tap(t); see(x); shot("$n-" + t.lowercase()) }
     c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Angemeldet als"); shot("$n-einstellungen"); c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); shot("$n-live") }
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinUndGross() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); rundgang("gr") }
+  /** Vorlesefunktion: Jeder Knopf und jedes Feld auf der Seite sagt, was es ist (Links im Fliesstext nennt der Text selbst) */
+  private fun stumm(wo: String): List<String> { c.waitForIdle(); val K = androidx.compose.ui.semantics.SemanticsProperties; val A = androidx.compose.ui.semantics.SemanticsActions
+    fun sagt(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = listOf(K.Text, K.ContentDescription).any { k -> n.config.getOrElseNullable(k) { null }?.any { it.toString().isNotBlank() } == true } || n.config.getOrElseNullable(K.EditableText) { null }?.isNotBlank() == true || n.children.any { sagt(it) }
+    return c.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { !sagt(it) && it.config.none { x -> x.key.name == "LinkTestMarker" } }.map { "$wo: ohne Beschriftung ${it.size} bei ${it.positionInRoot} ${it.config.map { x -> x.key.name }}, darüber: ${it.parent?.config?.getOrElseNullable(K.Text) { null }}, daneben: ${it.parent?.children?.flatMap { x -> x.config.getOrElseNullable(K.Text) { null } ?: emptyList() }?.joinToString()?.take(200)}" } }
+  @Test fun vorlesen() { val M = mutableListOf<String>(); s.fill(); start(); see("Deine Fahrt läuft"); M += stumm("Feed")
+    listOf("Rangliste" to "30 Tage", "Karte" to "Unterwegs", "Fahrzeuge" to "Meine (", "Ich" to "Profil bearbeiten").forEach { (t, x) -> tap(t); see(x); M += stumm(t) }
+    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Angemeldet als"); M += stumm("Einstellungen")
+    c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); M += stumm("Live"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
+  @Test fun vorlesenFahrt() { s.fill(); start(at = "#/fahrt/6"); see("Mit Mia"); val M = stumm("Fahrt").toMutableList(); tap("Bearbeiten"); see("Baureihe"); M += stumm("Bearbeiten"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
+  @Test fun vorlesenTafel() { tafel(); val M = stumm("Abfahrten"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
   @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun quer() = rundgang("qu")
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinMehr() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/ich"); see("Profil bearbeiten"); tap("Statistik"); see("Überblick"); shot("gm-stat"); k?.close(); }
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinKosten() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); ich("#/kosten"); see("Abos"); shot("gm-kosten"); rolle("Billett"); shot("gm-kosten2") }
