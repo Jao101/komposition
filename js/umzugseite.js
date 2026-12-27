@@ -13,6 +13,7 @@ import { normNr } from "./lib/types.js";
 import { pathKm } from "./lib/geo.js";
 import { trwlAccount, authedFetch, ownStatuses, pushTrip } from "./traewelling.js";
 import { saveLinks } from "./trwllink.js";
+import { note } from "./trwlsend.js";
 import { fillImported } from "./maps.js";
 
 // ---------- Fahrten übernehmen ----------
@@ -193,7 +194,7 @@ export async function sendPush() {
     const r = await pushTrip(t, cache);
     if (r.ok) {
       ps.res[r.how]++;
-      if (r.id) await sb.from("trips").update({ details: { ...(t.details || {}), trwl: r.id, ...(r.note ? { trwlwhy: r.note } : {}) } }).eq("id", t.id);
+      if (r.id) await note(t, t.id, { trwl: r.id, ...(r.note ? { trwlwhy: r.note } : {}) }); // neu gelesen: Inzwischen kann im Hintergrund etwas dazugekommen sein
     } else if (r.why === "there") ps.res.there++;
     else { ps.res.fail++; ps.res.errs.push({ t, ...r }); }
     tellPush(); await sleep(300);

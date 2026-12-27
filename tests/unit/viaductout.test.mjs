@@ -20,6 +20,10 @@ test("Verkehrsmittel: Bus und Gondel nicht, Standseilbahn ja", () => {
   assert.equal(modeOut(T({ category: "GB", stops: [{ c: [46.3155, 7.73929] }, { c: [46.3263, 7.7228] }] })), "");
   assert.equal(modeOut(T({ category: "GB", stops: [{ c: [46.29278, 7.52989] }, { c: [46.31296, 7.48922] }] })), "Funicular");
   assert.equal(landOf({ c: [47.5, 6.99], z: "Europe/Paris" }), "FR"); assert.equal(landOf({}), "");
+  const O = { DE: [[47.98449, 7.893667], [48.02858, 7.809082], [48.14, 11.56], [47.99, 8.52], [48.477, 7.947], [49.234, 6.991]], FR: [[48.585, 7.735], [47.742, 7.343], [48.08, 7.35]], IT: [[46.115, 8.296], [45.486, 9.204]], AT: [[47.24, 9.604]] };
+  for (const [k, L] of Object.entries(O)) for (const c of L) assert.equal(landOf({ c }), k, k + c);
+  const P = (o) => T({ category: "T", stops: [{ c: [47.37685, 8.5463915] }, { c: [47.376526, 8.544353] }], ...o });
+  assert.deepEqual([modeOut(P({ operator: "Poly-Bahn Zürich" })), modeOut(P({ operator: "VBZ" }))], ["Funicular", "Tram"]);
 });
 test("Datei: Spalten der Vorlage, Sonderzeichen, wieder lesbar", () => {
   const f = toFile([T({ note: 'Er sagte "hoi", dann\nnichts' }), T({ note: "=1+1" })]), R = records(parseCSV(f));

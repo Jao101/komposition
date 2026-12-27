@@ -15,7 +15,7 @@ const active = new Map(); // läuft gerade: Nummer der Fahrt → Promise
 export const sent = (ms = 8000) => Promise.race([Promise.allSettled([...active.values()]), new Promise((r) => setTimeout(r, ms))]);
 
 /** Nummer oder Grund zur Fahrt schreiben. Inzwischen kann die App oder der Server etwas ergänzt haben: nur diese Angabe ändern. */
-async function note(row, id, f) {
+export async function note(row, id, f) {
   const { data } = await sb.from("trips").select("details").eq("id", id).maybeSingle();
   const local = () => mine().find((t) => t.id === id), put = (d) => { const x = { ...d, ...f }; if (f.trwl && !f.trwlwhy) delete x.trwlwhy; if (f.trwl) { delete x.trwlredo; delete x.trwlfix; delete x.trwlpub; } return x; };
   const { error } = await sb.from("trips").update({ details: put(data?.details || local()?.details || row.details || {}) }).eq("id", id);
