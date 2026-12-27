@@ -1,6 +1,6 @@
 // Einchecken: Ablauf und Daten ohne Oberfläche (Bahnhof, Abfahrtstafel, Ausstieg, Fahrzeug, Fahrt erkennen, Speichern).
 // Die Website (views/checkin.js) und die native App (android/app) nutzen beide diese Datei und hängen sich mit attach() ein.
-import { sb, searchStations, nearbyStations, stationboard, stopsOf, formation, tripTr, extendAbroad, realTargets, ridesNear, trTrip, harvestRoute } from "./api.js";
+import { sb, searchStations, halteExact, nearDevice, nearbyStations, stationboard, stopsOf, formation, tripTr, extendAbroad, realTargets, ridesNear, trTrip, harvestRoute } from "./api.js";
 import { isTr, cutLine } from "./lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "./lib/detect.js";
 import { ROUTE_VERSION } from "./lib/linecalc.js";
@@ -48,12 +48,13 @@ export const joinWhen = (d, t, tz) => (!d && !t ? "" : `${d || localDate(Date.no
 
 // Zustand des laufenden Check-ins (bleibt beim Hin- und Herwechseln der Tabs erhalten)
 // near: Bahnhöfe in der Nähe (GPS) · err: Fehlerkarte · locating: Standort wird gesucht · auto: Tafel kam von selbst (GPS beim Öffnen)
+// slow: Tafel lässt auf sich warten · more: Abfahrten weiterer Halte in der Nähe laden noch
 // whenOpen: Zeitwahl aufgeklappt · late: «Fahrt nachtragen» ausgefüllt · at: Stand der Tafel · nrOpen: «Nummer fehlt oder falsch?» offen
 const fresh = () => ({ mode: "all", group: [], boardSt: null, step: "start", st: null, board: [], filter: "alle", when: "", to: "", j: null, P: [], exit: null, units: [], coaches: 0, picked: new Set(), lookup: "idle", manual: false, prev: null,
-  near: [], err: null, locating: false, auto: false, whenOpen: false, late: false, at: 0, nrOpen: null, ser: null, ride: null });
+  near: [], err: null, locating: false, auto: false, whenOpen: false, late: false, at: 0, nrOpen: null, ser: null, ride: null, slow: false, more: false });
 export let ck = fresh();
 let lookupSeq = 0; // lookupSeq: zählt über alle Check-ins, damit eine späte Fahrzeug-Antwort nie beim nächsten Zug landet
-export const reset = () => (ck = fresh());
+export const reset = () => { fresh20.clear(); return (ck = fresh()); };
 let gpsSeq = 0, boardSeq = 0, rideSeq = 0, rideWatch = null, rideTimer = null; // spätere Antworten von GPS bzw. Tafel verwerfen, wenn inzwischen etwas anderes gewählt wurde
 const GONE_MS = 15 * 6e4; // so weit zurück zeigt die Tafel «ab jetzt» eben abgefahrene Züge (eingeklappt)
 const offline = () => navigator.onLine === false || S.offline;
@@ -100,12 +101,31 @@ export function errInfo(e) {
   }[e.k] || ["Etwas ging schief", "", ["retry", "find"]];
 }
 
+// Haltestellen, an denen man schon eingecheckt hat (Bus, Tram, Schiff): Name → Nummer und Ort, damit «Zuletzt» keine Suche braucht
+const HALTE = "komp-halte", halteOf = () => { try { return JSON.parse(localStorage.getItem(HALTE)) || {}; } catch { return {}; } };
+function keepHalt(st) {
+  if (!/^85\d{5}$/.test(String(st?.id)) || !st.coordinate?.x) return;
+  const { [st.name]: _, ...o } = halteOf();
+  try { localStorage.setItem(HALTE, JSON.stringify(Object.fromEntries([...Object.entries(o).slice(-59), [st.name, [st.id, st.coordinate.x, st.coordinate.y]]]))); } catch { /* voll */ }
+}
+const known = async (name) => { const h = halteOf()[name]; return h ? { id: String(h[0]), name, coordinate: { type: "WGS84", x: h[1], y: h[2] }, distance: null } : halteExact(name); };
+/** Hinweis unter der Tafel, solange noch etwas lädt */
+export const boardNote = () => (ck.slow && ck.board === null ? "Das Netz ist langsam, es lädt noch …" : ck.more ? "Weitere Halte in der Nähe laden noch …" : "");
+const slowSoon = (wait) => setTimeout(() => { if (wait() && ck.board === null && ck.step === "board") { ck.slow = true; ui.draw(); } }, 4000);
+
 // Bahnhof wählen (Name oder Objekt). Bricht eine laufende Standortsuche ab.
 export async function pick(stOrName, hint) {
   cancelGps();
   let st = stOrName;
   if (typeof st === "string") {
+    const seq = gpsSeq;
+    st = await known(stOrName).catch(() => null);
+    if (seq !== gpsSeq) return;
+    if (st) return setStation(st, { hint });
+    // Sofort auf die Tafel wechseln: Bei langsamem Netz sähe man sonst sekundenlang nicht, dass gesucht wird
+    st = stOrName; Object.assign(ck, { st: { id: "", name: stOrName }, board: null, near: [], group: [], boardSt: null, err: null, auto: false, slow: false, more: false }); go("board"); slowSoon(() => seq === gpsSeq);
     let down = false; try { st = (await searchStations(st))[0]; } catch { st = null; down = true; } // Dienst gestört heisst nicht «falsch geschrieben»
+    if (seq !== gpsSeq) return; // inzwischen zurück oder anderer Bahnhof
     if (!st) { ck.err = { k: offline() ? "offline" : down ? "load" : "notfound", name: stOrName, hint }; ck.st = null; go("start"); return; }
   }
   return setStation(st, { hint });
@@ -118,24 +138,41 @@ export function setStation(st, { hint = null, auto = false } = {}) {
   ck.st = st; ck.err = null; ck.auto = auto; go("board");
   return loadBoard();
 }
-// Tafel laden; silent: alle 30 s im Hintergrund, ohne Ladeanzeige und ohne Fehler (alte Tafel bleibt)
-export async function loadBoard(silent = false) {
-  const st = ck.st, seq = ++boardSeq; if (!st) return;
-  if (!silent) { ck.board = null; ck.err = null; ui.draw(); }
-  let B;
+const tracksOf = (B, st) => { tracksNow(B, st); return B; };
+// Eben geholte Tafel (bis 20 s) im gleichen Check-in nochmals verwenden: Der Bahnhof wird schon geladen, während die Halte rundum noch gesucht werden
+const fresh20 = new Map();
+function boardOf(g, api, again) {
+  const key = [g.id, ck.when, api].join("|"), was = fresh20.get(key);
+  if (!again && was && Date.now() - was.at < 2e4) return was.p;
+  const p = stationboard(g.id, ck.when || localInput(Date.now() - GONE_MS, g.tz), api, g.tz);
+  if (fresh20.size > 20) fresh20.clear();
+  fresh20.set(key, { p, at: Date.now() }); const drop = () => { if (fresh20.get(key)?.p === p) fresh20.delete(key); };
+  p.then((b) => { if (!b?.length) drop(); }, drop); return p;
+}
+// Tafel laden; keep: die gezeigte Tafel bleibt stehen, bis die neue da ist; silent: alle 30 s im Hintergrund, ohne Ladeanzeige und ohne Fehler (alte Tafel bleibt)
+export async function loadBoard(silent = false, keep = false) {
+  const st = ck.st; if (!st?.id) return; // Bahnhof wird noch gesucht
+  const seq = ++boardSeq, now = () => seq === boardSeq && (ck.boardSt || ck.st) === st; // sonst: inzwischen anderer Bahnhof, Zeit oder Verkehrsmittel
+  if (!silent) { if (ck.board) ck.slow = false; ck.more = false; if (!keep) ck.board = null; ck.err = null; ui.draw(); slowSoon(now); }
   // «ab jetzt»: auch die letzten 15 Min. holen, damit man im schon fahrenden Zug noch einchecken kann (eingeklappt angezeigt)
   // immer alle Verkehrsmittel (die Knöpfe filtern nur); in der Nähe: alle Halte bis 300 m zusammen
   const G = ck.group.length > 1 && ck.group[0].id === st.id ? ck.group : [st];
   const api = ck.mode !== "all" && ck.narrow ? MODES[ck.mode].api : "all"; // narrow: «Alle» zeigte zu wenige dieser Art, darum nur diese laden
-  const R = await Promise.allSettled(G.map((g) => stationboard(g.id, ck.when || localInput(Date.now() - GONE_MS, g.tz), api, g.tz)));
-  B = R.some((r) => r.status === "fulfilled") ? (G.length > 1 ? mergeBoards(G.map((g, i) => ({ st: g, board: R[i].status === "fulfilled" ? R[i].value : [] }))) : R[0].value) : null;
-  if (seq !== boardSeq || ck.st !== st) return; // inzwischen anderer Bahnhof, Zeit oder Verkehrsmittel
-  if (!B) { if (silent) return; ck.board = []; ck.err = { k: offline() ? "offline" : "load" }; }
+  const got = G.map(() => undefined), all = Promise.all(G.map((g, i) => boardOf(g, api, silent).then((b) => { got[i] = b; }, () => { got[i] = null; })));
+  const build = () => (got.some(Boolean) ? (G.length > 1 ? mergeBoards(G.map((g, i) => ({ st: g, board: got[i] || [] }))) : got[0]) : null);
+  if (!silent && G.length > 1) { // ein Halt lässt auf sich warten: die anderen 1,2 s nach dem ersten schon zeigen
+    let t0 = 0, done = false; all.then(() => { done = true; });
+    while (!done && !(t0 && Date.now() - t0 >= 1200)) { if (!t0 && got.some((b) => b?.length)) t0 = Date.now(); await Promise.race([all, sleep(100)]); }
+    if (!done && now()) { ck.board = tracksOf(build(), st); ck.at = Date.now(); ck.slow = false; ck.more = true; if (ck.step === "board") ui.draw(); }
+  }
+  await all;
+  if (!now()) return;
+  const B = build(); ck.more = false; ck.slow = false;
+  if (!B) { if ((silent || keep) && ck.board) { if (keep && ck.step === "board") ui.draw(); return; } ck.board = []; ck.err = { k: offline() ? "offline" : "load" }; }
   else {
     const old = ck.board || [];
     if (silent) B.forEach((j) => { const o = old.find((o) => o.toCH && o.name === j.name && o.stop?.departure === j.stop?.departure); if (o) { j.toCH = o.toCH; j.to = o.to; } }); // echtes Ziel nicht jedes Mal neu suchen
-    tracksNow(B, st);
-    ck.board = B; ck.err = null; ck.at = Date.now();
+    ck.board = tracksOf(B, st); ck.err = null; ck.at = Date.now();
   }
   if (ck.filter === "hint" && !ck.board.some(hintMatch)) ck.filter = "alle"; // kein Zug hält im Ziel: alles zeigen
   if (ck.step === "board") ui.draw();
@@ -170,11 +207,11 @@ export function boardData() {
   const filters = (kinds.length > 1 && ck.mode === "rail") || (ck.hint && BM.some(hintMatch)) ? [["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && B.some(hintMatch) : kinds.includes(k))) : [];
   return { B, now, T, gone, L, openGone, modes, multi, nearOn, filters, nearAll: nearGroup(ck.near).length > 1 };
 }
-// Stammstrecken (ab hier mindestens 3-mal gefahren): nächster Zug, mit einem Tipp eingecheckt
+// Stammstrecken (ab hier mindestens 2-mal gefahren) und die Rückfahrt von heute (frühestens 1 Std. nach der Ankunft): nächster Zug, mit einem Tipp eingecheckt
 export function quickTrips() {
   if (ck.when || ck.prev || ck.plan || !ck.board?.length) return [];
-  const now = Date.now(), out = [], my = mine();
-  const usual = (n) => (usualOf[n] ||= count(my.filter((t) => t.from_station === n).map((t) => t.to_station)).filter(([, k]) => k >= 3).slice(0, 3).map(([to]) => to)), usualOf = {};
+  const now = Date.now(), out = [], my = mine(), day = localDate(now), home = my.filter((t) => t.traveled_on === day && t.arr && Date.parse(t.arr) < now - 36e5);
+  const usual = (n) => (usualOf[n] ||= count(my.filter((t) => t.from_station === n).map((t) => t.to_station)).filter(([, k]) => k >= 2).slice(0, 3).map(([to]) => to).concat(home.filter((t) => t.to_station === n).map((t) => t.from_station))), usualOf = {};
   for (const j of ck.board) {
     const r = boardRow(j); if (r.cancelled || r.dep < now - 6e4 || r.dep > now + 60 * 6e4) continue;
     for (const to of usual((j.at || ck.st).name)) if (!out.some((q) => q.to === to) && (j.passList || []).slice(1).some((p) => p.station?.name === to)) { out.push({ j, to, r }); break; }
@@ -398,6 +435,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     }
     const q = doubt(row, again ? [] : [...mine(), ...pending().map((x) => x.row || {})]);
     if (q && !(await confirmSheet(...q, "Trotzdem speichern", "Zurück"))) return;
+    if (!my.manual) keepHalt(my.st);
     const r = await insertTrip(row, g("price"), toTrwl), plan = ck.plan;
     let sent = null; const back = fast ? { label: "Rückgängig", fn: () => undo(r.id, sent) } : undefined;
     if (plan) legDone(plan.id, plan.i, r.id, row.client_id); // gespeicherte Reise: Abschnitt ist eingecheckt, auch wenn der Check-in erst vorgemerkt ist
@@ -406,7 +444,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     const dep = Date.parse(row.dep), live = !ck.manual && !!row.arr && (isActive({ ...row, id: r.id }) || (dep > Date.now() && dep - Date.now() <= 60 * 6e4));
     const running = (id) => live && mine().find((t) => t.id !== id && isActive(t)); // noch in der vorherigen Fahrt: deren Live-Seite (die neue wird erst nach der Ankunft live)
     if (r.queued) { // ohne Netz: Die Fahrt ist schon da, gesendet wird sie später
-      const h = here(), run = running(r.tmp); if (ck === my) reset(); emit(); toast("Kein Netz: Check-in ist vorgemerkt und wird später gesendet.");
+      const h = here(), run = running(r.tmp); if (ck === my) reset(); emit(); toast(`${r.slow ? "Das Netz ist zu langsam" : "Kein Netz"}: Check-in ist vorgemerkt und wird später gesendet.`);
       if (h) ui.leave(live ? "#/live/" + (run ? run.id : r.tmp) : "#/"); return;
     }
     if (!r.priceError) try { navigator.vibrate?.([30, 40, 30]); } catch { /* nicht erlaubt */ }
@@ -440,16 +478,28 @@ export function locate(auto = false) {
   const seq = ++gpsSeq;
   ck.err = null;
   if (!navigator.geolocation) { ck.err = { k: "gps", nogeo: true }; go("start"); return; }
-  Object.assign(ck, { locating: true, ride: null, st: null, board: null, near: [], group: [], boardSt: null, narrow: false, auto, hint: ck.to || null, filter: ck.to ? "hint" : "alle" });
-  go("board");
+  Object.assign(ck, { locating: true, ride: null, st: null, board: null, near: [], group: [], boardSt: null, narrow: false, slow: false, more: false, auto, hint: ck.to || null, filter: ck.to ? "hint" : "alle" });
+  go("board"); nearDevice(47, 8).catch(() => {}); // Bahnhofsliste schon lesen, während der Standort gesucht wird
   navigator.geolocation.getCurrentPosition(async (p) => {
     if (seq !== gpsSeq) return;
-    let L = null;
-    try { L = (await nearbyStations(p.coords.latitude, p.coords.longitude)).slice(0, 6); } catch { /* unten */ }
+    const { latitude: a, longitude: b } = p.coords;
+    const show = (L, keep) => { ck.near = L; ck.group = nearGroup(L); ck.st = L[0]; if (!keep) ui.draw(); loadBoard(false, keep); }; // alle Halte bis 300 m auf einer Tafel
+    // Am Bahnhof kennt das Gerät den Ort: seine Tafel gleich holen. Die Haltestellen rundum kommen vom Dienst dazu, spätestens nach 1,5 s geht es ohne sie los.
+    const here = offline() ? [] : (await nearDevice(a, b).catch(() => [])).filter((x) => x.distance <= 500);
     if (seq !== gpsSeq) return;
+    if (here.length) boardOf(here[0], "all").catch(() => {});
+    const rest = nearbyStations(a, b).then((L) => L.slice(0, 6));
+    let L = null;
+    try { L = await (here.length ? Promise.race([rest, sleep(1500).then(() => here)]) : rest); } catch { /* unten */ }
+    if (seq !== gpsSeq) return;
+    if (L === here) rest.then((R) => { // Haltestellen rundum sind jetzt auch da
+      if (seq !== gpsSeq || ck.near !== here || !R.length) return;
+      const st = ck.boardSt || ck.st;
+      if (ck.step === "board" && st === here[0] && ck.group.length && !ck.when) show(R, true); else { ck.near = R; if (ck.step === "board") ui.draw(); }
+    }).catch(() => {});
     ck.locating = false;
     if (!L?.length) { ck.err = { k: !L && offline() ? "offline" : "near" }; go("start"); return; }
-    ck.near = L; ck.group = nearGroup(L); ck.st = L[0]; ui.draw(); loadBoard(); // alle Halte bis 300 m auf einer Tafel
+    show(L);
     if (!ck.when) rideStart(p, ck.rideManual); ck.rideManual = false;
   }, (e) => { if (seq !== gpsSeq) return; ck.locating = false; ck.err = { k: "gps", code: e?.code }; go("start"); }, { timeout: 10000, maximumAge: 60000 });
 }
@@ -541,7 +591,7 @@ export function open(preStation, { pre = null, late = false, board = false, gps 
       ck.plan = { id: pre.plan, i: pre.i }; ck.to = pre.leg.to.n;
       const f = pre.leg.from, plan = ck.plan;
       (f.id ? setStation({ id: f.id, name: f.n, coordinate: f.c ? { type: "WGS84", x: f.c[0], y: f.c[1] } : null }, { hint: pre.leg.to.n }) : pick(preStation, pre.leg.to.n)).then(() => {
-        if (!ui.on() || ck.step !== "board") return;
+        if (!ui.on() || ck.step !== "board" || !ck.board) return;
         ck.plan = plan;
         const j = matchLeg(ck.board, pre.leg);
         if (!j) { toast("Zug nicht auf der Tafel gefunden. Bitte wählen."); return; }
