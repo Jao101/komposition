@@ -40,6 +40,8 @@ const JWT = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: ME, role: "authen
 const SESSION = { access_token: JWT, refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user: { id: ME, aud: "authenticated", role: "authenticated", email: "test@example.invalid", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
+/** Hinscrollen. Zeichnet sich die Seite gerade neu, ist das gefundene Element weg: nochmals suchen */
+const zeige = async (loc) => { for (let i = 0; ; i++) try { return await loc.scrollIntoViewIfNeeded(); } catch (e) { if (i > 4 || !/not attached/.test(e.message)) throw e; } };
 let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
@@ -299,7 +301,7 @@ await test("Fahrt-Detail: Link zu Träwelling, nur bei verknüpften eigenen Fahr
   put({ details: { ...log.trips[i].details, trwl: 777 } });
   await page.reload(); await page.waitForSelector("[data-trwllink]");
   eq(await page.getAttribute("[data-trwllink]", "href"), "https://traewelling.de/status/777"); eq(await page.getAttribute("[data-trwllink]", "target"), "_blank");
-  await page.locator("[data-trwllink]").scrollIntoViewIfNeeded(); await shot(page, "03-trip-traewelling");
+  await zeige(page.locator("[data-trwllink]")); await shot(page, "03-trip-traewelling");
   st = 404; await page.reload(); await page.waitForSelector("[data-com]"); await page.waitForSelector("[data-trwllink]", { state: "detached" });
   st = 200; put({ user_id: log.trips.find((t) => t.user_id !== ME).user_id }); await page.reload(); await page.waitForSelector("[data-com]"); await page.waitForSelector("[data-trwllink]", { state: "detached" }); ok(!(await page.textContent("main")).includes("Fahrt löschen"), "fremde Fahrt");
   eq(log.errors, []); await ctx.close();
@@ -717,7 +719,7 @@ await test("Neue Fahrten für Viaduct: nur nach einem Umzug sichtbar, Datei, dan
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-via='new']")]); ok(/^komposition-viaduct-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()));
   const csv = fs.readFileSync(await dl.path(), "utf8").trim().split("\r\n"); eq(csv.length, 2); ok(csv[0].startsWith("departure_date,departure_time,") && csv[1].includes(",Rapperswil SG,Zürich HB,") && csv[1].includes('"Mit Mia, spät'), csv[1]);
   eq([puts[0].data.viaduct.upto, puts[0].data.viaduct.ids], [503, [502]]);
-  eq(await page.getAttribute("#viacard a", "href"), "https://viaduct.world/importer/csv"); await page.locator("#viacard").scrollIntoViewIfNeeded(); await shot(page, "viaduct-datei-2");
+  eq(await page.getAttribute("#viacard a", "href"), "https://viaduct.world/importer/csv"); await zeige(page.locator("#viacard")); await shot(page, "viaduct-datei-2");
   await page.reload(); await page.waitForSelector("[data-via='again']"); ok((await page.textContent("#viacard")).includes("Alles schon in einer Datei.") && !(await page.$("[data-via='new']")));
   const [d2] = await Promise.all([page.waitForEvent("download"), page.click("[data-via='again']")]); eq(fs.readFileSync(await d2.path(), "utf8").trim().split("\r\n"), csv);
   eq(log.errors, []); await ctx.close();
@@ -920,7 +922,7 @@ await test("Live: echte Reihung R1 Delémont wie Perron-Anzeige (A links, Rollst
   eq(await page.locator(".pf-car").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label").includes("Rollstuhl"))), [false, true, false, false]);
   ok((await page.textContent(".fz-dir")).includes("Fahrtrichtung ››"), "Richtung rechts");
   ok(await page.locator(".pf-car").nth(3).evaluate((e) => e.classList.contains("front")), "Steuerwagen vorne rechts");
-  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await shot(page, "48c-live-wagen-delemont");
+  await zeige(page.locator(".lv-fz")); await shot(page, "48c-live-wagen-delemont");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -952,7 +954,7 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   await page.click(".pf-car.me"); await page.waitForSelector(".pf-detail");
   txt = (await page.textContent(".pf-detail")).replace(/\s+/g, " ");
   ok(txt.includes("Wagen 7") && txt.includes("72 Plätze 2. Klasse") && txt.includes("6 Velohaken") && txt.includes("Familienzone"), "Details: " + txt);
-  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "48-live-wagen");
+  await zeige(page.locator(".lv-fz")); await page.waitForTimeout(300); await shot(page, "48-live-wagen");
   // Einstieg wählen: Wagen 11 fährt nicht bis Zürich → Hinweis, gestrichelt, zwei Zugteile
   await page.click(".lv-fz [data-fzs='0']");
   await page.waitForFunction(() => document.querySelector(".lv-fz .chip.on")?.textContent.startsWith("Einstieg"));
@@ -963,7 +965,7 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   eq(await page.locator(".pf-detail").count(), 0, "Auswahl beim Haltwechsel zurücksetzen");
   await page.waitForTimeout(5500); // eine Aktualisierungsrunde: gewählter Halt bleibt
   ok((await page.locator(".lv-fz .chip.on").textContent()).startsWith("Einstieg"), "Halt-Wahl ging verloren");
-  await page.locator(".lv-fz").scrollIntoViewIfNeeded(); await shot(page, "48b-live-wagen-einstieg");
+  await zeige(page.locator(".lv-fz")); await shot(page, "48b-live-wagen-einstieg");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -985,7 +987,7 @@ await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternative
   const my = (await page.textContent(".lv-my")).replace(/\s+/g, " ");
   ok(my.includes("Dein Anschluss") && my.includes("Basel SBB") && my.includes("Gleis 7") && my.includes("2 Min. zum Umsteigen") && my.includes("knapp"), "Anschluss: " + my);
   await page.waitForSelector(".lv-alt h3 >> text=Alternativen");
-  await page.locator(".lv-my").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot(page, "49-live-mein-anschluss");
+  await zeige(page.locator(".lv-my")); await page.waitForTimeout(300); await shot(page, "49-live-mein-anschluss");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -1139,7 +1141,7 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   ok(acc.includes("Bei deinem Wagen: Lift, Treppe") && acc.includes("Lift B") && acc.includes("Rolltreppe D"), "Zugänge Ziel: " + acc);
   eq(await p2.locator(".pf-band span").evaluateAll((L) => L.map((s) => s.textContent + s.querySelectorAll("svg").length + (s.classList.contains("out") ? " neben dem Zug" : ""))), ["A0", "B2", "C0", "D1 neben dem Zug"]);
   occ = (await p2.textContent(".lv-fz .occ")).replace(/\s+/g, " "); ok(/Auslastung bis Zürich HB .*1\. Klasse ?wenig besetzt.*2\. Klasse ?stark besetzt/.test(occ) && !occ.includes("Ab "), "Auslastung Ziel: " + occ);
-  await p2.locator(".lv-acc").scrollIntoViewIfNeeded(); await shot(p2, "55b-live-zugaenge");
+  await zeige(p2.locator(".lv-acc")); await shot(p2, "55b-live-zugaenge");
   ok((s2.log.accHits || []).length === 1, "Zugänge einmal geladen");
   eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
 });
@@ -1169,7 +1171,7 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
   await page.click("[data-plc='0']"); await page.waitForSelector("[data-plsave='0']");
   txt = (await page.textContent(".pl-legs")).replace(/\s+/g, " ");
   ok(txt.includes("Rapperswil SG") && txt.includes("Zürich HB") && txt.includes("Gl. 32") && txt.includes("Richtung Genève-Aéroport"), "Abschnitte: " + txt);
-  await page.locator(".pl-res").scrollIntoViewIfNeeded(); await shot(page, "70-reise-suche");
+  await zeige(page.locator(".pl-res")); await shot(page, "70-reise-suche");
   await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
   const saved = log.posts.find((x) => x[0] === "plan")?.[1];
   ok(saved && saved.to_station === "Bern" && saved.legs.length === 2 && saved.legs[0].from.id === "8503110" && saved.legs[1].name === "000710", "gespeichert: " + JSON.stringify(saved)?.slice(0, 200));
@@ -1200,7 +1202,7 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
   await page.waitForSelector(".pl-next", { timeout: 8000 });
   txt = (await page.textContent(".pl-next")).replace(/\s+/g, " ");
   ok(txt.includes("Zug 2 von 2") && txt.includes("ab Zürich HB") && txt.includes("Einchecken geht ab 60 Minuten vorher") && !(await page.$(".pl-next [data-plck]")), "Live: " + txt);
-  await page.locator(".pl-next").scrollIntoViewIfNeeded(); await shot(page, "73-reise-live");
+  await zeige(page.locator(".pl-next")); await shot(page, "73-reise-live");
   // Löschen
   page.on("dialog", (d) => d.accept());
   await page.goto(BASE + "#/reise"); await page.waitForSelector("[data-pldel]");
@@ -1270,7 +1272,7 @@ await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen 
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
   await page.click("[data-plshare]"); const text = await page.waitForFunction(() => window.__shared?.text).then((x) => x.jsonValue()), link = text.split("\n").at(-1);
   ok(/^Rapperswil SG → Bern, /.test(text) && text.includes("(Gleis 4)") && text.split("\n").length === 4, text); ok(/#\/reise\/geteilt\/8503110\/8507000\/\d+\/\w+-710\/8503000$/.test(link) && link.length < 150, link);
-  await page.locator(".pl-saved").scrollIntoViewIfNeeded(); await shot(page, "77-reise-knoepfe");
+  await zeige(page.locator(".pl-saved")); await shot(page, "77-reise-knoepfe");
   await page.click("[data-plback]"); await page.waitForFunction(() => document.querySelector("#pfrom")?.value === "Bern"); eq(await page.inputValue("#pto"), "Rapperswil SG"); ok(await page.inputValue("#ptime")); eq(await page.locator(".pl-c").count(), 0, "sucht nicht von selbst");
   // Kalender-Datei
   const [cal] = await Promise.all([page.waitForEvent("download"), page.click("[data-plcal]")]); eq(cal.suggestedFilename(), "reise.ics"); const ics = fs.readFileSync(await cal.path(), "utf8");
@@ -1517,12 +1519,15 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
   const own = log.trips.filter((t) => t.user_id === ME && t.dep && t.arr && Date.parse(t.dep) < Date.now());
   const pv = (await page.textContent(".set")).replace(/\s+/g, " ");
   ok(pv.includes(`${own.length - 1} Fahrten fehlen bei @testperson`) && pv.includes("1 schon dort"), "Vorschau: " + pv.slice(0, 200));
+  log.trips = log.trips.map((t) => (t.user_id === ME ? { ...t, details: { ...t.details, neben: "bleibt" } } : t)); // nach der Vorschau von anderswo ergänzt
   await page.click("[data-psgo]"); await page.waitForSelector("text=Fertig ✓", { timeout: 30000 });
   eq(tw.checkins.length, own.length - 1, "alle fehlenden eingecheckt");
   const real = tw.checkins.find((c) => c.tripId === "real-563"); ok(real, "echter Zug gefunden"); eq(real.lineName, "IC 3");
   eq(tw.created.length, own.length - 2, "Rest als eigene Fahrt");
   ok(tw.created.every((b) => b.originId && b.destinationId && b.category && b.lineName), "eigene Fahrt vollständig");
-  eq(log.posts.filter((p) => p[0] === "trips-patch").length, own.length, "Träwelling-IDs gespeichert, auch für die schon vorhandene");
+  const P = log.posts.filter((p) => p[0] === "trips-patch").map((p) => p[1].details); // {…, sc: 1} = Zwischenhalte im Hintergrund geprüft
+  eq(new Set(P.map((d) => d.trwl).filter(Boolean)).size, own.length, "Träwelling-IDs gespeichert, auch für die schon vorhandene");
+  ok(P.some((d) => d.trwl > 900 && d.neben === "bleibt"), "inzwischen Ergänztes geht beim Speichern der Nummer verloren: " + JSON.stringify(P));
   ok((await page.textContent(".set")).includes("Zug gefunden"));
   eq(log.errors, []); await ctx.close();
 });
@@ -1553,11 +1558,11 @@ await test("Pünktlichkeit: Karte im Profil; Soll/Ist-Ankunft in der Fahrt", asy
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/ich"); await page.waitForSelector("[data-ptab='stat']"); await page.click("[data-ptab='stat']"); await page.waitForSelector(".ring");
   ok(/weniger als 5 Min\. Verspätung/.test(await page.textContent("main")), "Karte fehlt");
-  await page.locator(".ring").scrollIntoViewIfNeeded(); await shot(page, "16-puenktlichkeit");
+  await zeige(page.locator(".ring")); await shot(page, "16-puenktlichkeit");
   await page.waitForSelector(".cal i"); ok((await page.locator(".cal i").count()) > 300, "Kalender-Raster fehlt");
   await page.selectOption("[data-calm]", "km"); await page.waitForSelector(".cal i[title*=' km']");
   ok((await page.evaluate(() => localStorage.getItem("komposition-cal-metric"))) === "km", "Anzeige nicht gespeichert");
-  await page.locator(".cal").scrollIntoViewIfNeeded(); await shot(page, "18-kalender");
+  await zeige(page.locator(".cal")); await shot(page, "18-kalender");
   await page.goto(BASE + "#/fahrt/1"); await page.waitForSelector(".was"); await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "17-fahrt-soll-ist");
   ok((await page.textContent(".times")).includes("08:40"), "Plan-Ankunft fehlt");
   eq(log.errors, []); await ctx.close();
@@ -1654,8 +1659,8 @@ await test("Live-Standort: eigener wird geteilt, fremder als Person auf der Kart
   await page.goto(BASE + "#/karte"); await page.waitForSelector('[data-s="live"]');
   await page.click('[data-s="live"]');
   await page.waitForFunction(() => document.querySelectorAll(".personpin").length >= 2, null, { timeout: 8000 });
-  const up = log.posts.filter((p) => p[0] === "live-POST").map((p) => JSON.parse(p[1]));
-  ok(up.length && up[0].trip_id === 21 && Math.abs(up[0].lat - 47.2249) < 1e-3, "eigener Standort nicht gesendet: " + JSON.stringify(up));
+  const ups = () => log.posts.filter((p) => p[0] === "live-POST").map((p) => JSON.parse(p[1])); for (let i = 0; i < 50 && !ups().length; i++) await page.waitForTimeout(100); // der Punkt erscheint, bevor gesendet ist
+  const up = ups(); ok(up.length && up[0].trip_id === 21 && Math.abs(up[0].lat - 47.2249) < 1e-3, "eigener Standort nicht gesendet: " + JSON.stringify(up));
   eq(await page.locator(".personpin").count(), 2);
   eq(await page.evaluate(() => [...document.querySelectorAll(".livepin,.personpin")].filter((e) => getComputedStyle(e).position !== "absolute").length), 0, "Punkte liegen am richtigen Ort, nicht untereinander verschoben");
   eq(await page.locator(".personpin.own").count(), 1);
@@ -1785,7 +1790,7 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   // Neu zeichnen (andere Anzeige im Kalender) lässt Ranglisten offen
   await page.selectOption("[data-calm]", "min"); await page.waitForSelector(".cal i[title*=' Min.']");
   ok(await page.isVisible("[data-rank='bhf']"), "Ranglisten nach Neuzeichnen zu");
-  await page.locator("[data-rank='bhf']").scrollIntoViewIfNeeded(); await shot(page, "10d-profile-rang");
+  await zeige(page.locator("[data-rank='bhf']")); await shot(page, "10d-profile-rang");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -1881,7 +1886,7 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
 });
 
 await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
-  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await page.locator("[data-del]").scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await zeige(page.locator("[data-del]")); await page.waitForTimeout(500);
   const b = await page.locator("[data-del]").boundingBox(), emit = () => page.evaluate(async () => { const s = await import(location.origin + "/js/store.js"); s.S.trips.find((t) => t.id === 2).note = "neu gezeichnet"; s.emit(); });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await emit(); await page.mouse.up();
   await page.waitForSelector(".sheet [data-y]", { timeout: 3000 }); await page.waitForFunction(() => document.querySelector("main").innerText.includes("neu gezeichnet"), null, { timeout: 3000 });
@@ -1918,7 +1923,7 @@ await test("Fahrt bearbeiten: Bahnhöfe, Datum, Zeiten, Zugnummer", async () => 
 
 await test("Fahrt bearbeiten: zu früh abgefahren eintragen und wieder entfernen", async () => {
   const { ctx, page, log } = await setup(browser); const x = log.trips.find((t) => t.id === 2); x.details = { ...x.details, wagon: "7" };
-  await page.goto(BASE + "#/fahrt/2"); await page.click("[data-edit]"); await page.fill("[name=early]", "2"); await page.locator("[name=early]").scrollIntoViewIfNeeded(); await shot(page, "zu-frueh-form"); await page.click(".sheet form > .btn");
+  await page.goto(BASE + "#/fahrt/2"); await page.click("[data-edit]"); await page.fill("[name=early]", "2"); await zeige(page.locator("[name=early]")); await shot(page, "zu-frueh-form"); await page.click(".sheet form > .btn");
   for (let i = 0; i < 50 && !log.posts.some((p) => p[0] === "trips-patch"); i++) await page.waitForTimeout(100); const d = log.posts.find((p) => p[0] === "trips-patch")[1]; eq(d.details.early, 2); eq(d.details.wagon, "7", "andere Angaben bleiben"); eq(d.delay_min, x.delay_min || 0);
   Object.assign(x, d, { updated_at: new Date(Date.now() + 5e3).toISOString() }); await page.goto(BASE + "?2#/fahrt/2"); await page.waitForFunction(() => document.body?.innerText.includes("2 Min. zu früh (")); await shot(page, "zu-frueh");
   await page.goto(BASE + "?3#/"); await page.waitForSelector(".trip .st.warn"); eq(await page.locator(".trip .st.warn").allInnerTexts(), ["−2'"], "im Feed"); await page.waitForTimeout(500); await shot(page, "zu-frueh-feed"); await page.goto(BASE + "?4#/fahrt/2"); await page.waitForSelector("[data-edit]");
@@ -3509,7 +3514,7 @@ await test("Fahrt-Seite: jede Angabe einmal, Knöpfe auf einer Zeile, «Gefällt
   eq(await page.getAttribute("[data-like]", "aria-pressed"), "false"); await page.click("[data-like]"); await page.waitForSelector("[data-like].on[aria-pressed=true]"); await tick(300); eq(log.posts.filter((p) => p[0].startsWith("like")).map((p) => p[0]), ["like-POST"], "nicht gleich zurückgenommen");
   ok(!(await page.isVisible(".tl")), "lange Liste zu"); await page.click(".t-stops summary"); ok(await page.isVisible(".tl"), "aufklappen");
   await page.evaluate(async () => (await import(location.origin + "/js/store.js")).emit()); ok(await page.isVisible(".tl"), "bleibt offen");
-  await page.locator(".t-info").scrollIntoViewIfNeeded(); await shot(page, "81-fahrt-unten"); eq(log.errors, []); await ctx.close();
+  await zeige(page.locator(".t-info")); await shot(page, "81-fahrt-unten"); eq(log.errors, []); await ctx.close();
 });
 
 await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wischen sichtbar", async () => {
@@ -3523,7 +3528,7 @@ await test("Sammelalbum: Letzte Chance mit Liste, Einzelseite und Quelle", async
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-last");
   eq(await page.locator(".al-last .li:visible").count(), 3); await shot(page, "83-letzte-chance"); await page.click(".al-last summary"); ok(await page.locator(".al-last .li:visible").count() > 8, "weitere fehlen"); await shot(page, "83-letzte-chance-alle");
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
-  const sec = page.locator(".al-last .li", { hasText: "Seconda" }); await sec.scrollIntoViewIfNeeded(); await tick(100); const y = await page.evaluate(() => scrollY); ok(y > 50, "nicht gescrollt"); await sec.click(); await page.waitForSelector(".al-lc"); eq(await page.evaluate(() => scrollY), 0, "neue Seite oben");
+  const sec = page.locator(".al-last .li", { hasText: "Seconda" }); await zeige(sec); await tick(100); const y = await page.evaluate(() => scrollY); ok(y > 50, "nicht gescrollt"); await sec.click(); await page.waitForSelector(".al-lc"); eq(await page.evaluate(() => scrollY), 0, "neue Seite oben");
   await page.click("[data-back]"); await page.waitForSelector(".al-last"); ok(await page.evaluate(() => scrollY) > 50, "zurück an die alte Stelle"); ok(await page.locator(".al-last details[open]").count(), "Liste bleibt offen"); await page.locator(".al-last .li", { hasText: "Seconda" }).click(); await page.waitForSelector(".al-lc"); const d = await page.textContent(".al-lc"); ok(/S8 Bern–Bätterkinden/.test(d) && /Quelle: rbs\.ch/.test(d), d); await shot(page, "83-letzte-chance-karte");
   await page.goto(BASE + "#/album/sbb-giruno-rabe-501"); await page.waitForSelector(".al-d"); eq(await page.locator(".al-lc").count(), 0); eq(log.errors, []); await ctx.close();
 });
@@ -3623,7 +3628,7 @@ await test("Pässe: Tages-Upgrade zählt einmal pro Tag, Interrail mit Reisetage
   await page.click("[data-passadd]"); eq([await page.inputValue("#pa-name"), await page.inputValue("#pa-days"), await page.inputValue("#pa-from"), await page.inputValue("#pa-to")], ["Interrail", "2", "2026-12-03", "2026-12-05"]);
   await page.fill("#pa-price", "300"); await page.fill("#pa-days", "4"); await page.selectOption("#pa-class", "1. Klasse"); await page.click('[data-months="2"]'); eq(await page.inputValue("#pa-to"), "2027-02-02"); await tick(400); await shot(page, "87-pass"); await page.click(".sheet form > .btn");
   await page.waitForSelector(".sheet [name=t]"); eq(await page.textContent("[data-count]"), "3 Fahrten an 2 von 4 Reisetagen."); await page.click(".pk-foot .btn"); await page.waitForSelector(".sheet", { state: "detached" }); ok(!log.posts.some((p) => p[0] === "tickets" && p[1].p_ticket !== "GA"), "nichts geändert, nichts gesendet");
-  await page.waitForFunction(() => /2 von 4 Reisetagen gebraucht · 3 Fahrten/.test(document.querySelector(".p-pass").textContent)); const t = await page.textContent(".p-pass"); ok(t.includes("CHF 150.00") && t.includes("CHF 100.00"), t); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "87-ich-pass");
+  await page.waitForFunction(() => /2 von 4 Reisetagen gebraucht · 3 Fahrten/.test(document.querySelector(".p-pass").textContent)); const t = await page.textContent(".p-pass"); ok(t.includes("CHF 150.00") && t.includes("CHF 100.00"), t); await zeige(page.locator(".p-pass")); await tick(400); await shot(page, "87-ich-pass");
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit");
   await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => /Kosten pro Fahrt.*100\.00.*2 von 4/s.test(document.querySelector(".t-fare")?.textContent || ""));
   await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-ticket]"); await page.click("[data-ticket]"); await page.uncheck(".sheet [name=up]"); await page.click(".sheet form > .btn"); await page.waitForFunction(() => !document.querySelector(".sheet")); eq(log.passes.map((p) => p.kind), ["pass"]);
@@ -3643,16 +3648,16 @@ await test("Billett im Ausland: beim Einchecken erfassen, danach automatisch vor
   const b = log.posts.find((p) => p[0] === "pass")[1]; eq([b.kind, b.name, b.price, b.currency, b.area, b.days, b.starts_on, b.ends_on], ["pass", "Baden-Württemberg-Ticket", 29.5, "EUR", "abroad", null, day, day]);
   await page.waitForSelector("[data-tkset].on"); eq([await page.textContent("[data-tkset].on"), await page.inputValue("#d-ticket"), await page.inputValue("#d-class"), await page.inputValue("#d-note")], ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", "2. Klasse", "Fensterplatz"]);
   await page.click('[data-tkset=""]'); eq(await page.inputValue("#d-ticket"), ""); eq(await page.textContent("[data-tkset].on"), "Anderes"); await page.selectOption("#d-ticket-s", "Baden-Württemberg-Ticket"); await page.waitForFunction(() => /Baden/.test(document.querySelector("[data-tkset].on").textContent));
-  await toConfirm(); await page.waitForSelector("[data-tkset].on"); eq(await page.inputValue("#d-ticket"), "Baden-Württemberg-Ticket", "beim nächsten Mal schon gewählt"); await page.locator("#tkbox").scrollIntoViewIfNeeded(); await tick(400); await shot(page, "88-checkin");
+  await toConfirm(); await page.waitForSelector("[data-tkset].on"); eq(await page.inputValue("#d-ticket"), "Baden-Württemberg-Ticket", "beim nächsten Mal schon gewählt"); await zeige(page.locator("#tkbox")); await tick(400); await shot(page, "88-checkin");
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/") && history.state?.kh === location.hash); await page.waitForSelector(".t-fare"); await page.waitForTimeout(300); // Seite ganz da, sonst lädt «reload» unten noch die alte Adresse
   eq(log.posts.find((q) => q[0] === "trips")[1].details.ticket, "Baden-Württemberg-Ticket");
   // ältere Fahrten ohne Billett: Ausland passt, Schweiz nicht
   const R = (id, a, z, c1, c2, details = {}) => mk({ id, category: "RE", from_station: a, to_station: z, stops: [{ n: a, c: c1 }, { n: z, c: c2 }], traveled_on: day, dep: day + "T08:00:00Z", arr: day + "T09:00:00Z", details, updated_at: new Date(Date.now() + 6e4).toISOString() }); // neuer als der letzte Abgleich, auch wenn die App gerade lädt
   log.trips.splice(0, log.trips.length, R(90, "Singen", "Radolfzell", [47.759, 8.841], [47.737, 8.968]), R(91, "Konstanz", "Singen", [47.658, 9.177], [47.759, 8.841]), R(92, "Bern", "Thun", [46.949, 7.439], [46.755, 7.63]));
   await page.goto(BASE + "#/fahrt/92"); await page.waitForFunction(() => history.state?.kh === "#/fahrt/92"); await page.reload(); await page.waitForSelector(".t-fare"); eq(await page.locator("[data-usepass]").count(), 0, "Schweizer Fahrt");
-  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-usepass]"); await page.locator("[data-usepass]").scrollIntoViewIfNeeded(); await shot(page, "88-fahrt"); await page.click("[data-usepass]"); await page.waitForFunction(() => /Kosten pro Fahrt.*EUR 29\.50/s.test(document.querySelector(".t-fare").textContent) && !document.querySelector("[data-usepass]"));
+  await page.goto(BASE + "#/fahrt/90"); await page.waitForSelector("[data-usepass]"); await zeige(page.locator("[data-usepass]")); await shot(page, "88-fahrt"); await page.click("[data-usepass]"); await page.waitForFunction(() => /Kosten pro Fahrt.*EUR 29\.50/s.test(document.querySelector(".t-fare").textContent) && !document.querySelector("[data-usepass]"));
   await page.goto(BASE + "#/kosten"); await page.waitForSelector("[data-passfit]"); eq(await page.textContent("[data-passfit]"), "1 passende Fahrt ohne Billett"); await page.click("[data-passfit]"); ok((await page.textContent(".sheet")).includes("Konstanz → Singen")); ok(await page.isChecked(".sheet [name=t]")); await tick(400); await shot(page, "88-zuordnen"); await page.click(".sheet form > .btn");
-  await page.waitForFunction(() => /EUR 14\.75 pro Fahrt/.test(document.querySelector(".p-pass").textContent)); eq(log.trips.map((t) => t.details.ticket || ""), ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", ""]); await page.locator(".p-pass").scrollIntoViewIfNeeded(); await tick(300); await shot(page, "88-ich");
+  await page.waitForFunction(() => /EUR 14\.75 pro Fahrt/.test(document.querySelector(".p-pass").textContent)); eq(log.trips.map((t) => t.details.ticket || ""), ["Baden-Württemberg-Ticket", "Baden-Württemberg-Ticket", ""]); await zeige(page.locator(".p-pass")); await tick(300); await shot(page, "88-ich");
   eq(log.errors, []); await ctx.close();
 });
 
