@@ -6,6 +6,7 @@ import { trwlAccount, mirrorOn, setMirror, connect, finishConnect, disconnect, f
 import { resend } from "../../../js/trwlsend.js";
 import { shareOn, setShare } from "../../../js/locshare.js";
 import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, ABOUT, PRIVACY, PRIVACY_END } from "../../../js/setzseite.js";
+import { viaNow, viaOpen, viaFile } from "../../../js/viaductseite.js";
 import { STEPS, todo, tourDue, markSeen } from "../../../js/tour.js";
 import { BOX, OPEN, DRIVEN } from "../../../js/tourmap.js";
 
@@ -15,7 +16,7 @@ export function settingsPage() {
   const a = trwlAccount(), bad = failedCheckins();
   return { bad: bad.length ? { t: `${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt`, sub: bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ") } : null,
     wait: pending().length ? `${pending().length} Check-in${pending().length > 1 ? "s" : ""} warten auf Netz` : "", share: shareOn(), shareMore: SHARE_MORE, name: S.name || "Unbekannt",
-    trwl: a ? { user: a.user || "", saved: !!a.saved, mirror: mirrorOn() } : null, unsent: unsentText(), del: DELETE_TEXT, about: ABOUT.map(linked) };
+    trwl: a ? { user: a.user || "", saved: !!a.saved, mirror: mirrorOn() } : null, unsent: unsentText(), del: DELETE_TEXT, about: ABOUT.map(linked), via: viaNow() };
 }
 export const privacyPage = () => ({ parts: PRIVACY.map(([t, list]) => ({ t, list })), end: linked(PRIVACY_END) });
 
@@ -37,6 +38,8 @@ export const setActions = {
   async setDrop() { clearFailed(); toast("Verworfen"); emit(); return {}; },
   async setFlush() { const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Nichts gesendet (offline?)"); emit(); return {}; },
   async setExport() { return { name: CSV_NAME, text: await exportCsv() }; },
+  async viaOpen() { await viaOpen().catch(() => {}); return {}; },
+  async viaFile({ again }) { return viaFile(!!again); },
   async setDelete({ name }) {
     if (!nameFits(name)) return { msg: "Der Name stimmt nicht." };
     if (!navigator.onLine) return { msg: "Kein Netz: Bitte später nochmals." };
