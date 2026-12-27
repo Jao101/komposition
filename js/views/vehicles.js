@@ -74,8 +74,8 @@ export function vehicleView(n) {
       <div class="card"><div class="row"><span class="ln" style="font-size:20px;padding:8px 12px">${n}</span><div class="grow"><b style="font-size:20px">${v.typ}</b><div class="mu">${v.sub}</div>${v.ruhe ? html`<div class="mu">${v.ruhe}</div>` : ""}</div></div>
         ${v.when.length ? html`<div class="v-when">${v.when.map(([k, d, who]) => html`<div><span class="mu">${k}</span><b>${d}</b><span class="mu ell">${who}</span></div>`)}</div>` : ""}
         ${kpiRow(v.kpis)}</div>
-      ${R.length >= 3 ? html`<div class="card"><h3>Wer ist damit gefahren</h3>${R.map((r) => html`<div style="margin:8px 0"><div class="row"><a class="grow ell" href="${r.to}">${r.name}</a><b>${r.n}</b></div><div class="meter"><i style="width:${Math.round(r.f * 100)}%"></i></div></div>`)}</div>`
-        : R.length ? html`<div class="card list"><h3 class="v-h">Wer ist damit gefahren</h3>${R.map((r) => html`<a class="li tap" href="${r.to}"><span class="grow ell">${r.name}</span><span class="mu">${r.n}</span><span class="chev">›</span></a>`)}</div>` : ""}
+      ${R.length >= 3 ? html`<div class="card"><h3 aria-level="2">Wer ist damit gefahren</h3>${R.map((r) => html`<div style="margin:8px 0"><div class="row"><a class="grow ell" href="${r.to}">${r.name}</a><b>${r.n}</b></div><div class="meter"><i style="width:${Math.round(r.f * 100)}%"></i></div></div>`)}</div>`
+        : R.length ? html`<div class="card list"><h3 class="v-h" aria-level="2">Wer ist damit gefahren</h3>${R.map((r) => html`<a class="li tap" href="${r.to}"><span class="grow ell">${r.name}</span><span class="mu">${r.n}</span><span class="chev">›</span></a>`)}</div>` : ""}
       ${v.trips.length ? html`<div class="sec">Fahrten</div>${v.trips.map((t) => tripCard(t))}` : ""}</div>`;
   };
   return { back: "#/fahrzeuge", title: n, html: page, keepScroll: true, refresh(main) { main.innerHTML = String(page()); }, mount: bindCards };

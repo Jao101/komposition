@@ -1,5 +1,6 @@
 package io.github.jao101.komposition
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -95,7 +96,7 @@ fun FahrtSeite(nr: Int, sh: JSONObject, band: Boolean) {
       decorationBox = { Box(Modifier.clip(RoundedCornerShape(16.dp)).background(F.soft).padding(15.dp, 14.dp)) { if (t.isEmpty()) T("Kommentar schreiben …", color = F.mu, lines = 1); it() } })
     Knopf("Senden", "s", small = true, enabled = !busy) { send() } } }
 
-@Composable fun Titel(t: String) = T(t, Modifier.padding(bottom = 10.dp), 17, 650, ls = -.015, lh = 1.2)
+@Composable fun Titel(t: String) = T(t, Modifier.padding(bottom = 10.dp).semantics { heading() }, 17, 650, ls = -.015, lh = 1.2)
 @Composable fun Strich() = Box(Modifier.fillMaxWidth().height(1.dp).background(F.ln))
 /** Karte mit Zeilen und Linien dazwischen (.card.list) */
 @Composable fun Liste(rows: List<@Composable () -> Unit>) = Karte(pad = 0.dp) { rows.forEachIndexed { i, r -> if (i > 0) Strich(); r() } }

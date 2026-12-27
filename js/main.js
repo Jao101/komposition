@@ -215,7 +215,7 @@ const redraw = () => {
   if (!current?.refresh) return;
   const m = root.querySelector("main"), y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root);
 };
-const released = () => setTimeout(() => { pressed = false; if (late) { late = false; redraw(); } }, 0); // erst nach dem «click»
+const released = (e) => e.type === "blur" && e.target !== window ? 0 : setTimeout(() => { pressed = false; if (late) { late = false; redraw(); } }, 0); // erst nach dem «click». «blur» nur vom Fenster: Beim Tippen verliert auch der vorher gewählte Knopf den Fokus
 addEventListener("pointerdown", () => { pressed = true; }, true);
 for (const e of ["pointerup", "pointercancel", "dragend", "blur"]) addEventListener(e, released, true);
 let wasOffline = S.offline;
