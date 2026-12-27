@@ -149,12 +149,10 @@ private fun Wagen(z: JSONObject) = Karte { val kern = LocalKern.current; val go 
   val chips = z.getJSONArray("chips").list(); if (chips.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 2.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) { chips.forEach { c -> Chip(c.getString("t"), c.getBoolean("on")) { kern.lv("stop", c.getInt("i")) } } } else Mu(chips[0].getString("t"))
   z.getJSONArray("big").let { if (it.length() > 0) T(stil(it), Modifier.padding(bottom = 8.dp), 20) }; z.getString("note").let { if (it.isNotEmpty()) Mu(it) }
   z.getJSONArray("warn").let { w -> for (i in 0 until w.length()) Box(Modifier.padding(top = 4.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(F.warn.copy(.14f)).padding(10.dp, 8.dp)) { T(w.getString(i), weight = 600, color = F.warn) } }
-  z.optJSONObject("acc")?.let { a -> Column(Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(F.tx.copy(.05f)).padding(12.dp, 10.dp)) { T(a.getString("t"), size = 13)
-    a.getJSONArray("rows").each { r -> FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) { T(r.getString("n"), Modifier.widthIn(min = 84.dp), 15, 700); T(r.getString("t"), size = 15); r.getString("w").let { if (it.isNotEmpty()) T(it, size = 15, color = F.mu) }; if (r.getBoolean("near")) T("✓ bei deinem Wagen", size = 13, color = F.ok) } }
-    Mu("Zugänge: © OpenStreetMap, Sektoren: SBB · kann unvollständig sein", Modifier.padding(top = 6.dp).tap { go("https://www.openstreetmap.org/copyright") }, size = 11) } }
+  z.optJSONObject("occ")?.let { Auslastung(it) }
   Sektoren(z.getJSONArray("info").let { a -> List(a.length()) { a.getString(it) } })
   z.getJSONArray("parts").list().let { l -> if (l.isNotEmpty()) Kasten { l.forEach { p -> T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(p.getString("s")) }; append(" → " + p.getString("to")) }) } } }
-  Wagenreihung(z.getJSONObject("strip")) { kern.lv("car", it) }
+  Wagenreihung(z.getJSONObject("strip"), acc = z.optJSONObject("acc")) { kern.lv("car", it) }
   z.optJSONObject("car")?.let { c -> Spacer(Modifier.height(4.dp)); Kasten { val bad = F.bad; T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(c.getString("name")) }; append(c.getString("text")); if (c.getBoolean("closed")) { append(" · "); withStyle(SpanStyle(bad)) { append("geschlossen") } } })
     val l = c.getJSONArray("facts"); if (l.length() == 0) Mu("Keine weiteren Angaben."); for (i in 0 until l.length()) Row(Modifier.padding(start = 4.dp), Arrangement.spacedBy(8.dp)) { T("•"); T(l.getString(i)) } } }
   Mu("laut Plan, kann abweichen · Wagen antippen für Details", Modifier.padding(top = 4.dp), size = 12)

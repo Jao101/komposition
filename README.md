@@ -49,6 +49,7 @@ Komposition ist freie Software unter der **GNU Affero General Public License v3.
 
 - Fahrplan Schweiz: transport.opendata.ch, search.ch, opentransportdata.swiss (OJP, Formation)
 - Zugänge am Perron: Sektortafeln der SBB ([data.sbb.ch](https://data.sbb.ch/explore/dataset/sektortafel/)); Treppen, Lifte, Rolltreppen, Rampen © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL). Wöchentlich erzeugt von `.github/workflows/access.yml`, Ergebnis auf dem Branch `access-data` (ebenfalls ODbL)
+- Auslastung: «Occupancy Forecast» von [opentransportdata.swiss](https://data.opentransportdata.swiss/dataset/occupancy-forecast-json-dataset) (SBB, BLS, Thurbo, SOB, zb). Täglich verkleinert von `.github/workflows/occ.yml`, Ergebnis auf dem Branch `occ-data`
 - Fahrplan Ausland: [Transitous](https://transitous.org) ([Datenquellen](https://transitous.org/sources/)); Nutzung nur für Open-Source-Projekte ohne kommerziellen Zweck
 - «Schweiz freifahren» (`data/netz.json`, gebaut mit `scripts/netz.py`): Schienennetz vom [Bundesamt für Verkehr BAV](https://opendata.swiss/de/dataset/schienennetz), Kantonsgrenzen © swisstopo, Personenverkehr nach GTFS von opentransportdata.swiss
 - Verlauf der Standseilbahnen (`js/lib/seildata.js`, gebaut mit `scripts/seilbahn.py`): Seilbahnen mit Bundeskonzession vom [Bundesamt für Verkehr BAV](https://data.geo.admin.ch/browser/index.html#/collections/ch.bav.seilbahnen-bundeskonzession)

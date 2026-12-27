@@ -14,8 +14,8 @@ import { MODES, PICK } from "../lib/modes.js";
 import { lineBadge, lineClass, delayText, toast, confirmSheet, emptyBox, icon, pushLayer, dropLayer, ic, anAb } from "../ui.js";
 import { stepIn, fillTrack, doneButton, growFrom } from "../motion.js";
 import { inMin, LOAD } from "../lib/board.js";
-import { sectorBand, sectorSpan } from "../lib/coaches.js";
-import { trainStrip, stripLegend, clsText } from "./formation.js";
+import { sectorSpan } from "../lib/coaches.js";
+import { trainStrip, stripLegend, clsText, accHtml, occHtml } from "./formation.js";
 import { planCard, planTabs } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
@@ -128,11 +128,11 @@ export function checkinView(preStation, opts = {}) {
   function fzBox() {
     if (!ck.raw) return ck.lookup === "busy" ? html`<div class="mu fz-load"><span class="spin"></span> Wagenreihung wird geladen …</div>` : "";
     const X = fzData(); if (!X) return "";
-    const { L, M, W, sum, parts, track } = X;
+    const { L, M, W, sum, parts, track, acc, occ } = X;
     return html`<div class="card fz-card"><div class="row"><h3 class="grow" style="margin:0">Wagenreihung</h3>${track ? html`<span class="mu">Gleis ${track}</span>` : ""}</div>
-      ${sum.length ? html`<div class="fz-sum">${sum.map((t) => html`<span>${t}</span>`)}</div>` : ""}
+      ${occHtml(occ, ck.st.name)}${sum.length ? html`<div class="fz-sum">${sum.map((t) => html`<span>${t}</span>`)}</div>` : ""}
       ${parts.length ? html`<div class="pf-parts">${parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
-      ${trainStrip(L, sectorBand(L), { part: (c) => W[M.get(c.pos)]?.to })}${stripLegend(L, null)}<div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen</div></div>`;
+      ${trainStrip(L, { acc: acc?.g, part: (c) => W[M.get(c.pos)]?.to })}${accHtml(acc)}${stripLegend(L, null)}<div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen</div></div>`;
   }
   const fillFz = () => { const b = el("#fzbox"); if (b && ck.step === "exit") b.innerHTML = String(fzBox()); };
 
@@ -191,7 +191,7 @@ export function checkinView(preStation, opts = {}) {
     const mineAt = me >= 0 ? partInfo(me, LW, M) : "";
     const pick = LW.length > 1 ? html`<h3>In welchem Wagen sitzt du?</h3><div class="mu">Antippen füllt Wagen, Klasse und Fahrzeug aus.</div>
       ${mineAt ? html`<div class="pf-parts"><div><b>Dein Zugteil nach ${ck.wing.to}:</b> ${mineAt}</div></div>` : ""}
-      ${trainStrip(LW, sectorBand(LW), { mine: wsel, isShort: other, part: (c) => W[M.get(c.pos)]?.to })}${wsel && other(wsel) ? html`<div class="bad" role="alert" style="margin-top:8px">Dieser Wagen fährt nach ${W[M.get(wsel.pos)].to}, nicht nach ${ck.exit.n}.</div>` : ""}${wsel ? html`<div class="fz-picked">${wsel.nr ? `Wagen ${wsel.nr}` : `${wsel.pos}. Fahrzeug`} · ${clsText(wsel)} · Sektor ${sectorSpan([wsel]) || "?"}${wsel.unit ? ` · ${wsel.unit}` : ""} <button type="button" class="btn q sm" data-wpos="0">Wechseln</button></div>` : ""}<hr class="fz-hr">` : "";
+      ${trainStrip(LW, { mine: wsel, isShort: other, part: (c) => W[M.get(c.pos)]?.to })}${wsel && other(wsel) ? html`<div class="bad" role="alert" style="margin-top:8px">Dieser Wagen fährt nach ${W[M.get(wsel.pos)].to}, nicht nach ${ck.exit.n}.</div>` : ""}${wsel ? html`<div class="fz-picked">${wsel.nr ? `Wagen ${wsel.nr}` : `${wsel.pos}. Fahrzeug`} · ${clsText(wsel)} · Sektor ${sectorSpan([wsel]) || "?"}${wsel.unit ? ` · ${wsel.unit}` : ""} <button type="button" class="btn q sm" data-wpos="0">Wechseln</button></div>` : ""}<hr class="fz-hr">` : "";
     v.innerHTML = String(html`${pick}<h3>Fahrzeug</h3>${busy ? html`<div class="mu"><span class="spin"></span> Suche Fahrzeuge …</div>` : ""}
       ${ck.units.length ? html`<div class="mu" style="margin-bottom:8px">${ck.units.length > 1 ? "In welchem sitzt du? Nur das zählt für deine Sammlung." : "Gefunden:"}</div>
         <div class="chips">${ck.units.map((n) => html`<button class="chip ${ck.picked.has(n) ? "on" : ""}" data-u="${n}">${n}</button>`)}<button class="chip ${ck.units.length > 1 && !ck.picked.size ? "on" : ""}" data-u="">Weiss nicht</button></div>

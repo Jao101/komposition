@@ -21,7 +21,7 @@ import { sleep } from "../../../js/lib/util.js";
 import { toast, confirmSheet } from "../../../js/ui.js";
 import { askAgain } from "./mitteilungen.js";
 import { shareAsked, setShare } from "../../../js/locshare.js";
-import { badge, tx, stripData, planData } from "./teile.js";
+import { badge, tx, stripData, accView, occView, planData } from "./teile.js";
 import { planPre } from "../../../js/reiseseite.js";
 import { tickets } from "./fahrt.js";
 
@@ -103,7 +103,7 @@ function exitPage() {
   const { j, W, q, stops, parts, fav } = exitData(), X = fzData();
   return {
     out: isOut(), badge: badge(jLine(j)), to: W.length ? W.map((x) => x.to).join(" / ") : j.to, sub: `ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}`, q: ck.exitQ || "", track: !q, fill: ck.fillAt ? { i: ck.fillAt[0], w: ck.fillAt[1] } : null,
-    fz: !ck.raw ? { load: ck.lookup === "busy" } : !X ? { load: false } : { load: false, track: X.track ? `Gleis ${X.track}` : "", sum: X.sum, parts: X.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), strip: stripData(X.L, { part: (c) => X.W[X.M.get(c.pos)]?.to }) },
+    fz: !ck.raw ? { load: ck.lookup === "busy" } : !X ? { load: false } : { load: false, track: X.track ? `Gleis ${X.track}` : "", sum: X.sum, parts: X.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), acc: accView(X.acc), occ: occView(X.occ, ck.st.name), strip: stripData(X.L, { acc: X.acc?.g, part: (c) => X.W[X.M.get(c.pos)]?.to }) },
     fav: q ? [] : fav.map(stopRow), head: W.length > 1 ? `Bis ${j.split.n} zusammen` : "Alle Halte", stops: stops.map(stopRow), loading: !!ck.trLoading, more: !!(stops.length && ck.wingP && ck.trLoading), none: !stops.length && !parts.some((x) => x.stops.length) && !ck.trLoading,
     parts: parts.filter((x) => x.stops.length).map((x) => ({ t: `${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}`, at: x.at || "", stops: x.stops.map(stopRow) })), short: j.short ? `Angeschrieben ist der Zug bis ${j.to}. Die Halte nach ${j.short} fehlen im Fahrplan.` : "", tr: !!(j.tr || j.extended),
   };

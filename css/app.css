@@ -488,9 +488,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pf-to span { flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 12.5px; padding: 0 4px 3px; box-sizing: border-box; }
 .pf-to span.on { background: linear-gradient(var(--ac), var(--ac)) 2px 100% / calc(100% - 6px) 2px no-repeat; }
 .ck-part { font-size: 13px; font-weight: 500; }
-.pf-band { display: flex; height: 20px; margin-bottom: 4px; }
-.pf-band span { flex: 0 0 auto; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--mu); border-left: 1px solid var(--ln); }
+.pf-band { display: flex; width: max-content; margin-top: 5px; border-radius: 6px; background: var(--soft); overflow: hidden; }
+.pf-band span { flex: 0 0 auto; box-sizing: border-box; padding-top: 3px; text-align: center; font-weight: 700; font-size: 14px; line-height: 18px; color: var(--tx); border-left: 1px solid var(--ln); }
 .pf-band span:first-child { border-left: 0; }
+.pf-band span.me { background: color-mix(in srgb, var(--info) 16%, transparent); }
+.pf-band span.out { color: var(--mu); }
+.pf-band i { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.pf-band .fzi { width: 15px; height: 16px; }
 .pf-train { display: flex; gap: 2px; align-items: stretch; padding-top: 12px; }
 /* Fahrzeug: flaches Kästchen, gross die Wagennummer (oder Klasse), klein die Klasse, Symbole darunter */
 .pf-car { position: relative; flex: 0 0 auto; height: 58px; padding: 4px 2px; border: 1px solid var(--ln); border-radius: 4px; background: var(--card); color: var(--tx); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; }
@@ -571,11 +575,14 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-mates{margin-top:6px}
 .lv-msrc{padding:8px 14px}
 /* Zugänge am Perron (Treppe, Lift …) */
-.lv-acc{margin:10px 0 6px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--tx) 5%,var(--card))}
-.lv-acc1{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin-top:4px;font-size:15px}
-.lv-acc1>b{min-width:84px}
-.lv-acc1 .ok{color:var(--ok);font-size:13px}
-.lv-accsrc{font-size:11px;margin-top:6px}
+.lv-acc{margin-top:8px}.lv-acc .pf-legend{margin-top:2px;font-size:14px;color:var(--tx)}
+.lv-near{font-size:15px;font-weight:600}
+.lv-accsrc{font-size:11px;margin-top:4px}
+.occ{margin:8px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--tx) 5%,var(--card))}
+.occ-t{font-size:13px}.occ-r{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:15px}.occ-r>span:first-child{min-width:72px}.occ-r b{font-weight:600}
+.occ-b{display:flex;gap:3px;color:var(--ok)}.occ-b.l2{color:var(--warn)}.occ-b.l3{color:var(--bad)}
+.occ-b i{width:16px;height:8px;border-radius:3px;background:currentColor}.occ-b.l1 i:nth-child(n+2),.occ-b.l2 i:nth-child(3){background:var(--ln)}
+.occ-p{margin-top:6px;font-size:14px;font-weight:600}
 .lv-accsrc a{color:inherit}
 .lv-hint.acc{border-color:color-mix(in srgb,var(--tx) 18%,transparent);background:var(--card)}
 /* Reisen (gespeicherte Verbindungen) */

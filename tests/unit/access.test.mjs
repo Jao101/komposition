@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildAccess, accessAt, accStation, accRows, accShort, secList, trackKey } from "../../js/lib/access.js";
+import { buildAccess, accessAt, accStation, accRows, accShort, secList, trackKey, accInfo } from "../../js/lib/access.js";
 import { readSeq } from "../../scripts/access.mjs";
 const eq = assert.deepEqual;
 
@@ -66,4 +66,12 @@ test("Texte: Sektorliste und Kurzform", () => {
 
 test("readSeq: GeoJSON-Zeilen mit Trennzeichen", () => {
   eq(readSeq('\x1e{"a":1}\n\n{"b":2}\n'), [{ a: 1 }, { b: 2 }]);
+});
+
+test("accInfo: Zugänge beim eigenen Wagen, sonst der nächste", () => {
+  const D = { st: { 1: { n: "Testheim", c: [47, 8], g: { 2: { A: "TR", D: "L" } } } } }, at = { n: "Testheim" };
+  assert.equal(accInfo(D, at, "2", ["A"]).near, "Bei deinem Wagen: Treppe, Rampe");
+  assert.equal(accInfo(D, at, "2", ["C"]).near, "Nächster Zugang: Lift, Sektor D");
+  assert.equal(accInfo(D, at, "2").near, "");
+  assert.equal(accInfo(D, at, "9", ["A"]), null);
 });

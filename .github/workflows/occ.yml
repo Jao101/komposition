@@ -1,0 +1,50 @@
+name: Auslastung
+
+# Täglich: Auslastungs-Prognose (Occupancy Forecast, opentransportdata.swiss) für heute und die nächsten 6 Tage holen,
+# verkleinern und auf den Branch «occ-data» legen. Der Branch hat immer nur einen Commit (wird jedes Mal überschrieben).
+# Die App liest https://raw.githubusercontent.com/Jao101/komposition/occ-data/<Tag>/<0–15>.json
+
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+  push: # sofort neu erzeugen, wenn sich das Format ändert
+    branches: [main]
+    paths: [".github/workflows/occ.yml", "scripts/occ.mjs", "js/lib/occ.js"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: occ-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prognose holen
+        run: |
+          curl -fsSL --retry 3 -A "komposition (github.com/Jao101/komposition)" -o o.zip https://data.opentransportdata.swiss/dataset/occupancy-forecast-json-dataset/permalink
+          mkdir src
+          for i in 0 1 2 3 4 5 6; do d=$(TZ=Europe/Zurich date -d "+$i day" +%F); unzip -q o.zip "$d/*" -d src || echo "$d fehlt"; done
+          rm o.zip
+      - name: Verkleinern
+        run: node --max-old-space-size=4096 scripts/occ.mjs out src
+      - name: Auf Branch occ-data legen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          printf '# Auslastungs-Prognose\n\nAutomatisch erzeugt von .github/workflows/occ.yml (main).\n\nQuelle: opentransportdata.swiss, Occupancy Forecast (SBB, BLS, Thurbo, SOB, zb). Verkleinert: nur Zugnummer, Halte und Stufe pro Klasse.\n' > README.md
+          git init -q -b occ-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Auslastung $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:occ-data
