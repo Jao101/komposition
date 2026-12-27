@@ -12,18 +12,17 @@ import { infoOf } from "../../../js/lib/modes.js";
 import { lineOf } from "../../../js/maps.js";
 import { vtype } from "../../../js/ui.js";
 import { askSave } from "../../../js/traewelling.js";
-import { badge, tx, stripData, planData } from "./teile.js";
+import { badge, tx, stripData, accView, occView, planData } from "./teile.js";
 import { planPre } from "../../../js/reiseseite.js";
 
 const redraw = () => __host.emit("change", "");
 let M = null, id = null, stop = null, key = "";
 
 const time = (t, z) => (t ? hm(t, z) : "");
-const accData = (F) => F.acc && { t: `Zugänge auf Gleis ${F.accTrack}${F.stop.n ? ` in ${F.stop.n}` : ""}`, rows: F.acc.map((r) => ({ n: r.name, t: `Sektor ${secList(r.sec)}`, w: r.cars.length ? `· Wagen ${r.cars.join(", ")}` : "", near: r.near })) };
 const fzData = (F) => F && {
   icon: !!F.stay, sum: F.mine ? [tx(`${F.name} · `), tx(`Sektor ${F.sec}`, "b"), tx(` ${F.where}`, "m")] : F.first ? [tx(`1. Klasse: Sektor ${F.first}`), tx(` ${F.where}`, "m")] : [tx(F.where, "m")],
   chips: F.chips, big: F.mine ? [tx(`${F.name} · `), tx(`Sektor ${F.sec}`, "b"), ...(F.track ? [tx(` · Gleis ${F.track}`, "m")] : [])] : [], note: F.mine ? "" : F.missing || (F.track ? `Gleis ${F.track}` : ""),
-  warn: [F.warn && F.warn.join(""), F.off].filter(Boolean), acc: accData(F), info: F.info, parts: F.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), strip: stripData(F.L, { mine: F.mine, sel: F.sel, short: F.isShort }),
+  warn: [F.warn && F.warn.join(""), F.off].filter(Boolean), acc: accView(F.acc), occ: occView(F.occ, F.stop.n), info: F.info, parts: F.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), strip: stripData(F.L, { acc: F.acc?.g, mine: F.mine, sel: F.sel, short: F.isShort }),
   car: F.car && { name: F.car.name, text: F.car.text, closed: F.car.closed, facts: F.car.facts },
 };
 const connRow = (z) => (c) => ({ key: c.key, s: c.state, tag: CONN_TEXT[c.state], badge: badge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" }), to: c.j.to, t: hm(c.j.stop.departure, z), late: c.j.stop.delay > 0 ? `+${c.j.stop.delay}'` : "", wrap: !!c.same,

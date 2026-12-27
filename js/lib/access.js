@@ -162,5 +162,16 @@ export const secList = (L) => {
 /** Pro Art die Sektoren: [{ k, name, sec: ["B"] }] in der Reihenfolge Lift, Rolltreppe, Treppe, Rampe. */
 export const accRows = (a) => (a ? ACC_KINDS.map(([k, name]) => ({ k, name, sec: Object.keys(a).filter((s) => a[s].includes(k)).sort() })).filter((r) => r.sec.length) : []);
 
+/**
+ * Zugänge für die Anzeige: { g: { A: "LT" }, rows: accRows, near: Text zum eigenen Wagen (sectors) oder "" } oder null.
+ * near: «Bei deinem Wagen: Lift, Treppe» oder «Nächster Zugang: Treppe, Sektor A».
+ */
+export function accInfo(data, stop, track, sectors = []) {
+  const g = accessAt(data, stop, track), rows = accRows(g); if (!rows.length) return null;
+  const names = (L) => rows.filter((r) => r.sec.some((s) => L.includes(s))).map((r) => r.name).join(", "), here = names(sectors);
+  const dist = (s) => Math.min(...sectors.map((m) => Math.abs(m.charCodeAt(0) - s.charCodeAt(0)))), next = sectors.length ? Object.keys(g).sort((a, b) => dist(a) - dist(b) || (a < b ? -1 : 1))[0] : "";
+  return { g, rows, near: here ? `Bei deinem Wagen: ${here}` : next ? `Nächster Zugang: ${names([next])}, Sektor ${next}` : "" };
+}
+
 /** Kurztext: «Lift B · Treppe A, C–E». */
 export const accShort = (a) => accRows(a).map((r) => `${r.name} ${secList(r.sec)}`).join(" · ");

@@ -19,6 +19,10 @@ import { toast, confirmSheet } from "./ui.js";
 import { boardRow, nearGroup, mergeBoards } from "./lib/board.js";
 import { coachLayout, sectorOrder, trainParts, sectorSpan } from "./lib/coaches.js";
 import { stripSummary } from "./views/formation.js";
+import { accInfo } from "./lib/access.js";
+import { accData, accLoad } from "./access.js";
+import { occAt } from "./lib/occ.js";
+import { occData, occLoad } from "./occ.js";
 import { isActive } from "./live.js";
 import { matchLeg } from "./lib/plans.js";
 import { walkTo } from "./lib/connections.js";
@@ -296,8 +300,11 @@ export function fzData() {
   const L = sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }));
   if (L.length < 2 || !L.some((c) => c.sector)) return "";
   const M = partMap(L), W = ck.j.wings || [], sum = stripSummary(L), parts = M.size ? W.map((w, i) => ({ to: w.to, span: sectorSpan(L.filter((c) => M.get(c.pos) === i)) })).filter((g) => g.span) : trainParts(L), track = L.find((c) => c.track)?.track;
-  return { L, M, W, sum, parts, track };
+  const acc = accInfo(accData(), { n: ck.st?.name, c: ck.P[0]?.c }, track || ck.j.stop?.prognosis?.platform || ck.j.stop?.platform), k = occOf(ck.j);
+  return { L, M, W, sum, parts, track, acc, occ: k && occAt(occData(...k), ck.st?.name, "", L.some((c) => c.cls === "1" || c.cls === "1/2")) };
 }
+
+const occOf = (j) => (realNo(j) ? [j.ojp?.d || zurichDate(j.stop.departure), realNo(j)] : null);
 
 // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
 async function startLookup(j) {
@@ -308,6 +315,7 @@ async function startLookup(j) {
   // Bekannter Betreiber ohne Formationsdaten (z. B. BOB, RBS): gar nicht fragen
   if (!known && j.operator && !/^\d+$/.test(j.operator)) { ck.lookup = "none"; return; }
   ck.lookup = "busy";
+  for (const p of [accLoad(), occLoad(...occOf(j))]) p.then((ch) => ch && seq === lookupSeq && ck.step === "exit" && ck.raw && ui.strip()); // Zugänge und Auslastung am Einstieg
   try {
     // Betreiber unbekannt (OJP liefert ihn oft nicht): nacheinander die grossen Normalspur-EVU probieren
     let r = null, err = null;

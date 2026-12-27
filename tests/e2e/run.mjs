@@ -202,6 +202,8 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       const acc = log.acc ?? { at: 1, src: "Test", st: { "8503000": { n: "Zurich HB", c: [47.3779, 8.5403], g: { 7: { B: "LT", D: "E" } } }, "8503110": { n: "Rapperswil SG", c: [47.2266, 8.8184], g: { 2: { A: "TR" } } } } };
       return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(acc) });
     }
+    // Auslastung (GitHub Action, Branch occ-data): log.occ = { n, r, t }, sonst gibt es keine
+    if (route.request().url().includes("/occ-data/")) { (log.occHits ||= []).push(route.request().url().split("/occ-data/")[1]); return route.fulfill(log.occ ? { status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.occ) } : { status: 404, headers: CORS, body: "" }); }
     if (route.request().url().includes("/trains-data/")) return route.fulfill(log.trains ? { status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(log.trains) } : { status: 404, headers: CORS, body: "" });
     const j = FX("sx-planned.json"), d = Date.now() - j.at, sh = (t) => (t && t < Date.parse("2400-01-01") ? t + d : t);
     j.at += d; for (const x of j.list) { x.from = sh(x.from); x.to = sh(x.to); x.updated = sh(x.updated); x.periods = x.periods.map((p) => p.map(sh)); }
@@ -1076,6 +1078,7 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
   const car = (position, number, typeCodeName, sec) => ({ position, number, formationVehicleAtScheduledStops: [{ sectors: sec, stopPoint: { name: "Rapperswil" }, track: "2" }, { sectors: sec, stopPoint: { name: "Zürich HB" }, track: "7" }], vehicleIdentifier: { evn: "94 85 0 000 000-0", typeCodeName }, vehicleProperties: { toStop: { name: "Zürich HB" } } });
   log.fz = { formations: [{ formationVehicles: [car(1, 1, "A", "A"), car(2, 7, "B", "B"), car(3, 9, "B", "C")] }] };
+  log.occ = { n: ["Rapperswil", "Meilen", "Zürich HB"], r: ["0 1 2"], t: { 18566: [0, "1213"] } };
   // vor der Abfahrt
   let stops = [st("Rapperswil", 47.2266, 8.8184, iso(5)), st("Meilen", 47.2696, 8.6436, iso(20)), st("Zürich HB", 47.3779, 8.5403, iso(35))];
   log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(5), arr: iso(35), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
@@ -1084,7 +1087,13 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   ok((await page.textContent(".lv-fz")).includes("Wagen 7 · Sektor B"), "Sektor beim Einstieg");
   await page.waitForSelector(".lv-fz .lv-acc");
   let acc = (await page.textContent(".lv-fz .lv-acc")).replace(/\s+/g, " ");
-  ok(acc.includes("Zugänge auf Gleis 2 in Rapperswil") && acc.includes("Treppe Sektor A · Wagen 1") && acc.includes("Rampe Sektor A") && !acc.includes("bei deinem Wagen") && acc.includes("OpenStreetMap"), "Zugänge Einstieg: " + acc);
+  ok(acc.includes("Nächster Zugang: Treppe, Rampe, Sektor A") && acc.includes("Treppe A") && acc.includes("Rampe A") && !acc.includes("Bei deinem Wagen") && acc.includes("OpenStreetMap"), "Zugänge Einstieg: " + acc);
+  // Zugänge als Symbole im Perron unter dem Zug, eigener Sektor hervorgehoben
+  eq(await page.locator(".pf-band span").evaluateAll((L) => L.map((s) => s.textContent + s.querySelectorAll("svg").length + (s.classList.contains("me") ? "*" : ""))), ["A2", "B0*", "C0"]);
+  // Auslastung laut Prognose: pro Klasse, und wo es voller wird
+  await page.waitForSelector(".lv-fz .occ"); let occ = (await page.textContent(".lv-fz .occ")).replace(/\s+/g, " ");
+  ok(/Auslastung ab Rapperswil .*1\. Klasse ?wenig besetzt.*2\. Klasse ?mittel besetzt.*Ab Meilen ist die 2\. Klasse stark besetzt\./.test(occ), "Auslastung Einstieg: " + occ);
+  eq(log.occHits, [`${today}/6.json`]);
   await page.waitForTimeout(300); await shot(page, "54-live-vor-abfahrt");
   // Selbst gewählt: bleibt
   await page.click("[data-tab='stops']"); await page.waitForFunction(() => !document.querySelector(".lv-fz"));
@@ -1093,7 +1102,7 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   // kurz vor dem Ziel (Ankunft in 10 Min.)
   const s2 = await setup(browser, { dark: true }), p2 = s2.page;
   stops = [st("Rapperswil", 47.2266, 8.8184, iso(-25)), st("Meilen", 47.2696, 8.6436, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(10))];
-  s2.log.fz = log.fz;
+  s2.log.fz = log.fz; s2.log.occ = log.occ;
   s2.log.trips.unshift(mk({ id: 21, traveled_on: today, dep: iso(-25), arr: iso(10), stops, route: stops.map((s) => s.c), details: { wagon: "7", fz: { evu: "SBBP", no: "18566", date: today } } }));
   const row = (name, cat, num, to, m) => ({ name, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "7", delay: 0, prognosis: {} }, passList: [{ station: { name: "Zürich HB" }, arrival: null, departure: isoS(m), delay: 0, platform: "7" }, { station: { name: to }, arrival: isoS(m + 50), departure: null, delay: 0, platform: null }] });
   s2.log.ojp = { stationboard: [row("IR 36", "IR", "36", "Basel SBB", 17), row("IC 5", "IC", "5", "Lausanne", 25)] };
@@ -1105,7 +1114,9 @@ await test("Live passt sich an: vor der Abfahrt Wagen oben, kurz vor dem Ziel An
   eq((await p2.textContent(".lv-hint.acc")).replace(/\s+/g, " ").trim(), "Am Ziel, Gleis 7: Lift B · Rolltreppe D · Treppe B›");
   await p2.click(".lv-hint.acc"); await p2.waitForSelector(".lv-fz .lv-acc");
   acc = (await p2.textContent(".lv-fz .lv-acc")).replace(/\s+/g, " ");
-  ok(acc.includes("Gleis 7 in Zürich HB") && acc.includes("Lift Sektor B · Wagen 7 ✓ bei deinem Wagen") && acc.includes("Rolltreppe Sektor D") && !acc.includes("Sektor D · Wagen"), "Zugänge Ziel: " + acc);
+  ok(acc.includes("Bei deinem Wagen: Lift, Treppe") && acc.includes("Lift B") && acc.includes("Rolltreppe D"), "Zugänge Ziel: " + acc);
+  eq(await p2.locator(".pf-band span").evaluateAll((L) => L.map((s) => s.textContent + s.querySelectorAll("svg").length + (s.classList.contains("out") ? " neben dem Zug" : ""))), ["A0", "B2", "C0", "D1 neben dem Zug"]);
+  occ = (await p2.textContent(".lv-fz .occ")).replace(/\s+/g, " "); ok(/Auslastung bis Zürich HB .*1\. Klasse ?wenig besetzt.*2\. Klasse ?stark besetzt/.test(occ) && !occ.includes("Ab "), "Auslastung Ziel: " + occ);
   await p2.locator(".lv-acc").scrollIntoViewIfNeeded(); await shot(p2, "55b-live-zugaenge");
   ok((s2.log.accHits || []).length === 1, "Zugänge einmal geladen");
   eq(log.errors, []); eq(s2.log.errors, []); await s2.ctx.close();
@@ -2442,12 +2453,18 @@ await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahr
   const sp = (sectors) => [{ sectors, stopPoint: { name: "Rapperswil SG", uic: 8503110 }, track: "4", accessToPreviousVehicle: true }];
   const car = (position, typeCodeName, sectors, props = {}) => ({ position, number: 0, vehicleIdentifier: { typeCodeName, evn: "94 85 0 511 0" + position + "0-0" }, formationVehicleAtScheduledStops: sp(sectors), vehicleProperties: { length: 25, ...props } });
   log.fz = { formations: [{ formationVehicles: [car(1, "Bt", "D", { number2class: 60 }), car(2, "B", "D,C", { numberBikeHooks: 8 }), car(3, "AB", "C,B", { number1class: 30, number2class: 40 }), car(4, "B", "B,A", { accessibilityProperties: { disabledCompartment: true } })] }] };
+  // Zugänge und Auslastung am Einstieg (für jede Zugnummer gleich)
+  log.acc = { at: 1, st: { 8503110: { n: "Rapperswil SG", c: [47.2248, 8.8168], g: { 4: { A: "TR", C: "L" } } } } };
+  log.occ = { n: ["Rapperswil SG", "Jona"], r: ["0 1"], t: {} }; for (let k = 0; k < 4e4; k++) log.occ.t[k] = [0, "13"];
   await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
   await page.waitForSelector("[data-j]"); await page.click("[data-j]");
   await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
   const txt = (await page.textContent("#fzbox")).replace(/\s+/g, " ");
   ok(txt.includes("Wagenreihung") && txt.includes("Gleis 4") && txt.includes("1. Klasse: Sektor B–C") && txt.includes("Velo: Sektor C–D") && txt.includes("Rollstuhl: Sektor A–B"), "Kurzinfo: " + txt);
   eq((await page.locator("#fzbox .pf-band span").allTextContents()).join(""), "ABCD");
+  await page.waitForSelector("#fzbox .occ"); await page.waitForSelector("#fzbox .lv-acc");
+  const oc = (await page.textContent("#fzbox .occ")).replace(/\s+/g, " "); ok(/Auslastung ab Rapperswil SG .*1\. Klasse ?wenig besetzt.*2\. Klasse ?stark besetzt/.test(oc) && !oc.includes("Ab "), "Auslastung: " + oc);
+  eq(await page.locator("#fzbox .pf-band span").evaluateAll((L) => L.map((x) => x.querySelectorAll("svg").length)), [2, 0, 1, 0]);
   ok((await page.textContent("#fzbox .fz-dir")).includes("››"), "Fahrtrichtung nach rechts (Fahrzeug 1 bei D)");
   ok(await page.isVisible("#xq"), "Ausstieg-Suche bleibt"); await shot(page, "ck-wagenreihung");
   // Bestätigen: Wagen antippen füllt Klasse, Fahrzeug und Position

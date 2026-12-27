@@ -6,7 +6,7 @@
 import { S } from "../store.js";
 import { html, esc } from "../lib/util.js";
 import { hm } from "../lib/format.js";
-import { trainStrip, stripLegend } from "./formation.js";
+import { trainStrip, stripLegend, accHtml, occHtml } from "./formation.js";
 import { CONN_TEXT } from "../lib/connections.js";
 import { lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
 import { progressOf } from "../live.js";
@@ -15,18 +15,11 @@ import { infoOf } from "../lib/modes.js";
 import { swapText } from "../motion.js";
 import { ruheStop, ruheCard, ruheKnopf } from "../laufruhe.js";
 import { typeFor } from "../lib/types.js";
-import { secList, accShort } from "../lib/access.js";
-import { liveSeite, accInfo, countdown } from "../liveseite.js";
+import { accShort } from "../lib/access.js";
+import { liveSeite, countdown } from "../liveseite.js";
 import { planCard } from "./plan.js";
 import { exitCard } from "./exitcard.js";
 export { countdown };
-
-// Zugänge am Perron (Treppe, Lift, Rolltreppe, Rampe) für einen Halt und ein Gleis.
-// Mit Wagenreihung: bei wenigen Sektoren auch die Wagen, und ob der eigene Wagen dort hält.
-export const accBlock = (stop, track, L = [], mine = null) => accHtml(stop, track, accInfo(stop, track, L, mine));
-const accHtml = (stop, track, rows) => rows ? html`<div class="lv-acc"><div class="lv-sm">Zugänge auf Gleis ${track}${stop.n ? ` in ${stop.n}` : ""}</div>
-    ${rows.map((r) => html`<div class="lv-acc1"><b>${r.name}</b> <span>Sektor ${secList(r.sec)}${r.cars.length ? html` <span class="mu">· Wagen ${r.cars.join(", ")}</span>` : ""}</span>${r.near ? html` <span class="ok">✓ bei deinem Wagen</span>` : ""}</div>`)}
-    <div class="mu lv-accsrc">Zugänge: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Sektoren: SBB · kann unvollständig sein</div></div>` : "";
 
 const myConnCard = (c) => html`<a class="card lv-conn lv-my cn-${c.s}" href="#/fahrt/${c.n.id}"><h3>Dein Anschluss</h3>
     <div class="row" style="gap:10px">${lineBadge(c.n)}<div class="grow ell"><b>nach ${c.n.to_station}</b><div class="mu">${c.pl ? html`Gleis ${c.pl}${c.plChg ? html` <s>${c.plChg}</s>` : ""} · ` : ""}${c.text}</div></div>
@@ -48,11 +41,11 @@ const fzBody = (F) => html`
     : F.missing ? html`<div class="mu">${F.missing}</div>` : F.track ? html`<div class="mu">Gleis ${F.track}</div>` : ""}
       ${F.warn ? html`<div class="pf-warn">${F.warn[0]}${F.warn[1] ? html`<b>${F.warn[1]}</b>` : ""}${F.warn[2] || ""}</div>` : ""}
       ${F.off ? html`<div class="pf-warn">${F.off}</div>` : ""}
-      ${accHtml(F.stop, F.accTrack, F.acc)}
+      ${occHtml(F.occ, F.stop.n)}
       ${F.info.length ? html`<div class="fz-sum">${F.info.map((v) => html`<span>${v}</span>`)}</div>` : ""}
       ${F.parts.length ? html`<div class="pf-parts">${F.parts.map((g) => html`<div><b>Sektor ${g.span || "?"}</b> → ${g.to}</div>`)}</div>` : ""}
-      ${trainStrip(F.L, F.band, { mine: F.mine, sel: F.sel, isShort: F.isShort })}
-      ${stripLegend(F.L, F.mine)}
+      ${trainStrip(F.L, { acc: F.acc?.g, mine: F.mine, sel: F.sel, isShort: F.isShort })}
+      ${accHtml(F.acc)}${stripLegend(F.L, F.mine)}
       ${F.car ? html`<div class="pf-detail"><b>${F.car.name}</b>${F.car.text}${F.car.closed ? html` · <span class="bad">geschlossen</span>` : ""}
       ${F.car.facts.length ? html`<ul>${F.car.facts.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>` : ""}
       <div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen · Wagen antippen für Details</div>`;

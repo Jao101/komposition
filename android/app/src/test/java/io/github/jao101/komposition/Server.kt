@@ -177,6 +177,8 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (r.url.host == "api.transitous.org" && p.endsWith("/v5/trip")) return json(ganzeFahrt())
     if (p == "/functions/v1/push") return json("""{"key":"$VAPID"}""")
     if (p == "/functions/v1/formation") return json(formation)
+    if (p.endsWith("/access-data/access.json")) return json("""{"at":1,"st":{"8503000":{"n":"Zürich HB","c":[47.3779,8.5403],"g":{"32":{"A":"T","B":"LETR","D":"E"}}},"8503110":{"n":"Rapperswil SG","c":[47.2248,8.8168],"g":{"3":{"A":"TR","E":"T"}}}}}""")
+    if (p.endsWith("/occ-data/${day(0)}/6.json")) return json("""{"n":["Rapperswil SG","Meilen","Zürich HB"],"r":["0 1 2"],"t":{"18566":[0,"1213"]}}""")
     if (p.endsWith("/trains-data/trains.json")) return zuege?.let { json(it) } ?: json("", 404)
     if (p.endsWith("/sx-data/sx-planned.json")) return json(geplant)
     if (p.endsWith("/siri_sx-unplanned-latest-prod.xml")) return json("""<?xml version="1.0"?><Siri xmlns="http://www.siri.org.uk/siri"></Siri>""")

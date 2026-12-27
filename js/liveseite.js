@@ -4,7 +4,7 @@ import { S, tripById } from "./store.js";
 import { count } from "./lib/util.js";
 import { hm, arrTz, localInput, lineNo } from "./lib/format.js";
 import { searchStations, stationboard, formation } from "./api.js";
-import { coachLayout, coachOf, sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "./lib/coaches.js";
+import { coachLayout, coachOf, sectorOrder, sectorSpan, trainParts, fzStops } from "./lib/coaches.js";
 import { stripSummary, clsText } from "./views/formation.js";
 import { connectionsAt, nextTrip, connStatus, needMin, needTrip, walkTo } from "./lib/connections.js";
 import { umData, umLoad } from "./umsteig.js";
@@ -17,18 +17,15 @@ import { sameStop } from "./lib/types.js";
 import { ridesWith } from "./lib/together.js";
 import { sxForTrip } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
-import { accessAt, accRows } from "./lib/access.js";
+import { accessAt, accInfo } from "./lib/access.js";
+import { occAt } from "./lib/occ.js";
+import { occData, occLoad } from "./occ.js";
 import { accData, accLoad } from "./access.js";
 import { activePlan } from "./lib/plans.js";
 import { myPlans } from "./plans.js";
 
-/** Zugänge am Perron (Treppe, Lift, Rolltreppe, Rampe) für einen Halt und ein Gleis: [{ name, sec, cars: Wagen bei höchstens zwei Sektoren, near: beim eigenen Wagen }] oder null */
-export function accInfo(stop, track, L = [], mine = null) {
-  const a = accessAt(accData(), stop, track); if (!a) return null;
-  const W = L.filter((c) => c.kind !== "lok" && c.nr);
-  return accRows(a).map((r) => ({ name: r.name, sec: r.sec, near: !!mine && mine.sectors.some((s) => r.sec.includes(s)),
-    cars: r.sec.length <= 2 ? [...new Set(W.filter((c) => c.sectors.some((s) => r.sec.includes(s))).map((c) => c.nr))].slice(0, 4) : [] }));
-}
+/** Zugnummer und Betriebstag für die Prognose: aus der Wagenreihung oder der Fahrt-Nummer des Fahrplans («ch:1:sjyid:100001:1727-001») */
+export const occKey = (d) => { const no = d?.fz?.no || /:(\d+)-\d+$/.exec(d?.ojp?.j || "")?.[1]; return no ? [d?.ojp?.d || d?.fz?.date, no] : null; };
 
 export const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : m < 60 ? `in ${m} Min.` : `in ${Math.floor(m / 60)} h ${m % 60} Min.`; };
 /** Countdown zum nächsten Halt: unter 10 Min. sekundengenau */
@@ -106,12 +103,12 @@ export function liveSeite(id, want) {
     const mine = coachOf(L, x.details?.wagon, x.details?.wpos), track = L.find((c) => c.track)?.track || "";
     const reach = si < last ? L.filter((c) => c.kind !== "lok" && c.reaches) : [], short = si < last && reach.length && L.some((c) => c.kind !== "lok" && c.reaches === false);
     const off = si < last ? L.filter((c) => c.kind !== "lok" && c.endsHere) : [], sel = L.find((c) => c.pos === fz.car) || null, first = L.filter((c) => c.cls === "1" || c.cls === "1/2");
-    const chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n), sec = mine ? sectorSpan([mine]) || "?" : "";
-    return { L, mine, sel, stop, track, band: sectorBand(L), parts: trainParts(L), info: stripSummary(L), chips: avail.map((a) => ({ i: a.i, t: chipName(a), on: a.i === si })), isShort: (c) => si < last && (c.reaches === false || c.endsHere),
+    const occK = occKey(x.details), chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n), sec = mine ? sectorSpan([mine]) || "?" : "";
+    return { L, mine, sel, stop, track, parts: trainParts(L), info: stripSummary(L), chips: avail.map((a) => ({ i: a.i, t: chipName(a), on: a.i === si })), isShort: (c) => si < last && (c.reaches === false || c.endsHere),
       where: si === 0 ? "beim Einstieg" : si === last ? "am Ziel" : `in ${stop.n}`, name: mine ? carName(mine) : "", sec, stay: !!mine && mine.reaches === false && si < last, first: first.length ? sectorSpan(first) : "",
       missing: !mine && x.details?.wagon ? `Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}` : "",
       warn: mine && mine.reaches === false ? [`Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.`] : !mine && short ? [`Nicht alle Wagen fahren bis ${dest.n}: Sektor `, sectorSpan(reach), " nehmen."] : null, // [Text, fett, Text]
-      off: off.length ? `Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen` : "", acc: accInfo(stop, track || p.platforms?.[si], L, mine), accTrack: track || p.platforms?.[si],
+      off: off.length ? `Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen` : "", acc: accInfo(accData(), stop, track || p.platforms?.[si], mine?.sectors), occ: occK && occAt(occData(...occK), stop.n, dest.n, !!first.length),
       car: sel && { name: sel.nr ? `Wagen ${sel.nr}` : clsText(sel), text: ` · ${sel.nr ? clsText(sel) + " · " : ""}Sektor ${sel.sector || "?"}`, closed: !!sel.closed, facts: carFacts(sel, stop) } };
   };
   const t = () => tripById(id);
@@ -228,6 +225,7 @@ export function liveSeite(id, want) {
         refreshDelay(x, redraw, gap); saveRealDelay(x); ruheSenden().then(again);
         const p = prog(x), arr = p.eta.at(-1);
         loadFz(x).then(again); umLoad().then(again); accLoad().then(again);
+        const ok = occKey(x.details); if (ok) occLoad(...ok).then(again);
         const nx = x.user_id === S.me.id && nextTrip(x, S.trips, umData()); if (nx) refreshDelay(nx, redraw, gap); // Live-Daten des Anschlusses
         if (x.user_id === S.me.id && p.status !== "arrived" && arr - Date.now() < 90 * 6e4) loadConn(x, arr).then(again);
         if (Date.now() - locsAt > 3e4) { locsAt = Date.now(); locs = await livePositions().catch(() => locs); } // Echtzeit unten; das hier nur zur Sicherheit
