@@ -1,4 +1,4 @@
-import { findHalte, codeFirst, nearHalte } from "./lib/halte.js";
+import { findHalte, codeFirst, nearHalte, exactHalt } from "./lib/halte.js";
 import { extractUnits } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
@@ -66,9 +66,13 @@ async function searchRemote(q) {
   const ql = q.trim().toLowerCase(), score = (x) => { const n = x.name.toLowerCase(); return n === ql ? 0 : n.startsWith(ql) ? 1 : n.includes(ql) ? 2 : 3; };
   return [...local, ...T.filter((x) => !names.has(x.name.toLowerCase()))].map((x, i) => [score(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((r) => r[2]).slice(0, 12);
 }
+/** Schweizer Bahnhof mit genau diesem Namen, vom Gerät (ohne Netz), oder null */
+export const halteExact = async (name) => exactHalt(await halteLoad(), name);
+/** Schweizer Bahnhöfe rund um einen Standort, vom Gerät */
+export const nearDevice = async (lat, lon) => (inSwitzerland(lat, lon) ? nearHalte(await halteLoad(), lat, lon) : []);
 /** Halte in der Nähe. Ohne Netz oder wenn der Dienst nach 6 s noch nichts geliefert hat: Schweizer Bahnhöfe vom Gerät. */
 export async function nearbyStations(lat, lon) {
-  const near = inSwitzerland(lat, lon) ? nearHalte(await halteLoad(), lat, lon) : [];
+  const near = await nearDevice(lat, lon);
   if (!near.length) return nearbyRemote(lat, lon);
   if (navigator.onLine === false) return near;
   let timer; const late = new Promise((res) => { timer = setTimeout(() => res(near), 6000); });
@@ -162,14 +166,20 @@ const stationboardOld = (id, datetime, transport = "train") => timetable(
 // bei jedem Fehler (kein Schlüssel, Ausfall, leere Antwort) die bisherigen Dienste.
 export async function stationboard(id, datetime, transport = "train", tz = "") {
   if (isTr(id)) { source.fallback = false; return stationboardTr(id, datetime, transport, tz); }
-  if (navigator.onLine !== false) {
+  if (navigator.onLine === false) return stationboardOld(id, datetime, transport);
+  const main = (async () => {
     try {
       const iso = datetime ? zurichISO(datetime, tz || undefined) : null, when = iso ? new Date(iso).toISOString() : ""; // Ortszeit des Bahnhofs, nicht des Geräts
       const r = await fn("timetable", { stop: id, transport, ...(when ? { when } : {}) });
       if (r?.stationboard?.length) { source.fallback = false; return r.stationboard; }
     } catch { /* weiter mit den anderen Diensten */ }
-  }
-  return stationboardOld(id, datetime, transport);
+    return null;
+  })();
+  // Nach 8 s ohne Antwort die anderen Dienste dazunehmen: Was zuerst da ist, gilt
+  let timer; const slow = new Promise((r) => { timer = setTimeout(r, 8000, false); }), B = await Promise.race([main, slow]); clearTimeout(timer);
+  if (B) return B;
+  const old = stationboardOld(id, datetime, transport); if (B === null) return old;
+  return new Promise((ok, no) => { main.then((b) => (b ? ok(b) : old.then(ok, no))); old.then(ok, () => {}); });
 }
 
 async function fn(name, params) {

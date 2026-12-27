@@ -186,10 +186,10 @@ function addLocal(row, id, points, price) {
 export async function insertTrip(row, price, toTrwl = false) {
   row = { client_id: newId(), ...row };
   try {
-    if (!navigator.onLine || !(await hasSession())) throw new Error("network");
+    if (!navigator.onLine || !(await hasSession(4e3))) throw new Error("network");
     // Anschluss an einen Check-in, der selbst noch wartet: zuerst jenen senden, sonst ohne Verknüpfung
     if (isTmp(row.previous_id) && realId(row.previous_id) === row.previous_id) await Promise.race([flushQueue().catch(() => {}), new Promise((r) => setTimeout(r, 8e3))]);
-    const { data, error } = await saveRow(linked(row), 1e4);
+    const { data, error } = await saveRow(linked(row), 8e3);
     if (error) throw error;
     if (!data?.[0]) throw new Error("network: keine Antwort");
     let priceError = null;
@@ -206,7 +206,7 @@ export async function insertTrip(row, price, toTrwl = false) {
     const q = { id: newId(), uid: S.me.id, row, price, at: Date.now(), ...(toTrwl ? { trwl: 1 } : {}) }, ok = jset(QUEUE, [...jget(QUEUE, []), q]);
     if (!ok) throw new Error("Speicher voll: Check-in konnte nicht vorgemerkt werden.");
     S.trips = withPending(saved());
-    return { queued: true, tmp: tmpId(q) };
+    return { queued: true, slow: navigator.onLine, tmp: tmpId(q) };
   }
 }
 

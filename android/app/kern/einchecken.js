@@ -1,5 +1,5 @@
 // Einchecken: Ablauf aus js/checkin.js (wie die Website), hier als Daten zum Zeichnen und Knöpfe. Texte wie js/views/checkin.js.
-import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, chooseExit, fzData,
+import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, chooseExit, fzData,
   confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch, jLine, joinWhen } from "../../../js/checkin.js";
 import { S, mine } from "../../../js/store.js";
 import { halteLoad, halteNow, searchStations, source } from "../../../js/api.js";
@@ -95,7 +95,7 @@ function boardPage() {
     filters: filters.map(([k, t]) => ({ k, t, on: ck.filter === k })), sx: X ? { L: X.L.map((x) => ({ t: x.title, d: x.duration || "" })), lifts: X.lifts ? `${X.lifts === 1 ? "1 Lift" : `${X.lifts} Lifte`} ausser Betrieb` : "" } : null,
     fallback: !!source.fallback, old7: !!old7(), busy, err: ck.err ? errData(ck.err) : !busy && !L.length && !gone.length && !B.length ? errData({ k: "none" }) : null, empty: !busy && !L.length && !gone.length && !!B.length,
     gone: gone.length && L.length ? (gone.length === 1 ? "1 eben abgefahren" : `${gone.length} eben abgefahren`) : "", goneOpen: !!openGone, rows: busy || ck.err ? [] : [...(openGone ? gone.map((j) => boardRowData(j, now, true)) : []), ...L.map((j) => boardRowData(j, now, false))],
-    stand: !ck.when && ck.at && L.length ? `Stand ${hm(ck.at)} · aktualisiert sich alle 30 s` : "", tr: !!ck.st && isTr(ck.st.id),
+    stand: boardNote() || (!ck.when && ck.at && L.length ? `Stand ${hm(ck.at)} · aktualisiert sich alle 30 s` : ""), tr: !!ck.st && isTr(ck.st.id),
   };
 }
 const stopRow = (p) => ({ i: p.i, w: p.w ?? -1, n: p.n, an: p.t ? hm(p.t, p.z) : "", ab: p.ab ? hm(p.ab, p.z) : "", late: p.d > 0 ? `+${p.d}'` : "" });

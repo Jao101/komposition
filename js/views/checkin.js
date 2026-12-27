@@ -20,7 +20,7 @@ import { planCard, planTabs } from "./plan.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
 import { trwlLinked, mirrorOn } from "../traewelling.js";
-import { attach, joinWhen, ck, jLine, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, chooseExit, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
+import { attach, joinWhen, ck, jLine, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, chooseExit, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
 
 // main: Inhalt der zuletzt geöffneten Check-in-Seite. Modulweit, damit späte Antworten (GPS, Tafel) einer früheren Seite dort zeichnen.
 let main = null;
@@ -83,12 +83,13 @@ export function checkinView(preStation, opts = {}) {
       ${source.fallback ? html`<div class="mu" style="margin-bottom:10px">Ersatz-Fahrplan von search.ch (der übliche Dienst ist gerade nicht erreichbar).</div>` : ""}
       ${old7() ? html`<div class="card" style="margin-bottom:10px">Der Fahrplan-Dienst liefert nur etwa die letzten 7 Tage. Für ältere Fahrten: <button class="btn g sm" data-manual style="padding:6px 0">Fahrt von Hand erfassen</button></div>` : ""}
       ${filters.length ? html`<div class="chips scroll ck-tabs">${filters.map(([k, l]) => html`<button class="chip ${ck.filter === k ? "on" : ""}" data-filter="${k}">${l}</button>`)}</div>` : ""}
-      ${ck.err ? errCard(ck.err) : ck.board === null || ck.locating ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>` :
+      ${ck.err ? errCard(ck.err) : ck.board === null || ck.locating ? html`<div class="stack"><div class="skel"></div><div class="skel"></div></div>${note()}` :
         L.length || gone.length ? html`${gone.length && L.length ? html`<button class="ck-gone" data-gone aria-expanded="${openGone ? "true" : "false"}">${openGone ? "▴" : "▾"} ${gone.length === 1 ? "1 eben abgefahren" : `${gone.length} eben abgefahren`}<span class="mu"> · schon im Zug?</span></button>` : ""}
           <div class="card list bd">${openGone ? gone.map((j) => row(j, now, true)) : ""}${L.map((j) => row(j, now))}</div>` : B.length ? html`<div class="card">${emptyBox("Keine Abfahrten mit diesem Filter.")}</div>` : errCard({ k: "none" })}
-      ${!ck.when && ck.at && L.length ? html`<div class="mu" style="text-align:center;margin-top:8px">Stand ${new Date(ck.at).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })} · aktualisiert sich alle 30 s</div>` : ""}
+      ${ck.board && !ck.locating && boardNote() ? note() : !ck.when && ck.at && L.length ? html`<div class="mu" style="text-align:center;margin-top:8px">Stand ${new Date(ck.at).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })} · aktualisiert sich alle 30 s</div>` : ""}
       ${ck.st && isTr(ck.st.id) ? trNote() : ""}`;
   }
+  const note = () => { const t = boardNote(); return t ? html`<div class="mu" role="status" style="text-align:center;margin-top:12px"><span class="spin"></span> ${t}</div>` : ""; };
   const quickCard = () => { const Q = quickTrips(); return Q.length ? html`<div class="card list ck-quick"><div class="sec">Deine Strecke</div>${Q.map(({ j, to, r }) => html`<div class="li"><button class="ck-q" data-j="${ck.board.indexOf(j)}">${lineBadge(jLine(j))}<span class="grow ell"><b>→ ${to}</b><span class="mu ell">${hm(j.stop.departure, ck.st.tz)}${r.delay > 0 ? ` +${r.delay}'` : ""} · ${inMin(r.dep, Date.now())}${r.plat ? ` · Gl. ${r.plat}` : ""}</span></span></button><button class="btn sm" data-quick="${ck.board.indexOf(j)}" data-to="${to}">Einchecken</button></div>`)}</div>` : ""; };
   // Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl
   function sxCard() {

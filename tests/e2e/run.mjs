@@ -2244,7 +2244,7 @@ await test("Check-in: Verkehrsmittel wählen (Bus) und von Hand mit Schiff speic
   eq(log.ojpT, ["all", "bus"], "wenige Busse: nur Bus neu geladen");
   ok((await page.textContent(".bd-row >> nth=0")).includes("Kempraten"), "Bus-Tafel");
   await page.click("[data-mode='all']"); await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 2);
-  eq(log.ojpT, ["all", "bus", "all"]);
+  eq(log.ojpT, ["all", "bus"]);
   await page.click("[data-change]"); await page.waitForSelector("#late summary");
   await page.click("#late summary"); await page.click("[data-manual]");
   await page.selectOption("#mmode", "ship"); await page.fill("#mfrom", "Rapperswil"); await page.fill("#mto", "Zürich"); await page.fill("#mop", "ZSG"); await page.click("[data-send]");
@@ -2397,6 +2397,39 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   await page.waitForFunction(() => location.hash.startsWith("#/live/"));
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.from_station, "Rapperswil SG"); eq(r.to_station, "Chur"); eq(r.category, "IR"); eq(r.is_private, false);
   eq(log.errors, []); await ctx.close();
+});
+
+// Langsames Netz: Adressen, die auf [Muster, ms] passen, antworten um so viel später
+const zaeh = (page, L) => page.addInitScript((L) => { const f = window.fetch; window.__lag = L; window.fetch = async (u, o) => { const x = window.__lag.find(([m]) => String(u?.url || u).includes(m)); if (x) await new Promise((r) => setTimeout(r, x[1])); return f(u, o); }; }, L);
+await test("Langsames Netz: Tafel wartet nicht auf die Halte rundum, der Rest kommt dazu, Hinweis statt Stille", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await zaeh(page, [["locations?", 5000], ["stop=8576090", 4000]]);
+  const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
+  const r = (cat, num, to, m) => ({ name: `${cat} ${num}`, category: cat, number: num, operator: "11", to, stop: { departure: isoS(m), platform: "", delay: 0, prognosis: {} }, passList: [{ station: { name: "x" }, departure: isoS(m) }, { station: { name: to }, arrival: isoS(m + 9) }] });
+  log.ojp = (stop) => ({ stationboard: stop === "8503110" ? [r("S", "7", "Winterthur", 6)] : stop === "8576090" ? [r("B", "991", "Kempraten", 3)] : [] });
+  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".bd-row", { timeout: 4500 }); // vor der Antwort auf die Suche nach Halten
+  eq(await page.locator(".bd-row").count(), 1); ok((await page.textContent(".bd-row")).includes("Winterthur"), "Bahnhof zuerst");
+  await page.waitForFunction(() => document.querySelector("main").textContent.includes("Weitere Halte in der Nähe laden noch"), null, { timeout: 8000 }); eq(await page.locator(".bd-row").count(), 1, "Tafel bleibt stehen");
+  await page.waitForFunction(() => document.querySelectorAll(".bd-row").length === 2, null, { timeout: 8000 }); ok(!(await page.textContent("main")).includes("laden noch"), "Hinweis bleibt stehen");
+  eq(log.ojpHits.filter((x) => x === "8503110").length, 1, "Bahnhof nur einmal geladen");
+  eq(log.errors, []); await ctx.close();
+});
+await test("Langsames Netz: Bahnhof antippen zeigt sofort die Tafel; zurück bleibt zurück; Bahnhöfe vom Gerät brauchen keine Suche", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false, touch: true }); await zaeh(page, [["locations?", 6000], ["geocode", 6000]]); liveBoard(log);
+  log.trips = [mk({ id: 41, from_station: "Jona, Bühl", to_station: "Chur", dep: new Date(Date.now() - 864e5).toISOString(), arr: new Date(Date.now() - 86e6).toISOString() })];
+  await page.goto(BASE + "#/checkin"); await page.tap("[data-st='Chur']"); await page.waitForSelector(".bd-row", { timeout: 2500 }); // ohne Suche
+  await page.tap("[data-change]"); await page.tap("[data-st='Jona, Bühl']"); await page.waitForFunction(() => document.querySelector(".ck-head h2")?.textContent === "Jona, Bühl" && document.querySelector(".skel"), null, { timeout: 1500 });
+  await page.waitForFunction(() => document.querySelector("main").textContent.includes("Das Netz ist langsam"), null, { timeout: 5500 }); await shot(page, "64-langsam");
+  await page.tap("[data-change]"); await page.waitForSelector("#q"); await page.waitForTimeout(2600); ok(await page.$("#q"), "die späte Antwort reisst einen von der Suche weg");
+  eq(log.errors, []); await ctx.close();
+});
+await test("Deine Strecke: ab zwei Fahrten und als Rückfahrt von heute, beim Umsteigen nicht", async () => {
+  const at = (h) => new Date(Date.now() - h * 36e5).toISOString(), day = (h) => new Date(Date.now() - h * 36e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" });
+  for (const [L, want] of [[[[72, "Rapperswil SG", "Chur"], [48, "Rapperswil SG", "Chur"]], ["Chur"]], [[[72, "Rapperswil SG", "Chur"]], []], [[[.5, "Winterthur", "Rapperswil SG"]], []], [[[1.2, "Winterthur", "Rapperswil SG"]], day(1.4) === day(0) ? ["Winterthur"] : []]]) {
+    const { ctx, page, log } = await setup(browser, { touch: true }); liveBoard(log);
+    log.trips = L.map(([h, a, b], i) => mk({ id: 50 + i, from_station: a, to_station: b, traveled_on: day(h + .2), dep: at(h + .2), arr: at(h) }));
+    await page.goto(BASE + "#/checkin"); await page.waitForSelector(".bd-row"); eq(await page.locator(".ck-quick .grow > b").allTextContents(), want.map((x) => "→ " + x), JSON.stringify(L));
+    eq(log.errors, []); await ctx.close();
+  }
 });
 
 await test("Check-in ab Standort: eine Tafel für alle Halte in der Nähe, Bus am Nachbarhalt einchecken", async () => {

@@ -13,6 +13,8 @@ export function findHalte(D, q, max = 4) {
   }
   return G.flat().slice(0, max);
 }
+/** Bahnhof, der genau so heisst, oder null */
+export function exactHalt(D, name) { const f = fold(name), r = f && (D || []).find((x) => fold(x[1]) === f); return r ? station(r) : null; }
 /** Bahnhöfe um einen Standort, nächster zuerst (distance in Metern), höchstens 6 im Umkreis von maxKm. */
 export function nearHalte(D, lat, lon, maxKm = 8) {
   const kx = Math.cos((lat * Math.PI) / 180) * 111.32;

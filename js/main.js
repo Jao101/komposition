@@ -316,15 +316,20 @@ function authView(kind) {
   document.getElementById("swap")?.addEventListener("click", () => { const v = document.getElementById("email").value; authView(up ? "have" : "login"); document.getElementById("email").value = v; document.getElementById("login-card").scrollIntoView(); });
   root.querySelector("[data-privacy]").onclick = () => import("./views/privacy.js").then((m) => { const s = sheet(html`<h2>Datenschutz</h2>${m.privacyHtml()}<button class="btn s" data-zu>Schliessen</button>`); s.el.querySelector("[data-zu]").onclick = () => s.close(); }).catch(() => toast("Kein Netz."));
   root.querySelectorAll("[data-tologin]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); document.getElementById("login-card").scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("email").focus({ preventScroll: true }), 400); }));
-  document.getElementById("login").onsubmit = async (e) => {
+  document.getElementById("login").onsubmit = async (e) => { // Knöpfe sperren und zeigen, dass etwas läuft
     e.preventDefault();
+    const B = [...e.target.querySelectorAll("button")], b = e.submitter || B[0], was = b.textContent;
+    B.forEach((x) => (x.disabled = true)); b.textContent = "Einen Moment …";
+    let stay = true; try { stay = await submit(e); } catch (x) { say(x); } finally { if (stay !== "in") { B.forEach((x) => (x.disabled = false)); b.textContent = was; } }
+  };
+  const submit = async (e) => {
     const k = e.submitter?.value || (up ? "up" : "in"), email = document.getElementById("email").value, password = document.getElementById("pw").value;
     const back = location.origin + location.pathname + (invite ? "?einladung=" + encodeURIComponent(invite) : "");
     if (k === "link") { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: back, shouldCreateUser: !!invite } }); return error ? say(error) : say("Schau in deine Mails und tippe auf den Link.", true); }
     if (password.length < 8) return say("Bitte ein Passwort mit mindestens 8 Zeichen eingeben.");
     const { data, error } = k === "up" ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: back } }) : await sb.auth.signInWithPassword({ email, password });
     if (error) return say(error);
-    if (k === "up" && !data.session) say("Fast fertig: Bestätige deine E-Mail mit dem Link in deinem Postfach.", true);
+    if (k === "up" && !data.session) say("Fast fertig: Bestätige deine E-Mail mit dem Link in deinem Postfach.", true); else return "in"; // die App lädt
   };
 }
 
