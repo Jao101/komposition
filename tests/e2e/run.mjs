@@ -1885,6 +1885,16 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Tippen trifft den gedrückten Knopf, auch wenn sich die Seite dabei verschiebt", async () => {
+  const { ctx, page, log } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await zeige(page.locator("[data-del]")); await page.waitForTimeout(500);
+  const b = await page.locator("[data-del]").boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+  await page.evaluate(() => { const d = document.createElement("div"); d.style.height = "70px"; document.querySelector("[data-del]").before(d); }); await page.mouse.up();
+  await page.waitForSelector(".sheet [data-y]", { timeout: 3000 }); await page.click(".sheet [data-n]"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  // Weggezogen heisst nicht gedrückt
+  const c = await page.locator("[data-del]").boundingBox(); await page.mouse.move(c.x + 60, c.y + 10); await page.mouse.down(); await page.mouse.move(c.x + 60, c.y - 60); await page.mouse.up(); await page.waitForTimeout(300); eq(await page.locator(".sheet").count(), 0);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
   const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await zeige(page.locator("[data-del]")); await page.waitForTimeout(500);
   const b = await page.locator("[data-del]").boundingBox(), emit = () => page.evaluate(async () => { const s = await import(location.origin + "/js/store.js"); s.S.trips.find((t) => t.id === 2).note = "neu gezeichnet"; s.emit(); });

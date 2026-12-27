@@ -218,6 +218,14 @@ const redraw = () => {
 const released = (e) => e.type === "blur" && e.target !== window ? 0 : setTimeout(() => { pressed = false; if (late) { late = false; redraw(); } }, 0); // erst nach dem «click». «blur» nur vom Fenster: Beim Tippen verliert auch der vorher gewählte Knopf den Fokus
 addEventListener("pointerdown", () => { pressed = true; }, true);
 for (const e of ["pointerup", "pointercancel", "dragend", "blur"]) addEventListener(e, released, true);
+// Verschiebt sich die Seite während des Tippens (oben kommt eine Zeile dazu), gilt der Knopf, auf dem der Finger war, nicht was jetzt dort liegt
+let press = null;
+addEventListener("pointerdown", (e) => { const el = e.target.closest?.("button,a[href]"); press = el ? { el, x: e.clientX, y: e.clientY } : null; }, true);
+addEventListener("click", (e) => {
+  const p = press; if (!e.isTrusted || !e.detail) return; press = null; // detail 0: Tastatur
+  if (!p?.el.isConnected || p.el.contains(e.target) || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) return;
+  e.preventDefault(); e.stopImmediatePropagation(); p.el.click();
+}, true);
 let wasOffline = S.offline;
 on(() => { if (S.loaded) syncLoc(); if (S.name && !tabs.hidden) { renderTabs(curTab); paintBand(); } if (wasOffline !== S.offline) { wasOffline = S.offline; route(); return; } redraw(); });
 window.addEventListener("hashchange", () => { resetLayers(); route(); showTour(); offerPush(); offerAbos(); offerApp(); });
