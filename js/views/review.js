@@ -13,7 +13,7 @@ function wrap(ctx, text, max) {
   const words = String(text).split(" "), lines = []; let cur = "";
   for (const w of words) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t; }
   if (cur) lines.push(cur);
-  return lines.slice(0, 2);
+  return lines.length > 2 ? [lines[0], lines[1] + " …"] : lines;
 }
 function draw(D) {
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
@@ -22,11 +22,13 @@ function draw(D) {
   x.fillStyle = "#fff"; x.font = `700 44px ${F}`; x.fillText(D.head, 80, 130);
   x.font = `800 150px ${F}`; x.fillText(D.km, 80, 320);
   x.font = `500 48px ${F}`; x.fillStyle = "rgba(255,255,255,.8)"; x.fillText(D.sum, 80, 400);
+  x.font = `700 50px ${F}`;
+  const rows = D.rows.map(([k, v]) => [k, wrap(x, v, 880)]), n = rows.reduce((a, [, L]) => a + L.length, 0), gap = Math.min(110, (656 - 60 * n) / (rows.length - 1 || 1)); // lange Namen: enger, damit unten Platz bleibt
   let y = 540;
-  for (const [k, v] of D.rows) {
+  for (const [k, L] of rows) {
     x.fillStyle = "rgba(255,255,255,.65)"; x.font = `500 36px ${F}`; x.fillText(k, 80, y);
     x.fillStyle = "#fff"; x.font = `700 50px ${F}`;
-    const L = wrap(x, v, 920); L.forEach((l, i) => x.fillText(l, 80, y + 64 + i * 60)); y += 110 + L.length * 60;
+    L.forEach((l, i) => x.fillText(l, 80, y + 64 + i * 60)); y += gap + L.length * 60;
   }
   x.fillStyle = "rgba(255,255,255,.7)"; x.font = `600 36px ${F}`; x.fillText("Komposition", 80, 1270);
   return new Promise((res) => c.toBlob(res, "image/png"));

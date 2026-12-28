@@ -26,6 +26,12 @@ export function cardOfNr(n) {
 }
 /** Karte zu einem Fahrzeugtyp ohne Nummer («SBB RABe 511.1», «Giruno»). Nur wenn genau eine passt, sonst null: nicht raten. */
 export function cardOfType(text, op) {
+  const k = `${text}|${op || ""}`; let x = known.get(k);
+  if (x === undefined) known.set(k, (x = findCard(text, op)));
+  return x;
+}
+const known = new Map(); // bei vielen Fahrten immer wieder die gleichen paar Typen
+function findCard(text, op) {
   const g = fleetGroupOf(op), t = String(text || "").trim();
   if (!t || (op && !g)) return null; // fremde Bahn: ein «ETR 500» ist kein ICN
   const p = plain(t.replace(new RegExp(`^(${OPS})\\s+`, "i"), "")), m = /^(?:.*\b(?:RABe|RABDe|RBDe|ABeh|ABe|Re|Be)\s*)?(\d{3})(?:\.(\d))?$/i.exec(t);

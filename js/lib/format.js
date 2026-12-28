@@ -1,6 +1,13 @@
 const TZ = "Europe/Zurich";
 // Uhrzeit in der Ortszeit des Bahnhofs (tz, z. B. «Europe/London»). Weicht sie von der Schweizer Zeit ab, steht das Kürzel dabei (z. B. «07:15 GMT»).
 const offset = (ms, tz) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(ms / 6e4) * 6e4; };
+/** Minuten seit Mitternacht in der Zeitzone. Der Abstand zu UTC wird pro Tag gemerkt (im Umstellmonat pro Stunde): Bei Tausenden Fahrten ist er sonst spürbar langsam */
+const offs = new Map();
+export function dayMinute(ms, tz = TZ) {
+  const m = new Date(ms).getUTCMonth(), key = `${tz} ${Math.floor(ms / (m === 2 || m === 3 || m === 9 || m === 10 ? 36e5 : 864e5))} ${m}`;
+  let o = offs.get(key); if (o === undefined) offs.set(key, (o = offset(ms, tz)));
+  return Math.floor((((ms + o) % 864e5) + 864e5) % 864e5 / 6e4);
+}
 const okTz = (tz) => { try { return !!tz && !!new Intl.DateTimeFormat("en-US", { timeZone: tz }); } catch { return false; } };
 export const otherZone = (d, tz) => okTz(tz) && tz !== TZ && offset(+new Date(d), tz) !== offset(+new Date(d), TZ);
 export const hm = (d, tz) => {

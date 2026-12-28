@@ -1,4 +1,4 @@
-import { minutes, lineNo } from "./format.js";
+import { minutes, lineNo, dayMinute } from "./format.js";
 import { typeOf, namedUnit } from "./types.js";
 import { count, uniq } from "./util.js";
 
@@ -11,7 +11,7 @@ export const years = (trips) => uniq(trips.map((t) => t.traveled_on.slice(0, 4))
 /** Zeitpunkt der Fahrt (Abfahrt, sonst Mittag des Reisetags), für die Reihenfolge. */
 export const tripTime = (t) => Date.parse(t.dep) || Date.parse((t.traveled_on || "") + "T12:00:00") || 0;
 /** Fahrten nach Fahrzeit, neueste zuerst (nicht nach Erfassung: Nachgetragenes steht so am richtigen Tag); gleiche Zeit: zuletzt erfasste zuerst. */
-export const byTime = (T) => [...T].sort((a, b) => tripTime(b) - tripTime(a) || b.id - a.id);
+export const byTime = (T) => T.map((t) => [tripTime(t), t]).sort((a, b) => b[0] - a[0] || b[1].id - a[1].id).map((x) => x[1]);
 export const unitsOf = (t) => (t.vehicle_numbers || []).filter((n) => /^\d{3} \d{3}$/.test(n) || namedUnit(n));
 
 export function summarize(trips, year = "") {
@@ -58,7 +58,7 @@ export function longestStreak(dates) {
 /** album: { owned, full } aus lib/album.js. netz: Stand von «Schweiz freifahren» { part, full }, falls schon gerechnet. */
 export function badges(trips, netz = null, album = null, s = summarize(trips)) {
   // Stunde in der Schweiz genau rechnen ist langsam: nur, wenn sie nach UTC überhaupt nachts sein kann
-  const hour = (t) => { const u = t.dep ? new Date(t.dep).getUTCHours() : 12; return u > 4 && u < 21 ? 12 : +new Date(t.dep).toLocaleString("de-CH", { hour: "2-digit", hour12: false, timeZone: "Europe/Zurich" }) % 24; };
+  const hour = (t) => { const u = t.dep ? new Date(t.dep).getUTCHours() : 12; return u > 4 && u < 21 ? 12 : Math.floor(dayMinute(Date.parse(t.dep)) / 60); };
   // [Symbol, Name, erreicht, bisher, Ziel]: bisher/Ziel nur bei Abzeichen, die man Schritt für Schritt sammelt (für «Nächstes Ziel»)
   const top = s.vehicles[0]?.[1] || 0;
   const part = netz?.part || 0, p100 = Math.floor(part * 100 + 1e-9), full = netz?.full || 0;

@@ -741,12 +741,26 @@ await test("Jahresrückblick: Karte bei «Ich», durchblättern, als Bild speich
   await page.click("[data-rvgo='1']"); await page.waitForFunction(() => document.querySelectorAll(".rv-dots i")[1]?.classList.contains("on"));
   await page.evaluate(() => { const t = document.querySelector(".rv-track"); t.scrollLeft = t.scrollWidth; });
   await page.evaluate(() => { navigator.canShare = undefined; });
+  eq(await page.evaluate(() => { const [a, b] = [...document.querySelectorAll(".rv-acts .btn")].map((x) => x.getBoundingClientRect()); return [a.top - b.top, a.height - b.height]; }), [0, 0], "Knöpfe gleich hoch");
+  eq(await page.evaluate(() => getComputedStyle(document.querySelector("[data-rvshare]")).backgroundColor), "rgb(255, 255, 255)", "«Als Bild teilen» hebt sich von der dunklen Karte ab");
   await page.waitForTimeout(400); await shot(page, "rueckblick-ende");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-rvshare]")]);
   eq(dl.suggestedFilename(), "komposition-2026.png");
   if (SHOTS) await dl.saveAs(path.join(SHOTS, "rueckblick-bild.png"));
   await page.click("[data-rvback]"); await page.waitForSelector(".rv-cta");
   ok((await page.textContent(".rv-cta")).includes("Dein Jahr 2026"), "Karte im Profil");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Karte mit vielen Fahrten: alle Strecken da, ohne Änderung nicht neu gezeichnet, neue Fahrt erscheint", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }); log.trips.length = 0;
+  for (let i = 0; i < 500; i++) log.trips.push(mk({ id: 5000 + i, route: [[47 + i / 1000, 8], [47.2 + i / 1000, 8.4], [47.4, 8.6]], details: { rs: "tr", rv: 9 } }));
+  const n = () => page.locator("#map .leaflet-overlay-pane path").count(), emit = () => page.evaluate(async () => (await import(new URL("js/store.js", document.baseURI).href)).emit());
+  await page.goto(BASE + "#/karte"); await page.waitForFunction(() => document.querySelectorAll("#map .leaflet-overlay-pane path").length > 500, null, { timeout: 8000 });
+  const all = await n(); await page.evaluate(() => { document.querySelector("#map .leaflet-overlay-pane path").dataset.alt = "1"; }); await emit(); await page.waitForTimeout(300);
+  eq([await page.locator("#map path[data-alt]").count(), await n()], [1, all], "nichts geändert: Linien bleiben stehen");
+  await page.evaluate(async () => { const { S } = await import(new URL("js/store.js", document.baseURI).href); S.trips = [{ ...S.trips[0], id: 9999 }, ...S.trips]; }); await emit(); await page.waitForFunction((k) => document.querySelectorAll("#map .leaflet-overlay-pane path").length === k, all + 1, { timeout: 5000 });
+  await page.click("[data-s='zuege']"); await page.waitForTimeout(200); await page.click("[data-s='meine']"); await page.waitForFunction((k) => document.querySelectorAll("#map .leaflet-overlay-pane path").length === k, all + 1, { timeout: 5000 });
   eq(log.errors, []); await ctx.close();
 });
 

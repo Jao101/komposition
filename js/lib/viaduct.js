@@ -20,15 +20,16 @@ const OPS = {
   "Société Nationale des Chemins de fer Français": "SNCF", "Société Nationale des Chemins de fer Belges": "SNCB", "Nederlandse Spoorwegen": "NS",
   "DB Fernverkehr": "DB", "DB Regio": "DB", "Deutsche Bahn": "DB", "Trenitalia": "Trenitalia",
 };
-// Weitere Schreibweisen, vor allem aus Träwelling. Getrennt von OPS, damit der Export für Viaduct (longOp) gleich bleibt
+// Weitere Schreibweisen, vor allem aus Träwelling und den Fahrplänen im Ausland (Transitous). Getrennt von OPS, damit der Export für Viaduct (longOp) gleich bleibt
 const MORE = new Map(Object.entries({
   "Verkehrsbetriebe Zürichsee und Oberland": "VZO", "Verkehrsbetriebe Glattal": "VBG", "Basler Verkehrsbetriebe": "BVB", "Baselland Transport": "BLT", "Transports Publics Genevois": "TPG",
   "Transports publics de la région lausannoise": "TL", "Transports de la région Morges-Bière-Cossonay": "MBC", "Lausanne-Echallens-Bercher": "LEB", "Chemins de fer du Jura": "CJ", "Transports Publics du Chablais": "TPC",
   "Service d'automobiles TPF": "TPF", "Service d'automobiles TMR": "TMR", "Sierre-Montana-Crans": "SMC", "Regionalps": "RegionAlps", "Regionalverkehr Bern-Solothurn": "RBS", "Appenzeller Bahnen": "AB",
   "Matterhorn-Gotthard-Bahn": "MGB", "Montreux Berner Oberland Bahn": "MOB", "PostAuto Schweiz": "PostAuto",
+  "OEBB Personenverkehr AG Kundenservice": "ÖBB", "ÖBB-Personenverkehr AG": "ÖBB", "SNCB-NMBS": "SNCB", "NMBS/SNCB": "SNCB",
   "SNCF Voyageurs": "SNCF", "Société nationale des chemins de fer français (SNCF)": "SNCF", "Société Nationale des Chemins de Fer Luxembourgeois (CFL)": "CFL",
 }).map(([k, v]) => [k.toLowerCase(), v]));
-/** Betreiber für die Importe: bekanntes Kürzel, sonst der Name, wie er ist */
+/** Betreiber beim Einchecken und für die Importe: bekanntes Kürzel, sonst der Name, wie er ist */
 export const shortOp = (o) => { const s = String(o || "").trim(); return OPS[s] || MORE.get(s.toLowerCase()) || (/^DB (Regio|Fernverkehr)\b/.test(s) ? "DB" : s); };
 
 /** Kürzel → langer Name, wie ihn Viaduct schreibt */

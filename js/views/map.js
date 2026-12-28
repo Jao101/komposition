@@ -4,6 +4,7 @@ import { years } from "../lib/stats.js";
 import { pct } from "../lib/netz.js";
 import { lastStand } from "../netz.js";
 import { makeMap, lineOf, ensureRoutes, needsRoute, leaflet } from "../maps.js";
+import { lineMark } from "../lib/sync.js";
 import { drawLines } from "../motion.js";
 import { keepAwake } from "../wakelock.js";
 import { toast, icon as icons } from "../ui.js";
@@ -69,24 +70,37 @@ export function mapView(pre) {
       map.setView(c, Math.max(map.getZoom(), 12));
     }, () => toast("Standort nicht gefunden. Ist er für Komposition erlaubt?"), { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   }
+  let drawnSig = "", O = null, round = 0;
+  /** Strecken und Bahnhöfe zeichnen; viele Strecken in Portionen, damit die Seite bedienbar bleibt */
+  function lines(T, anim) {
+    const nr = ++round, ways = []; layer.clearLayers();
+    const dots = () => O.stops.forEach((s) => L.circleMarker(s.c, { radius: s.r, color: "#40609f", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.t)).addTo(layer));
+    const part = (i) => {
+      if (!map || nr !== round) return;
+      for (const t of T.slice(i, i + 200)) { const line = lineOf(t), y = lineStyle(t, scope); if (line.length > 1) ways.push(L.polyline(line, { color: y.color, weight: 3.5, opacity: y.opacity, dashArray: y.dash }).addTo(layer)); }
+      if (i + 200 < T.length) return void setTimeout(part, 0, i + 200);
+      dots(); if (anim && T.length <= 200) drawLines(ways, 1100);
+    };
+    part(0);
+  }
   function draw(main) {
     if (!map) return;
-    layer.clearLayers();
     if (scope === "zuege") {
+      round++; layer.clearLayers(); drawnSig = "";
       drawLive(); keepAwake(false);
       if (fit) map.fitBounds([[45.8, 5.95], [47.82, 10.5]], { animate: false });
       fit = false; zug ||= trainLayer(map, (t) => { const el = main.querySelector("#msum"); if (el && el.textContent !== t) el.textContent = t; }, kind);
       return;
     }
     zug?.stop(); zug = null;
-    const T = trips(), O = overview(T, scope, year), ways = [];
-    T.forEach((t) => { const line = lineOf(t), y = lineStyle(t, scope); if (line.length > 1) ways.push(L.polyline(line, { color: y.color, weight: 3.5, opacity: y.opacity, dashArray: y.dash }).addTo(layer)); });
-    O.stops.forEach((s) => L.circleMarker(s.c, { radius: s.r, color: "#40609f", fillColor: "#fff", fillOpacity: 1, weight: 2 }).bindTooltip(esc(s.t)).addTo(layer));
+    // Nur neu zeichnen, wenn sich an den Fahrten etwas geändert hat (jeder Abgleich mit dem Server meldet sich hier)
+    const T = trips(), sig = `${scope} ${year} ` + T.map((t) => [t.id, lineMark(t), t.updated_at, t.km, t.to_station, t.category]).join(), neu = sig !== drawnSig;
+    if (neu) { O = overview(T, scope, year); drawnSig = sig; }
     const now = drawLive(); live?.pull();
     const first = fit;
     const pts = scope === "live" && now.length ? now : O.stops.map((s) => s.c);
     if (pts.length && fit) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: scope === "live" ? 12 : 11, animate: false });
-    fit = false; if (first && scope !== "live") drawLines(ways, 1100);
+    fit = false; if (neu) lines(T, first && scope !== "live"); // erst nach dem Ausschnitt: sonst rechnet Leaflet jede Linie zweimal
     const sum = main.querySelector("#msum");
     if (O.none) sum.innerHTML = 'Noch keine Fahrten. Nach dem ersten Check-in siehst du hier deine Strecken. <a href="#/checkin">Jetzt einchecken →</a>'; else sum.textContent = O.text;
   }

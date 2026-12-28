@@ -62,15 +62,16 @@ export function vehicleWord(t) {
 
 /**
  * Fahrten in Gruppen «im selben Fahrzeug» (Reihenfolge wie in trips, die Gruppe steht dort, wo ihre erste Fahrt steht).
- * Private Fahrten anderer kommen in keine Gruppe. me: eigene user_id (eigene private Fahrten dürfen in die Gruppe).
+ * Private Fahrten anderer kommen in keine Gruppe. me: eigene user_id (eigene private Fahrten dürfen in die Gruppe). max: nach so vielen Gruppen aufhören.
  */
-export function groupRides(trips, me = null) {
+export function groupRides(trips, me = null, max = Infinity) {
   const out = [], used = new Set(), T = trips || [];
   const ok = (t) => !t.is_private || t.user_id === me;
   // Nur Fahrten vom gleichen Tag vergleichen (sonst jede mit jeder: bei Tausenden spürbar langsam)
   const by = new Map(), key = (t) => t.traveled_on;
   for (const t of T) if (t.train && ok(t)) { const k = key(t); by.has(k) ? by.get(k).push(t) : by.set(k, [t]); }
   for (const t of T) {
+    if (out.length >= max) break;
     if (used.has(t)) continue;
     used.add(t);
     const g = [t];

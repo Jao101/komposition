@@ -2,6 +2,7 @@
 import { summarize, punctuality, unitsOf } from "./stats.js";
 import { typeOf } from "./types.js";
 import { count } from "./util.js";
+import { dayMinute } from "./format.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
@@ -17,8 +18,7 @@ export function reviewYear(date = new Date(), tz = "Europe/Zurich") {
 /** Minuten nach Mitternacht (Zürcher Zeit) der Abfahrt, oder null. */
 export function depMinute(t, tz = "Europe/Zurich") {
   if (!t.dep || !Number.isFinite(Date.parse(t.dep))) return null;
-  const [h, m] = new Date(t.dep).toLocaleTimeString("de-CH", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).split(":").map(Number);
-  return (h % 24) * 60 + m;
+  return dayMinute(Date.parse(t.dep), tz);
 }
 
 /**

@@ -66,7 +66,7 @@ export const livePart = ({ now = Date.now() }) => ({ sx: sxRow(), ...live(now) }
 export function feedPage({ scope = "alle", shown = 20 }) {
   let T = S.trips; if (scope === "meine") T = mine();
   if (scope === "folge" && S.followsOk) { const f = followingIds(); T = T.filter((t) => t.user_id === S.me.id || f.has(t.user_id)); }
-  const G = S.loaded ? groupRides(T, S.me.id) : [];
+  const G = S.loaded ? groupRides(T, S.me.id, shown + 1) : [];
   return { loaded: S.loaded, follows: S.followsOk, followNone: scope === "folge" && S.loaded && !followingIds().size, more: G.length > shown,
     cards: G.slice(0, shown).map((g) => { const m = groupMain(g, S.me.id); return card(m, g.length > 1 ? { group: [m, ...g.filter((o) => o !== m)] } : {}); }) };
 }
