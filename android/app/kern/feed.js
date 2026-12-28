@@ -3,7 +3,7 @@ import { S, mine } from "../../../js/store.js";
 import { uniq } from "../../../js/lib/util.js";
 import { hm, num, arrTz, depTz, lineNo, ago, dateShort, duration, minutes, earlyOf } from "../../../js/lib/format.js";
 import { followingIds } from "../../../js/follows.js";
-import { isActive, progressOf, refreshDelay, saveRealDelay } from "../../../js/live.js";
+import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../../../js/live.js";
 import { livePositions } from "../../../js/locshare.js";
 import { vehicleWord, groupRides, groupMain, ridesWith } from "../../../js/lib/together.js";
 import { tagsOf } from "../../../js/lib/tags.js";
@@ -42,7 +42,7 @@ function live(now) {
   const G = groupRides(act, S.me.id), myG = G.find((g) => g.some((t) => t.user_id === S.me.id)), others = G.filter((g) => g !== myG);
   const card = (g) => {
     const t = groupMain(g, S.me.id), p = progressOf(t, now, gpsOf(t)), arr = p.eta.at(-1), mates = uniq(g.filter((o) => o !== t).map((o) => o.rider));
-    return { id: t.id, src: p.src === "gps" ? "GPS" : "Fahrplan", badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: stateText(t, p, now), alert: alertLine(p, sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x) => !x.lift) : []), arr: hm(arr, arrTz(t)), late: lateOf(t, arr), mates: mates.length ? `du und ${mates.join(", ")} im selben ${vehicleWord(t)}` : "" };
+    return { id: t.id, src: p.src === "gps" ? "GPS" : "Fahrplan", badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: stateText(t, p, now), alert: alertLine(p, sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x) => !x.lift) : []), arr: hm(arr, arrTz(t)), late: lateOf(t, arr), plan: lateOf(t, arr) <= 0 && liveState(t.id) !== "ok", mates: mates.length ? `du und ${mates.join(", ")} im selben ${vehicleWord(t)}` : "" };
   };
   const row = (g) => { const t = g[0], p = progressOf(t, now, gpsOf(t)); return { id: t.id, av: g.slice(0, 3).map((o) => av(o.rider, o.user_id)), names: g.map((o) => o.rider).join(" · "), gps: p.src === "gps", late: Math.max(0, lateOf(t, p.eta.at(-1))), badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: [...stateText(t, p, now, true), tx(` · an ${hm(p.eta.at(-1), arrTz(t))}`)] }; };
   return { mine: myG ? card(myG) : null, others: others.map(row), n: others.reduce((n, g) => n + g.length, 0) };

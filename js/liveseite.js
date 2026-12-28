@@ -8,7 +8,7 @@ import { coachLayout, coachOf, sectorOrder, sectorSpan, trainParts, fzStops } fr
 import { stripSummary, clsText } from "./views/formation.js";
 import { connectionsAt, nextTrip, connStatus, needMin, needTrip, walkTo } from "./lib/connections.js";
 import { umData, umLoad } from "./umsteig.js";
-import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked } from "./live.js";
+import { isActive, progressOf, refreshDelay, liveStops, liveInfo, saveRealDelay, liveChecked, liveState } from "./live.js";
 import { livePositions, ownPos, onOwnPos, subscribeLive, speedOf } from "./locshare.js";
 import { keepAwake } from "./wakelock.js";
 import { infoOf } from "./lib/modes.js";
@@ -83,11 +83,11 @@ export function liveSeite(id, want) {
       text: w ? `Züge ab ${at}, etwa ${w.min} Min. zu Fuss von deiner Haltestelle.` : `Ab ${at}. Umsteigen dauert hier etwa ${need} Min.${need > 2 ? ", am gleichen Perron 2" : ""}.` };
   };
   // Wagenreihung (Formationsdaten, einmal pro Seite): wo hält mein Wagen?
-  let fz = { raw: null, state: "idle", sel: null, car: null };
+  let fz = { raw: null, state: "idle", sel: null, car: null, n: 0, at: 0 };
   async function loadFz(x) {
-    const f = x.details?.fz; if (!f || fz.state !== "idle") return false;
+    const f = x.details?.fz; if (!f || !(fz.state === "idle" || (fz.state === "fail" && fz.n < 4 && Date.now() - fz.at > 2e4))) return false; // ohne Antwort: bis zu 4 Versuche
     fz.state = "busy";
-    try { fz.raw = (await formation({ evu: f.evu, date: f.date, train: f.no })).raw; fz.state = "ok"; } catch { fz.state = "fail"; }
+    try { fz.raw = (await formation({ evu: f.evu, date: f.date, train: f.no })).raw; fz.state = "ok"; } catch { fz.state = "fail"; fz.n++; fz.at = Date.now(); return false; }
     return true;
   }
   // Gleis laut Wagenreihung an einem Halt (oder leer)
@@ -124,6 +124,9 @@ export function liveSeite(id, want) {
   const phaseOf = (p, arr, now) => (p.status === "before" ? "before" : p.status === "arrived" ? "arrived" : arr - now <= 15 * 6e4 ? "soon" : "run");
   const staleOf = (x, p, now) => {
     const gps = gpsOf(x), lc = liveChecked(x.id);
+    const st = p.status === "arrived" ? "" : liveState(x.id, now);
+    if (st === "slow") return "Live-Daten laden noch …";
+    if (st === "net") return "Live-Daten nicht erreichbar, neuer Versuch folgt";
     const ages = [p.src === "gps" && gps ? now - gps.at : 0, lc ? now - lc : 0].filter((a) => a > 6e4);
     return ages.length ? `Daten veraltet (vor ${Math.max(1, Math.round(Math.max(...ages) / 6e4))} Min.)` : "";
   };
@@ -184,7 +187,8 @@ export function liveSeite(id, want) {
     const cur = T.some(([k]) => k === tab) ? tab : phase === "before" && F ? "fz" : phase === "soon" && (c || I) ? "conn" : "stops";
     const nPast = p.status === "running" && p.next >= 3 ? p.next - 1 : 0; // vorbeigefahrene bis auf den letzten einklappen, erst ab zwei früheren Halten
     const nx = own && activePlan(myPlans(), now), w = own ? walkTo(umData(), x.to_station) : null;
-    return { x, now, p, own, arr, late, phase, running, arrived, gps: p.src === "gps", next, D: dyn(x, p, now), clock: clock(), arrText: hm(arr, arrTz(x)), mates: ridesWith(x, S.trips).map((o) => o.rider),
+    return { x, now, p, own, arr, late, plan: late <= 0 && !arrived && liveState(x.id) !== "ok", phase, // plan: noch keine Live-Daten, die Zeit ist die vom Fahrplan
+      running, arrived, gps: p.src === "gps", next, D: dyn(x, p, now), clock: clock(), arrText: hm(arr, arrTz(x)), mates: ridesWith(x, S.trips).map((o) => o.rider),
       banners: [p.info?.cancelled && { k: "bad", t: "Dieser Zug fällt aus. Prüfe deine Verbindung." }, !running && !arrived && !before && { k: "warn", t: "Diese Fahrt läuft gerade nicht." }].filter(Boolean),
       M, bigM: M.filter((m) => !m.lift), sx: sxs.length > 0, F, c, I, dTrack, dAcc, T, cur,
       stopsSum: arrived || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt",
@@ -217,10 +221,11 @@ export function liveSeite(id, want) {
     ruhe(changed) { const x = t(); if (x) ruheStart(x.id, () => { const g = gpsOf(x); return g?.v != null && Date.now() - g.at < 2e4 ? g.v * 3.6 : null; }, changed); },
     /** Laden im Hintergrund. paint: neu zeichnen, fast: nur Sekundenwerte. Gibt eine Funktion zum Beenden zurück. */
     start(paint, fast) {
-      let stop = false;
+      let stop = false, begun = false;
       const again = (ch) => ch && !stop && paint(), redraw = () => again(true);
       const tick = async (gap = 3e4) => {
         const x = t(); if (stop || document.hidden || !x) return;
+        begun = true;
         keepAwake(isActive(x));
         refreshDelay(x, redraw, gap); saveRealDelay(x); ruheSenden().then(again);
         const p = prog(x), arr = p.eta.at(-1);
@@ -244,7 +249,9 @@ export function liveSeite(id, want) {
       const wake = () => { if (stop || document.hidden) return; fast(); locsAt = 0; tick(3e3); sxTick(); };
       document.addEventListener("visibilitychange", wake);
       tick(); sxTick();
-      const ivs = [setInterval(() => tick(), 5000), setInterval(sxTick, 60e3), setInterval(() => { if (!stop && !document.hidden) fast(); }, 1000)];
+      // Fahrt beim Öffnen noch nicht geladen (z. B. aus einer Mitteilung): loslegen, sobald sie da ist, nicht erst beim nächsten Takt
+      const early = setInterval(() => { if (begun || stop) clearInterval(early); else tick(); }, 200);
+      const ivs = [early, setInterval(() => tick(), 5000), setInterval(sxTick, 60e3), setInterval(() => { if (!stop && !document.hidden) fast(); }, 1000)];
       return () => { stop = true; document.removeEventListener("visibilitychange", wake); ruheStop(); ivs.forEach(clearInterval); offRt(); offOwn(); keepAwake(false); };
     },
   };
