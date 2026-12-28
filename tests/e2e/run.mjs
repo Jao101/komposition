@@ -807,6 +807,7 @@ await test("Live flüssig: Sekunden-Countdown, GPS sofort mit Tempo, gleitender 
   await page.click("[data-tab='map']"); await page.waitForSelector("#lvmap .personpin");
   const name = await page.$(".lv-name"), pin0 = await page.locator("#lvmap .personpin").boundingBox(), km0 = await page.textContent("[data-dyn=km]");
   // neuer GPS-Punkt ~45 m weiter Richtung Meilen: sofort sichtbar (nicht erst nach 5 s), Tempo aus zwei Punkten
+  await page.waitForTimeout(1100); // wie ein echtes GPS: ein Punkt pro Sekunde; näher beieinander rechnet speedOf kein Tempo
   await ctx.setGeolocation({ latitude: 47.2550, longitude: 8.6835 });
   await page.waitForFunction((b) => { const r = document.querySelector("#lvmap .personpin")?.getBoundingClientRect(); return r && (Math.abs(r.x - b.x) > 1 || Math.abs(r.y - b.y) > 1); }, pin0, { timeout: 4000 });
   await page.waitForFunction(() => /km\/h/.test(document.querySelector("[data-dyn=fresh]")?.textContent || ""), null, { timeout: 4000 });
