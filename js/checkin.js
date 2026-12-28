@@ -11,6 +11,7 @@ import { sleep, count, uniq } from "./lib/util.js";
 import { zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
 import { pathKm } from "./lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, realNo, normNr } from "./lib/types.js";
+import { shortOp } from "./lib/viaduct.js";
 import { sxAtStop, sxForJourney } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
 import { previewPoints } from "./lib/points.js";
@@ -414,7 +415,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
       row = { ...common, from_station: s[0].n, to_station: s[1].n, stops: s, km: pathKm(s), traveled_on: d, train: g("zug"), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, g("op")), operator: g("op"), category: CODE[g("mode")] ?? "" };
     } else {
       const j = ck.j, stops = ck.P.slice(0, ck.exitI + 1).filter((p) => p.n || p.c).map((p, i, A) => ({ n: p.n, c: p.c, t: p.t || null, ...(p.ab && i < A.length - 1 ? { ab: p.ab } : {}), ...(p.z ? { z: p.z } : {}) }));
-      row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: j.operator || "", category: j.category || "",
+      row = { ...common, from_station: ck.st.name, to_station: ck.exit.n, stops, km: pathKm(stops), dep: j.stop.departure, arr: ck.exit.t || null, operator: shortOp(j.operator), category: j.category || "",
         previous_id: prevId(), traveled_on: localDate(j.stop.departure, ck.st.tz), train: trainNo(j), vehicle_numbers: nrs, vehicle_type: typeFor(nrs, j.operator) };
       if (lineNo(j) && lineNo(j) !== row.train) row.details = { ...row.details, line: lineNo(j) }; // Linie («S7»), wenn die Zugnummer sie nicht enthält
       if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf

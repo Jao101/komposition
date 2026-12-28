@@ -98,7 +98,7 @@ function feedList() {
 
 // Fahrten im selben Fahrzeug stehen zusammen in einer Karte (die eigene vorne)
 function feedCards(T) {
-  const G = groupRides(T, S.me.id);
+  const G = groupRides(T, S.me.id, shown + 1);
   return html`<div class="stack">${G.slice(0, shown).map((g) => { const m = groupMain(g, S.me.id); return tripCard(m, g.length > 1 ? { group: [m, ...g.filter((o) => o !== m)] } : {}); })}</div>${G.length > shown ? html`<button class="btn s" data-more style="margin-top:12px">Mehr laden</button>` : ""}`;
 }
 

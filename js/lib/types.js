@@ -9,7 +9,13 @@ export const SER = SERIES.CH;
  * Baureihe aus einer Fahrzeugnummer. Schweizer Nummern ohne Land («511 069»), ausländische mit Länderkürzel
  * («D 412 013», «A 1116 200»). Eine vierstellige Nummer ohne Kürzel gilt als österreichisch (z. B. von Hand «1116 200»).
  */
+const known = new Map(); // gleiche Nummer, gleicher Betreiber: nur einmal suchen
 export function typeOf(n, op) {
+  const k = `${n}|${op || ""}`; let x = known.get(k);
+  if (x === undefined) known.set(k, (x = findType(n, op)));
+  return x;
+}
+function findType(n, op) {
   n = String(n);
   const bus = busOf(n);
   if (bus) return bus[2];

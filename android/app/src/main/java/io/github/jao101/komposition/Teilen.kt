@@ -54,9 +54,10 @@ fun rueckBild(ctx: Context, d: JSONObject): Bitmap {
   fun pen(size: Int, weight: Int, color: Int) { p.typeface = font; p.fontVariationSettings = null; p.fontVariationSettings = "'wght' $weight"; p.color = color; p.textSize = size.toFloat() }
   c.drawColor(0xFF2B3C60.toInt()); pen(44, 700, weiss); c.drawText(d.getString("head"), 80f, 130f, p); pen(150, 800, weiss); c.drawText(d.getString("km"), 80f, 320f, p); pen(48, 500, white(.8)); c.drawText(d.getString("sum"), 80f, 400f, p)
   var y = 540f; val r = d.getJSONArray("rows")
-  for (i in 0 until r.length()) r.getJSONArray(i).let { q -> pen(36, 500, white(.65)); c.drawText(q.getString(0), 80f, y, p); pen(50, 700, weiss)
-    val l = ArrayList<String>(); var cur = ""; q.getString(1).split(" ").forEach { w -> val t = if (cur.isEmpty()) w else "$cur $w"; if (p.measureText(t) > 920 && cur.isNotEmpty()) { l += cur; cur = w } else cur = t }; if (cur.isNotEmpty()) l += cur
-    l.take(2).forEachIndexed { k, t -> c.drawText(t, 80f, y + 64 + k * 60, p) }; y += 110 + minOf(2, l.size) * 60 }
+  pen(50, 700, weiss); val zeilen = (0 until r.length()).map { i -> val q = r.getJSONArray(i); val l = ArrayList<String>(); var cur = ""; q.getString(1).split(" ").forEach { w -> val t = if (cur.isEmpty()) w else "$cur $w"; if (p.measureText(t) > 880 && cur.isNotEmpty()) { l += cur; cur = w } else cur = t }; if (cur.isNotEmpty()) l += cur
+    q.getString(0) to if (l.size > 2) listOf(l[0], l[1] + " …") else l }
+  val gap = minOf(110f, (656f - 60 * zeilen.sumOf { it.second.size }) / maxOf(1, zeilen.size - 1)) // lange Namen: enger, damit unten Platz bleibt
+  zeilen.forEach { (k, l) -> pen(36, 500, white(.65)); c.drawText(k, 80f, y, p); pen(50, 700, weiss); l.forEachIndexed { i, t -> c.drawText(t, 80f, y + 64 + i * 60, p) }; y += gap + l.size * 60 }
   pen(36, 600, white(.7)); c.drawText("Komposition", 80f, 1270f, p); return b
 }
 

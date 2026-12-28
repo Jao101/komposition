@@ -48,3 +48,24 @@ test("Rückblick-Jahr: Dezember laufendes, Januar letztes, sonst keins", () => {
   assert.equal(reviewYear(new Date("2026-06-15T10:00:00Z")), "");
   assert.equal(reviewYear(new Date("2026-12-31T23:30:00Z")), "2026", "Silvester 23:30 UTC ist in Zürich schon Januar 2027, also Rückblick 2026");
 });
+
+test("Uhrzeit in der Zeitzone, auch rund um die Umstellung; Abzeichen Frühzug und Nachteule", async () => {
+  const { dayMinute } = await import("../../js/lib/format.js"), { badges } = await import("../../js/lib/stats.js");
+  for (const tz of ["Europe/Zurich", "Europe/London"]) for (const d of ["2026-03-29", "2026-10-25", "2026-12-28", "2026-07-01"]) for (let h = 0; h < 24; h++) {
+    const x = new Date(`${d}T${String(h).padStart(2, "0")}:17:00Z`), [a, b] = x.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number);
+    assert.equal(dayMinute(+x, tz), a * 60 + b, `${x.toISOString()} ${tz}`);
+  }
+  const got = (dep) => badges([t({ traveled_on: "2026-12-14", from_station: "A", to_station: "B", dep })]).filter((x) => x.ok).map((x) => x.name);
+  assert.ok(got("2026-12-14T04:28:00Z").includes("Frühzug (vor 6 Uhr)")); assert.ok(got("2026-12-14T22:15:00Z").includes("Nachteule (nach 23 Uhr)"));
+  assert.ok(!got("2026-12-14T05:28:00Z").some((x) => /Frühzug|Nachteule/.test(x)));
+});
+
+test("Rückblick-Texte: keine Lieblingsstrecke bei lauter einzelnen Strecken, über 40 075 km «-mal um die Erde»", async () => {
+  const P = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : P), apply: () => P }), mem = new Map();
+  globalThis.supabase ??= { createClient: () => P }; globalThis.window ??= globalThis; globalThis.addEventListener ??= () => {}; globalThis.location ??= { hash: "", href: "https://x/" };
+  globalThis.localStorage ??= { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) }; globalThis.document ??= { addEventListener() {}, hidden: false };
+  const { slides, reviewImage } = await import("../../js/rueckseite.js"), txt = (r) => JSON.stringify(slides(r, "Kim", true));
+  const one = yearReview([t({ traveled_on: "2026-01-02", from_station: "Zürich HB", to_station: "Bern" }), t({ traveled_on: "2026-01-03", from_station: "Zürich HB", to_station: "Chur", km: 42323 })], "2026", { uid: "me" });
+  assert.ok(!txt(one).includes("Lieblingsstrecke") && txt(one).includes("2-mal Start oder Ziel"), txt(one)); assert.equal(reviewImage(one, "Kim").rows[0][0], "Stammbahnhof");
+  assert.ok(txt(one).includes("1.1-mal") && !txt(one).includes("einmal um die Erde"));
+});
