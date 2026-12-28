@@ -364,6 +364,8 @@ async function show(session) {
   const known = knownName(u.id);
   if (lget(UID) && lget(UID) !== u.id) await clearDevice(); // andere Person an diesem Gerät: nichts vom letzten Konto übernehmen
   if (S.me?.id === u.id && S.name) S.me = u; else if (known) await begin(u, known); else Object.assign(S, { me: u, name: "" });
+  // Bekanntes Konto: neue Fahrten gleich mitladen, nicht erst nach der Prüfung der Mitgliedschaft (spart bei langsamem Netz eine ganze Wartezeit)
+  const early = S.name && !pending().length ? load().then(() => null, (e) => e) : null;
   let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
   if (uid !== u.id) return;
   if (r.error) { if (!S.name) { uid = null; return authView("retry"); } } // Serverfehler heisst nicht «kein Mitglied»
@@ -373,7 +375,7 @@ async function show(session) {
     if (S.name) S.name = r.data.display_name; else await begin(u, r.data.display_name);
   }
   if (invite) forgetInvite();
-  try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
+  try { if (!(await sendPending())) { const e = early ? await early : await load(); if (e) throw e; } } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
   linkUp().then(catchUp); startLocShare(); startExitWatch(); offerTour(u.id);
   setTimeout(() => fillImported().catch(() => {}), 4000);
   setTimeout(() => { try { if (localStorage.getItem("komp-ruhe-wart")) import("./laufruhe.js").then((m) => m.ruheSenden()).catch(() => {}); } catch { /* privat */ } }, 5000);

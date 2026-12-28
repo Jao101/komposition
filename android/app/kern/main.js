@@ -42,6 +42,8 @@ async function show(session) {
   const same = localStorage.getItem(UID) === u.id, known = same ? localStorage.getItem(NAME) : "";
   if (localStorage.getItem(UID) && !same) { clearWidget(); await clearDevice(); } // andere Person an diesem Gerät
   if (S.me?.id === u.id && S.name) S.me = u; else if (known) await begin(u, known); else Object.assign(S, { me: u, name: "" });
+  // Bekanntes Konto: neue Fahrten gleich mitladen, nicht erst nach der Prüfung der Mitgliedschaft (spart bei langsamem Netz eine ganze Wartezeit)
+  const early = S.name && !pending().length ? load().then(() => null, (e) => e) : null;
   let r; try { r = await sb.from("members").select("display_name").maybeSingle(); } catch (error) { r = { error }; }
   if (uid !== u.id) return;
   if (r.error) { if (!S.name) { uid = null; return setScreen("retry"); } }
@@ -51,7 +53,7 @@ async function show(session) {
     if (S.name) S.name = r.data.display_name; else await begin(u, r.data.display_name);
   }
   localStorage.removeItem(INV);
-  try { if (!(await sendPending())) await load(); } catch (e) { toast(e.message); }
+  try { if (!(await sendPending())) { const e = early ? await early : await load(); if (e) throw e; } } catch (e) { toast(e.message); }
   linkUp(); offerTour(u.id); startLocShare(); startExitWatch(); // beides mehrfach aufrufen ist harmlos
   setTimeout(() => fillImported().catch(() => {}), 4000);
 }

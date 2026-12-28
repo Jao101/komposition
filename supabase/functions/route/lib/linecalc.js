@@ -12,9 +12,12 @@ export const ROUTE_VERSION = 5;
 //   neu: Schweizer Teil mit dem SBB-Verlauf, der Rest aus diesem Laufweg. Danach rs = "mix" (gespeicherte Linie dient weiter als Vorlage).
 // Früher übernommene Luftlinien der SBB (siehe coarse) werden auch neu berechnet. Schiffe fahren wirklich so.
 // Importierte Linie (rs "tr"), die fast nur aus geraden Strichen besteht: einmal selber rechnen (danach steht rv). Schiffe und Seilbahnen bleiben.
-export const flatImport = (t) => t.details?.rs === "tr" && !((t.details.rv ?? 0) >= ROUTE_VERSION) && t.route?.length > 0 && ["rail", "road"].includes(infoOf(t).route)
-  && (t.route.length <= (t.stops || []).length || (t.route.length <= 12 && lineKm(t.route) / (t.route.length - 1) > 1.5));
-export const needsRoute = (t) => !t.route || flatImport(t) || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
+// Hat die Fahrt sicher mehr als n Punkte? packed = Länge der noch gepackten Linie (sync.js), ein Punkt braucht höchstens 12 Zeichen
+const sleepsWith = (t, n) => (t.packed || 0) > 12 * n;
+// Zuerst prüfen, was ohne die Linie geht: Sie zu entpacken dauert, und beim Start sind es alle Fahrten
+export const flatImport = (t) => t.details?.rs === "tr" && !((t.details.rv ?? 0) >= ROUTE_VERSION) && ["rail", "road"].includes(infoOf(t).route) && !sleepsWith(t, Math.max(12, (t.stops || []).length))
+  && t.route?.length > 0 && (t.route.length <= (t.stops || []).length || (t.route.length <= 12 && lineKm(t.route) / (t.route.length - 1) > 1.5));
+export const needsRoute = (t) => (!sleepsWith(t, 0) && !t.route) || flatImport(t) || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
 
 const r5 = (c) => c.map((v) => +v.toFixed(5));
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];

@@ -36,3 +36,11 @@ test("Linie aus dem Offline-Speicher wird erst entpackt, wenn sie jemand braucht
   assert.deepEqual(t.route, route); assert.equal(lineMark(t), before, "Kennzahl ändert sich beim Entpacken"); assert.equal(packTrips([t])[0].routeP, p.routeP);
   const [u] = unpackTrips([p]); Object.assign(u, { route: null }); assert.equal(u.route, null); assert.equal(packTrips([u])[0].route, null); assert.equal(lineMark(u), 0);
 });
+
+test("Beim Start entpackt die Prüfung auf fehlende Strecken keine Linien", async () => {
+  const { needsRoute, flatImport, ROUTE_VERSION } = await import("../../js/lib/linecalc.js");
+  const line = Array.from({ length: 200 }, (_, i) => [47 + i * .001, 8 + i * .001]), base = { category: "S", stops: [{ n: "A" }, { n: "B" }] };
+  const T = unpackTrips(packTrips([{ ...base, route: line, details: { rs: "tr", trwl: 1 } }, { ...base, route: line, details: { rv: ROUTE_VERSION } }]));
+  for (const t of T) { assert.equal(flatImport(t), false); assert.equal(needsRoute(t), false); assert.equal(typeof Object.getOwnPropertyDescriptor(t, "route").get, "function", "Linie wurde entpackt"); }
+  const [flat] = unpackTrips(packTrips([{ ...base, route: [[47, 8], [47.5, 8.5]], details: { rs: "tr" } }])); assert.equal(needsRoute(flat), true, "gerader Strich wird weiterhin neu gerechnet");
+});

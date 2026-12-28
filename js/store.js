@@ -55,6 +55,7 @@ export function load() {
   return (loading = doLoad().finally(() => (loading = null)));
 }
 let sig = ""; // letzter Stand von allem ausser den Fahrten
+let onDevice = ""; // Likes, Kommentare und Preise, wie sie im Offline-Speicher stehen
 async function doLoad() {
   const me = S.me?.id, gone = () => S.me?.id !== me; // inzwischen abgemeldet: nichts mehr übernehmen
   if (!me) return;
@@ -98,7 +99,9 @@ async function doLoad() {
     S.trips = withPending(prepare(trips, prices)); Object.assign(S, { likes, comments });
     S.loaded = true; S.partial = false; S.offline = false;
     // Offline-Speicher (Linien kompakt); erst danach den alten Platz in localStorage räumen
-    kvSet(CACHE, { uid: me, likes, comments, trips: packTrips(saved()), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); if (ok) localStorage.removeItem(CACHE); });
+    // Steht schon genau das auf dem Gerät (nach jedem Start der Normalfall), nicht alles nochmals ablegen: Bei vielen Fahrten steht die App dabei kurz still
+    const side0 = JSON.stringify([likes, comments, prices]);
+    if (fresh || side0 !== onDevice) kvSet(CACHE, { uid: me, likes, comments, side: side0, trips: packTrips(saved()), syncAt: S.syncAt }).then((ok) => { if (gone()) return kvDel(CACHE); onDevice = ok ? side0 : ""; if (ok) localStorage.removeItem(CACHE); });
   } catch (err) {
     if (gone()) return;
     S.offline = isNetErr(err); // auch wenn das Netz da ist, aber nichts durchkommt
@@ -111,6 +114,7 @@ async function doLoad() {
 export async function cached() {
   const me = S.me?.id, c = (await kvGet(CACHE)) || jget(CACHE, null);
   if (!c || c.uid !== me || S.me?.id !== me || S.loaded) return;
+  onDevice = c.side || "";
   Object.assign(S, { trips: withPending(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
   await Promise.all([import("./profiles.js"), import("./follows.js")].map((p) => p.then((m) => m.restore()).catch(() => {})));
 }
@@ -310,6 +314,6 @@ export function retryFailed() {
 /** Beim Abmelden: alles Persönliche von diesem Gerät löschen. */
 export function clearDevice() {
   try { for (const k of Object.keys(localStorage)) if (/^komp/.test(k)) localStorage.removeItem(k); sessionStorage.clear(); } catch { /* privat */ }
-  return kvDel(CACHE);
+  onDevice = ""; return kvDel(CACHE);
 }
 export function clearFailed() { jset(FAILED, jget(FAILED, []).filter((q) => q.uid !== S.me?.id)); emit(); }

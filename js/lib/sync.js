@@ -44,7 +44,8 @@ export const packTrips = (T) => (T || []).map((t) => {
 /** Aus dem Offline-Speicher: Linie wieder als Punkte, aber erst, wenn sie jemand braucht (alle auf einmal bremst den Start). */
 export const unpackTrips = (T) => (T || []).map((t) => {
   if (typeof t.routeP !== "string") return t;
-  const { routeP, ...r } = t, put = (value) => { sleeping.delete(r); Object.defineProperty(r, "route", { value, writable: true, enumerable: true, configurable: true }); return value; };
+  const { routeP, ...r } = t, put = (value) => { sleeping.delete(r); delete r.packed; Object.defineProperty(r, "route", { value, writable: true, enumerable: true, configurable: true }); return value; };
   sleeping.set(r, routeP);
+  Object.defineProperty(r, "packed", { value: routeP.length, configurable: true }); // Länge des Textes, für Prüfungen ohne Entpacken (linecalc.js)
   return Object.defineProperty(r, "route", { enumerable: true, configurable: true, get() { const l = decodePolyline(routeP, 5); texts.set(l, routeP); return put(l); }, set: put });
 });
