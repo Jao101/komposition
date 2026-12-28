@@ -1,1 +1,1 @@
-Schneller einchecken, auch bei langsamem Netz
+Live-Seite klarer bei langsamem Netz, ruhigerer Start

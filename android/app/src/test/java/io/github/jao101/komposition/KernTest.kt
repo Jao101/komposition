@@ -45,6 +45,16 @@ class KernTest {
     } finally { k.close() }
   }
 
+  /** Ohne Live-Daten heisst es «laut Fahrplan» (sched), mit Live-Daten nicht mehr */
+  @Test fun lautFahrplan(): Unit = runBlocking {
+    val s = Server().live(); val echt = s.echt; s.echt = JSONObject(); s.find(9)!!.put("delay_min", 0); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val k = Kern(ctx, s.client())
+    try {
+      k.until("feed") { it.getBoolean("loaded") }; k.call("lvOpen", JSONObject().put("id", 9)); delay(1000)
+      assertEquals(true, JSONObject(k.view("fahrtlive", JSONObject().put("id", 9))).opt("sched")); s.echt = echt; k.hidden(true); delay(4000); k.hidden(false)
+      k.until("fahrtlive", """{"id":9}""") { it.opt("sched") == false }; Unit
+    } finally { k.close() }
+  }
+
   /** Start mit und ohne gemerkten Kern: gleiche Daten, schneller */
   @Test fun startMerken() = runBlocking {
     val s = Server().fill(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); val f = java.io.File(ctx.codeCacheDir, "kern.bin"); f.delete(); val zeit = ArrayList<Long>()
