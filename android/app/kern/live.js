@@ -35,7 +35,7 @@ export function livePage(a) {
   const V = M.data(); if (!V) return { gone: true, loaded: S.loaded };
   const { x, next: N, F, c, I, bigM } = V, m = infoOf(x), ruhe = V.ruhe ? ruheInfo(x, vtype) : null, ex = V.own ? exitInfo(x) : null; key = V.D.key;
   return {
-    id: x.id, badge: badge(x), who: V.own ? "Deine Fahrt" : x.rider || "", to: x.to_station, arrived: V.arrived, next: N, src: V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan", arr: V.arrText, late: V.late > 0 ? `+${V.late}'` : "", mates: V.mates.length ? `mit ${V.mates.join(", ")}` : "",
+    id: x.id, badge: badge(x), who: V.own ? "Deine Fahrt" : x.rider || "", to: x.to_station, arrived: V.arrived, next: N, src: V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan", arr: V.arrText, late: V.late > 0 ? `+${V.late}'` : "", plan: V.plan, mates: V.mates.length ? `mit ${V.mates.join(", ")}` : "",
     banners: V.banners, tabs: V.T.map(([k, t]) => ({ k, t })), tab: V.cur,
     hints: [c && c.s !== "ok" && { k: c.s, tab: "conn", icon: true, go: true, t: [tx(`Anschluss nach ${c.n.to_station}: `), tx(c.cancelled ? "fällt aus" : CONN_TEXT[c.s], "b"), ...(c.buf >= 0 && !c.cancelled ? [tx(` (${c.buf} Min.)`)] : [])] },
       V.dAcc && { k: "acc", tab: F ? "fz" : "stops", icon: false, go: !!F, t: [tx(`Am Ziel, Gleis ${V.dTrack}: `), tx(accShort(V.dAcc), "b")] },

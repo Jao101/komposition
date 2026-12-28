@@ -7,7 +7,7 @@ import { hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { inviteFriend } from "../profiles.js";
-import { isActive, progressOf, refreshDelay, saveRealDelay } from "../live.js";
+import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
@@ -25,7 +25,7 @@ const gpsOf = (t) => {
   return r ? { lat: r.lat, lon: r.lon, acc: r.acc, at: Date.parse(r.updated_at), v: r.v } : null;
 };
 const inMin = (ms, now) => { const m = Math.round((ms - now) / 6e4); return m <= 0 ? "jetzt" : `in ${m} Min.`; };
-const delayTag = (d) => (d > 0 ? html`<b class="bad">+${d}'</b>` : html`<b class="ok">pünktlich</b>`);
+const delayTag = (d, id) => (d > 0 ? html`<b class="bad">+${d}'</b>` : liveState(id) === "ok" ? html`<b class="ok">pünktlich</b>` : html`<span>laut Fahrplan</span>`);
 // Text zum Stand der Fahrt: vor Abfahrt, unterwegs (nächster Halt), angekommen
 function stateText(t, p, now, short = false) {
   const S0 = t.stops || [], z = (i) => S0[i]?.z || (i === S0.length - 1 ? arrTz(t) : undefined);
@@ -81,7 +81,7 @@ function liveCard(t, now, g = [t]) {
     <div class="prog"><i style="width:${Math.round(p.f * 100)}%"></i></div>
     <div>${stateText(t, p, now)}</div>
     ${alertLine(p, sx)}
-    <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d)}</span><span>Live-Anzeige ›</span></div>
+    <div class="row mu" style="margin-top:4px"><span class="grow">Ankunft ${hm(arr, arrTz(t))} ${delayTag(d, t.id)}</span><span>Live-Anzeige ›</span></div>
     ${mates.length ? html`<div class="mu" style="margin-top:6px">du und ${mates.join(", ")} im selben ${vehicleWord(t)}</div>` : ""}</a>`;
 }
 

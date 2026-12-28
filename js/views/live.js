@@ -61,8 +61,8 @@ export function liveView(id, want) {
   // Liefert die Teile der Seite: { top, mid, rest, foot }. Jeder Teil wird nur neu aufgebaut, wenn er sich ändert; die Karte bleibt stehen.
   function body() {
     const V = M0.data();
-    if (!V) return { top: html`<div class="card">${emptyBox("Fahrt nicht gefunden. Vielleicht wird sie noch geladen.")}</div>`, mid: "", rest: "", foot: "" };
-    const { x, D, next: N, F, c, I, M, bigM, cur } = V, late = V.late > 0 ? html`<b class="lv-late">+${V.late}'</b>` : html`<b class="lv-ok">pünktlich</b>`;
+    if (!V) return { top: html`<div class="card">${S.loaded && !S.partial ? emptyBox("Fahrt nicht gefunden.") : html`<div class="row mu" role="status"><span class="spin"></span>Fahrt wird geladen …</div>`}</div>`, mid: "", rest: "", foot: "" };
+    const { x, D, next: N, F, c, I, M, bigM, cur } = V, late = V.late > 0 ? html`<b class="lv-late">+${V.late}'</b>` : V.plan ? html`<span class="lv-sm">laut Fahrplan</span>` : html`<b class="lv-ok">pünktlich</b>`;
     const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${V.own ? "Deine Fahrt" : x.rider}</div><b class="ell lv-to">nach ${x.to_station}</b></div>
       <div class="lv-hr"><div class="lv-clock" id="lvclock">${V.clock}</div><a class="lv-det" href="#/fahrt/${x.id}">Fahrt-Details ›</a></div></div>`;
     const big = V.arrived

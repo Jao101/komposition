@@ -2432,6 +2432,32 @@ await test("Langsames Netz: Bahnhof antippen zeigt sofort die Tafel; zurück ble
   await page.tap("[data-change]"); await page.waitForSelector("#q"); await page.waitForTimeout(2600); ok(await page.$("#q"), "die späte Antwort reisst einen von der Suche weg");
   eq(log.errors, []); await ctx.close();
 });
+await test("Live-Seite bei langsamem Netz: nicht «pünktlich» ohne Daten, Hinweis, Ersatz nach 6 s, letzter Stand nach Neustart", async () => {
+  const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(), stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  const { ctx, page, log } = await setup(browser, { geo: false, touch: true }); await zaeh(page, [["live=1", 9000]]);
+  log.trips.unshift(mk({ id: 21, traveled_on: today, train: "18566", dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { line: "7", ojp: { j: "J21", d: today } } }));
+  const call = (i, d, q) => ({ name: stops[i].n, arr: i ? stops[i].t : null, arrEst: i ? new Date(Date.parse(stops[i].t) + d * 6e4).toISOString() : null, dep: stops[i].t, depEst: new Date(Date.parse(stops[i].t) + d * 6e4).toISOString(), quay: q });
+  log.ojpLive = { cancelled: false, situations: [], calls: [call(0, 0, "1"), call(1, 4, "2"), call(2, 4, "33")] };
+  log.ojp = () => ({ stationboard: [{ name: "S 7", category: "S", number: "18566", operator: "11", to: "Zürich HB", ojp: { j: "J21", d: today }, stop: { departure: stops[0].t, platform: "1", delay: 0, prognosis: {} }, passList: [{ station: { name: "Rapperswil" }, departure: stops[0].t }, { station: { name: "Meilen" }, arrival: stops[1].t, delay: 2 }, { station: { name: "Zürich HB" }, arrival: stops[2].t, delay: 2 }] }] });
+  const top = async () => (await page.textContent("#lvtop")).replace(/\s+/g, " "), has = (x, ms, m) => page.waitForFunction((x) => document.querySelector("#lvtop")?.textContent.includes(x), x, { timeout: ms }).catch(async () => { throw new Error(m + ": " + await top()); });
+  await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name"); ok((await top()).includes("laut Fahrplan") && !(await top()).includes("pünktlich"), "ohne Live-Daten nie pünktlich: " + await top());
+  await has("Live-Daten laden noch", 4000, "Hinweis fehlt"); await shot(page, "live-langsam");
+  await has("+2'", 8000, "Tafel als Ersatz fehlt"); await has("+4'", 6000, "OJP gilt, sobald es da ist"); ok(!(await top()).includes("laden noch"), "Hinweis bleibt stehen");
+  eq(log.ojpLiveHits.length, 1, "nicht mehrere Abfragen zugleich");
+  // Neustart mit hängendem Netz: letzter Stand vom Gerät
+  await page.reload(); await page.waitForSelector(".lv-name"); await has("+4'", 1500, "letzter Stand fehlt");
+  eq(log.errors, []); await ctx.close();
+});
+await test("Live-Seite: Server antwortet nicht, Hinweis und neuer Versuch, danach pünktlich", async () => {
+  const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(), stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  const { ctx, page, log } = await setup(browser, { geo: false, touch: true });
+  await page.addInitScript(() => { const f = window.fetch; window.__weg = true; window.fetch = (u, o) => (window.__weg && /timetable|opendata|search\.ch/.test(String(u?.url || u)) ? Promise.reject(new TypeError("Failed to fetch")) : f(u, o)); });
+  log.trips.unshift(mk({ id: 21, traveled_on: today, train: "18566", dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), details: { line: "7", ojp: { j: "J21", d: today } } }));
+  log.ojpLive = { cancelled: false, situations: [], calls: stops.map((s, i) => ({ name: s.n, arr: i ? s.t : null, arrEst: i ? s.t : null, dep: s.t, depEst: s.t, quay: "1" })) };
+  await page.goto(BASE + "#/live/21"); await page.waitForFunction(() => document.querySelector("#lvtop")?.textContent.includes("nicht erreichbar"), null, { timeout: 6000 }); ok((await page.textContent("#lvtop")).includes("laut Fahrplan"));
+  await page.evaluate(() => { window.__weg = false; }); await page.waitForFunction(() => /pünktlich/.test(document.querySelector("#lvtop")?.textContent) && !/nicht erreichbar/.test(document.querySelector("#lvtop").textContent), null, { timeout: 22000 });
+  await ctx.close();
+});
 await test("Deine Strecke: ab zwei Fahrten und als Rückfahrt von heute, beim Umsteigen nicht", async () => {
   const at = (h) => new Date(Date.now() - h * 36e5).toISOString(), day = (h) => new Date(Date.now() - h * 36e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" });
   for (const [L, want] of [[[[72, "Rapperswil SG", "Chur"], [48, "Rapperswil SG", "Chur"]], ["Chur"]], [[[72, "Rapperswil SG", "Chur"]], []], [[[.5, "Winterthur", "Rapperswil SG"]], []], [[[1.2, "Winterthur", "Rapperswil SG"]], day(1.4) === day(0) ? ["Winterthur"] : []]]) {

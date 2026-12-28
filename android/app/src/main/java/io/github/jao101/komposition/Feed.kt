@@ -85,7 +85,7 @@ private fun LiveKarte(m: JSONObject) { val weg = LocalWeg.current; Nacht { Karte
   Balken(m.getDouble("f"), 6.dp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)); T(rich(m.getJSONArray("state")))
   m.getString("alert").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 4.dp), weight = 600, color = F.bad) }
   val late = m.getInt("late"); val f = F
-  Row(Modifier.padding(top = 4.dp)) { T(buildAnnotatedString { append("Ankunft ${m.getString("arr")} "); withStyle(SpanStyle(if (late > 0) f.bad else f.ok, fontWeight = FontWeight(700))) { append(if (late > 0) "+$late'" else "pünktlich") } }, Modifier.weight(1f), 13, color = F.mu); Mu("Live-Anzeige ›") }
+  Row(Modifier.padding(top = 4.dp)) { T(buildAnnotatedString { append("Ankunft ${m.getString("arr")} "); if (m.optBoolean("plan")) append("laut Fahrplan") else withStyle(SpanStyle(if (late > 0) f.bad else f.ok, fontWeight = FontWeight(700))) { append(if (late > 0) "+$late'" else "pünktlich") } }, Modifier.weight(1f), 13, color = F.mu); Mu("Live-Anzeige ›") }
   m.getString("mates").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(top = 6.dp)) }
 } } }
 
