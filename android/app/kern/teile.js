@@ -2,7 +2,7 @@
 import { hue, initials, hm, zurichDate, dateShort } from "../../../js/lib/format.js";
 import { secList } from "../../../js/lib/access.js";
 import { LOAD } from "../../../js/lib/board.js";
-import { carIcons, clsText, FZ_ICON, PX, perron, occTitle, occPeak } from "../../../js/views/formation.js";
+import { carIcons, carSmall, stripParts, clsText, FZ_ICON, PX, perron, occTitle, occPeak } from "../../../js/views/formation.js";
 import { activePlan, ms } from "../../../js/lib/plans.js";
 import { myPlans } from "../../../js/plans.js";
 import { lineClass, lineText } from "../../../js/ui.js";
@@ -12,12 +12,11 @@ export const av = (name, uid = "") => ({ i: initials(name), h: hue(name), u: uid
 export const tx = (t, s = "") => ({ t: String(t), s });
 /** Wagenreihung als Kästchen (Masse wie trainStrip in js/views/formation.js). acc: Zugänge am Gleis */
 export function stripData(L, { acc = null, mine = null, sel = null, short = () => false, part = () => "" } = {}) {
-  const P = []; for (const c of L) { const to = part(c) || "", w = Math.round(c.len * PX) + (c.gapLeft ? 6 : 0), l = P.at(-1); if (l && l.to === to) l.w += w; else P.push({ to, w }); }
   const B = perron(L, acc, mine);
   const front = L.dir === "right" ? L.length - 1 : L.dir === "left" ? 0 : -1, keys = [...new Set(L.flatMap(carIcons))];
   return {
-    dir: L.dir || "", to: P.some((x) => x.to) ? P : [], left: B.left, h: B.h, band: B.cells.map((b) => ({ t: b.s, w: b.w, k: [...b.k], me: b.me, out: b.out })),
-    cars: L.map((c, i) => { const ic = carIcons(c); return { pos: c.pos, w: Math.round(c.len * PX) - 2, t: c.kind === "lok" ? "Lok" : c.cls === "WR" ? "" : c.closed ? "zu" : c.nr || c.cls || "", small: c.nr && c.kind !== "lok" && c.cls && c.cls !== "WR" ? `${c.cls}. Kl.` : "", wr: c.cls === "WR", first: c.cls === "1" || c.cls === "1/2", lok: c.kind === "lok",
+    dir: L.dir || "", to: stripParts(L, part), left: B.left, h: B.h, band: B.cells.map((b) => ({ t: b.s, w: b.w, k: [...b.k], me: b.me, out: b.out })),
+    cars: L.map((c, i) => { const ic = carIcons(c); return { pos: c.pos, w: Math.round(c.len * PX) - 2, t: c.kind === "lok" ? "Lok" : c.cls === "WR" ? "" : c.closed ? "zu" : c.nr || c.cls || "", small: carSmall(c), wr: c.cls === "WR", first: c.cls === "1" || c.cls === "1/2", lok: c.kind === "lok",
       front: i === front, me: c === mine, sel: c === sel, closed: !!c.closed, gap: !!c.gapLeft, short: !!short(c), icons: ic.filter((k) => !(k === "dining" && c.cls === "WR")),
       label: `${c.nr ? `Wagen ${c.nr}, ` : ""}${clsText(c)}, Sektor ${c.sector || "unbekannt"}${ic.length ? ", " + ic.map((k) => FZ_ICON[k][0]).join(", ") : ""}${c.closed ? ", geschlossen" : ""}${c === mine ? ", dein Wagen" : ""}` }; }),
     legend: [mine && { k: "me", t: "Dein Wagen" }, L.some((c) => c.cls === "1" || c.cls === "1/2") && { k: "cls1", t: "1. Klasse" }, ...keys.map((k) => ({ k, t: FZ_ICON[k][0] }))].filter(Boolean),

@@ -1872,7 +1872,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
 });
 
 await test("Rangliste", async () => {
-  const { ctx, page } = await setup(browser);
+  const { ctx, page, log } = await setup(browser); log.trips.unshift(mk({ id: 41, km: 33, points: 9, dep: new Date(Date.now() - 36e5).toISOString() })); // von heute: nur die letzten 30 Tage zählen
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-tab='rang']"); await page.waitForSelector(".meter"); await shot(page, "13-rank");
   eq(await page.locator("[data-tab]").count(), 2); await ctx.close();
 });
@@ -2361,6 +2361,7 @@ await test("PC: Check-in nur mit der Tastatur (N, Tippen, Enter, Esc)", async ()
 
 await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
+  log.trips.unshift(mk({ id: 41, km: 33, points: 9, dep: new Date(Date.now() - 36e5).toISOString() })); // von heute: Die Rangliste zeigt nur die letzten 30 Tage
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
   ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 4, "Rangliste, Reisen, Störungen, Einstellungen in der Leiste");
@@ -2592,6 +2593,22 @@ await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahr
   await page.click("[data-send]"); await page.waitForFunction(() => location.hash.startsWith("#/fahrt/") || location.hash.startsWith("#/live/"));
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.details.wpos, 2); eq(row.details.class, "2. Klasse"); ok(unit.length <= 1, "höchstens ein Fahrzeug gewählt: " + unit);
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Wagenreihung IC 8 (echte Daten): 14 statt 28 Fahrzeuge, Modul angeschrieben, Wagen 18 deklassiert", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  log.fz = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url), "utf8").replaceAll('"Brig"', '"Rapperswil SG"').replaceAll("8501609", "8503110"));
+  await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j]"); await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
+  eq(await page.locator("#fzbox .pf-car b").allTextContents(), ["Lok", "18", "19", "20", "9", "7", "8", "6", "5", "4", "2", "3", "1", "Lok"]);
+  eq((await page.locator("#fzbox .pf-to .on").allTextContents()), ["Modul"]);
+  eq(await page.locator("#fzbox .pf-car[data-car='4'] small").textContent(), "2. Kl. dekl.");
+  ok((await page.textContent("#fzbox .fz-sum")).includes("Deklassiert: Wagen 18, Sektor A"));
+  const fit = await page.locator("#fzbox .pf-car small").evaluateAll((L) => L.every((x) => x.scrollWidth <= x.parentElement.clientWidth)); ok(fit, "Text passt ins Kästchen");
+  await shot(page, "ck-modul"); await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car");
+  await page.click("#veh .pf-car[data-car='4']"); await page.waitForSelector("#veh .pf-car.me"); eq(await page.inputValue("#d-class"), "2. Klasse");
+  ok((await page.textContent("#veh .fz-picked")).includes("deklassiert")); await shot(page, "ck-modul-wahl");
   eq(log.errors, []); await ctx.close();
 });
 
