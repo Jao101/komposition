@@ -39,6 +39,7 @@ test("Tram, Schiff, Ausland; abgesagt fällt weg", () => {
   assert.equal(toTrip(R[4]), null);
   assert.equal(modeOf("Metro"), "metro"); assert.equal(modeOf("Bus"), "bus"); assert.equal(modeOf("???"), "rail");
   assert.equal(shortOp("BLS AG"), "BLS"); assert.equal(shortOp("Eigenes"), "Eigenes");
+  for (const [l, k] of [["Aargau Verkehr", "AVA"], ["Aare Seeland mobil (snb)", "ASm"], ["Transports de Martigny et Régions (mc)", "TMR"], ["Transports Publics Neuchâtelois SA (tn)", "TRN"], ["Eigenes (abc)", "Eigenes (abc)"]]) assert.equal(shortOp(l), k);
   for (const [l, k] of [["Verkehrsbetriebe Zürichsee und Oberland", "VZO"], ["SNCF VOYAGEURS", "SNCF"], ["DB Regio AG, Regio Südwest", "DB"], ["DB Regio Baden-Württemberg", "DB"], ["Basler Verkehrsbetriebe", "BVB"], ["Transports Publics Genevois", "TPG"], ["Transports publics fribourgeois", "TPF"], ["DB Regiobus Bayern", "DB Regiobus Bayern"], ["VZO", "VZO"], ["OEBB Personenverkehr AG Kundenservice", "ÖBB"], ["DB Regio AG Baden-Württemberg", "DB"], ["DB Fernverkehr AG", "DB"], [null, ""]]) assert.equal(shortOp(l), k);
 });
 

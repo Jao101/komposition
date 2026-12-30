@@ -87,7 +87,7 @@ export function liveSeite(id, want) {
   async function loadFz(x) {
     const f = x.details?.fz; if (!f || !(fz.state === "idle" || (fz.state === "fail" && fz.n < 4 && Date.now() - fz.at > 2e4))) return false; // ohne Antwort: bis zu 4 Versuche
     fz.state = "busy";
-    try { fz.raw = (await formation({ evu: f.evu, date: f.date, train: f.no })).raw; fz.state = "ok"; } catch { fz.state = "fail"; fz.n++; fz.at = Date.now(); return false; }
+    try { const r = await formation({ evu: f.evu, date: f.date, train: f.no }); fz.raw = r.raw; fz.stand = r.at || 0; fz.state = "ok"; } catch { fz.state = "fail"; fz.n++; fz.at = Date.now(); return false; }
     return true;
   }
   // Gleis laut Wagenreihung an einem Halt (oder leer)
@@ -104,7 +104,7 @@ export function liveSeite(id, want) {
     const reach = si < last ? L.filter((c) => c.kind !== "lok" && c.reaches) : [], short = si < last && reach.length && L.some((c) => c.kind !== "lok" && c.reaches === false);
     const off = si < last ? L.filter((c) => c.kind !== "lok" && c.endsHere) : [], sel = L.find((c) => c.pos === fz.car) || null, first = L.filter((c) => c.cls === "1" || c.cls === "1/2");
     const occK = occKey(x.details), chipName = (a) => (a.i === 0 ? `Einstieg ${a.n}` : a.i === last ? `Ziel ${a.n}` : a.n), sec = mine ? sectorSpan([mine]) || "?" : "";
-    return { L, mine, sel, stop, track, parts: trainParts(L), info: stripSummary(L), chips: avail.map((a) => ({ i: a.i, t: chipName(a), on: a.i === si })), isShort: (c) => si < last && (c.reaches === false || c.endsHere),
+    return { L, mine, sel, stop, track, parts: trainParts(L), info: [...stripSummary(L), ...(fz.stand ? [`Stand ${hm(fz.stand)}`] : [])], chips: avail.map((a) => ({ i: a.i, t: chipName(a), on: a.i === si })), isShort: (c) => si < last && (c.reaches === false || c.endsHere),
       where: si === 0 ? "beim Einstieg" : si === last ? "am Ziel" : `in ${stop.n}`, name: mine ? carName(mine) : "", sec, stay: !!mine && mine.reaches === false && si < last, first: first.length ? sectorSpan(first) : "",
       missing: !mine && x.details?.wagon ? `Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}` : "",
       warn: mine && mine.reaches === false ? [`Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.`] : !mine && short ? [`Nicht alle Wagen fahren bis ${dest.n}: Sektor `, sectorSpan(reach), " nehmen."] : null, // [Text, fett, Text]

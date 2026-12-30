@@ -1,5 +1,5 @@
 import { findHalte, codeFirst, nearHalte, exactHalt } from "./lib/halte.js";
-import { extractUnits } from "./lib/types.js";
+import { extractUnits, findFormations } from "./lib/types.js";
 import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.js";
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
 import { trainsFromPlan, rankTrains, searchTimes } from "./lib/trainpick.js";
@@ -191,10 +191,19 @@ async function fn(name, params) {
 export const trainDelays = () => fn("trains", {});
 /** Gleis, Gleiswechsel und Verspätungsgrund an einem Bahnhof in Deutschland (js/gleis.js) */
 export const gleise = (p, at, h) => fn("gleise", { p, at, h });
+/** Wagenreihung eines Zugs. at gesetzt: vom Gerät, weil der Dienst gerade nichts liefert */
 export async function formation({ evu, date, train }) {
-  const raw = await fn("formation", { evu, date, train });
-  return { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
+  const k = `${evu}|${date}|${train}`;
+  try {
+    const raw = await fn("formation", { evu, date, train }), r = { ...extractUnits(raw), raw }; // raw: für «Rohdaten kopieren» (Fehlersuche)
+    if (r.units.length || r.coaches || findFormations(raw)?.length) keepFz(k, raw); else { const o = oldFz(k); if (o) return o; }
+    return r;
+  } catch (e) { const o = oldFz(k); if (o) return o; throw e; }
 }
+// Der Dienst liefert die Wagenreihung manchmal nur bis zur Abfahrt. Darum bleiben die letzten vier auf dem Gerät und springen ein; at = Stand
+const FZ = "komp.fz", fzAll = () => { try { return JSON.parse(localStorage.getItem(FZ)) || []; } catch { return []; } };
+const keepFz = (k, raw) => { try { localStorage.setItem(FZ, JSON.stringify([{ k, at: Date.now(), raw }, ...fzAll().filter((x) => x.k !== k)].slice(0, 4))); } catch { /* Speicher voll oder privat */ } };
+const oldFz = (k) => { const x = fzAll().find((o) => o.k === k); return x ? { ...extractUnits(x.raw), raw: x.raw, at: x.at } : null; };
 /** Live-Daten einer Fahrt aus OJP: { cancelled, calls: [{ name, ref, arr, arrEst, dep, depEst, quay, quayPlan, notServiced }], situations }. */
 export const ojpLive = (journey, day) => fn("timetable", { live: 1, journey, day });
 export const ojpTrack = (journey, day, pts) => fn("timetable", { track: 1, journey, day, pts: pts.map((c) => c.join(",")).join("|") }); // Streckenverlauf der offiziellen Schnittstelle
