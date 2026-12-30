@@ -94,7 +94,7 @@ export function mapView(pre) {
     }
     zug?.stop(); zug = null;
     // Nur neu zeichnen, wenn sich an den Fahrten etwas geändert hat (jeder Abgleich mit dem Server meldet sich hier)
-    const T = trips(), sig = `${scope} ${year} ` + T.map((t) => [t.id, lineMark(t), t.updated_at, t.km, t.to_station, t.category]).join(), neu = sig !== drawnSig;
+    const T = trips(), sig = `${scope} ${year} ` + T.map((t) => [t.id, lineMark(t) > 0, t.details?.rv, t.updated_at, t.km, t.to_station, t.category]).join(), neu = sig !== drawnSig;
     if (neu) { O = overview(T, scope, year); drawnSig = sig; }
     const now = drawLive(); live?.pull();
     const first = fit;
@@ -147,7 +147,7 @@ export function mapView(pre) {
       const onResize = () => fitHeight(main); addEventListener("resize", onResize);
       // Kopfzeile, untere Leiste und Zeilen über der Karte ändern ihre Höhe (Schrift kommt später, Text bricht um): Karte passt sich an
       const above = new ResizeObserver(() => map && fitHeight(main)); [main.parentElement.querySelector("header.top"), document.querySelector("nav.tabs"), document.getElementById("lband"), ...main.querySelectorAll("#mctl,.msumrow")].forEach((e) => e && above.observe(e));
-      ensureRoutes(mine().filter(needsRoute), () => { if (!stop) draw(main); });
+      ensureRoutes(mine().filter(needsRoute), () => { if (!stop) { drawnSig = ""; draw(main); } }); // neue Linie: sicher neu zeichnen
       live = liveSource(() => { if (!stop && map) drawLive(); });
       return () => { stop = true; removeEventListener("resize", onResize); above.disconnect(); keepAwake(false); live.stop(); live = null; zug?.stop(); zug = null; map?.remove(); map = null; };
     },
