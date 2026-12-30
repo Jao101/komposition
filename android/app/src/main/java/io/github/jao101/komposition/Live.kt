@@ -74,12 +74,25 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
       v.getJSONArray("hints").each { h -> Tipp(h) { kern.lv("tab", h.getString("tab")) } }
       Reiterleiste(v.getJSONArray("tabs").list().map { it.getString("k") to it.getString("t") }, v.getString("tab")) { kern.lv("tab", it) }
       v.optJSONObject("stops")?.let { Halte(it) }; v.optJSONObject("map")?.let { Karte2(it, d) }; v.optJSONObject("fz")?.let { Wagen(it) }; v.optJSONObject("conn")?.let { Anschluesse(it) }; v.optJSONObject("msg")?.let { Meldungen(it) }
-      v.optJSONObject("ruhe")?.let { Laufruhe(it, d) }; v.optJSONObject("exit")?.let { AusstiegKarte(it) }; v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.send("planGo", nr(p.getInt("id")).put("i", p.getInt("i"))) } }
+      v.optJSONObject("nummer")?.let { Fahrzeugnummer(it) }; v.optJSONObject("ruhe")?.let { Laufruhe(it, d) }; v.optJSONObject("exit")?.let { AusstiegKarte(it) }; v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.send("planGo", nr(p.getInt("id")).put("i", p.getInt("i"))) } }
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (v.getBoolean("ruheGo")) Knopf("Laufruhe messen", "s") { kern.lv("ruhe") }
         if (v.getBoolean("own")) { v.getString("walk").let { if (it.isNotEmpty()) Knopf("Weiter mit dem Zug ab $it", "s") { kern.lv("on", true) } }; Knopf("Weiter ab ${v.getString("to")}", "s") { kern.lv("on") } } else Knopf("＋ Neue Fahrt einchecken", "s") { weg.go("#/checkin") } }
     }
   }
+}
+
+/** Fahrzeugnummer fehlt: gleich hier eintippen (wie nrCard in js/views/live.js) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Fahrzeugnummer(n: JSONObject) = Karte {
+  val kern = LocalKern.current; val co = rememberCoroutineScope(); val id = n.getInt("id"); var text by remember(id) { mutableStateOf("") }; var model by remember(id) { mutableStateOf("") }; var busy by remember(id) { mutableStateOf(false) }
+  fun save(t: String, m: String) { if (!busy) { busy = true; co.launch { try { kern.call("lvNr", nr(id).put("nr", t).put("model", m)) } finally { busy = false } } } }
+  T(n.getString("title"), weight = 700)
+  n.optJSONObject("mate")?.let { m -> Knopf("Übernehmen von ${m.getString("t")}", "s", true, Modifier.padding(top = 10.dp), !busy) { save(m.getString("nr"), "") } }
+  val models = n.getJSONArray("models").list(); if (models.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { models.forEach { m -> val k = m.getString("k"); Chip(m.getString("t"), model == k) { model = if (model == k) "" else k } } }
+  Feld("Fahrzeugnummer", text, { text = it.take(60) }, hint = n.getString("hint"), leise = true) { save(text, model) }
+  Knopf("Speichern", "", true, Modifier.padding(top = 10.dp), !busy) { save(text, model) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

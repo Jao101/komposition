@@ -8,7 +8,7 @@ import { html, esc } from "../lib/util.js";
 import { hm } from "../lib/format.js";
 import { trainStrip, stripLegend, accHtml, occHtml } from "./formation.js";
 import { CONN_TEXT } from "../lib/connections.js";
-import { lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
+import { toast, lineBadge, emptyBox, ic, icon, anAb } from "../ui.js";
 import { progressOf } from "../live.js";
 import { makeMap, lineOf, leaflet, glide } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
@@ -19,6 +19,7 @@ import { accShort } from "../lib/access.js";
 import { liveSeite, countdown } from "../liveseite.js";
 import { planCard } from "./plancard.js";
 import { exitCard } from "./exitcard.js";
+import { nummerSpeichern } from "../nummer.js";
 export { countdown };
 
 const myConnCard = (c) => html`<a class="card lv-conn lv-my cn-${c.s}" href="#/fahrt/${c.n.id}"><h3>Dein Anschluss</h3>
@@ -49,6 +50,11 @@ const fzBody = (F) => html`
       ${F.car ? html`<div class="pf-detail"><b>${F.car.name}</b>${F.car.text}${F.car.closed ? html` · <span class="bad">geschlossen</span>` : ""}
       ${F.car.facts.length ? html`<ul>${F.car.facts.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>` : ""}
       <div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen · Wagen antippen für Details</div>`;
+// Fahrzeugnummer fehlt: gleich hier eintippen
+const nrCard = (N) => html`<form class="card lv-nr" id="lvnr"><label for="lvnr-in"><b>${N.title}</b></label>
+      ${N.mate ? html`<button type="button" class="btn s sm" data-nrmate="${N.mate.nr}">Übernehmen von ${N.mate.t}</button>` : ""}
+      ${N.models.length ? html`<select id="lvnr-m" aria-label="Modell"><option value="">Modell (freiwillig)</option>${N.models.map((m) => html`<option value="${m.k}">${m.t}</option>`)}</select>` : ""}
+      <div class="row"><input id="lvnr-in" class="grow" maxlength="60" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${N.hint}"><button class="btn sm">Speichern</button></div></form>`;
 const stopsBody = (V) => html`<div class="mu lv-psum">${V.stopsSum}</div>${V.nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!V.hidePast)}">${V.hidePast ? (V.nPast === 1 ? "1 früheren Halt anzeigen" : `${V.nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${V.rows.map((s, i) => html`${s.here ? html`<div class="lv-here">▶ ${V.gps ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${s.passed ? "done" : ""} ${s.here ? "cur" : ""}"${V.hidePast && i < V.nPast ? " hidden" : ""}>
         <span class="lv-t">${anAb(s.an, s.ab, s.z, { ran: s.ran, rab: s.rab })}</span>
         <span class="lv-dot"></span><b class="grow ${s.gone ? "gone" : ""}">${s.n}${s.gone ? html` <span class="lv-gone">fällt aus</span>` : ""}</b>${s.pl ? (s.plOld ? html`<span class="bad" title="Gleisänderung">Gl. ${s.pl} <s class="mu">${s.plOld}</s></span>` : html`<span class="mu">Gl. ${s.pl}</span>`) : ""}</div>`)}</div>`;
@@ -96,7 +102,7 @@ export function liveView(id, want) {
     const rest = html`${tabs}${pane}`;
 
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
-    const foot = html`${V.ruhe ? ruheCard(x, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type) : ""}${V.own ? exitCard(x) : ""}${V.planHere ? planCard(V.now) : ""}<div class="lv-acts">${V.ruhe && V.running ? ruheKnopf() : ""}${V.own ? html`${V.walk ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${V.walk}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
+    const foot = html`${V.nummer ? nrCard(V.nummer) : ""}${V.ruhe ? ruheCard(x, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type) : ""}${V.own ? exitCard(x) : ""}${V.planHere ? planCard(V.now) : ""}<div class="lv-acts">${V.ruhe && V.running ? ruheKnopf() : ""}${V.own ? html`${V.walk ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${V.walk}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 
@@ -157,7 +163,12 @@ export function liveView(id, want) {
             const w = box.querySelector(".pf-wrap"), me = w?.querySelector(".pf-car.me");
             if (w && w0 != null) w.scrollLeft = w0;
             else if (w && me) w.scrollLeft = me.offsetLeft - w.clientWidth / 2 + me.offsetWidth / 2;
-          } else box.innerHTML = h;
+          } else { // eingetippte Fahrzeugnummer behalten
+            const a = box.querySelector("#lvnr-in"), keep = a && { v: a.value, m: box.querySelector("#lvnr-m")?.value, on: document.activeElement === a };
+            box.innerHTML = h;
+            const b = keep && box.querySelector("#lvnr-in"), s = box.querySelector("#lvnr-m");
+            if (b) { b.value = keep.v; if (s && keep.m) s.value = keep.m; if (keep.on) b.focus(); }
+          }
         }
         const mc = m.querySelector(".lv-mapc");
         if (mc && mc.hidden !== (shownTab !== "map")) { mc.hidden = shownTab !== "map"; if (!mc.hidden && window.L) { map?.invalidateSize(); drawMap(m); } }
@@ -176,7 +187,16 @@ export function liveView(id, want) {
         if (window.L) drawMap(m); // legt die Karte auch an, falls die Fahrt beim Öffnen noch nicht geladen war
       };
       if (window.L) drawMap(main); else leaflet().then(() => !stop && drawMap(main), () => {});
+      const nrSave = async (nr, model, btn) => {
+        btn.disabled = true; const r = await nummerSpeichern(id, nr, model); if (btn.isConnected) btn.disabled = false;
+        toast(r.t); if (r.ok && !stop) paint0();
+      };
+      main.addEventListener("submit", (e) => {
+        if (e.target.id !== "lvnr") return;
+        e.preventDefault(); nrSave(e.target.querySelector("#lvnr-in").value, e.target.querySelector("#lvnr-m")?.value || "", e.target.querySelector(".row .btn"));
+      });
       main.addEventListener("click", (e) => {
+        const mate = e.target.closest("[data-nrmate]"); if (mate) return nrSave(mate.dataset.nrmate, "", mate);
         const fs = e.target.closest("[data-fzs]"), car = e.target.closest("[data-car]"), tb = e.target.closest("[data-tab]");
         if (tb) {
           M0.setTab(tb.dataset.tab); paint0();

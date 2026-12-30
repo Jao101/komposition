@@ -181,6 +181,9 @@ class AppTest {
   @Test fun liveAusfall() { live(ausfall = true, halt = true); see("Dieser Zug fällt aus"); see("Zug hält nicht in Meilen"); see("Danach"); shot("lv-ausfall") }
   @Test fun liveFremd() { s.live(); start(at = "#/live/8"); see("＋ Neue Fahrt einchecken"); see("Mia"); c.onNodeWithText("Weiter ab Zürich HB").assertDoesNotExist() }
   @Test fun liveWeiter() { live(anschluss = false); c.onNodeWithText("Weiter ab Zürich HB").performScrollTo(); shot("lv-unten"); tap("Weiter ab Zürich HB"); see("Uster"); see("Chur") }
+  @Test fun liveNummer() { s.live(anschluss = false); s.find(9)!!.put("category", "B").put("train", "850").put("operator", "VZO").put("vehicle_numbers", org.json.JSONArray()).put("details", JSONObject()); start(at = "#/live/9/stops"); see("Ziel Zürich HB")
+    c.onNodeWithText("Citaro G (Gelenkbus)").performScrollTo(); tap("Citaro G (Gelenkbus)"); c.onNodeWithContentDescription("Fahrzeugnummer").performScrollTo().performTextInput("114"); shot("lv-nummer"); c.onNodeWithText("Speichern").performScrollTo(); tap("Speichern")
+    see("Gespeichert: VZO Citaro G 114"); assertEquals("VZO Citaro G 114", s.find(9)!!.getJSONArray("vehicle_numbers").getString(0)); c.waitUntil(5_000) { c.onAllNodesWithContentDescription("Fahrzeugnummer").fetchSemanticsNodes().isEmpty() } }
   @Test fun liveFehlt() { s.live(); start(at = "#/live/999"); see("Fahrt nicht gefunden") }
   @Test fun ausMitteilung() { s.live(); ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit(); kern = Kern(ctx, s.client(), ort); k = kern
     val i = android.content.Intent().putExtra("hash", "#/live/9/conn"); assertEquals("#/live/9/conn", MainActivity.seite(i)); assertEquals(null, MainActivity.seite(android.content.Intent().putExtra("hash", "https://x")))

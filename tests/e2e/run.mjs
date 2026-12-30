@@ -961,6 +961,39 @@ await test("Live: echte Reihung R1 Delémont wie Perron-Anzeige (A links, Rollst
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Fahrzeugnummer fehlt: Feld auf der Live-Seite, von Mitfahrenden, und nochmals suchen", async () => {
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), pats = (log) => log.posts.filter((q) => q[0] === "trips-patch" && q[1].vehicle_numbers).map((q) => q[1]);
+  const stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Meilen", 47.2696, 8.6436, iso(6)), st("Zürich HB", 47.3779, 8.5403, iso(20))], base = { traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c) };
+  const warte = async (page, f, m) => { for (let i = 0; i < 40 && !f(); i++) await page.waitForTimeout(200); ok(f(), m); };
+  { // Bus: Modell wählen, Nummer eintippen; der Text bleibt beim Neuzeichnen stehen
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base, category: "B", train: "850", operator: "VZO" }));
+    await page.goto(BASE + "#/live/21"); await page.waitForSelector("#lvnr-in");
+    await page.fill("#lvnr-in", "114"); await page.selectOption("#lvnr-m", { label: "Citaro G (Gelenkbus)" }); await page.waitForTimeout(5500);
+    eq(await page.inputValue("#lvnr-in"), "114", "Eingabe verloren"); await page.locator("#lvnr").scrollIntoViewIfNeeded(); await shot(page, "48e-nummer-feld");
+    await page.click("#lvnr .row .btn"); await page.waitForSelector("#lvnr", { state: "detached" });
+    eq(pats(log), [{ vehicle_numbers: ["VZO Citaro G 114"], vehicle_type: "Mercedes Citaro G" }]); eq(log.errors, []); await ctx.close();
+  }
+  { // Zug: Mia fuhr die ganze Strecke mit, die Nummer kommt von selbst, ohne Anfrage beim Fahrzeugdienst
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base }), mk({ id: 22, ...base, user_id: FRIEND, rider: "Mia", vehicle_numbers: ["514 041"] }));
+    await page.goto(BASE + "#/live/21"); await page.waitForSelector(".lv-name"); await warte(page, () => pats(log).length, "nicht übernommen");
+    eq(pats(log).map((x) => x.vehicle_numbers), [["514 041"]]); eq(await page.locator("#lvnr").count(), 0); eq(log.errors, []); await ctx.close();
+  }
+  { // Mia stieg früher aus: nur Vorschlag zum Antippen
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base }), mk({ id: 22, ...base, user_id: FRIEND, rider: "Mia", to_station: "Meilen", arr: iso(6), stops: stops.slice(0, 2), vehicle_numbers: ["514 041"] }));
+    await page.goto(BASE + "#/live/21"); await page.waitForSelector("[data-nrmate]"); eq(pats(log), []); eq((await page.textContent("[data-nrmate]")).trim(), "Übernehmen von Mia: 514 041");
+    await page.click("[data-nrmate]"); await warte(page, () => pats(log).length, "nicht gespeichert"); eq(pats(log)[0].vehicle_numbers, ["514 041"]); eq(log.errors, []); await ctx.close();
+  }
+  { // Beim Einchecken kam nichts: der Dienst liefert später, Nummer und Wagenreihung kommen dazu
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base, details: { ojp: { j: "ch:1:sjyid:100001:18566-001", d: today } } }));
+    await page.goto(BASE); await page.waitForSelector(".card.live"); await warte(page, () => pats(log).length, "nicht gesucht");
+    eq(pats(log)[0].vehicle_numbers, ["502 015", "502 004"]); eq(pats(log)[0].details.fz, { evu: "SBBP", no: "18566", date: today }); eq(pats(log)[0].details.ojp.j, "ch:1:sjyid:100001:18566-001"); eq(log.errors, []); await ctx.close();
+  }
+});
+
 await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen antippen, geteilter Zug", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

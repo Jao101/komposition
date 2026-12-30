@@ -3,6 +3,7 @@ import { S, mine } from "../../../js/store.js";
 import { uniq } from "../../../js/lib/util.js";
 import { hm, num, arrTz, depTz, lineNo, ago, dateShort, duration, minutes, earlyOf } from "../../../js/lib/format.js";
 import { followingIds } from "../../../js/follows.js";
+import { nummerSuchen } from "../../../js/nummer.js";
 import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../../../js/live.js";
 import { livePositions } from "../../../js/locshare.js";
 import { vehicleWord, groupRides, groupMain, ridesWith } from "../../../js/lib/together.js";
@@ -89,6 +90,7 @@ export const feedActions = {
     const gap = woke ? 3e3 : undefined; if (woke) { woke = false; locsAt = 0; } // Bildschirm wieder an: sofort aktuell
     act.forEach((t) => refreshDelay(t, redraw, gap));
     const now = Date.now(); S.trips.filter((t) => t.user_id === S.me.id && !t.details?.rt && t.arr && !isActive(t, now) && now > +new Date(t.dep) && now - new Date(t.arr) < 36e5).forEach((t) => { refreshDelay(t, () => saveRealDelay(t)); saveRealDelay(t); });
+    nummerSuchen().then((neu) => neu && redraw());
     if (act.length && now - locsAt > 14e3) { locsAt = now; locs = await livePositions().catch(() => []); }
     const was = sxReady() && sxList(); await sxLoad(); if (sxList() !== was) redraw();
     return {};

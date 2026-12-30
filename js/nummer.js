@@ -1,0 +1,73 @@
+// Fahrzeugnummer nachträglich: fehlt sie bei einer eigenen Fahrt, kommt sie von Mitfahrenden im gleichen Zug, sonst fragt die App während der Fahrt
+// nochmals nach der Wagenreihung. Klappt beides nicht (Bus, Tram, Bahnen ohne Daten), kann man sie auf der Live-Seite eintippen.
+import { S, mine, patchPending, realId, tripById } from "./store.js";
+import { sb, formation } from "./api.js";
+import { modeOf } from "./lib/modes.js";
+import { zurichDate } from "./lib/format.js";
+import { FLEET, fleetGroupOf, busNr, normNr, typeFor, unitsOnRide, evuTry } from "./lib/types.js";
+import { mateNrs, suchNr } from "./lib/nummer.js";
+
+const ohne = (t) => !t.vehicle_numbers?.length, KINDS = ["rail", "tram", "metro", "bus"], WORT = { rail: "am Zug", tram: "am Tram", metro: "an der Metro", bus: "am Bus" };
+const GAP = 3 * 6e4, MAX = 8, NACH = 60 * 6e4; // alle 3 Min., höchstens 8-mal, bis 1 h nach der Ankunft
+const tries = new Map(), saving = new Set(); // Fahrt → { n, at, busy }
+
+// Kann der Fahrzeugdienst für diese Fahrt etwas wissen? { evus, no, date } oder null
+function gefragt(t) {
+  const q = suchNr(t); if (!q || t.wait || q.date !== zurichDate() || modeOf(t.category) !== "rail") return null;
+  const evus = t.details?.fz?.evu ? [t.details.fz.evu] : evuTry(t.operator || "");
+  return evus.length ? { ...q, evus } : null;
+}
+
+async function put(t, upd) {
+  if (t.wait) { if (patchPending(t.id, () => upd)) return true; const id = realId(t.id); if (id === t.id) return false; t = tripById(id) || { ...t, id }; }
+  if (saving.has(t.id)) return false;
+  saving.add(t.id);
+  try { const { error } = await sb.from("trips").update(upd).eq("id", t.id); if (error) return false; } catch { return false; } finally { saving.delete(t.id); }
+  Object.assign(tripById(t.id) || t, upd);
+  return true;
+}
+const nummern = (t, nrs) => ({ vehicle_numbers: nrs, vehicle_type: typeFor(nrs, t.operator) || t.vehicle_type || "" });
+
+/** Fehlende Nummern der letzten zwei Tage suchen; true, wenn etwas dazukam. Darf oft aufgerufen werden. */
+export async function nummerSuchen(now = Date.now()) {
+  if (!S.me || !navigator.onLine) return false;
+  let neu = false;
+  for (const t of mine().filter((x) => !x.wait && ohne(x) && !x.details?.nr0 && !saving.has(x.id) && Date.parse(x.dep) <= now + 6e4 && now - Date.parse(x.dep) < 48 * 36e5)) {
+    const m = mateNrs(t, S.trips); if (m?.sure) { if (await put(t, nummern(t, m.nrs))) neu = true; continue; }
+    const q = now - Date.parse(t.arr || t.dep) < NACH && gefragt(t), s = tries.get(t.id) || { n: 0, at: 0 };
+    if (!q || s.busy || s.n >= MAX || now - s.at < GAP) continue;
+    tries.set(t.id, s); s.busy = true; s.at = now;
+    try {
+      for (const evu of q.evus) {
+        const r = await formation({ evu, date: q.date, train: q.no }).catch(() => null), u = r && unitsOnRide(r.raw, { n: t.from_station }, { n: t.to_station }, evu), nrs = u?.units || r?.units || [];
+        if (!nrs.length) continue;
+        const x = tripById(t.id); if (!x || !ohne(x)) break; // inzwischen von Hand eingetragen
+        // Wagenreihung für die Live-Seite nur bis zur Ankunft dazu: danach speichert die App die echte Verspätung in den gleichen Angaben
+        if (await put(x, { ...nummern(x, nrs), ...(!x.details?.fz && now < Date.parse(x.arr) ? { details: { ...(x.details || {}), fz: { evu, no: q.no, date: q.date } } } : {}) })) neu = true;
+        break;
+      }
+    } finally { s.busy = false; s.n++; }
+  }
+  return neu;
+}
+
+/** Feld auf der Live-Seite oder null: { id, title, hint, models: [{ k, t }], mate: { t, nr } } */
+export function nummerFeld(t) {
+  if (!t || t.user_id !== S.me?.id || !ohne(t) || !KINDS.includes(modeOf(t.category))) return null;
+  const m = mateNrs(t, S.trips); if (navigator.onLine && !t.wait && m?.sure && !t.details?.nr0) return null; // kommt gleich von selbst
+  if (navigator.onLine && !t.details?.nr0 && gefragt(t) && !tries.get(t.id)?.n) return null; // die App sucht noch
+  const G = fleetGroupOf(t.operator || ""), models = FLEET.map((f, i) => [f, i]).filter(([f]) => !f[2] && f[3] === G).map(([f, i]) => ({ k: String(i), t: f[0] }));
+  return { id: t.id, title: "Fahrzeugnummer", hint: `Steht ${WORT[modeOf(t.category)]}, z. B. ${modeOf(t.category) === "rail" ? "511 040" : "114"}`, models, mate: m ? { t: `${m.who}: ${m.nrs.join(", ")}`, nr: m.nrs.join(", ") } : null };
+}
+
+/** Eingetippte Nummer (mehrere mit Komma) speichern. model: Index in FLEET als Text oder "". Gibt die Meldung und ok zurück. */
+export async function nummerSpeichern(id, text, model = "") {
+  const t = tripById(id), f = model === "" ? null : FLEET[+model]; if (!t) return { ok: false, t: "Fahrt nicht gefunden." };
+  const alle = S.trips.flatMap((x) => x.vehicle_numbers || []), G = fleetGroupOf(t.operator || "");
+  const nrs = [...new Set(String(text || "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
+    if (!/^\d{1,4}$/.test(s)) return normNr(s, t.operator);
+    return (f && busNr(f, s)) || (!f && G && alle.find((n) => n.startsWith(G + " ") && n.endsWith(" " + +s) && FLEET.some((x) => !x[2] && n === busNr(x, s)))) || normNr(s, t.operator); // Bus schon einmal mit Modell eingetragen
+  }).filter((s) => /\d/.test(s) && s.length <= 40))].slice(0, 6);
+  if (!nrs.length) return { ok: false, t: "Bitte eine Nummer eingeben." };
+  return (await put(t, nummern(t, nrs))) ? { ok: true, t: `Gespeichert: ${nrs.join(", ")}` } : { ok: false, t: "Nicht gespeichert. Bitte nochmals versuchen." };
+}

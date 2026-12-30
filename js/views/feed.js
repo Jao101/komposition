@@ -7,6 +7,7 @@ import { hm, num, arrTz, lineNo } from "../lib/format.js";
 import { tripCard, bindCards } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { inviteFriend } from "../profiles.js";
+import { nummerSuchen } from "../nummer.js";
 import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
@@ -182,6 +183,7 @@ export function feedView(initial = "feed") {
         // eben angekommen (bis 30 Min.): echte Verspätung holen und speichern, auch wenn die Fahrt nicht mehr live angezeigt wird
         const now = Date.now(), done = S.trips.filter((t) => t.user_id === S.me.id && !t.details?.rt && t.arr && !isActive(t, now) && now > +new Date(t.dep) && now - new Date(t.arr) < 60 * 6e4);
         done.forEach((t) => { refreshDelay(t, () => saveRealDelay(t)); saveRealDelay(t); });
+        nummerSuchen();
         if (act.length && Date.now() - locsAt > 14e3) { locsAt = Date.now(); locs = await livePositions().catch(() => []); }
         paintLive();
       };

@@ -14,6 +14,7 @@ import { keepAwake } from "./wakelock.js";
 import { infoOf } from "./lib/modes.js";
 import { ruheStart, ruheStop, ruheRest, ruheSenden } from "./laufruhe.js";
 import { sameStop } from "./lib/types.js";
+import { nummerFeld, nummerSuchen } from "./nummer.js";
 import { ridesWith } from "./lib/together.js";
 import { sxForTrip } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
@@ -194,7 +195,7 @@ export function liveSeite(id, want) {
       stopsSum: arrived || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt",
       nPast, hidePast: nPast > 0 && !pastOpen, rows: cur === "stops" ? stopRows(x, p, z) : [],
       planHere: !!nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station }), // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
-      ruhe: own && infoOf(x).route === "rail", walk: w ? w.name : "" }; // ruhe: Versuch Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
+      nummer: own ? nummerFeld(x) : null, ruhe: own && infoOf(x).route === "rail", walk: w ? w.name : "" }; // ruhe: Versuch Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
   }
 
   // Check-in vorbereiten (Umsteigen: gleiche Kette) → Adresse der Check-in-Seite
@@ -228,6 +229,7 @@ export function liveSeite(id, want) {
         begun = true;
         keepAwake(isActive(x));
         refreshDelay(x, redraw, gap); saveRealDelay(x); ruheSenden().then(again);
+        if (x.user_id === S.me.id) nummerSuchen().then(redraw); // fehlt die Fahrzeugnummer: nochmals suchen
         const p = prog(x), arr = p.eta.at(-1);
         loadFz(x).then(again); umLoad().then(again); accLoad().then(again);
         const ok = occKey(x.details); if (ok) occLoad(...ok).then(again);
