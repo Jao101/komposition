@@ -24,10 +24,11 @@ export async function savePlan(p) {
   return data[0];
 }
 
+export const gone = new Set(); // in dieser Sitzung gelöscht oder ersetzt
 export async function deletePlan(id) {
   const { error } = await sb.from("plans").delete().eq("id", id);
   if (error) throw error;
-  S.plans = (S.plans || []).filter((p) => p.id !== id); keep(); emit();
+  gone.add(id); S.plans = (S.plans || []).filter((p) => p.id !== id); keep(); emit();
 }
 
 // Eingecheckte Abschnitte, die noch nicht im Konto stehen: [{ uid, id, i, trip, cid }]. trip fehlt, solange der Check-in selbst noch vorgemerkt ist (cid = seine client_id).

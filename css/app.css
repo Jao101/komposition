@@ -598,10 +598,25 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pl-leg{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--ln)}
 .pl-leg:first-child{border-top:0}
 .pl-c .late,.pl-legs .late{color:var(--bad);font-weight:700}.pl-warn{color:var(--warn);font-size:13px;font-weight:600}.pl-warn.bad{color:var(--bad)}.pl-more{display:block;width:100%;text-align:center;color:var(--lk,var(--info))}
-.pl-saved details{margin-top:6px}
 .pl-acts{display:flex;flex-wrap:wrap;margin:6px 0 -6px -10px}
 .pl-acts .btn{margin:0;padding:10px}
-.pl-saved summary{cursor:pointer;font-size:13px}
+.pl-day{margin-top:0}.pl-saved>a.tap{display:block;padding:13px 16px;color:inherit}.pl-sl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}.pl-sl .pl-bs{max-width:none;justify-content:flex-start}.pl-sl .rj-s{margin:0}.pl-saved+.pl-saved{border-top:1px solid var(--ln)}.pl-saved>.btn{display:flex;align-items:center;justify-content:center;margin:0 16px 14px}.pl-next a.grow{color:inherit}
+.rj-s{font-size:14px;font-weight:600;margin-top:2px}.rj-s.ok{color:var(--ok)}.rj-s.warn{color:var(--warn)}.rj-s.bad{color:var(--bad)}
+/* Eine Reise: Ablauf von oben nach unten, die Linie verbindet Abfahrt und Ankunft eines Zuges */
+.rj-top h2{font-size:22px;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}.rj-top .btn{margin-top:12px}.rj-top .btn.sm{margin-right:8px}
+.rj{list-style:none;margin-bottom:0;padding:18px 16px}
+.rj-l{position:relative;--c:var(--ac)}.rj-l::before{content:"";position:absolute;left:62px;top:11px;bottom:11px;width:4px;border-radius:2px;background:var(--c)}
+.rj-l.open{--c:color-mix(in srgb,var(--ac) 45%,var(--card))}.rj-l.done{--c:var(--ln)}.rj-l.gone{--c:var(--bad)}
+.rj-h{display:grid;grid-template-columns:50px minmax(0,1fr);gap:28px;align-items:baseline;position:relative;line-height:1.4}
+.rj-h::before{content:"";position:absolute;left:57px;top:4px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:3px solid var(--c);background:var(--card)}
+.rj-t{white-space:nowrap;font-variant-numeric:tabular-nums}.rj-o{overflow-wrap:anywhere}.rj-o .mu{white-space:nowrap}
+.rj .late{color:var(--bad);font-weight:700}.rj-t{position:relative}.rj-t .late{position:absolute;left:0;top:1.35em;font-size:14px;line-height:1.2}
+.rj-m{margin-left:78px;padding:10px 0 14px;display:grid;gap:8px;min-width:0}.rj-z{display:flex;align-items:center;gap:10px;font-size:14px}
+.rj-l.done .rj-h,.rj-l.done .rj-z{opacity:.6}.rj-ok{color:var(--ok);font-size:14px;font-weight:600}
+.rj-u{margin:12px 0 12px 78px;font-size:14px;color:var(--mu)}.rj-u.warn{color:var(--warn);font-weight:600}.rj-u.bad{color:var(--bad);font-weight:600}
+.rj-fz{min-width:0}.rj-fz summary{cursor:pointer;font-size:14px;font-weight:600;padding:10px 0;color:var(--lk,var(--info))}
+.rj-sum{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14px;margin-top:4px}
+.rj-acts{margin:12px 0 0;padding:6px 8px;justify-content:space-between}
 /* Nähe-Tafel: Halt der Abfahrt, wenn nicht der nächste */
 .bd-at{font-weight:600;color:var(--tx)}
 .ex-card{border:2px solid var(--info)}

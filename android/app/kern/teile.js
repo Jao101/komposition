@@ -25,7 +25,7 @@ export function stripData(L, { acc = null, mine = null, sel = null, short = () =
 /** Zugänge und Auslastung unter bzw. über der Leiste (wie accHtml und occHtml) */
 export const accView = (a) => a && { near: a.near, rows: a.rows.map((r) => ({ k: r.k, t: `${r.name} ${secList(r.sec)}` })) };
 export const occView = (o, n) => o && { t: occTitle(o, n), rows: o.rows.map((r) => ({ c: r.c, l: r.l, t: LOAD[r.l] })), peak: occPeak(o) };
-/** Gespeicherte Reise: nächster Zug (wie planCard in js/views/plan.js) */
+/** Gespeicherte Reise: nächster Zug (wie planCard in js/views/plancard.js) */
 export function planData(now = Date.now()) {
   const a = activePlan(myPlans(), now); if (!a) return null;
   const { plan, i, leg, soon } = a, n = plan.legs.length, dep = ms(leg.dep), day = (t) => (zurichDate(t) === zurichDate(now) ? "heute" : zurichDate(t) === zurichDate(now + 864e5) ? "morgen" : dateShort(new Date(t).toISOString()));

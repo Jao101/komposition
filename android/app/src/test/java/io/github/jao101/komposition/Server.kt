@@ -41,6 +41,11 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   /** Gespeicherte Reise Rapperswil SG → Winterthur, erster Zug in 4 Min. */
   fun reise() { fun p(n: String, la: Double, lo: Double) = JSONObject().put("n", n).put("c", JSONArray(listOf(la, lo)))
     plans.put(JSONObject().put("id", 300).put("user_id", ME).put("from_station", "Rapperswil SG").put("to_station", "Winterthur").put("dep", iso(4)).put("arr", iso(66)).put("created_at", iso(-90)).put("legs", JSONArray().put(JSONObject().put("cat", "S").put("num", "7").put("name", "7").put("from", p("Rapperswil SG", 47.2249, 8.8167)).put("to", p("Winterthur", 47.5003, 8.7238)).put("dep", iso(4)).put("arr", iso(66)).put("pl", "3")))) }
+  /** Reise mit Umstieg: S 7 (in 4 Min., +2, neues Gleis) nach Winterthur, 5 Min. später weiter; dazu eine in 5 Tagen */
+  fun reiseLang() { fun leg(a: String, ai: String, b: String, bi: String, d: Int, e: Int, more: String) = JSONObject(more).put("from", JSONObject().put("n", a).put("id", ai)).put("to", JSONObject().put("n", b).put("id", bi)).put("dep", iso(d)).put("arr", iso(e)).put("operator", "SBB")
+    fun plan(id: Int, a: String, b: String, d: Int, e: Int, vararg l: JSONObject) = plans.put(JSONObject().put("id", id).put("user_id", ME).put("from_station", a).put("to_station", b).put("dep", iso(d)).put("arr", iso(e)).put("created_at", iso(-90)).put("legs", JSONArray(l.toList())))
+    plan(310, "Rapperswil SG", "St. Gallen", 4, 110, leg("Rapperswil SG", "8503110", "Winterthur", "8506000", 4, 66, """{"category":"S","number":"7","line":"7","name":"018731","dir":"Winterthur","pl":"1","plArr":"5"}"""), leg("Winterthur", "8506000", "St. Gallen", "8506302", 69, 110, """{"category":"IC","number":"1","line":"1","name":"000729","dir":"St. Gallen","pl":"3"}"""))
+    plan(311, "St. Gallen", "Bern", 7200, 7330, leg("St. Gallen", "8506302", "Bern", "8507000", 7200, 7330, """{"category":"IC","number":"1","line":"1","name":"000730","dir":"Genève-Aéroport"}""")) }
   /** Wie auf der Website: laufende Fahrt, zwei Kollegen unterwegs, ältere Fahrten */
   fun fill(live: Boolean = true) = apply {
     if (live) { trip(9, ME, "Dilan", "Rapperswil", "Zürich HB", "S", "18566", -12, 28, """{"vehicle_numbers":["514 041"],"delay_min":2}"""); trip(8, MIA, "Mia", "Bern", "Zürich HB", "IC", "1021", -20, 36, """{"vehicle_numbers":["502 015"],"km":95,"delay_min":4}""") }
@@ -167,7 +172,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (r.url.host == "traewelling.de") return traewelling(p, m, r.url.queryParameter("page"), body).let { (x, k) -> json(x, k) }
     if (r.url.queryParameter("live") == "1") log += "GET $p live=1"
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) log += "GET $p ${r.url.query}"
-    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
+    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && (r.url.queryParameter("to") == "8503000" || r.url.queryParameter("to") == "8507000" && r.url.queryParameter("from") == "8503110")) return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) return json(verbindung(r.url.queryParameter("from")!!, r.url.queryParameter("to")!!))
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/fare")) return json("""{"currency":"CHF","product":"Streckenbillett","fares":{"2nd":{"full":18,"halfFare":9},"1st":{"full":30,"halfFare":15}}}""")
     if (p == "/functions/v1/timetable" && r.url.queryParameter("live") == "1") return echt.optJSONObject(r.url.queryParameter("journey") ?: "")?.let { json(it) } ?: json("""{"error":"no_calls"}""", 502)

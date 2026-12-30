@@ -16,7 +16,7 @@ import { stepIn, fillTrack, doneButton, growFrom } from "../motion.js";
 import { inMin, LOAD } from "../lib/board.js";
 import { sectorSpan } from "../lib/coaches.js";
 import { trainStrip, stripLegend, clsText, accHtml, occHtml } from "./formation.js";
-import { planCard, planTabs } from "./plan.js";
+import { planCard, planTabs } from "./plancard.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
 import { trwlLinked, mirrorOn } from "../traewelling.js";

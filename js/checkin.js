@@ -10,7 +10,7 @@ import { buildDetails } from "./lib/tags.js";
 import { sleep, count, uniq } from "./lib/util.js";
 import { zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
 import { pathKm } from "./lib/geo.js";
-import { typeFor, unitsOnRide, evuOf, realNo, normNr } from "./lib/types.js";
+import { typeFor, unitsOnRide, evuOf, evuTry, realNo, normNr } from "./lib/types.js";
 import { shortOp } from "./lib/viaduct.js";
 import { sxAtStop, sxForJourney } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
@@ -351,14 +351,13 @@ async function startLookup(j) {
   if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
   if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
   // Bekannter Betreiber ohne Formationsdaten (z. B. BOB, RBS): gar nicht fragen
-  if (!known && j.operator && !/^\d+$/.test(j.operator)) { ck.lookup = "none"; return; }
+  if (!evuTry(j.operator).length) { ck.lookup = "none"; return; }
   ck.lookup = "busy";
   for (const p of [accLoad(), occLoad(...occOf(j))]) p.then((ch) => ch && seq === lookupSeq && ck.step === "exit" && ck.raw && ui.strip()); // Zugänge und Auslastung am Einstieg
   try {
     // Betreiber unbekannt (OJP liefert ihn oft nicht): nacheinander die grossen Normalspur-EVU probieren
     let r = null, err = null;
-    // SOB: Einige Züge laufen dort unter der SBB, darum danach auch dort fragen
-    for (const evu of known === "SOB" ? ["SOB", "SBBP"] : known ? [known] : ["SBBP", "BLSP", "SOB", "THURBO"]) {
+    for (const evu of evuTry(j.operator)) {
       try { r = await formation({ evu, date, train: no }); err = null; } catch (e) { err = e; r = null; }
       if (seq !== lookupSeq) return;
       if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
