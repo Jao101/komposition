@@ -1,5 +1,6 @@
 // Einchecken: Ablauf und Daten ohne Oberfläche (Bahnhof, Abfahrtstafel, Ausstieg, Fahrzeug, Fahrt erkennen, Speichern).
 // Die Website (views/checkin.js) und die native App (android/app) nutzen beide diese Datei und hängen sich mit attach() ein.
+import { fixTrack } from "./lib/sbblinie.js";
 import { sb, searchStations, halteExact, nearDevice, nearbyStations, stationboard, stopsOf, formation, tripTr, extendAbroad, realTargets, ridesNear, trTrip, harvestRoute } from "./api.js";
 import { isTr, cutLine } from "./lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "./lib/detect.js";
@@ -424,10 +425,10 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
       if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt
         row.details = { ...row.details, tr: { trip: j.tr.trip } };
         const c = cutLine(j.tr.line, stops);
-        if (c) { row.route = c.line; row.km = c.km; row.details.rv = ROUTE_VERSION; row.details.rs = "tr"; }
+        if (c) { row.route = fixTrack(c.line, row); row.km = c.km; row.details.rv = ROUTE_VERSION; row.details.rs = "tr"; }
       } else if (j.extended && j.trLine) { // Zug ins Ausland: vorläufig der Laufweg aus Transitous; die App ersetzt den Schweizer Teil danach durch den SBB-Verlauf
         const c = cutLine(j.trLine, stops);
-        if (c) { row.route = c.line; row.km = c.km; row.details = { ...row.details, rs: "trx" }; }
+        if (c) { row.route = fixTrack(c.line, row); row.km = c.km; row.details = { ...row.details, rs: "trx" }; }
       }
       if (j.extended && j.trTrip) { // für die Live-Verspätung im Ausland
         row.details = { ...row.details, tr: { ...row.details?.tr, trip: j.trTrip } };

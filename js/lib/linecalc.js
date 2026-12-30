@@ -4,6 +4,7 @@ import { pathKm, lineKm, despike, roundKm, dist } from "./geo.js";
 import { insertVia, viaFor, withSchlaufe } from "./via.js";
 import { planHybrid, joinLines, coarse } from "./hybrid.js";
 import { infoOf, modeOf } from "./modes.js";
+import { fixTrack } from "./sbblinie.js";
 
 // Version der Streckenberechnung. Wird sie erhöht (weil Regeln oder Routing besser wurden), bekommen auch alte Fahrten die neue Linie.
 export const ROUTE_VERSION = 5;
@@ -65,7 +66,11 @@ export async function fixStraight(g, pts, trains, want = 0) {
  * 3. sonst Routing über alle Punkte.
  * final = false, wenn das Routing Teilstücke nicht geliefert hat (dann ohne Version speichern und später neu versuchen).
  */
-export async function computeLine(t, trips, { route, track, trains }) {
+export async function computeLine(t, trips, io) {
+  const r = await lineFor(t, trips, io), line = r && fixTrack(r.line, t);
+  return !r || line === r.line ? r : { ...r, line, km: roundKm(lineKm(line)) };
+}
+async function lineFor(t, trips, { route, track, trains }) {
   const kind = infoOf(t).route, S0 = (t.stops || []).filter((s) => s.c).filter((s, i, A) => !i || !same(s.c, A[i - 1].c)).map((s) => ({ ...s, stop: true })); // gleicher Halt zweimal: Stück mit Länge 0 wäre immer ein Ausfall
   const P = withSchlaufe(insertVia(S0, viaFor(t, trips)));
   if (!kind || P.length < 2 || P.length > 60) return null;
