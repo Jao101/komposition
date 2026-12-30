@@ -172,7 +172,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (r.url.host == "traewelling.de") return traewelling(p, m, r.url.queryParameter("page"), body).let { (x, k) -> json(x, k) }
     if (r.url.queryParameter("live") == "1") log += "GET $p live=1"
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) log += "GET $p ${r.url.query}"
-    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && r.url.queryParameter("to") == "8503000") return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
+    if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections") && (r.url.queryParameter("to") == "8503000" || r.url.queryParameter("to") == "8507000" && r.url.queryParameter("from") == "8503110")) return json(if (r.url.queryParameter("page") == "-1") frueher else verbindungen)
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/connections")) return json(verbindung(r.url.queryParameter("from")!!, r.url.queryParameter("to")!!))
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/fare")) return json("""{"currency":"CHF","product":"Streckenbillett","fares":{"2nd":{"full":18,"halfFare":9},"1st":{"full":30,"halfFare":15}}}""")
     if (p == "/functions/v1/timetable" && r.url.queryParameter("live") == "1") return echt.optJSONObject(r.url.queryParameter("journey") ?: "")?.let { json(it) } ?: json("""{"error":"no_calls"}""", 502)

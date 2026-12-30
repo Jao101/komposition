@@ -29,7 +29,7 @@ export async function planLink(kind, id, i, at = 0, nrs = "", via = "", now = Da
   if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
   if (kind === "einchecken") return ms(l.arr) < now ? { msg: "Dieser Zug ist schon angekommen." } : { pre: planPre(id, i) };
   const t = localInput(Math.max(now, at * 6e4 || ms(l.dep)));
-  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", via: "", shared: null, fill: q.fill + 1, swap: { id, i, from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
+  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", via: "", shared: null, fill: q.fill + 1, swap: { id, i, at: swapAt(p, i), from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
   return { swap: true };
 }
 // ---- Reise teilen: Der Link nennt nur Bahnhöfe, Abfahrt und Zugnummern (#/reise/geteilt/<von>/<nach>/<Minuten seit 1970>/<Nummern>/<Umstieg>), der Rest kommt frisch vom Fahrplan ----
@@ -70,12 +70,13 @@ export function planBack(id, now = Date.now()) {
   Object.assign(q, { from: p.to_station, to: p.from_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, via: "", swap: null, shared: null, fill: q.fill + 1 });
   return true;
 }
+const swapAt = (p, i) => Object.fromEntries([p.legs[i].from, p.legs.at(-1).to].filter((x) => x.id).map((x) => [x.n, { id: x.id, name: x.n }]));
 /** Reise ändern: Suche ab dem ersten offenen Zug ausfüllen, der gewählte Treffer ersetzt den Rest. Gibt eine Meldung zurück, wenn es nichts zu ändern gibt, sonst "". Danach searchPlan(). */
 export function planEdit(id, now = Date.now()) {
   const p = myPlans().find((x) => x.id === +id), i = p ? p.legs.findIndex((l) => !l.trip && ms(l.arr) > now) : -1; if (!p) return "Diese Reise gibt es nicht mehr."; if (i < 0) return "Alle Züge dieser Reise sind schon eingecheckt oder vorbei.";
   const l = p.legs[i], t = localInput(Math.max(now, ms(l.dep)));
   Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, via: "", shared: null, fill: q.fill + 1,
-    swap: { edit: true, id: p.id, i, day: i === 0, from: l.from.n, to: p.to_station, dep: ms(l.dep), nrs: p.legs.slice(i).map(trainNr).join("-"), text: i ? `Weiterreise ab ${l.from.n} ändern` : `Reise nach ${p.to_station} ändern` } });
+    swap: { edit: true, at: swapAt(p, i), id: p.id, i, day: i === 0, from: l.from.n, to: p.to_station, dep: ms(l.dep), nrs: p.legs.slice(i).map(trainNr).join("-"), text: i ? `Weiterreise ab ${l.from.n} ändern` : `Reise nach ${p.to_station} ändern` } });
   return "";
 }
 /** Treffer, die gehen: beim Ersatz ohne den Zug, der ausfällt oder nicht mehr erreicht wird */
@@ -89,7 +90,8 @@ export async function searchPlan(draw, onPrice) {
   q.shared = null;
   Object.assign(q, { busy: true, err: "", res: null, open: -1, more: "", end: {}, ids: null }); q.live.clear(); draw();
   try {
-    const [a, b, v] = await Promise.all([q.from, q.to, q.via].map(async (n) => (n ? (await searchStations(n))[0] : null)));
+    const known = q.swap?.at || {}; // Bahnhöfe der gespeicherten Reise sind schon bekannt, nicht nochmals nach dem Namen suchen
+    const [a, b, v] = await Promise.all([q.from, q.to, q.via].map(async (n) => (n ? known[n] || (await searchStations(n))[0] : null)));
     if (!a || !b || (q.via && !v)) throw new Error(`«${!a ? q.from : !b ? q.to : q.via}» nicht gefunden.`);
     q.via = v?.name || ""; q.vid = v?.id || "";
     q.from = a.name; q.to = b.name; if (q.swap) Object.assign(q.swap, { from: a.name, to: b.name }); q.ids = [a.id, b.id];

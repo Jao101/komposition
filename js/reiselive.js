@@ -72,7 +72,7 @@ function carsOf(l) {
   const c = cars.get(carKey(l)); if (c?.s !== "ok") return null;
   const L = sectorOrder(coachLayout(c.raw, { n: l.from.n, id: l.from.id }, { dest: { n: l.to.n, id: l.to.id } })); if (L.length < 2 || !L.some((x) => x.sector)) return null;
   const W = L.filter((x) => x.kind !== "lok"), reach = W.filter((x) => x.reaches), cut = reach.length && W.some((x) => x.reaches === false);
-  return { L, sum: stripSummary(L), warn: cut ? `Nicht alle Wagen fahren bis ${l.to.n}: Sektor ${sectorSpan(reach)} nehmen.` : "", short: (x) => x.reaches === false || x.endsHere };
+  return { L, sum: stripSummary(L), warn: cut ? `Nicht alle Wagen fahren bis ${l.to.n}: Sektor ${sectorSpan(reach)} nehmen.` : "", short: (x) => !!cut && (x.reaches === false || x.endsHere) };
 }
 
 // ---- Daten zum Zeichnen ----
