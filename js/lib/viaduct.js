@@ -27,10 +27,11 @@ const MORE = new Map(Object.entries({
   "Service d'automobiles TPF": "TPF", "Service d'automobiles TMR": "TMR", "Sierre-Montana-Crans": "SMC", "Regionalps": "RegionAlps", "Regionalverkehr Bern-Solothurn": "RBS", "Appenzeller Bahnen": "AB",
   "Matterhorn-Gotthard-Bahn": "MGB", "Montreux Berner Oberland Bahn": "MOB", "PostAuto Schweiz": "PostAuto",
   "OEBB Personenverkehr AG Kundenservice": "ÖBB", "ÖBB-Personenverkehr AG": "ÖBB", "SNCB-NMBS": "SNCB", "NMBS/SNCB": "SNCB",
+  "Aargau Verkehr": "AVA", "Aargau Verkehr AG": "AVA", "Städtische Verkehrsbetriebe Bern": "Bernmobil", "Verkehrsbetriebe der Stadt St.Gallen": "VBSG", "Verkehrsbetriebe Luzern AG": "VBL", "Transports Publics Neuchâtelois SA": "TRN", "tl": "TL",
   "SNCF Voyageurs": "SNCF", "Société nationale des chemins de fer français (SNCF)": "SNCF", "Société Nationale des Chemins de Fer Luxembourgeois (CFL)": "CFL",
 }).map(([k, v]) => [k.toLowerCase(), v]));
 /** Betreiber beim Einchecken und für die Importe: bekanntes Kürzel, sonst der Name, wie er ist */
-export const shortOp = (o) => { const s = String(o || "").trim(); return OPS[s] || MORE.get(s.toLowerCase()) || (/^DB (Regio|Fernverkehr)\b/.test(s) ? "DB" : s); };
+export const shortOp = (o) => { const s = String(o || "").trim(); const n = s.replace(/ \([a-z]{2,5}\)$/, ""); return OPS[s] || MORE.get(s.toLowerCase()) || OPS[n] || MORE.get(n.toLowerCase()) || (/^DB (Regio|Fernverkehr)\b/.test(s) ? "DB" : s); };
 
 /** Kürzel → langer Name, wie ihn Viaduct schreibt */
 export const longOp = (o, cat = "") => { const s = String(o || "").trim(); return s === "DB" ? (/^(ICE|IC|EC|ECE|EN|NJ)$/.test(cat) ? "DB Fernverkehr" : "DB Regio") : Object.keys(OPS).find((k) => OPS[k] === s) || s; };

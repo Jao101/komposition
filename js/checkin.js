@@ -10,7 +10,7 @@ import { doubt } from "./lib/tripedit.js";
 import { S, mine, insertTrip, load, emit, newId, pending, realId, tripById } from "./store.js";
 import { buildDetails } from "./lib/tags.js";
 import { sleep, count, uniq } from "./lib/util.js";
-import { zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
+import { hm, zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
 import { pathKm } from "./lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, evuTry, realNo, normNr } from "./lib/types.js";
 import { shortOp } from "./lib/viaduct.js";
@@ -339,7 +339,7 @@ export function fzData() {
   if (!ck.raw) return null;
   const L = sectorOrder(coachLayout(ck.raw, { n: ck.P[0]?.n || ck.st?.name, id: ck.st?.id }));
   if (L.length < 2 || !L.some((c) => c.sector)) return "";
-  const M = partMap(L), W = ck.j.wings || [], sum = stripSummary(L), parts = M.size ? W.map((w, i) => ({ to: w.to, span: sectorSpan(L.filter((c) => M.get(c.pos) === i)) })).filter((g) => g.span) : trainParts(L), track = L.find((c) => c.track)?.track;
+  const M = partMap(L), W = ck.j.wings || [], sum = [...stripSummary(L), ...(ck.stand ? [`Stand ${hm(ck.stand)}`] : [])], parts = M.size ? W.map((w, i) => ({ to: w.to, span: sectorSpan(L.filter((c) => M.get(c.pos) === i)) })).filter((g) => g.span) : trainParts(L), track = L.find((c) => c.track)?.track;
   const acc = accInfo(accData(), { n: ck.st?.name, c: ck.P[0]?.c }, track || ck.j.stop?.prognosis?.platform || ck.j.stop?.platform), k = occOf(ck.j);
   return { L, M, W, sum, parts, track, acc, occ: k && occAt(occData(...k), ck.st?.name, "", L.some((c) => c.cls === "1" || c.cls === "1/2")) };
 }
@@ -365,7 +365,7 @@ async function startLookup(j) {
       if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
     }
     if (!r && err) throw err;
-    ck.raw = r.raw; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
+    ck.raw = r.raw; ck.stand = r.at || 0; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
     rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
   } catch (e) { if (seq === lookupSeq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
   if (ck.step === "confirm") ui.veh();

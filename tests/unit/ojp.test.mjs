@@ -73,6 +73,13 @@ test("Liniennummer und Verkehrsmittel: Bus nur mit Nummer, Tram, Schiff, S-Bahn"
 test("Betreiber: bestätigte Nummern als Kurzname, unbekannte leer", async () => {
   const { operatorName } = await import("../../supabase/functions/timetable/ojp.js");
   assert.equal(operatorName("ojp:11"), "SBB"); assert.equal(operatorName("ojp:838"), "VZO"); assert.equal(operatorName("ojp:65"), "THURBO"); assert.equal(operatorName("ojp:72"), "RhB"); assert.equal(operatorName("ojp:99999"), ""); assert.equal(operatorName(""), "");
+  // Lücken aus dem Betrieb (Dez. 2026), dazu Teile desselben Unternehmens
+  for (const [nr, n] of [[74, "RegionAlps"], [814, "RegionAlps"], [48, "MGB"], [93, "MGB"], [142, "SMC"], [244, "LGJ"], [262, "Aletsch Bahnen AG"], [138, "Bus Ostschweiz"], [882, "Stadtbus Winterthur"], [204, "SZU"], [827, "Bernmobil"]]) assert.equal(operatorName("ojp:" + nr), n);
+  assert.equal(operatorName("ojp:420"), "", "TILO bleibt leer, sonst fehlt die Wagenreihung");
+});
+test("Betreiber aus dem Fahrplan sind schon die Kürzel der App", async () => {
+  const { OPERATORS } = await import("../../supabase/functions/timetable/betreiber.js"), { shortOp } = await import("../../js/lib/viaduct.js");
+  assert.deepEqual(Object.values(OPERATORS).filter((n) => shortOp(n) !== n || !n), []); assert.ok(Object.keys(OPERATORS).length > 500);
 });
 test("Zug ins Ausland: SBB-Verlauf endet an der Grenze → Stück bis zum letzten Halt auf der Linie", () => {
   // Linie Buchs SG → Feldkirch (endet dort), Halte bis Wien

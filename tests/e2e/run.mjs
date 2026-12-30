@@ -43,6 +43,8 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 /** Hinscrollen. Zeichnet sich die Seite gerade neu, ist das gefundene Element weg: nochmals suchen */
 const zeige = async (loc) => { for (let i = 0; ; i++) try { return await loc.scrollIntoViewIfNeeded(); } catch (e) { if (i > 4 || !/not attached/.test(e.message)) throw e; } };
 let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
+/** Wartet, bis das Fenster nach dem Speichern ganz zu ist: Es geht über den Verlauf zu (history.go), und ein Seitenwechsel mittendrin bricht mit ERR_ABORTED ab */
+const zu = (page) => page.waitForFunction(() => !document.querySelector(".sheet") && !history.state?.komp);
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
@@ -952,6 +954,10 @@ await test("Live: echte Reihung R1 Delémont wie Perron-Anzeige (A links, Rollst
   ok((await page.textContent(".fz-dir")).includes("Fahrtrichtung ››"), "Richtung rechts");
   ok(await page.locator(".pf-car").nth(3).evaluate((e) => e.classList.contains("front")), "Steuerwagen vorne rechts");
   await zeige(page.locator(".lv-fz")); await shot(page, "48c-live-wagen-delemont");
+  // Ab der Abfahrt liefert der Dienst manchmal nichts mehr: die Reihung vom Gerät bleibt, mit Zeitangabe
+  ok(!(await page.textContent(".fz-sum")).includes("Stand"), "frisch: ohne Stand");
+  await page.route("**/functions/v1/formation**", (r) => (r.request().method() === "OPTIONS" ? r.fallback() : r.fulfill({ status: 502, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: '{"error":"upstream","status":400}' })));
+  await page.reload(); await page.waitForSelector(".lv-fz .pf-car", { timeout: 8000 }); eq(await page.locator(".pf-car").count(), 4); ok(/Stand \d\d?:\d\d/.test(await page.textContent(".fz-sum")), "Stand fehlt"); await shot(page, "48d-wagen-stand");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2015,7 +2021,7 @@ await test("Fahrt bearbeiten: zu früh abgefahren eintragen und wieder entfernen
   const { ctx, page, log } = await setup(browser); const x = log.trips.find((t) => t.id === 2); x.details = { ...x.details, wagon: "7" };
   await page.goto(BASE + "#/fahrt/2"); await page.click("[data-edit]"); await page.fill("[name=early]", "2"); await zeige(page.locator("[name=early]")); await shot(page, "zu-frueh-form"); await page.click(".sheet form > .btn");
   for (let i = 0; i < 50 && !log.posts.some((p) => p[0] === "trips-patch"); i++) await page.waitForTimeout(100); const d = log.posts.find((p) => p[0] === "trips-patch")[1]; eq(d.details.early, 2); eq(d.details.wagon, "7", "andere Angaben bleiben"); eq(d.delay_min, x.delay_min || 0);
-  Object.assign(x, d, { updated_at: new Date(Date.now() + 5e3).toISOString() }); await page.goto(BASE + "?2#/fahrt/2"); await page.waitForFunction(() => document.body?.innerText.includes("2 Min. zu früh (")); await shot(page, "zu-frueh");
+  await zu(page); Object.assign(x, d, { updated_at: new Date(Date.now() + 5e3).toISOString() }); await page.goto(BASE + "?2#/fahrt/2"); await page.waitForFunction(() => document.body?.innerText.includes("2 Min. zu früh (")); await shot(page, "zu-frueh");
   await page.goto(BASE + "?3#/"); await page.waitForSelector(".trip .st.warn"); eq(await page.locator(".trip .st.warn").allInnerTexts(), ["−2'"], "im Feed"); await page.waitForTimeout(500); await shot(page, "zu-frueh-feed"); await page.goto(BASE + "?4#/fahrt/2"); await page.waitForSelector("[data-edit]");
   await page.click("[data-edit]"); eq(await page.inputValue("[name=early]"), "2"); await page.fill("[name=early]", "0"); await page.click(".sheet form > .btn");
   for (let i = 0; i < 50 && log.posts.filter((p) => p[0] === "trips-patch").length < 2; i++) await page.waitForTimeout(100); ok(!("early" in log.posts.filter((p) => p[0] === "trips-patch").at(-1)[1].details), "nicht entfernt");

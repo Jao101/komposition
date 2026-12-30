@@ -62,7 +62,7 @@ export async function carsLoad(p, draw, now = Date.now()) {
     const k = carKey(l), old = cars.get(k); if (!k || ms(l.dep) < now - 6e5 || zurichDate(ms(l.dep)) !== zurichDate(now) || (old && !(old.s === "fail" && now - old.at > 6e4))) continue;
     const c = { s: "busy", raw: null, at: now }, [train, date] = k.split("|"); cars.set(k, c);
     for (const evu of evuTry(l.operator)) {
-      try { const r = await formation({ evu, date, train }); if (r.units.length || r.coaches) { c.raw = r.raw; c.s = "ok"; break; } c.s = "none"; } catch (e) { c.s = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: für diesen Zug gibt es keine Formation
+      try { const r = await formation({ evu, date, train }); if (r.units.length || r.coaches) { c.raw = r.raw; c.stand = r.at || 0; c.s = "ok"; break; } c.s = "none"; } catch (e) { c.s = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: für diesen Zug gibt es keine Formation
     }
     if (c.s === "ok") draw();
   }
@@ -72,7 +72,7 @@ function carsOf(l) {
   const c = cars.get(carKey(l)); if (c?.s !== "ok") return null;
   const L = sectorOrder(coachLayout(c.raw, { n: l.from.n, id: l.from.id }, { dest: { n: l.to.n, id: l.to.id } })); if (L.length < 2 || !L.some((x) => x.sector)) return null;
   const W = L.filter((x) => x.kind !== "lok"), reach = W.filter((x) => x.reaches), cut = reach.length && W.some((x) => x.reaches === false);
-  return { L, sum: stripSummary(L), warn: cut ? `Nicht alle Wagen fahren bis ${l.to.n}: Sektor ${sectorSpan(reach)} nehmen.` : "", short: (x) => !!cut && (x.reaches === false || x.endsHere) };
+  return { L, sum: [...stripSummary(L), ...(c.stand ? [`Stand ${hm(c.stand)}`] : [])], warn: cut ? `Nicht alle Wagen fahren bis ${l.to.n}: Sektor ${sectorSpan(reach)} nehmen.` : "", short: (x) => !!cut && (x.reaches === false || x.endsHere) };
 }
 
 // ---- Daten zum Zeichnen ----
