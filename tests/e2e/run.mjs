@@ -1226,6 +1226,18 @@ await test("Reise planen ist gut sichtbar: Zeile im Feed, Umschalter beim Einche
   await pc.page.goto(BASE + "#/checkin"); await pc.page.waitForSelector(".steps,.ck-find"); eq(await pc.page.locator("[data-pltab='reise']").isVisible(), false); eq(pc.log.errors, []); await pc.ctx.close();
 });
 
+await test("Reise ins Ausland: Bahnhof aus Transitous bekommt die Nummer des Schweizer Fahrplans", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; const J = (r, b) => r.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify(b) });
+  const o = (id, name, x, y, icon) => ({ id, name, coordinate: { type: "WGS84", x, y }, icon });
+  await page.route("https://api.transitous.org/api/v1/geocode**", (r) => { const t = new URL(r.request().url()).searchParams.get("text"); return J(r, /konstanz/i.test(t) ? [{ type: "STOP", id: "de_1", name: "Konstanz", lat: 47.6587, lon: 9.1773, country: "DE" }] : /fern/i.test(t) ? [{ type: "STOP", id: "de_2", name: "Fernstadt", lat: 53.1, lon: 11.2, country: "DE" }] : []); });
+  await page.route("https://transport.opendata.ch/v1/locations**", (r) => { const t = new URL(r.request().url()).searchParams.get("query") || ""; return /konstanz/i.test(t) ? J(r, { stations: [o("1101535", "Konstanz, Bahnhof", 47.6593, 9.177, "bus"), o("8014586", "Konstanz", 47.65875, 9.17731, "train"), o("8014584", "Konstanz-Petershausen", 47.67395, 9.17388, "train")] }) : /fern/i.test(t) || !t ? J(r, { stations: [] }) : r.fallback(); });
+  await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Konstanz"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c");
+  ok(log.connHits[0].includes("from=8503110") && log.connHits[0].includes("to=8014586"), "falsche Nummer: " + log.connHits);
+  await page.fill("#pto", "Fernstadt"); await page.click("[data-plsearch]"); await page.waitForFunction(() => document.querySelector("main").textContent.includes("«Fernstadt» im Schweizer Fahrplan nicht gefunden."));
+  eq(log.connHits.length, 1, "ohne Nummer keine Abfrage"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp einchecken, nächster Zug auf der Live-Seite", async () => {
   const { ctx, page, log } = await setup(browser);
   log.plans = [];

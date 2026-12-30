@@ -4,6 +4,7 @@ import { stationsFrom, boardFrom, whenParams, zurichISO } from "./lib/searchch.j
 import { TR_API, TR_MODES, isTr, stationsFromTr, boardFromTr, tripFromTr, inSwitzerland, extendPassList, sameTrain, realDestinations, isGenericName, placeName, delayAt } from "./lib/transitous.js";
 import { trainsFromPlan, rankTrains, searchTimes } from "./lib/trainpick.js";
 import { MODES } from "./lib/modes.js";
+import { dist } from "./lib/geo.js";
 
 export const SB_URL = "https://yxqvgmqafgfdzpvdlvhe.supabase.co";
 // Öffentlicher «publishable» Key, darf im Client stehen. Zugriff regelt RLS.
@@ -51,6 +52,15 @@ const swiss = (x) => /^85\d{5}$/.test(String(x.id)); // UIC-Nummern der Schweiz 
 export async function searchStations(q) {
   const D = await halteLoad(), L = findHalte(D, q, 8);
   try { return codeFirst(L, await searchRemote(q), q); } catch (e) { if (L.length) return L; throw e; } // Dienst weg oder ohne Netz: Schweizer Bahnhöfe vom Gerät
+}
+/** Bahnhof für connections(): Treffer aus Transitous («tr:…», Ausland) haben Nummern, die der Schweizer Fahrplan nicht kennt. Darum dort nach Name und Lage suchen. null: gibt es dort nicht. */
+export async function planOrt(s) {
+  if (!s || !isTr(s.id)) return s;
+  const { x, y } = s.coordinate || {}, geo = Number.isFinite(x) && Number.isFinite(y), P = new URLSearchParams({ type: "station" });
+  const find = async (q) => (await getJSON(API + "locations?" + P + "&" + new URLSearchParams(q), T8())).stations.filter((o) => o.id && (!geo || (o.coordinate?.x && dist([x, y], [o.coordinate.x, o.coordinate.y]) < 1.5)));
+  const best = (L) => L.map((o, i) => [(o.name.toLowerCase() === s.name.toLowerCase() ? 0 : 2) + (o.icon === "train" ? 0 : 1), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]?.[2];
+  const o = best(await find({ query: s.name })) || (geo && best(await find({ x: x.toFixed(4), y: y.toFixed(4) })));
+  return o ? { ...s, id: o.id } : null;
 }
 let halte = null, halteBusy = null;
 /** Liste der Schweizer Bahnhöfe (gehört zur App-Hülle, also auch ohne Netz da). */

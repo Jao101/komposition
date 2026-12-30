@@ -2,7 +2,7 @@
 import { html, debounce } from "./lib/util.js";
 import { hasAbo, aboText } from "./lib/fares.js";
 import { myAbos, saveAbos, routeAbo } from "./fares.js";
-import { searchStations } from "./api.js";
+import { planOrt, searchStations } from "./api.js";
 import { toast } from "./ui.js";
 
 export const ABOS = [["ga", "GA", "auch GA FVP"], ["ht", "Halbtax", ""], ["night", "GA Night", "19 bis 5 Uhr, am Wochenende bis 7 Uhr, 2. Klasse"]];
@@ -21,7 +21,7 @@ export function aboCard(extra = "") {
 
 /** Strecken-Abo suchen: [von, nach, über] → { r: Strecke oder null, err } */
 export async function findRoute(n) {
-  try { const [a, b, v] = await Promise.all(n.map(async (x) => (x ? (await searchStations(x))[0] : null))); if (!a || !b || (n[2] && !v)) return { r: null, err: "Bahnhof nicht gefunden." }; return { r: await routeAbo(a, b, v), err: "Keine Verbindung für diese Strecke gefunden." }; }
+  try { const [a, b, v] = await Promise.all(n.map(async (x) => (x ? planOrt((await searchStations(x))[0]) : null))); if (!a || !b || (n[2] && !v)) return { r: null, err: "Bahnhof nicht gefunden." }; return { r: await routeAbo(a, b, v), err: "Keine Verbindung für diese Strecke gefunden." }; }
   catch { return { r: null, err: "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals." }; }
 }
 

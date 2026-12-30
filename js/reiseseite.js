@@ -2,7 +2,7 @@
 import { mine } from "./store.js";
 import { count } from "./lib/util.js";
 import { hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
-import { searchStations, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
+import { searchStations, planOrt, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
 import { nearHalte } from "./lib/halte.js";
 import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg, prevTrip, stayText, changeText } from "./lib/plans.js";
 import { stayConns, cleanStay } from "./lib/stay.js";
@@ -102,10 +102,12 @@ export async function searchPlan(draw, onPrice) {
     const known = q.swap?.at || {}; // Bahnhöfe der gespeicherten Reise sind schon bekannt, nicht nochmals nach dem Namen suchen
     const [a, b, v] = await Promise.all([q.from, q.to, q.via].map(async (n) => (n ? known[n] || (await searchStations(n))[0] : null)));
     if (!a || !b || (q.via && !v)) throw new Error(`«${!a ? q.from : !b ? q.to : q.via}» nicht gefunden.`);
-    q.via = v?.name || ""; q.vid = v?.id || "";
-    q.from = a.name; q.to = b.name; if (q.swap) Object.assign(q.swap, { from: a.name, to: b.name }); q.ids = [a.id, b.id];
+    const [A, B, V] = await Promise.all([a, b, v].map(planOrt)); // Ausland: Nummer im Schweizer Fahrplan
+    if (!A || !B || (v && !V)) throw new Error(`«${(!A ? a : !B ? b : v).name}» im Schweizer Fahrplan nicht gefunden.`);
+    q.via = v?.name || ""; q.vid = V?.id || "";
+    q.from = a.name; q.to = b.name; if (q.swap) Object.assign(q.swap, { from: a.name, to: b.name }); q.ids = [A.id, B.id];
     const when = q.date || q.time ? `${q.date || localDate(Date.now())}T${q.time || localInput(Date.now()).slice(11, 16)}` : "";
-    q.res = (await hits(a.id, b.id, when, q.arr)).filter(usable);
+    q.res = (await hits(...q.ids, when, q.arr)).filter(usable);
     if (!q.res.length) q.err = q.vid ? `Keine Verbindung über ${q.via}${q.stay ? ` mit ${duration(q.stay)} Aufenthalt` : ""} gefunden. Versuch es ohne Zwischenhalt.` : "Keine Verbindung gefunden. Versuch eine andere Zeit.";
     if (q.swap?.edit) { const s = q.swap; q.open = q.res.findIndex((c) => { const p = planFrom(c); return ms(p.dep) !== s.dep && nrsOf(p) === s.nrs; }); if (q.open >= 0) checkHit(q.open, draw); } // anderer Tag: die gleichen Züge gleich aufklappen
     else if (q.res.length === 1 || (q.swap && q.res.length)) { q.open = 0; checkHit(0, draw); }
