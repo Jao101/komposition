@@ -1872,7 +1872,7 @@ await test("Karte: erstes Tippen zeigt Infokarte, Knopf öffnet die Fahrt; Auf m
 });
 
 await test("Rangliste", async () => {
-  const { ctx, page } = await setup(browser);
+  const { ctx, page, log } = await setup(browser); log.trips.unshift(mk({ id: 41, km: 33, points: 9, dep: new Date(Date.now() - 36e5).toISOString() })); // von heute: nur die letzten 30 Tage zählen
   await page.goto(BASE); await page.waitForSelector(".trip"); await page.click("[data-tab='rang']"); await page.waitForSelector(".meter"); await shot(page, "13-rank");
   eq(await page.locator("[data-tab]").count(), 2); await ctx.close();
 });
@@ -2361,6 +2361,7 @@ await test("PC: Check-in nur mit der Tastatur (N, Tippen, Enter, Esc)", async ()
 
 await test("PC: Seitenleiste, Feed mit rechter Spalte, grosse Karte bei der Fahrt", async () => {
   const { ctx, page, log } = await setup(browser, { viewport: { width: 1440, height: 900 } });
+  log.trips.unshift(mk({ id: 41, km: 33, points: 9, dep: new Date(Date.now() - 36e5).toISOString() })); // von heute: Die Rangliste zeigt nur die letzten 30 Tage
   await page.goto(BASE); await page.waitForSelector(".trip");
   const nav = await page.evaluate(() => { const n = document.querySelector("nav.tabs").getBoundingClientRect(); return { w: n.width, h: n.height, d: [...document.querySelectorAll("nav.tabs a.d")].filter((a) => a.offsetParent).length }; });
   ok(nav.w > 200 && nav.w < 300 && nav.h > 800, "Seitenleiste links " + JSON.stringify(nav)); eq(nav.d, 4, "Rangliste, Reisen, Störungen, Einstellungen in der Leiste");
