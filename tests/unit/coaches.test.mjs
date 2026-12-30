@@ -80,3 +80,37 @@ test("echte Reihung R1 Delémont stimmt mit der Perron-Anzeige überein", () => 
   const P = sectorOrder(coachLayout(raw, { n: "Porrentruy" }));
   assert.deepEqual(sectorBand(P).map((b) => b.s), ["B", "C", "D"]); assert.equal(P.dir, "right");
 });
+
+// Echte Antwort des Dienstes (IC 8, Zug 829 vom 30.12.2026, nur vier Halte): wendet in Bern, Modul mit Lok und Wagen 18–20, Wagen 18 deklassiert
+import { parseShort } from "../../js/lib/coaches.js";
+import { stripParts, stripSummary, carSmall } from "../../js/views/formation.js";
+const ic8 = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url)));
+test("IC 8 mit Wende in Bern: jeder Wagen einmal, Reihenfolge und Sektoren wie angeschrieben", () => {
+  const at = (n) => sectorOrder(coachLayout(ic8, { n }, { dest: { n: "Zürich HB" } })), nr = (L) => L.map((c) => (c.kind === "lok" ? "Lok" : c.nr)).join(" ");
+  assert.equal(nr(at("Brig")), "Lok 18 19 20 9 7 8 6 5 4 2 3 1 Lok");
+  assert.equal(nr(at("Bern")), "Lok 1 3 2 4 5 6 8 7 9 20 19 18 Lok");
+  assert.equal(nr(at("Romanshorn")).split(" ").length, 14);
+  const B = at("Brig"), Z = at("Zürich HB"), c = (L, n) => L.find((x) => x.nr === n);
+  assert.deepEqual(sectorBand(B).map((b) => b.s), ["A", "B", "C", "D"]); assert.equal(c(B, "9").sector, "A,B"); assert.equal(B[0].track, "3");
+  assert.ok(B.every((x) => x.to === "Romanshorn" && x.reaches && !x.endsHere), "Bern ist nur der Wendeort"); assert.ok(at("Bern").every((x) => !x.endsHere)); assert.deepEqual(trainParts(B), []);
+  assert.ok(B.every((x) => x.nr ? c(Z, x.nr).pos === x.pos : true), "Position bleibt nach der Wende gleich");
+  assert.deepEqual(B.filter((x) => x.gapLeft).map((x) => x.nr), ["9"]);
+  assert.ok(c(B, "9").family && c(B, "18").wheelchair && c(B, "1").business && c(B, "19").bikes && c(B, "4").restaurant && c(B, "4").cls === "2");
+});
+test("IC 8: Modul und deklassierter Wagen", () => {
+  const L = sectorOrder(coachLayout(ic8, { n: "Brig" })), w = L.find((c) => c.nr === "18");
+  assert.deepEqual([w.cls, w.declass, w.seats1], ["2", true, 60]); assert.deepEqual(L.filter((c) => c.declass).map((c) => c.nr), ["18"]); assert.equal(carSmall(w), "2. Kl. dekl.");
+  assert.deepEqual(L.filter((c) => c.modul).map((c) => c.nr || c.kind), ["lok", "18", "19", "20"]);
+  assert.deepEqual(stripParts(L).map((p) => p.t), ["Modul", ""]);
+  const T = stripSummary(L); assert.ok(T.includes("1. Klasse: Sektor C–D"), T.join()); assert.ok(T.includes("Rollstuhl: Sektor A, D")); assert.ok(T.includes("Modul: Wagen 18–20, Sektor A")); assert.ok(T.includes("Deklassiert: Wagen 18, Sektor A"));
+});
+test("Kurztext: abgestellte Fahrzeuge, geschlossen, unbedient, Triebzüge; Unbekanntes wird nicht geraten", () => {
+  const P = parseShort("@A,F,X,[(2:1#VH,-2:2@B,%W1:5,>=2):7#VH;KW],F@C,F");
+  assert.deepEqual(P.map((c) => [c.type, c.nr, c.flags, c.sectors.join("")]), [["2", "1", "", "A"], ["2", "2", "-", "AB"], ["W1", "5", "%", "B"], ["2", "7", ">=", "B"]]);
+  assert.deepEqual(P[3].offers, ["VH", "KW"]); assert.equal(parseShort("[2,??]"), null); assert.deepEqual(parseShort(""), []);
+  const D = parseShort("@A,F,[(2#NF,12#NF@B,2)#NF,(2#NF,12#NF,2)#NF],F"); assert.deepEqual(D.map((c) => c.gapBefore), [false, false, false, true, false, false]); assert.deepEqual(D[2].offers, ["NF"]);
+});
+test("trolleyStatus ohne Kurztext: deklassiert und geschlossen", () => {
+  const f = (st) => coachLayout({ formations: [{ formationVehicles: [v(1, 1, "A(2E)", [sp2("Bern", "A")], P("Chur", { number1class: 86, number2class: 0, trolleyStatus: st }))] }] }, { n: "Bern" })[0];
+  assert.deepEqual([f("Normal").cls, f("Normal").declass], ["1", false]); assert.deepEqual([f("Deklassiert").cls, f("Deklassiert").declass], ["2", true]); assert.equal(f("GeschlossenTechnisch").closed, true);
+});

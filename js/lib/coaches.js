@@ -1,7 +1,7 @@
 // Wagenreihung an einem Halt aus den Formationsdaten (opentransportdata.swiss, formations_full).
 // coachLayout(raw, stop, { dest }) → Wagen in der Reihenfolge der Formation (position), nur die, die dort halten:
 //   { pos, nr, sector ("B,C"), sectors: ["B","C"], cls, kind, closed, track, len, seats1, seats2, bikes (-1 = ja, Anzahl unbekannt),
-//     wheelchair, family, business, stroller, lowFloor, restaurant, gapBefore, to, endsHere, putAway, reaches }
+//     wheelchair, family, business, stroller, lowFloor, restaurant, unserved, group, declass (1. Klasse, fährt als 2.), modul, gapBefore, to, endsHere, putAway, reaches }
 // stop = { n: Name, id: UIC (optional) }; dest = Ziel der Fahrt (dann sagt reaches, ob der Wagen bis dorthin fährt).
 // Klasse aus dem Typ (A = 1., B = 2., AB = beide, WR = Speisewagen), sonst aus den Sitzplätzen.
 import { findFormations, sameStop, unitOfVehicle } from "./types.js";
@@ -16,33 +16,105 @@ const clsOf = (t = "", s1 = 0, s2 = 0) => {
 };
 const n0 = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
 
-export function coachLayout(raw, stop, { dest } = {}) {
-  const forms = findFormations(typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw);
-  if (!Array.isArray(forms) || !stop) return [];
-  const out = [];
-  for (const v of forms.flatMap((f) => f?.formationVehicles || [])) {
-    const all = v.formationVehicleAtScheduledStops || [], k = all.findIndex((x) => sameStop(x.stopPoint, stop));
-    if (k < 0) continue;
-    const at = all[k], t = v.vehicleIdentifier?.typeCodeName || "", P = v.vehicleProperties || {}, pic = P.pictoProperties || {}, acc = P.accessibilityProperties || {};
-    const seats1 = n0(P.number1class), seats2 = n0(P.number2class), cls = clsOf(t, seats1, seats2);
-    const sectors = String(at.sectors || "").split(/[,\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
-    const lok = /^(Re|Ae|Ee|Am|Ge)\b|^(Re|Ae)\s?\d/i.test(t);
-    const toName = P.toStop?.name || "";
-    out.push({
-      pos: +v.position || 0, nr: v.number ? String(v.number) : "", unit: unitOfVehicle(v).unit || "", sector: sectors.join(","), sectors, cls, kind: lok ? "lok" : "wagen",
-      closed: !!P.closed, track: at.track || "", len: n0(P.length) || (lok ? 19 : 26),
-      seats1, seats2, bikes: n0(P.numberBikeHooks),
-      wheelchair: !!pic.wheelchairPicto || n0(acc.numberWheelchairSpaces) > 0 || !!acc.disabledCompartment,
-      family: !!pic.familyZonePicto, business: !!pic.businessZonePicto, stroller: !!pic.strollerPicto || !!P.lowFloorTrolley,
-      lowFloor: !!P.lowFloorTrolley, restaurant: cls === "WR" || n0(P.numberRestaurantSpace) > 0,
-      gapBefore: at.accessToPreviousVehicle === false,
-      to: toName, endsHere: !!toName && sameStop({ name: toName, uic: P.toStop?.uic }, stop),
-      reaches: dest ? all.slice(k + 1).some((x) => sameStop(x.stopPoint, dest)) || sameStop(at.stopPoint, dest) : null,
-    });
-    out.at(-1).putAway = out.at(-1).endsHere && !!P.vehicleWillBePutAway;
-    if (pic.bikePicto && !out.at(-1).bikes) out.at(-1).bikes = -1; // Velo möglich, Anzahl unbekannt
+// Kurztext der Kundeninformation (formationShortString), z. B. «@A,[(LK,2:18#BHP;VH@B,FA:9#NF)],F»:
+// @ Sektor · [ ] Zug (ausserhalb: abgestellte Fahrzeuge, F = Lücke) · ( ) kein Durchgang · Typ:Wagennummer#Angebote · «-» geschlossen, «%» Restaurant unbedient, «>» und «=» Gruppen.
+// Er sagt, was am Zug angeschrieben ist, auch wenn ein 1.-Klass-Wagen als 2. Klasse fährt.
+const TYPES = { 1: "1", 2: "2", 12: "1/2", FA: "2", W1: "1", W2: "2", WR: "WR" }, ART = { CC: "Liegewagen", WL: "Schlafwagen", D: "Gepäckwagen" };
+export function parseShort(text) {
+  const s = String(text || ""), out = [];
+  let sec = "", inside = !s.includes("["), gap = false;
+  for (const m of s.matchAll(/@([A-Z])|([[\]()])|([^@,[\]()]+)/g)) {
+    if (m[1]) { // Sektorwechsel direkt nach einem Wagen: Der Wagen steht in beiden
+      const last = s[m.index - 1] !== "," && inside && out.at(-1); sec = m[1];
+      if (last && !last.sectors.includes(sec)) last.sectors.push(sec);
+    } else if (m[2] === "[") inside = true;
+    else if (m[2] === "]") { inside = false; const n = s[m.index + 1] === "@" && s[m.index + 2]; if (n && out.length && !out.at(-1).sectors.includes(n)) out.at(-1).sectors.push(n); }
+    else if (m[2]) gap = true;
+    else {
+      const c = /^([-%>=]*)([A-Z]?[A-Z]|W[12]|\d{1,2})?(?::(\d+))?(?:#(.*))?$/.exec(m[3]); if (!c) return null; // unbekannte Schreibweise: nicht raten
+      if (!c[2]) { const l = inside && out.at(-1); if (l && c[3]) l.nr = String(+c[3]); if (l && c[4]) l.offers.push(...c[4].split(";")); continue; } // «2):20#NF»: Nummer und Angebote nach der Klammer
+      if (!inside || c[2] === "F" || c[2] === "X") continue;
+      out.push({ type: c[2], nr: c[3] ? String(+c[3]) : "", flags: c[1], offers: c[4] ? c[4].split(";") : [], sectors: sec ? [sec] : [], gapBefore: out.length > 0 && gap }); gap = false;
+    }
   }
-  return out.sort((a, b) => a.pos - b.pos);
+  return out;
+}
+
+const evnOf = (v) => v.vehicleIdentifier?.evn || "";
+const listOf = (v) => v.formationVehicleAtScheduledStops || [];
+/** Fahrzeuge, die ab diesem Halt fahren. Wendet der Zug unterwegs (IC 8 in Bern), gibt es je Abschnitt eine eigene Reihung mit den gleichen Wagen. */
+function activeAt(forms, stop) {
+  const F = forms.map((f) => (f?.formationVehicles || []).filter((v) => listOf(v).some((x) => sameStop(x.stopPoint, stop)))).filter((V) => V.length);
+  if (F.length < 2) return F.flat();
+  const seen = new Set(), twice = F.flat().some((v) => evnOf(v) && (seen.has(evnOf(v)) || !seen.add(evnOf(v))));
+  const fits = (v) => {
+    const all = listOf(v), at = (q) => (q?.name || q?.uic ? all.findIndex((x) => sameStop(x.stopPoint, { n: q.name, id: q.uic })) : -1), k = all.findIndex((x) => sameStop(x.stopPoint, stop));
+    const a = at(v.vehicleProperties?.fromStop), b = at(v.vehicleProperties?.toStop);
+    return a >= 0 && b >= 0 ? a <= k && (k < b || (k === b && k === all.length - 1)) : null;
+  };
+  const hit = F.map((V) => V.filter((v) => fits(v))).filter((V) => V.length);
+  return hit.length ? hit.flat() : twice ? F[0] : F.flat();
+}
+/** Endziel eines Wagens über die Abschnitte hinweg: { name, uic } */
+function goalOf(v, forms) {
+  let to = v.vehicleProperties?.toStop || {};
+  for (let n = 0; evnOf(v) && n < 6; n++) {
+    const next = forms.flatMap((f) => f?.formationVehicles || []).find((o) => evnOf(o) === evnOf(v) && o !== v && sameStop(o.vehicleProperties?.fromStop, { n: to.name, id: to.uic }) && !sameStop(o.vehicleProperties?.toStop, { n: to.name, id: to.uic }));
+    if (!next) break;
+    to = next.vehicleProperties.toStop || {}; v = next;
+  }
+  return to;
+}
+
+/** Modul: zusätzliche Wagen an einem Zug mit Lok, ohne Durchgang zum Rest. Der Teil mit Steuerwagen (Bt, ADt …) ist der eigentliche Zug. */
+function markModul(out) {
+  if (!out.some((c) => c.kind === "lok")) return; // zwei gekuppelte Triebzüge sind kein Modul
+  const G = [];
+  for (const c of out) (!G.length || c.gapBefore ? G[G.push([]) - 1] : G.at(-1)).push(c);
+  const W = G.filter((g) => g.some((c) => c.kind !== "lok")), own = W.filter((g) => g.some((c) => /^[A-Z]+t/.test(c.type)));
+  if (W.length !== 2 || own.length === 2) return;
+  const add = own.length ? W.find((g) => g !== own[0]) : W[0].length === W[1].length ? null : W[0].length < W[1].length ? W[0] : W[1];
+  add?.forEach((c) => (c.modul = true));
+}
+
+export function coachLayout(raw, stop, { dest } = {}) {
+  raw = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+  const forms = findFormations(raw);
+  if (!Array.isArray(forms) || !stop) return [];
+  const V = activeAt(forms, stop).sort((a, b) => (+a.position || 0) - (+b.position || 0));
+  const halts = Array.isArray(raw?.formationsAtScheduledStops) ? raw.formationsAtScheduledStops : [], hi = halts.findIndex((x) => sameStop(x?.scheduledStop?.stopPoint, stop)), short = halts[hi]?.formationShort;
+  // Kurztext nur nehmen, wenn er zu den Fahrzeugen passt; sonst zählen wie früher die Fahrzeugdaten allein
+  let K = parseShort(short?.formationShortString); if (!K || K.length !== V.length || !K.length) K = null;
+  const free = new Set(V), pick = (c, i) => { const v = (c.nr && V.find((x) => String(x.number || "") === c.nr)) || V[i]; return free.delete(v) ? v : null; };
+  const rows = K ? K.map((c, i) => [pick(c, i), c, i]) : V.map((v, i) => [v, null, i]);
+  if (K) for (const r of rows) r[0] ||= [...free].find((x) => free.delete(x));
+  // Position über den ganzen Lauf gleich halten (nach dem Wenden zählt der Dienst von der anderen Seite)
+  const base = new Map((forms.find((f) => f?.formationVehicles?.length)?.formationVehicles || []).map((v) => [evnOf(v), +v.position || 0])), stable = forms.length > 1 && V.every((v) => evnOf(v) && base.has(evnOf(v)));
+  const out = rows.map(([v, c, i]) => {
+    const all = listOf(v), k = all.findIndex((x) => sameStop(x.stopPoint, stop)), at = all[k] || {}, t = v.vehicleIdentifier?.typeCodeName || "", P = v.vehicleProperties || {}, pic = P.pictoProperties || {}, acc = P.accessibilityProperties || {}, st = String(P.trolleyStatus || ""), has = (x) => !!c?.offers.includes(x);
+    const seats1 = n0(P.number1class), seats2 = n0(P.number2class), built = clsOf(t, seats1, seats2);
+    const lok = c ? c.type === "LK" : /^(Re|Ae|Ee|Am|Ge)\b|^(Re|Ae)\s?\d/i.test(t);
+    let cls = lok ? "" : c && TYPES[c.type] ? TYPES[c.type] : c && ART[c.type] ? "" : built;
+    if (!c && /Deklassiert/.test(st) && built !== "WR") cls = "2";
+    const declass = !lok && cls === "2" && (built === "1" || built === "1/2" || /Deklassiert/.test(st));
+    const sectors = c ? c.sectors : String(at.sectors || "").split(/[,\s]+/).map((s) => s.trim().toUpperCase()).filter((s) => s && s !== "N/A");
+    const goal = (short?.vehicleGoals || []).find((g) => c && g.fromVehicleAtPosition <= i + 1 && i + 1 <= g.toVehicleAtPosition)?.destinationStopPoint, G = goal?.name || goal?.uic ? goal : goalOf(v, forms), toName = G.name || "";
+    const idx = (q) => halts.findIndex((x) => sameStop(x?.scheduledStop?.stopPoint, q)), gi = dest && goal ? idx({ n: G.name, id: G.uic }) : -1, di = gi >= 0 ? idx(dest) : -1;
+    return {
+      pos: stable ? base.get(evnOf(v)) : +v.position || 0, nr: c?.nr || (v.number ? String(v.number) : ""), unit: unitOfVehicle(v).unit || "", type: t, sector: sectors.join(","), sectors, cls, kind: lok ? "lok" : "wagen", art: (c && ART[c.type]) || "",
+      closed: c ? c.flags.includes("-") || /^Geschlossen/.test(st) : !!P.closed || /^Geschlossen/.test(st), declass, track: (at.track !== "N/A" && at.track) || "", len: n0(P.length) || (lok ? 19 : 26),
+      seats1, seats2, bikes: n0(P.numberBikeHooks) || (pic.bikePicto || P.bikePlatform || has("VH") || has("VR") ? -1 : 0), bikeRes: has("VR"), // -1: Velo möglich, Anzahl unbekannt
+      wheelchair: !!pic.wheelchairPicto || n0(acc.numberWheelchairSpaces) > 0 || !!acc.disabledCompartment || has("BHP"),
+      family: !!pic.familyZonePicto || c?.type === "FA" || has("FZ"), business: !!pic.businessZonePicto || has("BZ"), stroller: !!pic.strollerPicto || !!P.lowFloorTrolley || has("KW"),
+      lowFloor: !!P.lowFloorTrolley || has("NF"), restaurant: cls === "WR" || c?.type === "W1" || c?.type === "W2" || n0(P.numberRestaurantSpace) > 0, unserved: !!c?.flags.includes("%") || /^RestaurantUnbedient/.test(st),
+      group: !!c && /[>=]/.test(c.flags), gapBefore: c ? c.gapBefore : at.accessToPreviousVehicle === false, modul: false,
+      to: toName, endsHere: !!toName && sameStop({ name: toName, uic: G.uic }, stop),
+      reaches: !dest ? null : di >= 0 ? gi >= di : all.slice(k + 1).some((x) => sameStop(x.stopPoint, dest)) || sameStop(at.stopPoint, dest),
+    };
+  });
+  for (const c of out) c.putAway = c.endsHere && rows.some(([v]) => (stable ? base.get(evnOf(v)) : +v.position || 0) === c.pos && v.vehicleProperties?.vehicleWillBePutAway);
+  if (K) markModul(out);
+  return out;
 }
 /** Eigener Wagen (Nummer wie im Check-in eingetragen) in der Reihung, oder null. */
 export const coachOf = (layout, wagon, wpos) => { const w = String(wagon || "").replace(/\D/g, ""); return (w && layout.find((c) => c.nr === w)) || (wpos && layout.find((c) => c.pos === +wpos)) || null; };
@@ -79,10 +151,11 @@ export function sectorBand(L) {
   return band;
 }
 
-/** Sektorbereich als Text: ["A","B","C"] → "A–C", ["D"] → "D". */
+/** Sektorbereich als Text: ["A","B","C"] → "A–C", ["D"] → "D", ["A","D"] → "A, D" (dazwischen nichts). */
 export const sectorSpan = (cars) => {
   const s = [...new Set(cars.flatMap((c) => c.sectors))].sort();
-  return !s.length ? "" : s.length === 1 ? s[0] : `${s[0]}–${s.at(-1)}`;
+  const R = []; for (const x of s) { const l = R.at(-1); if (l && x.charCodeAt(0) === l[1].charCodeAt(0) + 1) l[1] = x; else R.push([x, x]); }
+  return R.map(([a, b]) => (a === b ? a : `${a}–${b}`)).join(", ");
 };
 
 /**

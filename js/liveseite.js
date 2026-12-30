@@ -37,8 +37,8 @@ export const countdown = (ms, now) => {
   return `in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 /** Angaben zu einem Wagen als Liste */
-export const carFacts = (c, stop) => [c.seats1 && `${c.seats1} Plätze 1. Klasse`, c.seats2 && `${c.seats2} Plätze 2. Klasse`, c.bikes > 0 ? `${c.bikes} Velohaken` : c.bikes && "Velo-Plätze", c.wheelchair && "Rollstuhlplätze",
-  c.family && "Familienzone", c.business && "Businesszone", c.lowFloor && "Niederflur-Einstieg (Kinderwagen)", c.restaurant && "Speisewagen", c.gapBefore && "kein Durchgang zum Nachbarwagen",
+export const carFacts = (c, stop) => [c.declass && "1.-Klass-Wagen, fährt heute als 2. Klasse", c.modul && "gehört zum Modul", c.seats1 && `${c.seats1} Plätze${c.declass ? "" : " 1. Klasse"}`, c.seats2 && `${c.seats2} Plätze 2. Klasse`, c.bikes > 0 ? `${c.bikes} Velohaken` : c.bikes && "Velo-Plätze", c.bikeRes && "Velo mit Reservation", c.wheelchair && "Rollstuhlplätze",
+  c.family && "Familienzone", c.business && "Businesszone", c.lowFloor && "Niederflur-Einstieg (Kinderwagen)", c.restaurant && (c.unserved ? "Speisewagen offen, aber unbedient" : "Speisewagen"), c.group && "teilweise für Gruppen reserviert", c.gapBefore && "kein Durchgang zum Nachbarwagen",
   c.to && (sameStop({ name: c.to }, { n: stop.n }) ? "endet hier" : `fährt bis ${c.to}`)].filter(Boolean);
 export const carName = (c) => (c.nr ? `Wagen ${c.nr}` : `${c.pos}. Fahrzeug`);
 

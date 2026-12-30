@@ -2595,6 +2595,22 @@ await test("Check-in: Wagenreihung im Schritt Ausstieg (Sektoren, Kurzinfo, Fahr
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Wagenreihung IC 8 (echte Daten): 14 statt 28 Fahrzeuge, Modul angeschrieben, Wagen 18 deklassiert", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  log.fz = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url), "utf8").replaceAll('"Brig"', '"Rapperswil SG"').replaceAll("8501609", "8503110"));
+  await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j]"); await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
+  eq(await page.locator("#fzbox .pf-car b").allTextContents(), ["Lok", "18", "19", "20", "9", "7", "8", "6", "5", "4", "2", "3", "1", "Lok"]);
+  eq((await page.locator("#fzbox .pf-to .on").allTextContents()), ["Modul"]);
+  eq(await page.locator("#fzbox .pf-car[data-car='4'] small").textContent(), "2. Kl. dekl.");
+  ok((await page.textContent("#fzbox .fz-sum")).includes("Deklassiert: Wagen 18, Sektor A"));
+  const fit = await page.locator("#fzbox .pf-car small").evaluateAll((L) => L.every((x) => x.scrollWidth <= x.parentElement.clientWidth)); ok(fit, "Text passt ins Kästchen");
+  await shot(page, "ck-modul"); await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car");
+  await page.click("#veh .pf-car[data-car='4']"); await page.waitForSelector("#veh .pf-car.me"); eq(await page.inputValue("#d-class"), "2. Klasse");
+  ok((await page.textContent("#veh .fz-picked")).includes("deklassiert")); await shot(page, "ck-modul-wahl");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in im fahrenden Zug: eben abgefahrene Züge eingeklappt, aufklappen, einchecken", async () => {
   const { ctx, page, log } = await setup(browser);
   const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
