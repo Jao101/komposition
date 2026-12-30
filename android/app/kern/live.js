@@ -10,9 +10,10 @@ import { secList, accShort } from "../../../js/lib/access.js";
 import { hm } from "../../../js/lib/format.js";
 import { infoOf } from "../../../js/lib/modes.js";
 import { lineOf } from "../../../js/maps.js";
-import { vtype } from "../../../js/ui.js";
+import { vtype, toast } from "../../../js/ui.js";
 import { askSave } from "../../../js/traewelling.js";
 import { badge, tx, stripData, accView, occView, planData } from "./teile.js";
+import { nummerSpeichern } from "../../../js/nummer.js";
 import { planPre } from "../../../js/reiseseite.js";
 
 const redraw = () => __host.emit("change", "");
@@ -46,7 +47,7 @@ export function livePage(a) {
     conn: V.cur === "conn" ? { my: myData(c), title: c ? "Alternativen" : "Anschlüsse", alt: I && (I.busy ? { busy: true } : { busy: false, text: I.text, favs: I.favs.map(connRow(I.z)), rows: I.shown.map(connRow(I.z)), more: I.more > 0 ? `${I.more} weitere anzeigen` : "" }) } : null,
     msg: V.cur === "msg" ? { L: V.M.map((q) => ({ t: q.t, d: q.d || "", lift: !!q.lift })), sx: V.sx } : null,
     map: V.cur === "map" ? { live: true, line: lineOf(x), dots: (x.stops || []).filter((s) => s.c).map((s) => ({ c: s.c, n: s.n || "" })), color: m.color, dash: !!m.dash, icon: m.icon } : null,
-    ruhe, ruheGo: V.ruhe && V.running && ruheBereit(), exit: ex, plan: V.planHere ? planData(V.now) : null, own: V.own, walk: V.walk,
+    nummer: V.nummer, ruhe, ruheGo: V.ruhe && V.running && ruheBereit(), exit: ex, plan: V.planHere ? planData(V.now) : null, own: V.own, walk: V.walk,
   };
 }
 /** Werte, die sich jede Sekunde ändern */
@@ -73,6 +74,8 @@ export const liveActions = {
     ({ tab: () => M.setTab(v), past: () => M.togglePast(), more: () => M.moreConn(), stop: () => M.setStop(v), car: () => M.setCar(v), on: () => go(M.goOn(!!v)), take: () => go(M.take(v)), ruhe: () => M.ruhe(redraw), ruheStop: () => ruheStop() })[k]();
     redraw(); return {};
   },
+  /** Fahrzeugnummer von Hand oder von Mitfahrenden */
+  async lvNr({ id: n, nr, model }) { const r = await nummerSpeichern(n, nr, model || ""); toast(r.t); redraw(); return { ok: r.ok }; },
   async exitYes({ id: n, i }) { await exitYes(n, i); return {}; },
   async exitNo({ id: n }) { dismissExit(n); return {}; },
   /** «Einchecken» auf der Karte der gespeicherten Reise */
