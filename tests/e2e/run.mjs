@@ -174,7 +174,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       (log.connHits ||= []).push(u.search);
       const C = FX("conn-rapperswil-bern.json"); if (log.connMid) C.connections[0].sections[0].journey.passList.splice(1, 0, { station: { name: "Uster" }, arrival: "2026-12-22T08:05:00+0100", departure: "2026-12-22T08:06:00+0100" }); // echte Antworten haben Zwischenhalte
       if (log.connFx) log.connFx(C);
-      const raw = JSON.stringify(C), step = u.searchParams.get("page") === "-1" ? -1 : log.connLater && u.searchParams.has("time") ? 1 : 0, d = (log.connNow ||= Date.now()) + (20 + step * 120) * 6e4 - Date.parse("2026-12-22T07:44:00+01:00"); // frühere und spätere: zwei Stunden daneben
+      const raw = JSON.stringify(C), step = log.connStay && log.connHits.length % 2 === 0 ? 2 : u.searchParams.get("page") === "-1" ? -1 : log.connLater && u.searchParams.has("time") ? 1 : 0, d = (log.connNow ||= Date.now()) + (20 + step * 120) * 6e4 - Date.parse("2026-12-22T07:44:00+01:00"); // frühere und spätere: zwei Stunden daneben
       const body = raw.replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d\d)(\d\d)"/g, (x, t, h, mi) => JSON.stringify(new Date(Date.parse(`${t}${h}:${mi}`) + d).toISOString()));
       return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body });
     }
@@ -1345,6 +1345,17 @@ await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen 
   await page.goto(BASE + "?5#/reise/geteilt/%E0%A4%A/8507000"); await page.waitForFunction(() => document.body.innerText.includes("nicht vollständig")); eq(log.errors, []); await ctx.close();
 });
 
+await test("Reise mit Aufenthalt: Dauer wählen, eine Reise daraus, Seite und Ändern behalten den Aufenthalt", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom"); eq(await page.locator("[data-plstay]").count(), 0, "ohne Zwischenhalt nichts zu sehen");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plvia]"); await page.click("[data-plstay='30']"); await page.click("[data-plsearch]"); await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("Zwischenhalt für den Aufenthalt"));
+  await page.fill("#pvia", "Uster"); eq(await page.getAttribute("[data-plstay='30']", "aria-pressed"), "true"); await page.click("[data-plstay='own']"); eq(await page.evaluate(() => document.activeElement.id), "pstay"); await page.fill("#pstay", "40"); await shot(page, "79-reise-aufenthalt");
+  // Der Testserver gibt immer Rapperswil → Bern; der zweite Teil beginnt vier Stunden später
+  log.connStay = true; log.connHits = []; await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); ok((await page.textContent(".pl-c")).includes("Aufenthalt"), await page.textContent(".pl-c")); eq(log.connHits.map((h) => new URLSearchParams(h).get("via")), log.connHits.map(() => null), "zwei Suchen ohne «über»");
+  if (!(await page.locator(".pl-stay").count())) await page.click(".pl-c [data-plc]"); await page.waitForSelector(".pl-stay"); ok(/Aufenthalt in Bern/.test(await page.textContent(".pl-stay"))); await shot(page, "79-reise-aufenthalt-treffer");
+  await page.click("[data-plsave]"); await page.waitForSelector(".pl-saved"); const L = log.plans.at(-1).legs; eq(L.map((l) => l.stay || 0), [0, 0, 40, 0]); ok((await page.textContent(".pl-saved")).includes("Aufenthalt"));
+  await page.click(".pl-saved a.tap"); await page.waitForSelector(".rj-u"); eq((await page.locator(".rj-u").allTextContents()).filter((t) => /Aufenthalt in Bern/.test(t)).length, 1); await shot(page, "79-reise-aufenthalt-seite");
+  await page.click("[data-rj='edit']"); await page.waitForSelector("[data-plkeep]"); await page.waitForFunction(() => document.querySelector(".pl-swap")?.textContent.includes("Mit 40 Min. Aufenthalt in Bern")); await page.waitForSelector(".pl-c"); eq(log.errors, []); await ctx.close();
+});
 await test("Reise: Zwischenhalt einblenden, über diesen suchen, wieder ohne", async () => {
   const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom"); eq(await page.locator("#pvia").count(), 0);
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plvia]"); await page.waitForSelector("#pvia"); eq(await page.evaluate(() => document.activeElement.id), "pvia"); eq(await page.inputValue("#pto"), "Bern"); eq(await page.locator("[data-plvia]").count(), 0);

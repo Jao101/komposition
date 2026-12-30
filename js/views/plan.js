@@ -5,7 +5,7 @@ import { html, debounce } from "../lib/util.js";
 import { hm } from "../lib/format.js";
 import { lineBadge, emptyBox, toast, anAb } from "../ui.js";
 import { searchStations } from "../api.js";
-import { ms } from "../lib/plans.js";
+import { ms, stayText } from "../lib/plans.js";
 import { planTabs, keepPre } from "./plancard.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans } from "../plans.js";
@@ -28,6 +28,8 @@ export function toCalendar(p) {
 export const sumLine = (s) => (s.t ? html`<div class="rj-s ${s.k}">${s.t}</div>` : "");
 // ---------- Seite ----------
 
+const STAYS = [[0, "Ohne"], [15, "15 Min."], [30, "30 Min."], [60, "1 Std."]];
+let stayOwn = false; // eigene Dauer für den Aufenthalt
 let viaOn = false; // Feld «Über» eingeblendet
 let find = ""; // aus einem Link: "suchen" (Ersatz) oder "geteilt" (Treffer ist schon da)
 /** link: [Art, Reise, Abschnitt, ab] aus einer Mitteilung */
@@ -42,7 +44,7 @@ export function planView(link = null) {
     return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.dep}${plus(x.late.dep)} → ${x.arr}${plus(x.late.arr)}</b>
       <div class="mu">${x.sub}</div>${x.warn ? html`<div class="pl-warn ${x.bad ? "bad" : ""}">${x.warn}</div>` : ""}</div>
       <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
-      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>${q.swap?.edit ? "Diese Verbindung nehmen" : q.swap ? "Reise ersetzen" : "Reise speichern"}</button></div>` : ""}</div>`;
+      ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${l.stay ? html`<div class="pl-stay">${stayText(x.legs, i)}</div>` : ""}${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>${q.swap?.edit ? "Diese Verbindung nehmen" : q.swap ? "Reise ersetzen" : "Reise speichern"}</button></div>` : ""}</div>`;
   };
   const plus = (d) => (d > 0 ? html` <span class="late">+${d}</span>` : "");
   const more = (dir, w, l) => html`<button class="btn q sm pl-more" data-plmore="${dir}" ${q.more || q.end[dir] ? "disabled" : ""}>${q.more === w ? "Sucht …" : l}</button>`;
@@ -50,11 +52,13 @@ export function planView(link = null) {
   const saved = () => planGroups().map(({ t, L }) => html`<div><div class="sec pl-day">${t}</div><div class="card list">${L.map((x) => html`<div class="pl-saved"><a class="tap" href="#/reise/${x.id}"><b>${x.t}</b><div class="mu">${x.sub}</div><div class="pl-sl"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span>${sumLine(x.sum)}</div></a>
       ${x.go >= 0 ? html`<a class="btn sm" href="#/checkin/${encodeURIComponent(x.legs[x.go].from.n)}" data-plck="${x.id}:${x.go}">Einchecken</a>` : ""}</div>`)}</div></div>`);
   // Ersatz aus einer Mitteilung: nur das Nötige, die Treffer stehen gleich darunter
-  const editCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : q.swap.day ? "Wähle einen anderen Tag oder eine andere Verbindung. Sie ersetzt deine Reise." : "Wähle eine andere Verbindung. Eingecheckte Züge bleiben."}</div>
+  const editCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : q.swap.day ? "Wähle einen anderen Tag oder eine andere Verbindung. Sie ersetzt deine Reise." : "Wähle eine andere Verbindung. Eingecheckte Züge bleiben."}${q.busy ? "" : q.swap.stay}</div>
     <div class="row" style="margin-top:10px;gap:8px">${q.swap.day ? html`<div class="grow"><label class="f" for="pdate">Datum</label><input id="pdate" type="date" value="${q.date}"></div>` : ""}<div class="grow"><label class="f" for="ptime">Zeit</label><input id="ptime" type="time" value="${q.time}"></div></div>
     <button class="btn" data-plsearch style="width:100%;margin-top:12px" ${q.busy ? "disabled" : ""}>${q.busy ? "Sucht …" : "Verbindungen suchen"}</button><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
-  const swapCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.`}</div><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
+  const swapCard = () => html`<div class="card pl-swap"><b>${q.swap.text}</b><div class="mu">${q.busy ? "Sucht Verbindungen …" : `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.${q.swap.stay}`}</div><button class="btn q sm" data-plkeep style="margin:8px 0 0 -14px">Reise behalten</button></div>`;
   const sharedCard = () => html`<div class="card pl-shared"><b>${q.shared.t}</b><div class="mu">${q.shared.sub}</div><button class="btn q sm" data-plother style="margin:8px 0 0 -14px">Andere Verbindung suchen</button></div>`;
+  const stayRow = () => { const own = stayOwn || !STAYS.some(([m]) => m === q.stay); return html`<div class="f">Aufenthalt dort</div><div class="chips" role="group" aria-label="Aufenthalt am Zwischenhalt">${STAYS.map(([m, t]) => html`<button class="chip ${!own && q.stay === m ? "on" : ""}" aria-pressed="${String(!own && q.stay === m)}" data-plstay="${m}">${t}</button>`)}<button class="chip ${own ? "on" : ""}" aria-pressed="${String(own)}" data-plstay="own">Eigene Dauer</button></div>
+    ${own ? html`<label class="f" for="pstay">Minuten</label><input id="pstay" type="number" inputmode="numeric" min="1" max="720" value="${q.stay || ""}">` : ""}`; };
   const page = () => html`<div class="stack">
     ${planTabs("reise")}
     ${S.plansOk ? "" : html`<div class="banner warn pl-nodb">Reisen speichern ist noch nicht eingerichtet. Suchen geht schon.</div>`}
@@ -66,6 +70,7 @@ export function planView(link = null) {
       ${viaOn || q.via ? html`<label class="f" for="pvia">Über</label><input id="pvia" list="plst" value="${q.via}" autocomplete="off" placeholder="Bahnhof (freiwillig)" enterkeyhint="search">` : ""}
       <datalist id="plst"></datalist>
       ${html`<div class="chips" style="margin-top:8px">${q.from ? "" : html`<button class="chip" data-plgps ${q.gps ? "disabled" : ""}>${q.gps ? "Sucht Standort …" : "Start in der Nähe"}</button>`}${viaOn || q.via ? "" : html`<button class="chip" data-plvia>Zwischenhalt</button>`}${recent().map((n) => html`<button class="chip" data-plst="${n}">${n}</button>`)}</div>`}
+      ${viaOn || q.via ? stayRow() : ""}
       <div class="row" style="margin-top:10px;gap:8px;align-items:flex-end"><div class="grow"><label class="f" for="pdate">Datum</label><input id="pdate" type="date" value="${q.date}"></div>
         <div class="grow"><label class="f" for="ptime">Zeit</label><input id="ptime" type="time" value="${q.time}"></div>
         <div class="seg" role="group" aria-label="Zeit ist"><button class="${q.arr ? "" : "on"}" data-plarr="0">Ab</button><button class="${q.arr ? "on" : ""}" data-plarr="1">An</button></div></div>
@@ -81,7 +86,7 @@ export function planView(link = null) {
     mount(main) {
       const draw = () => { main.innerHTML = String(page()); };
       const val = (id) => main.querySelector("#" + id)?.value.trim() || "";
-      const take = () => { if (q.swap?.edit) { q.date = val("pdate") || q.date; q.time = val("ptime") || q.time; return; } if (!main.querySelector("#pfrom")) return; q.from = val("pfrom"); q.to = val("pto"); q.via = val("pvia"); q.date = val("pdate"); q.time = val("ptime"); };
+      const take = () => { if (q.swap?.edit) { q.date = val("pdate") || q.date; q.time = val("ptime") || q.time; return; } if (!main.querySelector("#pfrom")) return; q.from = val("pfrom"); q.to = val("pto"); q.via = val("pvia"); if (main.querySelector("#pstay")) q.stay = +val("pstay") || 0; q.date = val("pdate"); q.time = val("ptime"); };
       const fill = debounce(async (s) => {
         if (s.length < 2) return;
         let L = []; try { L = await searchStations(s); } catch { return; }
@@ -116,6 +121,7 @@ export function planView(link = null) {
         else if (d.plmore) { const msg = await moreHits(+d.plmore, draw, onPrice); if (msg) toast(msg); }
         else if (d.plother !== undefined) { q.shared = null; q.res = null; draw(); }
         else if (d.plvia !== undefined) { take(); viaOn = true; draw(); main.querySelector("#pvia")?.focus(); }
+        else if (d.plstay) { take(); stayOwn = d.plstay === "own"; if (!stayOwn) q.stay = +d.plstay; draw(); if (stayOwn) main.querySelector("#pstay")?.focus(); }
         else if (d.plkeep !== undefined) { const s = q.swap; q.swap = null; q.res = null; if (s?.edit) location.replace(`#/reise/${s.id}`); else draw(); }
         else if (d.plswap !== undefined) { take(); [q.from, q.to] = [q.to, q.from]; draw(); }
         else if (d.plarr) { take(); q.arr = d.plarr === "1"; draw(); }

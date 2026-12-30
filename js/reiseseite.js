@@ -4,7 +4,8 @@ import { count } from "./lib/util.js";
 import { hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
 import { searchStations, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
 import { nearHalte } from "./lib/halte.js";
-import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg, prevTrip } from "./lib/plans.js";
+import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg, prevTrip, stayText, changeText } from "./lib/plans.js";
+import { stayConns, cleanStay } from "./lib/stay.js";
 import { chf } from "./lib/fares.js";
 import { myAbos, priceFor } from "./fares.js";
 import { savePlan, deletePlan, loadPlans, myPlans } from "./plans.js";
@@ -13,7 +14,7 @@ export const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(no
 export const PRICE_NOTE = "Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.";
 
 /** Eingaben und Treffer; price[k]: undefined = wird geholt, null = unbekannt */
-export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], more: "", end: {}, ids: null, live: new Map(), gps: false, swap: null, shared: null, last: 0, fill: 0, via: "", vid: "" }; // fill zählt hoch, wenn Von, Nach und Zeit von hier gesetzt werden
+export const q = { from: "", to: "", date: "", time: "", arr: false, res: null, busy: false, err: "", open: -1, price: [], more: "", end: {}, ids: null, live: new Map(), gps: false, swap: null, shared: null, last: 0, fill: 0, via: "", stay: 0, vid: "" }; // fill zählt hoch, wenn Von, Nach und Zeit von hier gesetzt werden
 export const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_station])).slice(0, 5).map(([n]) => n);
 
 // ---- Links aus Mitteilungen (supabase/functions/live-push/planwatch.js) ----
@@ -29,29 +30,31 @@ export async function planLink(kind, id, i, at = 0, nrs = "", via = "", now = Da
   if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
   if (kind === "einchecken") return ms(l.arr) < now ? { msg: "Dieser Zug ist schon angekommen." } : { pre: planPre(id, i) };
   const t = localInput(Math.max(now, at * 6e4 || ms(l.dep)));
-  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", via: "", shared: null, fill: q.fill + 1, swap: { id, i, at: swapAt(p, i), from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
+  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", ...stayAt(p, i), shared: null, fill: q.fill + 1, swap: { id, i, at: swapAt(p, i), stay: stayNote(p, i), from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
   return { swap: true };
 }
 // ---- Reise teilen: Der Link nennt nur Bahnhöfe, Abfahrt und Zugnummern (#/reise/geteilt/<von>/<nach>/<Minuten seit 1970>/<Nummern>/<Umstieg>), der Rest kommt frisch vom Fahrplan ----
 const trainNr = (l) => String(l.name || "").replace(/^0+/, "").replace(/[^A-Za-z0-9]/g, "") || "0";
 const nrsOf = (p) => p.legs.map(trainNr).join("-");
 const place = (x) => encodeURIComponent(x.id || x.n);
-export const planUrl = (p, base = location.origin + location.pathname) => `${base}#/reise/geteilt/${place(p.legs[0].from)}/${place(p.legs.at(-1).to)}/${Math.round(ms(p.dep) / 6e4)}/${nrsOf(p)}${p.legs.length > 1 ? "/" + place(p.legs[(p.legs.length - 1) >> 1].to) : ""}`;
+const viaPart = (p) => { const j = stayLeg(p, 0); return j > 0 ? `${place(p.legs[j - 1].to)}~${p.legs[j].stay}` : place(p.legs[(p.legs.length - 1) >> 1].to); }; // «…~30»: dort 30 Min. Aufenthalt
+export const planUrl = (p, base = location.origin + location.pathname) => `${base}#/reise/geteilt/${place(p.legs[0].from)}/${place(p.legs.at(-1).to)}/${Math.round(ms(p.dep) / 6e4)}/${nrsOf(p)}${p.legs.length > 1 ? "/" + viaPart(p) : ""}`;
 /** Text zum Teilen: Züge zum Lesen auch ohne App, darunter der Link */
 export function planShareText(p, base) {
   const row = (l) => `${hm(ms(l.dep))} ${l.from.n}${l.pl ? ` (Gleis ${l.pl})` : ""} – ${hm(ms(l.arr))} ${l.to.n}, ${lineLabel({ category: l.category, train: l.line }) || "Zug"}`;
-  return `${p.from_station} → ${p.to_station}, ${dateShort(new Date(ms(p.dep)).toISOString())}\n${p.legs.map(row).join("\n")}\n${planUrl(p, base)}`;
+  return `${p.from_station} → ${p.to_station}, ${dateShort(new Date(ms(p.dep)).toISOString())}\n${p.legs.flatMap((l, i) => [stayText(p.legs, i), row(l)]).filter(Boolean).join("\n")}\n${planUrl(p, base)}`;
 }
 async function sharedLink(from, to, at, nrs, via, now) {
   let a, b, u; try { a = decodeURIComponent(from || ""); b = decodeURIComponent(to || ""); u = decodeURIComponent(via || ""); } catch { /* kaputt */ } const t = +at * 6e4;
   if (!a || !b || !Number.isFinite(t) || t <= 0) return { msg: "Dieser Link ist nicht vollständig." };
   if (t < now - 12 * 36e5) return { msg: "Diese Reise ist schon vorbei." };
   // get(Umstieg): für Reisen, die nicht auf dem schnellsten Weg fahren
-  const get = async (v) => (await connections(a, b, localInput(t), false, v)).filter((c) => planFrom(c)), is = (c) => { const p = planFrom(c); return Math.abs(ms(p.dep) - t) < 6e4 && nrsOf(p) === nrs; };
+  const [, u1, u2] = /^(.*)~(\d+)$/.exec(u) || [], stay = cleanStay(u2);
+  const get = async (v) => (await (v && stay ? stayConns(find, a, u1, b, { when: localInput(t), min: stay }) : connections(a, b, localInput(t), false, v))).filter((c) => planFrom(c)), is = (c) => { const p = planFrom(c); return Math.abs(ms(p.dep) - t) < 6e4 && nrsOf(p) === nrs; };
   let R; try { R = await get(""); if (u && !R.some(is)) { const V = await get(u).catch(() => []); if (V.some(is)) R = V; } } catch { return { msg: "Der Fahrplan-Dienst antwortet gerade nicht. Öffne den Link nochmals." }; }
   if (!R.length) return { msg: "Diese Verbindung gibt es nicht mehr." };
   const hit = R.find(is), p = planFrom(hit || R[0]), w = localInput(t);
-  Object.assign(q, { from: p.from_station, to: p.to_station, date: w.slice(0, 10), time: w.slice(11, 16), arr: false, err: "", more: "", end: {}, ids: [a, b], via: "", vid: "", swap: null, res: hit ? [hit] : R, open: 0, price: [], fill: q.fill + 1,
+  Object.assign(q, { from: p.from_station, to: p.to_station, date: w.slice(0, 10), time: w.slice(11, 16), arr: false, err: "", more: "", end: {}, ids: [a, b], via: "", stay: 0, vid: "", swap: null, res: hit ? [hit] : R, open: 0, price: [], fill: q.fill + 1,
     shared: { t: `Geteilte Reise nach ${p.to_station}`, sub: hit ? `Abfahrt ${dayText(t)} um ${hm(t)} in ${p.from_station}.` : `Die geteilte Verbindung um ${hm(t)} fährt so nicht mehr. Das passt am besten.` } });
   q.live.clear(); return { shared: true };
 }
@@ -67,25 +70,31 @@ export function planIcs(p, base, now = Date.now()) {
 export function planBack(id, now = Date.now()) {
   const p = myPlans().find((x) => x.id === id); if (!p) return false;
   const t = localInput(Math.max(now, ms(p.arr)));
-  Object.assign(q, { from: p.to_station, to: p.from_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, via: "", swap: null, shared: null, fill: q.fill + 1 });
+  Object.assign(q, { from: p.to_station, to: p.from_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, via: "", stay: 0, swap: null, shared: null, fill: q.fill + 1 });
   return true;
 }
-const swapAt = (p, i) => Object.fromEntries([p.legs[i].from, p.legs.at(-1).to].filter((x) => x.id).map((x) => [x.n, { id: x.id, name: x.n }]));
+// Aufenthalt, der nach Zug i noch kommt: bleibt beim Ändern und beim Ersatz erhalten
+const stayLeg = (p, i) => p.legs.findIndex((l, k) => k > i && l.stay);
+const stayAt = (p, i) => { const j = stayLeg(p, i); return j < 0 ? { via: "", stay: 0 } : { via: p.legs[j - 1].to.n, stay: p.legs[j].stay }; };
+const stayNote = (p, i) => { const s = stayAt(p, i); return s.stay ? ` Mit ${duration(s.stay)} Aufenthalt in ${s.via}.` : ""; };
+const swapAt = (p, i) => Object.fromEntries([p.legs[i].from, p.legs.at(-1).to, p.legs[stayLeg(p, i) - 1]?.to].filter(Boolean).filter((x) => x.id).map((x) => [x.n, { id: x.id, name: x.n }]));
 /** Reise ändern: Suche ab dem ersten offenen Zug ausfüllen, der gewählte Treffer ersetzt den Rest. Gibt eine Meldung zurück, wenn es nichts zu ändern gibt, sonst "". Danach searchPlan(). */
 export function planEdit(id, now = Date.now()) {
   const p = myPlans().find((x) => x.id === +id), i = p ? p.legs.findIndex((l) => !l.trip && ms(l.arr) > now) : -1; if (!p) return "Diese Reise gibt es nicht mehr."; if (i < 0) return "Alle Züge dieser Reise sind schon eingecheckt oder vorbei.";
   const l = p.legs[i], t = localInput(Math.max(now, ms(l.dep)));
-  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, via: "", shared: null, fill: q.fill + 1,
-    swap: { edit: true, at: swapAt(p, i), id: p.id, i, day: i === 0, from: l.from.n, to: p.to_station, dep: ms(l.dep), nrs: p.legs.slice(i).map(trainNr).join("-"), text: i ? `Weiterreise ab ${l.from.n} ändern` : `Reise nach ${p.to_station} ändern` } });
+  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", open: -1, ...stayAt(p, i), shared: null, fill: q.fill + 1,
+    swap: { edit: true, at: swapAt(p, i), stay: stayNote(p, i), id: p.id, i, day: i === 0, from: l.from.n, to: p.to_station, dep: ms(l.dep), nrs: p.legs.slice(i).map(trainNr).join("-"), text: i ? `Weiterreise ab ${l.from.n} ändern` : `Reise nach ${p.to_station} ändern` } });
   return "";
 }
 /** Treffer, die gehen: beim Ersatz ohne den Zug, der ausfällt oder nicht mehr erreicht wird */
 const usable = (c) => { const p = planFrom(c), s = q.swap; return !!p && !(s && !s.edit && p.legs.some((l) => l.name === s.name && Math.abs(ms(l.dep) - s.dep) < 6e4)); };
 
+const find = (a, b, when, arr, page) => connections(a, b, when, arr, "", page);
+const hits = (a, b, when, arr, page = 0) => (q.vid && q.stay ? stayConns(find, a, q.vid, b, { when, arr, page, min: q.stay }) : connections(a, b, when, arr, q.vid, page));
 /** Verbindungen suchen. draw(): Seite neu zeichnen. Gibt zurück, was noch fehlt, sonst "" */
 export async function searchPlan(draw, onPrice) {
   if (!q.from || !q.to) return "Von und Nach ausfüllen.";
-  q.via ||= "";
+  q.via ||= ""; q.stay = cleanStay(q.stay); if (q.stay && !q.via) return "Zwischenhalt für den Aufenthalt ausfüllen.";
   if (q.swap && (q.from !== q.swap.from || q.to !== q.swap.to)) q.swap = null; // etwas anderes gesucht
   q.shared = null;
   Object.assign(q, { busy: true, err: "", res: null, open: -1, more: "", end: {}, ids: null }); q.live.clear(); draw();
@@ -96,8 +105,8 @@ export async function searchPlan(draw, onPrice) {
     q.via = v?.name || ""; q.vid = v?.id || "";
     q.from = a.name; q.to = b.name; if (q.swap) Object.assign(q.swap, { from: a.name, to: b.name }); q.ids = [a.id, b.id];
     const when = q.date || q.time ? `${q.date || localDate(Date.now())}T${q.time || localInput(Date.now()).slice(11, 16)}` : "";
-    q.res = (await connections(a.id, b.id, when, q.arr, q.vid)).filter(usable);
-    if (!q.res.length) q.err = q.vid ? `Keine Verbindung über ${q.via} gefunden. Versuch es ohne Zwischenhalt.` : "Keine Verbindung gefunden. Versuch eine andere Zeit.";
+    q.res = (await hits(a.id, b.id, when, q.arr)).filter(usable);
+    if (!q.res.length) q.err = q.vid ? `Keine Verbindung über ${q.via}${q.stay ? ` mit ${duration(q.stay)} Aufenthalt` : ""} gefunden. Versuch es ohne Zwischenhalt.` : "Keine Verbindung gefunden. Versuch eine andere Zeit.";
     if (q.swap?.edit) { const s = q.swap; q.open = q.res.findIndex((c) => { const p = planFrom(c); return ms(p.dep) !== s.dep && nrsOf(p) === s.nrs; }); if (q.open >= 0) checkHit(q.open, draw); } // anderer Tag: die gleichen Züge gleich aufklappen
     else if (q.res.length === 1 || (q.swap && q.res.length)) { q.open = 0; checkHit(0, draw); }
   } catch (e) { q.err = /nicht gefunden/.test(e.message) ? e.message : "Der Fahrplan-Dienst antwortet gerade nicht. Versuch es nochmals."; q.res = null; }
@@ -109,7 +118,7 @@ export async function moreHits(dir, draw, onPrice) {
   q.more = dir < 0 ? "vor" : "nach"; draw(); let msg = "";
   const t = ms(planFrom(dir < 0 ? R[0] : R.at(-1)).dep), none = dir < 0 ? "Keine früheren Verbindungen gefunden." : "Keine späteren Verbindungen gefunden.";
   try {
-    const more = (await connections(...q.ids, localInput(dir < 0 ? t : t + 6e4), false, q.vid, dir < 0 ? -1 : 0)).filter(usable);
+    const more = (await hits(...q.ids, localInput(dir < 0 ? t : t + 6e4), false, dir < 0 ? -1 : 0)).filter(usable);
     if (q.res !== R) return ""; // inzwischen neu gesucht
     const all = mergeConns(R, more), open = R[q.open], old = new Map(R.map((c, i) => [c, q.price[i]]));
     if (all.length === R.length) { msg = none; q.end[dir] = true; } else { q.res = all; q.open = open ? all.indexOf(open) : -1; prices(onPrice, old); }
@@ -149,13 +158,13 @@ export function connRow(c) {
   const mid = c.sections.filter((s) => s.journey).map((s) => (s.journey.passList || []).slice(1, -1).filter((p) => p.station?.name && (p.arrival || p.departure)));
   const late = connLate(c), live = q.live.get(c) || [], gone = live.findIndex((l) => l?.x);
   const warn = gone >= 0 ? `${lineLabel({ category: x.legs[gone].category, train: x.legs[gone].line }) || "Zug"} fällt aus` : late.miss ? (late.miss.s === "weg" ? `Anschluss in ${late.miss.at} klappt wohl nicht` : `Anschluss in ${late.miss.at} wird knapp`) : "";
-  return { dep: hm(x.depMs), arr: hm(x.arrMs), late, warn, bad: gone >= 0 || late.miss?.s === "weg", live, t: `${hm(x.depMs)} → ${hm(x.arrMs)}`, sub: `${duration(x.min)} · ${x.changes ? `${x.changes} Umstieg${x.changes > 1 ? "e" : ""}` : "direkt"}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}`, legs: x.legs, mid };
+  return { dep: hm(x.depMs), arr: hm(x.arrMs), late, warn, bad: gone >= 0 || late.miss?.s === "weg", live, t: `${hm(x.depMs)} → ${hm(x.arrMs)}`, sub: `${duration(x.min)} · ${changeText(x.legs)}${dayText(x.depMs) !== "heute" ? ` · ${dayText(x.depMs)}` : ""}`, legs: x.legs, mid };
 }
 /** Treffer k als Reise speichern; beim Ersatz bleiben die Züge davor, die alte Reise geht weg (neue Nummer, damit die Mitteilungen von vorn beginnen). Gibt die Meldung zurück. */
 export async function saveHit(k) {
   const p = planFrom(q.res?.[k]), s = q.swap, old = s && myPlans().find((x) => x.id === s.id); if (!p) return "";
   if (!s && myPlans().some((x) => ms(x.dep) === ms(p.dep) && nrsOf(x) === nrsOf(p))) return "Diese Reise hast du schon gespeichert.";
-  const kept = old ? old.legs.slice(0, s.i) : [];
+  const kept = old ? old.legs.slice(0, s.i) : []; if (kept.length && old.legs[s.i].stay) p.legs[0].stay = old.legs[s.i].stay;
   const neu = await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs] } : p);
   Object.assign(q, { res: null, open: -1, swap: null, shared: null, last: neu.id }); if (!old) return "Reise gespeichert";
   try { await deletePlan(old.id); return s.edit ? "Reise geändert" : "Reise ersetzt"; } catch { return "Neue Reise gespeichert. Die alte liess sich nicht löschen."; }

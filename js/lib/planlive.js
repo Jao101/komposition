@@ -1,7 +1,7 @@
 // Stand einer gespeicherten Reise: Zeiten mit Verspätung, Umsteigen, Kurztext für die Liste. Reine Funktionen, ohne Netz und ohne Oberfläche.
 import { ms } from "./plans.js";
 import { connStatus, needTrip } from "./connections.js";
-import { lineLabel } from "./format.js";
+import { lineLabel, duration } from "./format.js";
 import { normName } from "./transitous.js";
 
 export const legName = (l) => lineLabel({ category: l.category, train: l.line }) || "Zug";
@@ -15,6 +15,7 @@ function change(a, b, um) {
   const need = needTrip(um, { to_station: a.l.to.n }, { from_station: b.l.from.n }, a.plArr, b.pl), s = connStatus(buf, plan, need);
   if (s === "weg") return { t: buf < 0 ? "Anschluss klappt wohl nicht" : `Nur ${min(buf)} ${what}, klappt wohl nicht`, k: "bad", s };
   if (s === "knapp") return { t: `Nur ${min(buf)} ${what}, wird knapp`, k: "warn", s };
+  if (b.l.stay) return { t: `${buf < Math.min(b.l.stay, plan) ? "Nur noch " : ""}${duration(buf)} Aufenthalt in ${a.l.to.n}`, k: buf < Math.min(b.l.stay, plan) ? "warn" : "", s };
   return { t: `${min(buf)} ${what}, ${buf < need ? "eng, aber so geplant" : buf >= need + 4 ? "reicht gut" : "reicht"}`, k: "ok", s };
 }
 
