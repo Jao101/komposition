@@ -1,6 +1,7 @@
 // Gespeicherte Reisen: Verbindung (transport.opendata.ch «connections») → Abschnitte; später den Zug auf der Abfahrtstafel wiederfinden.
 // Reine Funktionen, ohne Netz und ohne Oberfläche.
 import { connStatus } from "./connections.js";
+import { duration } from "./format.js";
 
 /** Zeit aus den Fahrplandiensten in ms («…+0100» wie «…+01:00»). NaN, wenn leer. */
 export const ms = (s) => (s ? Date.parse(String(s).replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : NaN);
@@ -24,7 +25,16 @@ export function planFrom(c) {
     };
   });
   if (!legs.length) return null;
+  if (c.stay && legs[c.stay.i]) legs[c.stay.i].stay = c.stay.min; // Aufenthalt vor diesem Zug (js/lib/stay.js)
   return { from_station: legs[0].from.n, to_station: legs.at(-1).to.n, dep: legs[0].dep, arr: legs.at(-1).arr, legs };
+}
+
+/** Aufenthalt vor Zug i als Text, sonst "" */
+export const stayText = (legs, i) => (i > 0 && legs[i]?.stay ? `${duration(Math.round((ms(legs[i].dep) - ms(legs[i - 1].arr)) / 6e4))} Aufenthalt in ${legs[i - 1].to.n}` : "");
+/** «1 Umstieg», «direkt», «1 Umstieg · 48 Min. Aufenthalt»: ein Aufenthalt zählt nicht als Umstieg */
+export function changeText(legs) {
+  const s = stayText(legs, legs.findIndex((l) => l.stay)), n = legs.length - 1 - (s ? 1 : 0);
+  return [n > 0 ? `${n} Umstieg${n > 1 ? "e" : ""}` : s ? "" : "direkt", s.split(" in ")[0].replace(/(\d|h) /g, "$1\u00a0")].filter(Boolean).join(" · ");
 }
 
 const delay = (x) => (Number.isFinite(x?.delay) ? x.delay : null);

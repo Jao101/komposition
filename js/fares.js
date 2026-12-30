@@ -17,7 +17,7 @@ export async function routeAbo(a, b, via = null) {
 const cache = new Map(); // Schlüssel -> Versprechen mit der Antwort (null: kein Preis bekannt)
 function ask(c, sections) {
   const k = fareKey(sections);
-  if (!cache.has(k)) cache.set(k, fare({ ...c, sections }).catch((e) => { if (e.retry) cache.delete(k); return null; }));
+  if (!cache.has(k)) cache.set(k, fare({ ...c, stay: undefined, sections }).catch((e) => { if (e.retry) cache.delete(k); return null; }));
   return cache.get(k);
 }
 /** Preis einer Verbindung mit den eigenen Abos: { chf, all, part, max } oder null (unbekannt). */

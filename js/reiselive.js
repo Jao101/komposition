@@ -4,7 +4,7 @@ import { stationboard, ojpLive, formation } from "./api.js";
 import { umData, umLoad } from "./umsteig.js";
 import { liveStops, liveInfo, delayOf, refreshDelay, liveChecked } from "./live.js";
 import { hm, duration, localInput, zurichDate } from "./lib/format.js";
-import { ms, matchLeg, upcoming } from "./lib/plans.js";
+import { ms, matchLeg, upcoming, changeText } from "./lib/plans.js";
 import { planStatus, legName } from "./lib/planlive.js";
 import { normName } from "./lib/transitous.js";
 import { modeOf } from "./lib/modes.js";
@@ -76,13 +76,12 @@ function carsOf(l) {
 }
 
 // ---- Daten zum Zeichnen ----
-const changes = (n) => (n > 1 ? `${n - 1} Umstieg${n > 2 ? "e" : ""}` : "direkt");
 /** Gespeicherte Reisen nach Tag: [{ t: Heute|Morgen|Später, L: [{ p, id, t, sub, sum, legs, go: Index zum Einchecken oder -1 }] }] */
 export function planGroups(now = Date.now()) {
   const G = [["Heute", []], ["Morgen", []], ["Später", []]];
   for (const p of upcoming(myPlans(), now)) {
     const s = status(p, now), day = dayText(ms(p.dep), now), dep = ms(p.dep), n = p.legs.filter((l) => l.trip).length, later = day !== "heute" && day !== "morgen" && dep > now;
-    const sub = [`${later ? `${day} ` : ""}${hm(dep)}–${hm(ms(p.arr))}`, duration(Math.round((ms(p.arr) - dep) / 6e4)), changes(p.legs.length), n && `${n}/${p.legs.length} eingecheckt`].filter(Boolean).join(" · ");
+    const sub = [`${later ? `${day} ` : ""}${hm(dep)}–${hm(ms(p.arr))}`, duration(Math.round((ms(p.arr) - dep) / 6e4)), changeText(p.legs), n && `${n}/${p.legs.length} eingecheckt`].filter(Boolean).join(" · ");
     G[later ? 2 : day === "morgen" ? 1 : 0][1].push({ p, id: p.id, t: `${p.from_station} → ${p.to_station}`, sub, sum: s.sum, legs: p.legs, go: goOf(s, now) });
   }
   return G.filter(([, L]) => L.length).map(([t, L]) => ({ t, L }));
@@ -95,7 +94,7 @@ export function planDetail(id, now = Date.now()) {
   const s = status(p, now), dep = ms(p.dep), go = goOf(s, now), bad = s.legs.findIndex((x, i) => x.st !== "done" && ((x.gone && !x.l.trip) || (s.legs[i + 1] && !s.legs[i + 1].l.trip && x.change?.s === "weg")));
   // Ersatz suchen: ab dem Zug, der ausfällt, oder ab dem Anschluss, der nicht klappt (wie die Mitteilung)
   const at = bad < 0 ? 0 : s.legs[bad].gone ? Math.max(now, s.legs[bad].dep) : s.legs[bad].arr + 12e4;
-  return { id: p.id, p, title: `${p.from_station} → ${p.to_station}`, sub: `${dayText(dep, now)} ${hm(dep)}–${hm(ms(p.arr))} · ${duration(Math.round((ms(p.arr) - dep) / 6e4))} · ${changes(p.legs.length)}`, sum: s.sum, edit: s.legs.some((x) => !x.l.trip && x.arr > now),
+  return { id: p.id, p, title: `${p.from_station} → ${p.to_station}`, sub: `${dayText(dep, now)} ${hm(dep)}–${hm(ms(p.arr))} · ${duration(Math.round((ms(p.arr) - dep) / 6e4))} · ${changeText(p.legs)}`, sum: s.sum, edit: s.legs.some((x) => !x.l.trip && x.arr > now),
     swap: bad < 0 ? "" : `ersatz/${p.id}/${s.legs[bad].gone ? bad : bad + 1}/${Math.ceil(at / 6e4)}`,
     legs: s.legs.map((x, i) => ({ i, l: x.l, name: legName(x.l), st: x.st, trip: x.l.trip || null, go: i === go, dep: hm(ms(x.l.dep)), arr: hm(ms(x.l.arr)), d: x.d, da: x.da, from: x.l.from.n, to: x.l.to.n, pl: x.was, neu: x.neu, plArr: x.plArr, gone: x.gone,
       sub: [x.l.dir && `Richtung ${x.l.dir}`, duration(Math.round((ms(x.l.arr) - ms(x.l.dep)) / 6e4)).replace(/ /g, "\u00a0")].filter(Boolean).join(" · "), change: x.change?.t ? x.change : null, cars: x.st === "done" || x.st === "now" || x.gone ? null : carsOf(x.l) })) };
