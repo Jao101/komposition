@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { computeLine, saveFields, needsRoute, ROUTE_VERSION } from "../../js/lib/linecalc.js";
+import { computeLine, saveFields, needsRoute, lacksRoute, ROUTE_VERSION } from "../../js/lib/linecalc.js";
 
 test("Server-Kopien von js/lib sind gleich wie das Original", () => {
   for (const f of ["linecalc", "geo", "via", "hybrid", "modes", "segcache", "sbblinie"]) assert.equal(readFileSync(`supabase/functions/route/lib/${f}.js`, "utf8"), readFileSync(`js/lib/${f}.js`, "utf8"), f);
@@ -117,4 +117,14 @@ test("Importierte gerade Linie (rs tr) wird einmal selber gerechnet; Umweg oder 
   const s = { ...t, category: "H", km: 1, stops: [a, { n: "Berg", c: [47.0560, 8.5550] }], route: [a.c, [47.0560, 8.5550]] };
   const g = saveFields(s, await computeLine(s, [], io(1, 1)));
   assert.deepEqual(g.route, s.route); assert.ok(!needsRoute({ ...s, ...g }));
+});
+
+test("lacksRoute: was im Hintergrund gerechnet wird", () => {
+  const S = [hb, sa], L = [hb.c, [47.2, 8.8], sa.c], t = (o) => ({ category: "IC", stops: S, route: null, details: {}, ...o });
+  assert.ok(lacksRoute(t({})), "gerade eingecheckt, keine Linie");
+  assert.ok(lacksRoute(t({ route: L })), "vorläufige Linie nach einem Ausfall");
+  assert.ok(!lacksRoute(t({ route: L, details: { rv: ROUTE_VERSION } })), "fertig");
+  assert.ok(!lacksRoute(t({ route: L, details: { rv: ROUTE_VERSION - 1 } })), "ältere Version: erst wenn die Karte aufgeht");
+  assert.ok(!lacksRoute(t({ category: "GB" })), "Seilbahn: keine Strecke");
+  assert.ok(!lacksRoute({ category: "IC", stops: S, packed: 5000, details: { rv: ROUTE_VERSION, ojp: { j: "x", d: "2026-12-30" } } }), "gepackte Linie bleibt gepackt");
 });

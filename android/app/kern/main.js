@@ -4,7 +4,7 @@ import { sb, storedUser } from "../../../js/api.js";
 import { S, load, cached, on, emit, flushQueue, refreshAll, pending, clearDevice } from "../../../js/store.js";
 import { deErr } from "../../../js/lib/util.js";
 import { toast, actions, answer } from "../../../js/ui.js";
-import { fillImported } from "../../../js/maps.js";
+import { fillRoutes } from "../../../js/maps.js";
 import { feedPage, livePart, rankPage, feedActions } from "./feed.js";
 import { tripPage, editPage, fleetPage, ticketPage, tripActions } from "./fahrt.js";
 import { checkinPage, passPage, checkinActions } from "./einchecken.js";
@@ -55,10 +55,11 @@ async function show(session) {
   localStorage.removeItem(INV);
   try { if (!(await sendPending())) { const e = early ? await early : await load(); if (e) throw e; } } catch (e) { toast(e.message); }
   linkUp(); offerTour(u.id); startLocShare(); startExitWatch(); // beides mehrfach aufrufen ist harmlos
-  setTimeout(() => fillImported().catch(() => {}), 4000);
+  setTimeout(() => fillRoutes().catch(() => {}), 4000);
 }
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
+  if (n) setTimeout(() => fillRoutes().catch(() => {}), 3000);
   if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet" : `${n} vorgemerkte Check-ins gesendet`);
   return n;
 }

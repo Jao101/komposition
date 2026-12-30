@@ -266,6 +266,18 @@ await test("Einführung: einmal für alle, durchklicken, in der Datenbank gemerk
   await page.click("[data-todo='0']"); await page.waitForSelector("#mv-form"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Strecke kommt von selbst: Fahrt ohne Linie wird im Hintergrund gerechnet und gespeichert, ohne Fahrt oder Karte zu öffnen", async () => {
+  const { ctx, page, log } = await setup(browser), fertig = { rv: 99 };
+  log.trips = log.trips.map((t) => ({ ...t, route: [[47.2, 8.8], [47.3, 8.6], [47.37, 8.54]], details: { ...t.details, ...fertig } }));
+  log.trips.unshift(mk({ id: 31, km: 25, stops: [st("Rapperswil", 47.2249, 8.8167), st("Zürich HB", 47.3779, 8.5403)] }));
+  log.routeResp = { km: 36, line: [[47.2249, 8.8167], [47.26, 8.72], [47.3, 8.6], [47.3779, 8.5403]], straight: 0, failed: 0 };
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  const p = () => log.posts.filter((x) => x[0] === "trips-patch" && x[1].route);
+  for (let i = 0; i < 120 && !p().length; i++) await page.waitForTimeout(100);
+  eq(p().length, 1, "Strecke gespeichert"); eq(p()[0][1].km, 36, "Kilometer der echten Strecke"); ok(p()[0][1].details.rv, "als fertig markiert"); eq(log.harvest, ["31"], "nur dieses Stück abgelegt, kein Sammellauf");
+  await page.waitForTimeout(1500); eq(log.routes.length, 1, "nur einmal gerechnet"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Einführung: anderes Gerät sieht sie nicht nochmals; kein Netz-Fehler; nicht beim Einchecken; kleine Bildschirme", async () => {
   const a = await setup(browser); await a.page.goto(BASE); await a.page.waitForSelector(".trip"); await a.page.waitForTimeout(800);
   eq(await a.page.locator(".to").count(), 0); eq(a.log.errors, []); await a.ctx.close();
@@ -1639,6 +1651,7 @@ await test("Importierte Fahrt ohne Strecke: echter Zugverlauf und Zwischenhalte 
   const { ctx, page, log } = await setup(browser);
   const i1 = log.trips.findIndex((t) => t.id === 1), S0 = log.trips[i1].stops;
   log.trips[i1] = { ...log.trips[i1], category: "S", route: null, km: 33, stops: [{ n: S0[0].n, c: S0[0].c, t: "2026-12-01T09:00:00Z" }, { n: S0[1].n, c: S0[1].c, t: "2026-12-01T09:26:00Z" }], dep: "2026-12-01T09:00:00Z", arr: "2026-12-01T09:26:00Z", train: "18520", details: { viaduct: "77", line: "5" } };
+  log.trips = log.trips.map((t) => (t.id === 1 ? t : { ...t, route: [[47.2, 8.8], [47.3, 8.6], [47.37, 8.54]], details: { ...t.details, rv: 99 } })); // die anderen sind fertig: Hier geht es nur um die importierte
   const L0 = log.trips[i1];
   log.routeResp = { km: 26, line: [S0[0].c, S0[1].c], straight: 1, failed: 0 };
   const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
