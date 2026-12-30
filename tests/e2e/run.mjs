@@ -1651,6 +1651,7 @@ await test("Importierte Fahrt ohne Strecke: echter Zugverlauf und Zwischenhalte 
   const { ctx, page, log } = await setup(browser);
   const i1 = log.trips.findIndex((t) => t.id === 1), S0 = log.trips[i1].stops;
   log.trips[i1] = { ...log.trips[i1], category: "S", route: null, km: 33, stops: [{ n: S0[0].n, c: S0[0].c, t: "2026-12-01T09:00:00Z" }, { n: S0[1].n, c: S0[1].c, t: "2026-12-01T09:26:00Z" }], dep: "2026-12-01T09:00:00Z", arr: "2026-12-01T09:26:00Z", train: "18520", details: { viaduct: "77", line: "5" } };
+  log.trips = log.trips.map((t) => (t.id === 1 ? t : { ...t, route: [[47.2, 8.8], [47.3, 8.6], [47.37, 8.54]], details: { ...t.details, rv: 99 } })); // die anderen sind fertig: Hier geht es nur um die importierte
   const L0 = log.trips[i1];
   log.routeResp = { km: 26, line: [S0[0].c, S0[1].c], straight: 1, failed: 0 };
   const enc = (L) => { let s = "", p = [0, 0]; for (const c of L) for (const k of [0, 1]) { const v = Math.round(c[k] * 1e6); let d = v - p[k]; p[k] = v; d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | (d & 31)) + 63); d >>= 5; } s += String.fromCharCode(d + 63); } return s; };
