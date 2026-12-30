@@ -14,7 +14,7 @@ import { pathKm } from "./lib/geo.js";
 import { trwlAccount, authedFetch, ownStatuses, pushTrip } from "./traewelling.js";
 import { saveLinks } from "./trwllink.js";
 import { note } from "./trwlsend.js";
-import { fillImported } from "./maps.js";
+import { fillRoutes } from "./maps.js";
 
 // ---------- Fahrten übernehmen ----------
 export const SOURCES = { trwl: "Träwelling", via: "Viaduct", csv: "CSV-Datei" };
@@ -100,7 +100,7 @@ export async function saveMove() {
   }
   // Fehlt etwas davon, ist das nicht schlimm: Beim nächsten Import wird es nachgeholt
   for (let i = 0; i < mv.add.length; i += 10) await Promise.allSettled(mv.add.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)));
-  await load(); await allTrips(); setMove({ phase: "done" }); fillImported().catch(() => {});
+  await load(); await allTrips(); setMove({ phase: "done" }); fillRoutes().catch(() => {});
   return "";
 }
 // Nach dem Import: Paare, die sich zeitlich überschneiden. Berichtigte Fahrten verschwinden beim Zurückkommen aus der Liste.

@@ -266,6 +266,18 @@ await test("Einführung: einmal für alle, durchklicken, in der Datenbank gemerk
   await page.click("[data-todo='0']"); await page.waitForSelector("#mv-form"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Strecke kommt von selbst: Fahrt ohne Linie wird im Hintergrund gerechnet und gespeichert, ohne Fahrt oder Karte zu öffnen", async () => {
+  const { ctx, page, log } = await setup(browser), fertig = { rv: 99 };
+  log.trips = log.trips.map((t) => ({ ...t, route: [[47.2, 8.8], [47.3, 8.6], [47.37, 8.54]], details: { ...t.details, ...fertig } }));
+  log.trips.unshift(mk({ id: 31, km: 25, stops: [st("Rapperswil", 47.2249, 8.8167), st("Zürich HB", 47.3779, 8.5403)] }));
+  log.routeResp = { km: 36, line: [[47.2249, 8.8167], [47.26, 8.72], [47.3, 8.6], [47.3779, 8.5403]], straight: 0, failed: 0 };
+  await page.goto(BASE); await page.waitForSelector(".trip");
+  const p = () => log.posts.filter((x) => x[0] === "trips-patch" && x[1].route);
+  for (let i = 0; i < 120 && !p().length; i++) await page.waitForTimeout(100);
+  eq(p().length, 1, "Strecke gespeichert"); eq(p()[0][1].km, 36, "Kilometer der echten Strecke"); ok(p()[0][1].details.rv, "als fertig markiert"); eq(log.harvest, ["31"], "nur dieses Stück abgelegt, kein Sammellauf");
+  await page.waitForTimeout(1500); eq(log.routes.length, 1, "nur einmal gerechnet"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Einführung: anderes Gerät sieht sie nicht nochmals; kein Netz-Fehler; nicht beim Einchecken; kleine Bildschirme", async () => {
   const a = await setup(browser); await a.page.goto(BASE); await a.page.waitForSelector(".trip"); await a.page.waitForTimeout(800);
   eq(await a.page.locator(".to").count(), 0); eq(a.log.errors, []); await a.ctx.close();

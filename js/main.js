@@ -12,7 +12,7 @@ import { announceApp, offerOpen } from "./install.js";
 import { feedView } from "./views/feed.js";
 import { finishConnect, pullLink } from "./traewelling.js";
 import { sent, resend } from "./trwlsend.js";
-import { fillImported } from "./maps.js";
+import { fillRoutes } from "./maps.js";
 
 const root = document.getElementById("root"), tabs = document.getElementById("tabs");
 // Zurück vom Träwelling-Login (?code=…): Token holen; die Adresse wird dabei sofort aufgeräumt
@@ -379,7 +379,7 @@ async function show(session) {
   if (invite) forgetInvite();
   try { if (!(await sendPending())) { const e = early ? await early : await load(); if (e) throw e; } } catch (e) { toast(e.message); } // load() meldet per emit() an die Seite, kein neuer Aufbau (sonst geht Eingetipptes verloren)
   linkUp().then(catchUp); startLocShare(); startExitWatch(); offerTour(u.id);
-  setTimeout(() => fillImported().catch(() => {}), 4000);
+  setTimeout(() => fillRoutes().catch(() => {}), 4000);
   setTimeout(() => { try { if (localStorage.getItem("komp-ruhe-wart")) import("./laufruhe.js").then((m) => m.ruheSenden()).catch(() => {}); } catch { /* privat */ } }, 5000);
 }
 // Einführung einmal zeigen: im Feed, damit sie niemanden beim Einchecken oder auf der Live-Seite stört
@@ -401,7 +401,7 @@ const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in 
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
 async function sendPending() {
   const n = await flushQueue().catch(() => 0);
-  if (n) catchUp();
+  if (n) { catchUp(); setTimeout(() => fillRoutes().catch(() => {}), 3000); }
   if (n) toast(n === 1 ? "Vorgemerkter Check-in gesendet" : `${n} vorgemerkte Check-ins gesendet`);
   paintPending();
   return n;

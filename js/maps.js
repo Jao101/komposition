@@ -3,7 +3,7 @@ import { S, mine, emit } from "./store.js";
 import { sleep } from "./lib/util.js";
 import { infoOf, modeOf } from "./lib/modes.js";
 import { clearStops, withStops } from "./lib/trainpick.js";
-import { computeLine, saveFields, ROUTE_VERSION, needsRoute, flatImport } from "./lib/linecalc.js";
+import { computeLine, saveFields, ROUTE_VERSION, needsRoute, lacksRoute } from "./lib/linecalc.js";
 
 // Karten-Bibliothek erst laden, wenn eine Karte gebraucht wird (Feed startet so schneller).
 let leafletP = null;
@@ -64,9 +64,14 @@ async function ensureForeign(t) {
   try { localStorage.setItem(cacheKey(t), JSON.stringify(r.line)); } catch { /* Speicher voll */ }
   return true;
 }
-async function ensureOwn(t) {
-  if (!infoOf(t).route || !needsRoute(t) || t.wait || t.user_id !== S.me.id || tried.has(t.id)) return false;
+const busy = new Map(); // Fahrt → laufende Berechnung: Wer die Fahrt öffnet, während sie im Hintergrund läuft, wartet auf dieselbe
+function ensureOwn(t) {
+  if (busy.has(t.id)) return busy.get(t.id);
+  if (!infoOf(t).route || !needsRoute(t) || t.wait || t.user_id !== S.me.id || tried.has(t.id)) return Promise.resolve(false);
   tried.add(t.id);
+  const p = ownLine(t).finally(() => busy.delete(t.id)); busy.set(t.id, p); return p;
+}
+async function ownLine(t) {
   const r = await calc(t);
   if (!r) return false;
   const now = mine().find((x) => x.id === t.id) || t; // inzwischen ergänzt (z. B. Träwelling-Nummer)? Nicht überschreiben
@@ -77,20 +82,26 @@ async function ensureOwn(t) {
   Object.assign(t, f); if (now !== t) Object.assign(now, f); return true;
 }
 export async function ensureRoutes(list, onOne) {
-  // Einmal pro Gerät: alle fertigen Linien als Linienstücke ablegen (füllt die Tabelle mit den alten Fahrten)
-  if (!localStorage.getItem("komp-harvest-1")) harvestRoute().then((r) => { if (r && !r.error) localStorage.setItem("komp-harvest-1", "1"); });
   for (const t of list) { if (await ensureRoute(t)) onOne?.(t); await sleep(1200); }
 }
-/** Importierte Fahrten (Viaduct) haben noch keine Strecke: im Hintergrund nachrechnen, auch ohne offene Karte. */
-let filling = false;
-export async function fillImported() {
-  if (filling || !navigator.onLine) return;
+/** Eigene Fahrten ohne Strecke (gerade eingecheckt, importiert) im Hintergrund rechnen, auch wenn niemand die Fahrt oder die Karte öffnet: sonst sehen andere gerade Striche. */
+let filling = false, more = false;
+export async function fillRoutes() {
+  if (filling) { more = true; return; } // kam während des Rechnens etwas dazu: danach nochmals schauen
+  if (!navigator.onLine || !S.me) return;
   filling = true;
   try {
-    await ensureRoutes(mine().filter((t) => (t.details?.viaduct || flatImport(t)) && needsRoute(t) && !tried.has(t.id)));
-    for (const { id } of mine().filter(needsStops)) { await fillStops(id).catch(() => {}); await sleep(600); }
-  } finally { filling = false; }
+    do {
+      more = false;
+      for (const t of mine().filter((t) => !tried.has(t.id) && !t.wait && lacksRoute(t))) {
+        if (!(await ensureOwn(t).catch(() => false))) later.add(t.id);
+        await sleep(1200);
+      }
+      for (const { id } of mine().filter(needsStops)) { await fillStops(id).catch(() => {}); await sleep(600); }
+    } while (more);
+  } finally { filling = false; for (const id of later) tried.delete(id); later.clear(); } // nicht geklappt: beim Öffnen der Fahrt darf es nochmals versucht werden
 }
+const later = new Set();
 /** Importiert und nur mit Ein- und Ausstieg gespeichert, noch nicht geprüft (details.sc). */
 export const needsStops = (t) => { const d = t.details || {}; return !!(d.viaduct || d.trwl) && !d.ojp && !d.tr && !d.sc && t.stops?.length === 2 && t.stops.every((s) => s.c) && !!t.dep && !!t.arr; };
 /** Fehlende Zwischenhalte aus dem heutigen Fahrplan ergänzen, wenn der Zug klar ist. Sonst nur merken, dass geprüft wurde. */

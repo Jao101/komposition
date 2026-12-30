@@ -1,6 +1,7 @@
 // Einchecken: Ablauf und Daten ohne Oberfläche (Bahnhof, Abfahrtstafel, Ausstieg, Fahrzeug, Fahrt erkennen, Speichern).
 // Die Website (views/checkin.js) und die native App (android/app) nutzen beide diese Datei und hängen sich mit attach() ein.
 import { fixTrack } from "./lib/sbblinie.js";
+import { fillRoutes } from "./maps.js";
 import { sb, searchStations, halteExact, nearDevice, nearbyStations, stationboard, stopsOf, formation, tripTr, extendAbroad, realTargets, ridesNear, trTrip, harvestRoute } from "./api.js";
 import { isTr, cutLine } from "./lib/transitous.js";
 import { rideCandidates, sure, moving, boardings } from "./lib/detect.js";
@@ -454,7 +455,8 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
     else { toast(r.points ? `Eingecheckt · ${r.points} ${r.points === 1 ? "Punkt" : "Punkte"}` : "Gespeichert", back); }
     if (toTrwl && r.id) sent = toTraewelling(row, r.id, back); // erst nach der Meldung oben, sonst überschreibt sie jene von Träwelling; läuft im Hintergrund, meldet sich mit einer kurzen Nachricht
     if (ck === my) reset();
-    load().catch(() => {}); // die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern
+    // Die Fahrt ist gespeichert und schon in der Liste; das Neuladen darf scheitern. Danach die Strecke rechnen, damit alle sie gleich sehen
+    load().catch(() => {}).then(() => setTimeout(() => fillRoutes().catch(() => {}), 3000));
     if (!h) { emit(); return; }
     const run = running(r.id);
     ui.leave(run ? "#/live/" + run.id : (live ? "#/live/" : "#/fahrt/") + r.id, r.id);

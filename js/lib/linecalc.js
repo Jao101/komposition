@@ -18,6 +18,8 @@ const sleepsWith = (t, n) => (t.packed || 0) > 12 * n;
 // Zuerst prüfen, was ohne die Linie geht: Sie zu entpacken dauert, und beim Start sind es alle Fahrten
 export const flatImport = (t) => t.details?.rs === "tr" && !((t.details.rv ?? 0) >= ROUTE_VERSION) && ["rail", "road"].includes(infoOf(t).route) && !sleepsWith(t, Math.max(12, (t.stops || []).length))
   && t.route?.length > 0 && (t.route.length <= (t.stops || []).length || (t.route.length <= 12 && lineKm(t.route) / (t.route.length - 1) > 1.5));
+/** Fehlt die Linie, ist sie nur vorläufig oder ein Import aus geraden Strichen? Für den Hintergrund: entpackt keine fertigen Linien. */
+export const lacksRoute = (t) => !!infoOf(t).route && ((!sleepsWith(t, 0) && !t.route) || (!t.details?.rv && t.details?.rs !== "tr") || flatImport(t) || (!!t.details?.viaduct && needsRoute(t)));
 export const needsRoute = (t) => (!sleepsWith(t, 0) && !t.route) || flatImport(t) || ((t.details?.rv ?? 0) < ROUTE_VERSION && t.details?.rs !== "tr") || (!!t.details?.ojp && !t.details.rs && infoOf(t).route !== "ship" && coarse(t.route));
 
 const r5 = (c) => c.map((v) => +v.toFixed(5));
