@@ -12,7 +12,7 @@ import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../lib/sx.js";
-import { planCard } from "./plan.js";
+import { planCard } from "./plancard.js";
 import { exitCard } from "./exitcard.js";
 import { askSave, saveLater, saveLink } from "../traewelling.js";
 

@@ -1192,7 +1192,7 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
   await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
   const saved = log.posts.find((x) => x[0] === "plan")?.[1];
   ok(saved && saved.to_station === "Bern" && saved.legs.length === 2 && saved.legs[0].from.id === "8503110" && saved.legs[1].name === "000710", "gespeichert: " + JSON.stringify(saved)?.slice(0, 200));
-  ok((await page.textContent(".pl-saved")).includes("0/2 eingecheckt"), "gespeicherte Reise");
+  txt = await page.textContent(".pl-saved"); ok(txt.includes("Rapperswil SG → Bern") && txt.includes("1 Umstieg"), "gespeicherte Reise: " + txt);
   // Feed: nächster Zug mit «Einchecken»
   const leg = saved.legs[0], dep = new Date(Date.parse(leg.dep)).toISOString();
   log.ojp = { stationboard: [
@@ -1222,10 +1222,48 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
   await zeige(page.locator(".pl-next")); await shot(page, "73-reise-live");
   // Löschen
   page.on("dialog", (d) => d.accept());
-  await page.goto(BASE + "#/reise"); await page.waitForSelector("[data-pldel]");
-  await page.click("[data-pldel]"); await page.waitForFunction(() => !document.querySelector(".pl-saved"));
+  await page.goto(BASE + "#/reise"); await page.waitForSelector(".pl-saved"); ok((await page.textContent(".pl-saved")).includes("1/2 eingecheckt")); await page.click(".pl-saved a");
+  await page.click("[data-rj='del']"); await page.waitForFunction(() => location.hash === "#/reise" && document.querySelector("#pfrom") && !document.querySelector(".pl-saved"));
   ok(log.posts.some((x) => x[0] === "plan-delete"), "gelöscht");
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise-Seite: Ablauf mit Verspätung, neuem Gleis, Umsteigen und Wagenreihung; Liste mit Live-Stand; Ausfall führt zum Ersatz", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), at = (n, x, y) => ({ name: n, coordinate: { x, y } });
+  const L = (a, ai, b, bi, d, e, o) => ({ from: { n: a, id: ai }, to: { n: b, id: bi }, dep: iso(d), arr: iso(e), operator: "SBB", ...o });
+  log.plans = [{ id: 300, user_id: ME, from_station: "Brig", to_station: "Uster", dep: iso(30), arr: iso(200), created_at: iso(-90), legs: [
+    L("Brig", "8501609", "Zürich HB", "8503000", 30, 165, { name: "000829", category: "IC", number: "8", line: "8", dir: "Romanshorn", pl: "3", plArr: "34" }),
+    L("Zürich HB", "8503000", "Uster", "8503125", 180, 200, { name: "019573", category: "S", number: "15", line: "15", dir: "Rapperswil SG", pl: "43" })] },
+    { id: 301, user_id: ME, from_station: "Uster", to_station: "Bern", dep: iso(3 * 1440), arr: iso(3 * 1440 + 90), created_at: iso(-80), legs: [L("Uster", "8503125", "Bern", "8507000", 3 * 1440, 3 * 1440 + 90, { name: "000999", category: "IR", number: "15", line: "15", dir: "Genève" })] }];
+  log.ojp = { stationboard: [{ name: "IC 8", category: "IC", number: "8", trainNumber: "829", operator: "11", to: "Romanshorn", stop: { departure: iso(30), platform: "4", platformPlan: "3", delay: 6, prognosis: {} },
+    passList: [{ station: at("Brig", 46.3194, 7.9881), departure: iso(30) }, { station: at("Zürich HB", 47.3779, 8.5403), arrival: iso(165), delay: 11, platform: "34" }] }] };
+  log.fz = FX("fz-ic8-829.json");
+  await page.goto(BASE + "#/reise"); await page.waitForFunction(() => /neu ab Gleis 4|knapp|klappt/.test(document.querySelector(".pl-saved .rj-s")?.textContent || ""));
+  const sum = await page.textContent(".pl-saved .rj-s"); ok(/^Anschluss in Zürich HB (wird knapp|klappt wohl nicht)$/.test(sum), sum);
+  eq(await page.locator(".pl-day").last().textContent(), "Später"); eq(await page.locator(".pl-saved").count(), 2); ok(await page.locator(".pl-saved a.btn").count() === 1, "Einchecken nur beim nächsten Zug");
+  await shot(page, "78-reise-liste"); await page.click(".pl-saved a.tap"); await page.waitForSelector(".rj .pf-car"); eq(await page.evaluate(() => location.hash), "#/reise/300");
+  const t = (await page.textContent(".rj")).replace(/\s+/g, " "); ok(t.includes("+6") && t.includes("+11") && t.includes("neu Gleis 4") && t.includes("4 Min. umsteigen") && t.includes("Richtung Romanshorn"), t);
+  ok(await page.locator(".rj [data-plck='300:0']").isVisible()); eq(await page.locator(".rj-l[aria-current]").count(), 1); ok(t.includes("Modul: Wagen") && t.includes("Deklassiert: Wagen"), t);
+  await shot(page, "78-reise-seite"); eq(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "läuft über");
+  // zugeklappt bleibt zugeklappt, auch nach dem Neuzeichnen
+  await page.click(".rj-fz summary"); await page.evaluate(async () => (await import(new URL("js/store.js", document.baseURI).href)).emit()); await page.waitForTimeout(200); eq(await page.locator(".rj-fz[open]").count(), 0);
+  // Ausfall
+  log.ojp.stationboard[0].cancelled = true; await page.goto(BASE + "?1#/reise/300"); await page.waitForSelector(".rj-l.gone"); eq(await page.textContent(".rj-top .rj-s"), "IC8 fällt aus".replace("IC8", (await page.textContent(".rj-l .ln")).trim())); eq(await page.locator(".rj [data-plck]").count(), 0);
+  await shot(page, "78-reise-ausfall"); await page.click(".rj-top .btn"); await page.waitForSelector(".pl-swap"); ok((await page.textContent(".pl-swap")).includes("Ersatz für")); eq(log.errors, []); await ctx.close();
+});
+
+await test("Reise ändern: gleicher Zug an einem anderen Tag und spätere Verbindung ersetzen die Reise, «Reise behalten» lässt sie", async () => {
+  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); const old = log.plans[0];
+  await page.click(".pl-saved a.tap"); await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-swap #pdate"); await page.waitForSelector(".pl-c"); eq(await page.locator(".pl-c").count(), 2, "die eigene Verbindung bleibt in der Liste"); eq(await page.locator("[data-plsave]").count(), 0);
+  await shot(page, "79-reise-aendern"); await page.click("[data-plkeep]"); await page.waitForSelector(".rj"); eq(log.plans.length, 1); eq(log.plans[0].id, old.id);
+  // Morgen: gleiche Züge sind schon aufgeklappt, ein Tipp ändert die Reise
+  await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-c"); const m = new Date(Date.now() + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }); log.connNow = Date.now() + 864e5;
+  await page.fill("#pdate", m); await page.click("[data-plsearch]"); await page.waitForSelector("[data-plsave='0']"); ok(log.connHits.at(-1).includes("date=" + m), log.connHits.at(-1));
+  await page.click("[data-plsave='0']"); await page.waitForFunction(() => /#\/reise\/\d+$/.test(location.hash) && document.querySelector(".rj")); eq(log.plans.length, 1); ok(log.plans[0].id !== old.id); eq(log.plans[0].legs.map((l) => l.name), old.legs.map((l) => l.name)); ok((await page.textContent(".rj-top")).includes("morgen"));
+  // Zurück führt nicht auf die alte Reise, sondern zur Liste
+  await page.evaluate((id) => { location.hash = "#/reise/" + id; }, old.id); await page.waitForFunction(() => location.hash === "#/reise" && document.querySelector(".pl-saved")); eq((await page.textContent("body")).includes("gibt es nicht mehr"), false);
+  await page.goto(BASE + "?2#/reise/999"); await page.waitForFunction(() => location.hash === "#/reise" && document.body.innerText.includes("gibt es nicht mehr")); eq(log.errors, []); await ctx.close();
 });
 
 await test("Reise: gelöschte und neu eingecheckte Fahrt davor; der nächste Zug hängt an der neuen", async () => {
@@ -1287,12 +1325,13 @@ await test("Reise aus der Mitteilung: «Einchecken» wählt den Zug, «Andere Ve
 await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen und speichern", async () => {
   const { ctx, page, log } = await setup(browser); log.plans = []; await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; }); await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
-  await page.click("[data-plshare]"); const text = await page.waitForFunction(() => window.__shared?.text).then((x) => x.jsonValue()), link = text.split("\n").at(-1);
+  await page.click(".pl-saved a"); await page.waitForSelector("[data-rj='share']"); await zeige(page.locator(".rj-acts")); await shot(page, "77-reise-knoepfe"); await page.click("[data-rj='share']"); const text = await page.waitForFunction(() => window.__shared?.text).then((x) => x.jsonValue()), link = text.split("\n").at(-1);
   ok(/^Rapperswil SG → Bern, /.test(text) && text.includes("(Gleis 4)") && text.split("\n").length === 4, text); ok(/#\/reise\/geteilt\/8503110\/8507000\/\d+\/\w+-710\/8503000$/.test(link) && link.length < 150, link);
-  await zeige(page.locator(".pl-saved")); await shot(page, "77-reise-knoepfe");
-  await page.click("[data-plback]"); await page.waitForFunction(() => document.querySelector("#pfrom")?.value === "Bern"); eq(await page.inputValue("#pto"), "Rapperswil SG"); ok(await page.inputValue("#ptime")); eq(await page.locator(".pl-c").count(), 0, "sucht nicht von selbst");
+  const back = async () => { await page.click("[data-rj='back']"); }, kal = () => page.click("[data-rj='cal']");
+  const [cal] = await Promise.all([page.waitForEvent("download"), kal()]);
+  await back(); await page.waitForFunction(() => document.querySelector("#pfrom")?.value === "Bern"); eq(await page.inputValue("#pto"), "Rapperswil SG"); ok(await page.inputValue("#ptime")); eq(await page.locator(".pl-c").count(), 0, "sucht nicht von selbst");
   // Kalender-Datei
-  const [cal] = await Promise.all([page.waitForEvent("download"), page.click("[data-plcal]")]); eq(cal.suggestedFilename(), "reise.ics"); const ics = fs.readFileSync(await cal.path(), "utf8");
+  eq(cal.suggestedFilename(), "reise.ics"); const ics = fs.readFileSync(await cal.path(), "utf8");
   ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && /\r\nDTSTART:\d{8}T\d{6}Z\r\nDTEND:\d{8}T\d{6}Z\r\nSUMMARY:Rapperswil SG → Bern\r\n/.test(ics) && ics.endsWith("END:VCALENDAR\r\n"), ics); ok(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "Zeilen zu lang"); ok(ics.replace(/\r\n /g, "").includes("#/reise/geteilt/8503110/8507000/"));
   // Schon gespeichert: nicht doppelt
   const h = link.slice(link.indexOf("#")); await page.goto(BASE + "?1" + h); await page.waitForSelector("[data-plsave='0']"); eq(await page.evaluate(() => location.hash), "#/reise"); eq(await page.locator(".pl-c").count(), 1); eq(await page.locator("#pfrom").count(), 0);

@@ -65,6 +65,8 @@ class Weg(start: List<String> = listOf("#/")) {
   fun statt(h: String) { if (h == top) return; zurueck = false; stack[stack.lastIndex] = h }
   /** Seite, die der Kern zeigen will: Check-in und alte Live-Seite sind danach fertig, Zurück führt nicht mehr dorthin */
   fun next(h: String) { zurueck = false; stack.removeAll { it.startsWith("#/checkin") || it.startsWith("#/abfahrten") || it.startsWith("#/live") }; if (h == "#/") { while (stack.size > 1) stack.removeAt(stack.lastIndex) } else if (stack.isEmpty() || top != h) stack.add(h) }
+  /** Reise geändert: Suche und alte Reise sind vorbei, die neue steht an ihrer Stelle */
+  fun reise(h: String) { zurueck = false; stack.removeAll { it.startsWith("#/reise/") }; if (stack.lastOrNull() != h) stack.add(h) }
   fun back() { if (stack.size > 1) { zurueck = true; stack.removeAt(stack.lastIndex) } }
   companion object { val TABS = setOf("#/", "#/karte", "#/fahrzeuge", "#/ich", "#/rangliste"); val Saver = listSaver<Weg, String>({ it.stack.toList() }, { Weg(it) }) }
 }
@@ -152,6 +154,7 @@ private fun Angemeldet(sh: JSONObject, weg: Weg) {
         h == "#/datenschutz" -> DatenschutzSeite(sh, band)
         h.startsWith("#/umzug") -> UmzugSeite(when (h.removePrefix("#/umzug/")) { "viaduct" -> "via"; "traewelling" -> "trwl"; "csv" -> "csv"; else -> "" }, sh, band)
         h == "#/zu-traewelling" -> SendenSeite(sh, band)
+        Regex("#/reise/\\d+").matches(h) -> ReisePlanSeite(h.removePrefix("#/reise/").toIntOrNull() ?: 0, sh, band)
         h == "#/reise" || h.startsWith("#/reise/") -> ReiseSeite(h.removePrefix("#/reise").removePrefix("/"), sh, band)
         else -> KommtNoch(h, sh, band)
       }
@@ -167,7 +170,7 @@ private class Punkt(val href: String, val label: String, val icon: String)
 private val PUNKTE = listOf(Punkt("#/", "Feed", "feed"), Punkt("#/karte", "Karte", "map"), Punkt("#/fahrzeuge", "Fahrzeuge", "train"), Punkt("#/ich", "Ich", "user"))
 @Composable
 private fun Menu(h: String, live: JSONObject?, weg: Weg) = Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp)) {
-  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (h == "#/reise") -1 else if (h == "#/fahrzeuge" || h.startsWith("#/fahrzeug/") || h.startsWith("#/album/")) 2 else if (h == "#/kosten" || h.startsWith("#/einstellungen") || h.startsWith("#/umzug") || h == "#/zu-traewelling" || h == "#/datenschutz" || h.startsWith("#/profil/") || h.startsWith("#/rueckblick/")) 3 else if (base == "#/rangliste") 0 else if (h.startsWith("#/karte") || h.startsWith("#/netz")) 1 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
+  val base = weg.stack.lastOrNull { it in Weg.TABS } ?: "#/"; val on = if (h == "#/reise" || h.startsWith("#/reise/")) -1 else if (h == "#/fahrzeuge" || h.startsWith("#/fahrzeug/") || h.startsWith("#/album/")) 2 else if (h == "#/kosten" || h.startsWith("#/einstellungen") || h.startsWith("#/umzug") || h == "#/zu-traewelling" || h == "#/datenschutz" || h.startsWith("#/profil/") || h.startsWith("#/rueckblick/")) 3 else if (base == "#/rangliste") 0 else if (h.startsWith("#/karte") || h.startsWith("#/netz")) 1 else PUNKTE.indexOfFirst { it.href == base }.coerceAtLeast(0); val fabOn = h.startsWith("#/checkin")
   BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().schatten(30.dp, 32.dp, 8.dp, .14f).clip(RoundedCornerShape(32.dp)).background(F.pill).padding(5.dp)) {
     val w = maxWidth / 4; val x by animateDpAsState(w * on.coerceAtLeast(0), if (bewegt()) tween(420, easing = CubicBezierEasing(.3f, 1.25f, .5f, 1f)) else tween(0), label = "menu")
     if (!fabOn && on >= 0) Box(Modifier.offset(x = x).width(w).fillMaxHeight().schatten(5.dp, 27.dp, alpha = .1f).clip(RoundedCornerShape(27.dp)).background(F.up))

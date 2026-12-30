@@ -17,7 +17,7 @@ import { ruheStop, ruheCard, ruheKnopf } from "../laufruhe.js";
 import { typeFor } from "../lib/types.js";
 import { accShort } from "../lib/access.js";
 import { liveSeite, countdown } from "../liveseite.js";
-import { planCard } from "./plan.js";
+import { planCard } from "./plancard.js";
 import { exitCard } from "./exitcard.js";
 export { countdown };
 

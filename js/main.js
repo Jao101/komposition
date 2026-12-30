@@ -38,6 +38,8 @@ const ROUTES = [
   [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m, v) => v.netzView(m[1]), "netz"],
   [/^#\/stoerungen$/, "sx", (m, v) => v.sxView(), "sx"],
   [/^#\/reise(?:\/(einchecken|ersatz|geteilt)\/([^/]+)\/([^/]+)(?:\/(\d+))?(?:\/([\w-]+))?(?:\/([^/]+))?)?$/, "reise", (m, v) => v.planView(m[1] ? m.slice(1) : null), "plan"],
+  [/^#\/reise\/suchen$/, "reise", (m, v) => v.planView("suchen"), "plan"],
+  [/^#\/reise\/(\d+)$/, "reise", (m, v) => v.planTripView(m[1]), "reise"],
   [/^#\/fahrzeuge$/, "fahrzeuge", (m, v) => v.fleetView(), "vehicles"],
   [/^#\/album\/([\w-]+)$/, "fahrzeuge", (m, v) => v.albumView(m[1]), "vehicles"],
   [/^#\/fahrzeug\/(.+)$/, "fahrzeuge", (m, v) => v.vehicleView(decodeURIComponent(m[1])), "vehicles"],
@@ -52,7 +54,7 @@ const ROUTES = [
 ];
 // Seiten erst laden, wenn man sie braucht (letzte Angabe: Datei in js/views/). Kurz nach dem Start holt die App die übrigen im Hintergrund.
 const VIEWS = { checkin: () => import("./views/checkin.js"), live: () => import("./views/live.js"), trip: () => import("./views/trip.js"), profile: () => import("./views/profile.js"), map: () => import("./views/map.js"), vehicles: () => import("./views/vehicles.js"),
-  board: () => import("./views/board.js"), plan: () => import("./views/plan.js"), sx: () => import("./views/sx.js"), netz: () => import("./views/netz.js"), costs: () => import("./views/costs.js"), review: () => import("./views/review.js"),
+  board: () => import("./views/board.js"), plan: () => import("./views/plan.js"), reise: () => import("./views/reise.js"), sx: () => import("./views/sx.js"), netz: () => import("./views/netz.js"), costs: () => import("./views/costs.js"), review: () => import("./views/review.js"),
   settings: () => import("./views/settings.js"), move: () => import("./views/move.js"), push: () => import("./views/push.js"), privacy: () => import("./views/privacy.js") };
 const views = {}; let waiting = "", ahead = false;
 const failed = {}; // Datei -> Fehlversuche: manche Browser merken sich einen Fehler und laden dieselbe Adresse nie mehr, darum danach mit Zusatz
