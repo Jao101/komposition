@@ -1037,6 +1037,28 @@ await test("Live: Perron-Ansicht mit Sektoren, Symbolen, Halt wählen, Wagen ant
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Live: «Hier sitze ich» speichert Wagen, Klasse und Fahrzeug, auch ohne Wagennummer, und nimmt es zurück", async () => {
+  const { ctx, page, log } = await setup(browser);
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), stops = [st("Rapperswil", 47.2266, 8.8184, iso(-10)), st("Zürich HB", 47.3779, 8.5403, iso(20))];
+  const T = (id, o = {}) => mk({ id, traveled_on: today, dep: iso(-10), arr: iso(20), stops, route: stops.map((s) => s.c), vehicle_numbers: ["511 010", "511 022"], details: { fz: { evu: "SBBP", no: "18566", date: today }, class: "2. Klasse" }, ...o });
+  const other = log.trips.find((t) => t.user_id !== ME).user_id; log.trips.unshift(T(21), T(22, { user_id: other }));
+  const car = (position, unit, typeCodeName, sec, p) => ({ position, number: 0, formationVehicleAtScheduledStops: ["Rapperswil", "Zürich HB"].map((name) => ({ sectors: sec, stopPoint: { name }, track: "7", accessToPreviousVehicle: true })), vehicleIdentifier: { evn: `94 85 0 511 0${unit}-0`, typeCodeName }, vehicleProperties: p });
+  log.fz = { formations: [{ formationVehicles: [car(1, 10, "B", "A", { number2class: 60 }), car(2, 10, "A", "B", { number1class: 40 }), car(3, 22, "B", "C", { number2class: 60 })] }] };
+  const db = log.trips.find((t) => t.id === 21); db.details = { ...db.details, trwl: 555 }; // auf dem Server steht schon mehr als auf dem Gerät: bleibt erhalten
+  const patches = () => log.posts.filter((p) => p[0] === "trips-patch" && p[1].details).map((p) => p[1]);
+  await page.goto(BASE + "#/live/21/fz"); await page.waitForSelector(".lv-fz .pf-car", { timeout: 8000 });
+  ok((await page.textContent(".lv-fz")).includes("Tippe auf deinen Wagen"), "Hinweis fehlt");
+  await page.click(".pf-car[data-car='2']"); await page.waitForSelector(".pf-detail [data-sit]"); await zeige(page.locator(".pf-detail")); await shot(page, "48c-hier-sitze-ich"); await page.click("[data-sit]");
+  await page.waitForSelector(".pf-car.me[data-car='2']"); eq(await page.locator(".pf-detail").count(), 0);
+  let u = patches().at(-1); eq([u.details.wpos, u.details.class, u.details.wagon, u.details.trwl, u.vehicle_numbers], [2, "1. Klasse", undefined, 555, ["511 010"]]);
+  ok((await page.textContent(".lv-fz")).replace(/\s+/g, " ").includes("2. Fahrzeug · Sektor B"), "Sektor des gewählten Wagens"); await shot(page, "48d-mein-wagen");
+  db.details = u.details; const n = patches().length; await page.click(".pf-car.me"); eq(await page.textContent("[data-sit]"), "Doch nicht mein Wagen"); await page.click("[data-sit]");
+  await page.waitForFunction(() => !document.querySelector(".pf-car.me")); u = patches().at(-1); eq([patches().length, "wpos" in u.details, u.details.trwl], [n + 1, false, 555]);
+  // fremde Fahrt: nur Details, kein Knopf
+  await page.goto(BASE + "#/live/22/fz"); await page.waitForSelector(".lv-fz .pf-car"); await page.click(".pf-car[data-car='2']"); await page.waitForSelector(".pf-detail"); eq(await page.locator("[data-sit]").count(), 0);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Live: Dein Anschluss mit echter Umsteigezeit (knapp) und Alternativen", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), isoS = (m) => new Date(now + m * 6e4).toISOString().slice(0, 17) + "00+00:00";

@@ -167,8 +167,9 @@ private fun Wagen(z: JSONObject) = Karte { val kern = LocalKern.current; val go 
   z.getJSONArray("parts").list().let { l -> if (l.isNotEmpty()) Kasten { l.forEach { p -> T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(p.getString("s")) }; append(" → " + p.getString("to")) }) } } }
   Wagenreihung(z.getJSONObject("strip"), acc = z.optJSONObject("acc")) { kern.lv("car", it) }
   z.optJSONObject("car")?.let { c -> Spacer(Modifier.height(4.dp)); Kasten { val bad = F.bad; T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(c.getString("name")) }; append(c.getString("text")); if (c.getBoolean("closed")) { append(" · "); withStyle(SpanStyle(bad)) { append("geschlossen") } } })
-    val l = c.getJSONArray("facts"); if (l.length() == 0) Mu("Keine weiteren Angaben."); for (i in 0 until l.length()) Row(Modifier.padding(start = 4.dp), Arrangement.spacedBy(8.dp)) { T("•"); T(l.getString(i)) } } }
-  Mu("laut Plan, kann abweichen · Wagen antippen für Details", Modifier.padding(top = 4.dp), size = 12)
+    val l = c.getJSONArray("facts"); if (l.length() == 0) Mu("Keine weiteren Angaben."); for (i in 0 until l.length()) Row(Modifier.padding(start = 4.dp), Arrangement.spacedBy(8.dp)) { T("•"); T(l.getString(i)) }
+    c.getString("btn").let { if (it.isNotEmpty()) { Luft(8); Knopf(it, if (it == "Hier sitze ich") "" else "s", true) { kern.lv("sit") } } } } }
+  Mu(z.getString("hint"), Modifier.padding(top = 4.dp), size = 12)
 }
 
 @Composable private fun farbe(s: String) = when (s) { "ok" -> F.ok; "knapp" -> F.warn; else -> F.bad }

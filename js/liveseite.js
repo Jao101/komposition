@@ -14,7 +14,7 @@ import { keepAwake } from "./wakelock.js";
 import { infoOf } from "./lib/modes.js";
 import { ruheStart, ruheStop, ruheRest, ruheSenden } from "./laufruhe.js";
 import { sameStop } from "./lib/types.js";
-import { nummerFeld, nummerSuchen } from "./nummer.js";
+import { nummerFeld, nummerSuchen, wagenSpeichern } from "./nummer.js";
 import { ridesWith } from "./lib/together.js";
 import { sxForTrip } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
@@ -110,7 +110,8 @@ export function liveSeite(id, want) {
       missing: !mine && x.details?.wagon ? `Wagen ${x.details.wagon} ist hier nicht in der Reihung.${track ? ` Gleis ${track}.` : ""}` : "",
       warn: mine && mine.reaches === false ? [`Dein Wagen fährt nur bis ${mine.to || "vor dein Ziel"}. Für ${dest.n} in Sektor ${sectorSpan(reach)} einsteigen.`] : !mine && short ? [`Nicht alle Wagen fahren bis ${dest.n}: Sektor `, sectorSpan(reach), " nehmen."] : null, // [Text, fett, Text]
       off: off.length ? `Endet hier: Sektor ${sectorSpan(off)}, nicht einsteigen` : "", acc: accInfo(accData(), stop, track || p.platforms?.[si], mine?.sectors), occ: occK && occAt(occData(...occK), stop.n, dest.n, !!first.length),
-      car: sel && { name: sel.nr ? `Wagen ${sel.nr}` : clsText(sel), text: ` · ${sel.nr ? clsText(sel) + " · " : ""}Sektor ${sel.sector || "?"}`, closed: !!sel.closed, facts: carFacts(sel, stop) } };
+      car: sel && { name: sel.nr ? `Wagen ${sel.nr}` : clsText(sel), text: ` · ${sel.nr ? clsText(sel) + " · " : ""}Sektor ${sel.sector || "?"}`, closed: !!sel.closed, facts: carFacts(sel, stop), btn: x.user_id !== S.me?.id || sel.kind === "lok" ? "" : sel === mine ? "Doch nicht mein Wagen" : "Hier sitze ich" },
+      hint: x.user_id === S.me?.id && !mine ? "Laut Plan, kann abweichen. Tippe auf deinen Wagen, um ihn zu wählen." : "laut Plan, kann abweichen · Wagen antippen für Details" };
   };
   const t = () => tripById(id);
   const gpsOf = (x) => {
@@ -207,6 +208,12 @@ export function liveSeite(id, want) {
     setTab(k) { tab = k; try { sessionStorage.setItem(TAB_KEY + id, k); } catch { /* privat */ } },
     moreConn() { connAll = true; }, togglePast() { pastOpen = !pastOpen; },
     setStop(i) { fz.sel = i; fz.car = null; }, setCar(pos) { fz.car = fz.car === pos ? null : pos; },
+    /** Angetippter Wagen ist meiner (oder doch nicht mehr) → Text für die Meldung */
+    async sitHere() {
+      const x = t(), F = x && fzInfo(x, prog(x)), c = F?.sel; if (!c || !F.car.btn) return "";
+      const off = c === F.mine; if (!(await wagenSpeichern(x.id, off ? null : c, F.L))) return "Nicht gespeichert, kein Netz?";
+      fz.car = null; return off ? "Kein Wagen mehr gewählt" : `${carName(c)} ist dein Wagen`;
+    },
     /** Weiter ab dem Ziel, Abfahrten ab der (echten) Ankunft; train: mit dem Zug ab dem Bahnhof neben der Haltestelle */
     goOn(train) {
       const x = t(); if (!x) return "";

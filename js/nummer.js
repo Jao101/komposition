@@ -54,6 +54,17 @@ export async function nummerSuchen(now = Date.now()) {
   return neu;
 }
 
+/** «Hier sitze ich» auf der Live-Seite: Wagen, Klasse und das Fahrzeug, in dem er steckt. c = Wagen aus der Reihung L, null = zurücknehmen. true = gespeichert */
+export async function wagenSpeichern(id, c, L = []) {
+  let t = tripById(id); if (!t || t.user_id !== S.me?.id) return false;
+  let d = t.details || {};
+  if (!t.wait) try { const { data, error } = await sb.from("trips").select("details").eq("id", t.id).maybeSingle(); if (error || !data) return false; d = data.details || {}; } catch { return false; } // neuester Stand: der Server ergänzt die Angaben auch (z. B. Träwelling)
+  t = tripById(id) || t;
+  const { wagon, wpos, ...rest } = d, nrs = t.vehicle_numbers || [], units = L.map((x) => x.unit).filter(Boolean);
+  const details = c ? { ...rest, ...(c.nr ? { wagon: c.nr } : {}), wpos: c.pos, ...(c.cls === "1" || c.cls === "2" ? { class: `${c.cls}. Klasse` } : {}) } : rest;
+  return put(t, { details, ...(c?.unit && nrs.every((n) => units.includes(n)) && nrs.join() !== c.unit ? nummern(t, [c.unit]) : {}) });
+}
+
 /** Feld auf der Live-Seite oder null: { id, title, hint, models: [{ k, t }], mate: { t, nr } } */
 export function nummerFeld(t) {
   if (!t || t.user_id !== S.me?.id || !ohne(t) || !KINDS.includes(modeOf(t.category))) return null;

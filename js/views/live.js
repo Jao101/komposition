@@ -48,8 +48,8 @@ const fzBody = (F) => html`
       ${trainStrip(F.L, { acc: F.acc?.g, mine: F.mine, sel: F.sel, isShort: F.isShort })}
       ${accHtml(F.acc)}${stripLegend(F.L, F.mine)}
       ${F.car ? html`<div class="pf-detail"><b>${F.car.name}</b>${F.car.text}${F.car.closed ? html` · <span class="bad">geschlossen</span>` : ""}
-      ${F.car.facts.length ? html`<ul>${F.car.facts.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}</div>` : ""}
-      <div class="mu" style="margin-top:4px;font-size:12px">laut Plan, kann abweichen · Wagen antippen für Details</div>`;
+      ${F.car.facts.length ? html`<ul>${F.car.facts.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}${F.car.btn ? html`<button class="btn sm ${F.car.btn === "Hier sitze ich" ? "" : "s"}" data-sit>${F.car.btn}</button>` : ""}</div>` : ""}
+      <div class="mu" style="margin-top:4px;font-size:12px">${F.hint}</div>`;
 // Fahrzeugnummer fehlt: gleich hier eintippen
 const nrCard = (N) => html`<form class="card lv-nr" id="lvnr"><label for="lvnr-in"><b>${N.title}</b></label>
       ${N.mate ? html`<button type="button" class="btn s sm" data-nrmate="${N.mate.nr}">Übernehmen von ${N.mate.t}</button>` : ""}
@@ -207,6 +207,7 @@ export function liveView(id, want) {
         if (e.target.closest("[data-past]")) { M0.togglePast(); return paint0(); }
         if (fs) { M0.setStop(+fs.dataset.fzs); return paint0(); }
         if (car) { M0.setCar(+car.dataset.car); return paint0(); }
+        const sit = e.target.closest("[data-sit]"); if (sit) { sit.disabled = true; return void M0.sitHere().then((m) => { if (m) toast(m); if (!stop) paint0(); }); }
         if (e.target.closest("[data-ruhestop]")) return ruheStop();
         if (e.target.closest("[data-ruhe]")) return M0.ruhe(() => !stop && paint0());
         const cont = e.target.closest("[data-cont]"), b = e.target.closest("[data-cn]"), to = cont ? M0.goOn(cont.dataset.cont === "zug") : b ? M0.take(b.dataset.cn) : "";
