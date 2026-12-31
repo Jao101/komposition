@@ -29,6 +29,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,6 +58,15 @@ public class LiveService extends Service {
 
   /** Neue Liste von der Web-App. */
   static void save(Context c, String list) { prefs(c).edit().putString("list", list).apply(); kick(c); }
+
+  /** Eine Fahrt, die der Server eben eingecheckt hat (gespeicherte Reise): gleich zeigen, auch wenn die App zu ist. Beim nächsten Öffnen kommt die ganze Liste. */
+  static void add(Context c, JSONObject f) {
+    try {
+      List<JSONObject> l = new ArrayList<>(); JSONArray a = new JSONArray(prefs(c).getString("list", "[]")); l.add(f);
+      for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optLong("id") != f.optLong("id")) l.add(a.getJSONObject(i));
+      l.sort(Comparator.comparingLong(x -> x.optLong("dep"))); save(c, new JSONArray(l).toString());
+    } catch (org.json.JSONException e) { Log.w("Komposition", "Fahrt aus der Mitteilung", e); }
+  }
 
   /** Starten, wenn eine Fahrt läuft oder bald beginnt; sonst Wecker stellen. */
   static void kick(Context c) {

@@ -102,5 +102,8 @@ export function activePlan(plans, now = Date.now()) {
 /** Gespeicherte Reisen, die noch kommen oder laufen (Ankunft nicht länger als 1 Stunde her), nach Abfahrt. */
 export const upcoming = (plans, now = Date.now()) => [...(plans || [])].filter((p) => ms(p.arr) > now - 36e5).sort((a, b) => ms(a.dep) - ms(b.dep));
 
+/** Feste Kennung des Check-ins für Abschnitt i der Reise id: Checken App und Server gleichzeitig ein, gibt es nur eine Fahrt. Gleich in supabase/functions/live-push/planwatch.js */
+export const legCid = (id, i) => `a0700000-0000-4000-8${(+i).toString(16).padStart(3, "0")}-${(+id).toString(16).padStart(12, "0")}`;
+
 /** Fahrt-ID des vorherigen, schon eingecheckten Abschnitts (für «Umsteigen»), sonst null. */
 export const prevTrip = (plan, i) => (i > 0 && plan.legs[i - 1]?.trip > 0 ? plan.legs[i - 1].trip : null);

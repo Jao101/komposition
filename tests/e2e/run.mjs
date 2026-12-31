@@ -1385,6 +1385,19 @@ await test("Reise aus der Mitteilung: «Einchecken» wählt den Zug, «Andere Ve
   await page.goto(BASE + "?5#/reise/ersatz/999/0"); await page.waitForFunction(() => document.body.innerText.includes("gibt es nicht mehr")); eq(await page.evaluate(() => location.hash), "#/reise"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Reise: automatisch einchecken ein- und ausschalten, Check-in vom Server zurücknehmen", async () => {
+  const { ctx, page, log } = await setup(browser); const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(), L = (a, b, d, e, o) => ({ from: { n: a }, to: { n: b }, dep: iso(d), arr: iso(e), operator: "SBB", category: "S", number: "15", line: "15", name: "15", ...o });
+  log.plans = [{ id: 300, user_id: ME, from_station: "Uster", to_station: "Bern", dep: iso(-5), arr: iso(120), created_at: iso(-90), legs: [L("Uster", "Zürich HB", -5, 15), L("Zürich HB", "Bern", 30, 120)] }];
+  await page.goto(BASE + "#/reise/300"); await page.waitForSelector("[data-rjauto]"); eq(await page.isChecked("[data-rjauto]"), false); await shot(page, "79-reise-auto");
+  await page.click("[data-rjauto]"); await page.waitForFunction(() => document.body.innerText.includes("checkt sich selbst ein")); eq(log.plans[0].auto, true); ok(await page.isChecked("[data-rjauto]"));
+  await page.goto(BASE + "#/reise"); await page.waitForSelector(".pl-saved"); ok((await page.textContent(".pl-saved")).includes("checkt selbst ein"));
+  log.plans[0].legs[0].trip = 2; // der Server hat eingecheckt
+  await page.goto(BASE + "?1#/reise/zurueck/300/0"); await page.waitForSelector("dialog[open], .sheet"); ok((await page.textContent("body")).includes("Check-in zurücknehmen?")); await shot(page, "79-reise-zurueck");
+  await page.getByRole("button", { name: "Zurücknehmen", exact: true }).click(); await page.waitForFunction(() => document.body.innerText.includes("Check-in zurückgenommen"));
+  eq([log.plans[0].auto, log.plans[0].legs[0].trip], [false, undefined]); ok(JSON.stringify(log.posts).includes("eq.2"), "Fahrt gelöscht");
+  await page.goto(BASE + "?2#/reise/zurueck/300/0"); await page.waitForFunction(() => document.body.innerText.includes("ist nicht eingecheckt")); eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen und speichern", async () => {
   const { ctx, page, log } = await setup(browser); log.plans = []; await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; }); await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");

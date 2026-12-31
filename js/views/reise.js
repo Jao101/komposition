@@ -1,8 +1,8 @@
 // Eine gespeicherte Reise (#/reise/<Nummer>): Ablauf mit Live-Stand, Umsteigen, Wagenreihung, Ändern und Teilen. Daten aus js/reiselive.js.
 import { html } from "../lib/util.js";
 import { lineBadge, toast } from "../ui.js";
-import { planDetail, planLoad, carsLoad, planGone } from "../reiselive.js";
-import { myPlans, deletePlan } from "../plans.js";
+import { planDetail, planLoad, carsLoad, planGone, AUTO } from "../reiselive.js";
+import { myPlans, deletePlan, planAuto } from "../plans.js";
 import { planBack, planEdit, planShareText } from "../reiseseite.js";
 import { S } from "../store.js";
 import { trainStrip } from "./formation.js";
@@ -26,7 +26,7 @@ export function planTripView(id) {
     const d = planDetail(id); if (!d) return html`<div class="mu">Reise wird geladen …</div>`;
     const open = (x) => fz.get(x.i) ?? (x.st === "next"); // der nächste Zug steht offen
     return html`<div class="stack"><div class="card rj-top"><h2>${d.title}</h2><div class="mu">${d.sub}</div>${sumLine(d.sum)}
-      ${d.swap ? html`<a class="btn" href="#/reise/${d.swap}">Andere Verbindung suchen</a>` : ""}${d.edit ? html`<button class="btn s sm" data-rj="edit">Reise ändern</button>` : ""}</div>
+      ${d.swap ? html`<a class="btn" href="#/reise/${d.swap}">Andere Verbindung suchen</a>` : ""}${d.edit ? html`<button class="btn s sm" data-rj="edit">Reise ändern</button><label class="ck-priv rj-auto"><span class="grow"><b>${AUTO[0]}</b><span class="mu">${AUTO[1]}</span></span><input type="checkbox" class="sw" role="switch" data-rjauto ${d.auto ? "checked" : ""}></label>` : ""}</div>
       <ol class="card rj">${d.legs.map((x) => leg(x, d.id, open))}</ol>
       <div class="card pl-acts rj-acts"><button class="btn q sm" data-rj="back">Rückreise</button><button class="btn q sm" data-rj="share">Teilen</button><button class="btn q sm" data-rj="cal">Kalender</button><button class="btn q sm" data-rj="del">Löschen</button></div></div>`;
   };
@@ -40,6 +40,10 @@ export function planTripView(id) {
       const tick = () => { if (stop || document.hidden || missing()) return; planLoad(p(), draw); carsLoad(p(), draw); draw(); };
       setTimeout(tick); const timer = setInterval(tick, 3e4); document.addEventListener("visibilitychange", tick);
       main.addEventListener("toggle", (e) => { const d = e.target.closest?.("[data-fz]"); if (d) fz.set(+d.dataset.fz, d.open); }, true);
+      main.addEventListener("change", async (e) => {
+        const b = e.target.closest("[data-rjauto]"), x = p(); if (!b || !x) return; const on = b.checked;
+        try { await planAuto(x.id, on); toast(on ? "Diese Reise checkt sich selbst ein" : "Automatisches Einchecken ausgeschaltet"); } catch { toast("Nicht gespeichert, kein Netz?"); draw(); }
+      });
       main.addEventListener("click", async (e) => {
         const k = e.target.closest("[data-rj]")?.dataset.rj, x = p(); if (!k || !x) return;
         if (k === "edit") { const msg = planEdit(x.id); if (msg) return toast(msg); location.hash = "#/reise/suchen"; }

@@ -605,7 +605,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .pl-day{margin-top:0}.pl-saved>a.tap{display:block;padding:13px 16px;color:inherit}.pl-sl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}.pl-sl .pl-bs{max-width:none;justify-content:flex-start}.pl-sl .rj-s{margin:0}.pl-saved+.pl-saved{border-top:1px solid var(--ln)}.pl-saved>.btn{display:flex;align-items:center;justify-content:center;margin:0 16px 14px}.pl-next a.grow{color:inherit}
 .rj-s{font-size:14px;font-weight:600;margin-top:2px}.rj-s.ok{color:var(--ok)}.rj-s.warn{color:var(--warn)}.rj-s.bad{color:var(--bad)}
 /* Eine Reise: Ablauf von oben nach unten, die Linie verbindet Abfahrt und Ankunft eines Zuges */
-.rj-top h2{font-size:22px;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}.rj-top .btn{margin-top:12px}.rj-top .btn.sm{margin-right:8px}
+.rj-top h2{font-size:22px;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}.rj-top .btn{margin-top:12px}.rj-top .btn.sm{margin-right:8px}.rj-auto{margin-top:12px;padding:0}
 .rj{list-style:none;margin-bottom:0;padding:18px 16px}
 .rj-l{position:relative;--c:var(--ac)}.rj-l::before{content:"";position:absolute;left:62px;top:11px;bottom:11px;width:4px;border-radius:2px;background:var(--c)}
 .rj-l.open{--c:color-mix(in srgb,var(--ac) 45%,var(--card))}.rj-l.done{--c:var(--ln)}.rj-l.gone{--c:var(--bad)}

@@ -101,7 +101,8 @@ fun ReisePlanSeite(id: Int, sh: JSONObject, band: Boolean) { val kern = LocalKer
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Karte { T(v.getString("t"), Modifier.semantics { heading() }, 22, 700, ls = -.02, lh = 1.25); Mu(v.getString("sub")); Stand(v.getJSONObject("sum"))
         v.getString("swap").let { if (it.isNotEmpty()) { Luft(12); Knopf("Andere Verbindung suchen") { weg.go("#/reise/$it") } } }
-        if (v.getBoolean("edit")) { Luft(12); Knopf("Reise ändern", "s", true) { co.launch { if (kern.call("plEdit", arg).optBoolean("ok")) weg.go("#/reise/suchen") } } } }
+        if (v.getBoolean("edit")) { Luft(12); Knopf("Reise ändern", "s", true) { co.launch { if (kern.call("plEdit", arg).optBoolean("ok")) weg.go("#/reise/suchen") } }; Luft(12)
+          val a = v.getJSONObject("auto"); Schalter(a.getString("t"), a.getString("sub"), a.getBoolean("on")) { kern.send("plAuto", JSONObject().put("id", id).put("on", it)) } } }
       Karte { v.liste("legs").forEach { l -> key(l.getInt("i")) { Zugteil(l, id) }; val c = l.getJSONObject("change"); c.getString("t").let { if (it.isNotEmpty()) T(it, Modifier.padding(start = mitSchrift(52) + 26.dp, top = 12.dp, bottom = 12.dp), 14, if (c.getString("k") in listOf("warn", "bad")) 600 else 400, if (c.getString("k") == "ok") F.mu else ton(c.getString("k"))) } } }
       @Composable fun tat(t: String, label: String, f: () -> Unit) = Box(Modifier.heightIn(min = 44.dp).tap(label) { f() }.padding(vertical = 10.dp), Alignment.Center) { T(t, size = 14, weight = 600, color = F.mu) }
       Karte(pad = 0.dp) { FlowRow(Modifier.fillMaxWidth().padding(18.dp, 6.dp), Arrangement.SpaceBetween) {

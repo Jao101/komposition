@@ -109,6 +109,6 @@ globalThis.__view = (name, args) => {
 { const u = storedUser(), n = u && localStorage.getItem(UID) === u.id ? localStorage.getItem(NAME) : ""; if (n) begin(u, n); }
 sb.auth.onAuthStateChange((_e, s) => setTimeout(() => show(s)));
 setInterval(reload, 60000); startNotify(); startWidget();
-document.addEventListener("visibilitychange", () => { if (document.hidden) sb.auth.stopAutoRefresh(); else { sb.auth.startAutoRefresh(); reload(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) sb.auth.stopAutoRefresh(); else { sb.auth.startAutoRefresh(); reload().then(() => S.name && S.loaded && linkUp()); } }); // danach nach Träwelling, was inzwischen von selbst eingecheckt wurde
 window.addEventListener("online", () => { S.offline = false; reload(); emit(); });
 window.addEventListener("offline", () => { S.offline = true; emit(); });
