@@ -40,7 +40,7 @@ export function mitmachen(key) {
   const checks = review ? L.filter((r) => r.status === "neu" && r !== own).map((r) => ({ id: r.id, src: src(r), t: `Foto von ${r.rider}` })) : [];
   const wait = !!own && own.status === "neu";
   if (ja && !own && !checks.length) return null;
-  return { add: !ja && !own, own: own ? own.id : 0, wait, src: wait ? src(own) : "", checks,
+  return { add: !ja && !own && !checks.length, own: own ? own.id : 0, wait, src: wait ? src(own) : "", checks,
     h: checks.length ? "Foto prüfen" : wait ? "Danke für dein Foto!" : own ? "Dein Foto" : "Noch kein Foto. Hilf mit!",
     t: checks.length ? "Ist es das richtige Fahrzeug, gut zu sehen und ohne erkennbare Personen?" : wait ? "Es wird noch geprüft. Danach sehen es alle Mitglieder." : own ? "Alle Mitglieder sehen es hier mit deinem Namen." : "Hast du dieses Fahrzeug selbst fotografiert? Dann lade dein Foto hoch." };
 }
