@@ -24,7 +24,7 @@ const fzData = (F) => F && {
   icon: !!F.stay, sum: F.mine ? [tx(`${F.name} · `), tx(`Sektor ${F.sec}`, "b"), tx(` ${F.where}`, "m")] : F.first ? [tx(`1. Klasse: Sektor ${F.first}`), tx(` ${F.where}`, "m")] : [tx(F.where, "m")],
   chips: F.chips, big: F.mine ? [tx(`${F.name} · `), tx(`Sektor ${F.sec}`, "b"), ...(F.track ? [tx(` · Gleis ${F.track}`, "m")] : [])] : [], note: F.mine ? "" : F.missing || (F.track ? `Gleis ${F.track}` : ""),
   warn: [F.warn && F.warn.join(""), F.off].filter(Boolean), acc: accView(F.acc), occ: occView(F.occ, F.stop.n), info: F.info, parts: F.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), strip: stripData(F.L, { acc: F.acc?.g, mine: F.mine, sel: F.sel, short: F.isShort }),
-  car: F.car && { name: F.car.name, text: F.car.text, closed: F.car.closed, facts: F.car.facts },
+  car: F.car && { name: F.car.name, text: F.car.text, closed: F.car.closed, facts: F.car.facts, btn: F.car.btn }, hint: F.hint,
 };
 const connRow = (z) => (c) => ({ key: c.key, s: c.state, tag: CONN_TEXT[c.state], badge: badge({ category: c.j.category, line: c.j.number && !/^\d{3,}$/.test(c.j.number) ? c.j.number : "" }), to: c.j.to, t: hm(c.j.stop.departure, z), late: c.j.stop.delay > 0 ? `+${c.j.stop.delay}'` : "", wrap: !!c.same,
   sub: `Gleis ${c.j.stop.platform || "–"} · ${c.buf} Min. Zeit${c.same ? " · gleicher Perron" : ""}${c.fav && c.fav !== c.j.to ? ` · hält in ${c.fav}` : ""}` });
@@ -71,6 +71,7 @@ export const liveActions = {
   async lvClose({ id: n }) { if (n !== id) return {}; stop?.(); stop = M = id = null; return {}; },
   async lvDo({ k, v }) {
     if (!M) return {};
+    if (k === "sit") { const m = await M.sitHere(); if (m) toast(m); redraw(); return {}; }
     ({ tab: () => M.setTab(v), past: () => M.togglePast(), more: () => M.moreConn(), stop: () => M.setStop(v), car: () => M.setCar(v), on: () => go(M.goOn(!!v)), take: () => go(M.take(v)), ruhe: () => M.ruhe(redraw), ruheStop: () => ruheStop() })[k]();
     redraw(); return {};
   },
