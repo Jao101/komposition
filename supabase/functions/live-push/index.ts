@@ -20,7 +20,6 @@ import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
 import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
 import { trwlPush } from './trwl.js';
 import { nummernPush, askWith } from './nummern.js';
-import { umlauf, enden, tafel, tafelXML } from './umlauf.js';
 import { fotoPush } from './fotos.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
@@ -166,18 +165,7 @@ Deno.serve(async (req) => {
   EdgeRuntime.waitUntil(trwlPush(db).catch((e: unknown) => console.log('TRWLPUSH_FAIL', String(e).slice(0, 120))));
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
-  EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')) }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
-  // PROBE (einmalig, wird wieder entfernt): Umlauf mit echten Zügen, nur protokollieren
-  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
-  EdgeRuntime.waitUntil((async () => {
-    if ((await db.from('push_sent').insert({ key: 'probe:fz2' })).error) return;
-    const ask = askWith(Deno.env.get('OTD_API_KEY'));
-    for (const [no, l] of [['824', 'IC8'], ['18780', 'S7'], ['18768', 'S7']]) { try {
-      const q = { evu: 'SBBP', date: '2026-12-31', train: no }, raw = (await ask(q) as { data?: unknown }).data;
-      console.log('PROBE', no, JSON.stringify(enden(raw)), JSON.stringify(await umlauf(raw, q, l, { ojp, ask })));
-      if (no === '824') { const x = await ojp(tafelXML((enden(raw) as any).von, (enden(raw) as any).ab - 75 * MIN, 'arrival')); console.log('PROBE', JSON.stringify(tafel(x ?? '', 'arrival').slice(-12)), String(x).slice(0, 200)); const k = String(x).indexOf('StopEvent>'); console.log('PROBE', String(x).slice(k, k + 1500)); }
-    } catch (e) { console.log('PROBE', no, String(e).slice(0, 200)); } }
-  })());
+  EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')), ojp }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
   // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(fotoPush(db, async (s: Sub, p: unknown) => {
