@@ -48,6 +48,10 @@ const zu = (page) => page.waitForFunction(() => !document.querySelector(".sheet"
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
+  // Letzte Ereignisse (Tippen, Zurück, Fenster auf/zu): stehen bei einem Fehler in der Ausgabe
+  await ctx.addInitScript(() => { const Z = (window.__spur = []), add = (x) => { Z.push(Math.round(performance.now()) + " " + x); if (Z.length > 60) Z.shift(); }, name = (e) => e?.tagName ? e.tagName + "." + Object.keys(e.dataset || {}).join(".") : "";
+    for (const t of ["pointerdown", "pointerup", "click", "popstate", "hashchange"]) addEventListener(t, (e) => add(t + " " + name(e.target)), true);
+    new MutationObserver((M) => M.forEach((m) => { for (const n of m.addedNodes) if (n.className === "sheet-bg") add("Fenster auf"); for (const n of m.removedNodes) if (n.className === "sheet-bg") add("Fenster zu"); })).observe(document, { childList: true, subtree: true }); });
   if (share) await ctx.addInitScript(() => { if (localStorage.getItem("komp-loc") == null && !sessionStorage.getItem("t-out")) localStorage.setItem("komp-loc", "1"); }); // Frage nach dem Standort ist beantwortet
   const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
   const page = await ctx.newPage();
@@ -246,7 +250,7 @@ async function test(name, fn) {
   try { await fn(); passed++; console.log("ok   " + name); }
   catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     "));
     // Was stand zuletzt auf dem Bildschirm? Hilft bei Fehlern, die nur auf GitHub auftreten
-    const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
+    const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, fenster: [...document.querySelectorAll(".sheet")].map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 80)), spur: window.__spur?.slice(-24), geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
     console.log("     Zustand: " + JSON.stringify(seen) + " Datenbank: " + last?.log.trips?.slice(0, 12).map((t) => t.id) + " Abfragen: " + last?.log.tripGets?.slice(-8));
   }
 }
