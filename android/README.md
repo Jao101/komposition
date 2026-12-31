@@ -28,6 +28,6 @@ Fragen nach Mitteilungen: Beim Öffnen des Feeds zeigt die App einmal die Frage 
     export ANDROID_HOME=/pfad/zum/android-sdk   # platforms;android-36, build-tools;35.0.0
     cd android && gradle :app:testDebugUnitTest :app:assembleRelease
 
-Neue Version herausgeben: in `app/build.gradle` versionCode und versionName erhöhen, in `neu.txt` kurz schreiben, was neu ist, dann `./veroeffentlichen.sh` (baut nur; alle Tests laufen auf GitHub und müssen vor dem Übernehmen grün sein) (schreibt `/app/komposition.apk` und `/app/version.json`) und einchecken. Die App bietet das Update beim nächsten Öffnen an.
+Neue Version herausgeben: in `app/build.gradle` versionCode und versionName erhöhen, in `neu.txt` kurz schreiben, was neu ist, dann `./veroeffentlichen.sh` (baut nur; alle Tests laufen auf GitHub, das geht gleichzeitig: zuerst den Code ohne neue Version hochladen und währenddessen bauen. Sind die Tests grün, kommen nur noch Version, `neu.txt` und `/app` dazu, sonst darf sich nichts geändert haben) (schreibt `/app/komposition.apk` und `/app/version.json`) und einchecken. Die App bietet das Update beim nächsten Öffnen an.
 
 Signiert wird mit dem Debug-Schlüssel des Rechners, der baut. Eine APK mit anderem Schlüssel lässt sich nur nach Deinstallieren der alten installieren. Schlüssel (*.keystore, *.jks) gehören nie ins Repo.
