@@ -40,7 +40,10 @@ export async function nummerSuchen(now = Date.now()) {
     try {
       for (const evu of q.evus) {
         const r = await formation({ evu, date: q.date, train: q.no }).catch(() => null), u = r && unitsOnRide(r.raw, { n: t.from_station }, { n: t.to_station }, evu), nrs = u?.units || r?.units || [];
-        if (!nrs.length) continue;
+        if (!nrs.length) { // nur die Reihung ohne Nummern: wenigstens die Wagenreihung auf der Live-Seite zeigen
+          const y = r?.coaches && tripById(t.id); if (y && !y.details?.fz && now < Date.parse(y.arr) && (await put(y, { details: { ...(y.details || {}), fz: { evu, no: q.no, date: q.date } } }))) neu = true;
+          if (r?.coaches) break; continue;
+        }
         const x = tripById(t.id); if (!x || !ohne(x)) break; // inzwischen von Hand eingetragen
         // Wagenreihung für die Live-Seite nur bis zur Ankunft dazu: danach speichert die App die echte Verspätung in den gleichen Angaben
         if (await put(x, { ...nummern(x, nrs), ...(!x.details?.fz && now < Date.parse(x.arr) ? { details: { ...(x.details || {}), fz: { evu, no: q.no, date: q.date } } } : {}) })) neu = true;

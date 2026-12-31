@@ -275,7 +275,7 @@ await test("Strecke kommt von selbst: Fahrt ohne Linie wird im Hintergrund gerec
   log.routeResp = { km: 36, line: [[47.2249, 8.8167], [47.26, 8.72], [47.3, 8.6], [47.3779, 8.5403]], straight: 0, failed: 0 };
   await page.goto(BASE); await page.waitForSelector(".trip");
   const p = () => log.posts.filter((x) => x[0] === "trips-patch" && x[1].route);
-  for (let i = 0; i < 120 && !p().length; i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 120 && !(p().length && log.harvest); i++) await page.waitForTimeout(100); // die Ablage kommt kurz nach dem Speichern
   eq(p().length, 1, "Strecke gespeichert"); eq(p()[0][1].km, 36, "Kilometer der echten Strecke"); ok(p()[0][1].details.rv, "als fertig markiert"); eq(log.harvest, ["31"], "nur dieses Stück abgelegt, kein Sammellauf");
   await page.waitForTimeout(1500); eq(log.routes.length, 1, "nur einmal gerechnet"); eq(log.errors, []); await ctx.close();
 });
@@ -2039,6 +2039,15 @@ await test("Tippen trifft den gedrückten Knopf, auch wenn sich die Seite dabei 
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Zwei schnelle Tipps: das Loslassen vom ersten gibt das Neuzeichnen nicht frei, solange der zweite gedrückt ist", async () => {
+  const { ctx, page, log } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await page.waitForTimeout(500);
+  const r = await page.evaluate(async () => {
+    const { emit } = await import(location.origin + "/js/store.js"), b = document.querySelector("[data-del]"), ev = (t) => b.dispatchEvent(new PointerEvent(t, { bubbles: true })), wait = (ms) => new Promise((x) => setTimeout(x, ms));
+    ev("pointerdown"); ev("pointerup"); ev("pointerdown"); emit(); await wait(60); const hold = b.isConnected; ev("pointerup"); await wait(60); return [hold, b.isConnected];
+  });
+  eq(r, [true, false], "gedrückt: Knopf bleibt; danach neu gezeichnet"); eq(log.errors, []); await ctx.close();
+});
+
 await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
   const { ctx, page } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await zeige(page.locator("[data-del]")); await page.waitForTimeout(500);
   const b = await page.locator("[data-del]").boundingBox(), emit = () => page.evaluate(async () => { const s = await import(location.origin + "/js/store.js"); s.S.trips.find((t) => t.id === 2).note = "neu gezeichnet"; s.emit(); });
@@ -2738,6 +2747,17 @@ await test("Wagenreihung IC 8 (echte Daten): 14 statt 28 Fahrzeuge, Modul angesc
   await shot(page, "ck-modul"); await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car");
   await page.click("#veh .pf-car[data-car='4']"); await page.waitForSelector("#veh .pf-car.me"); eq(await page.inputValue("#d-class"), "2. Klasse");
   ok((await page.textContent("#veh .fz-picked")).includes("deklassiert")); await shot(page, "ck-modul-wahl");
+  eq(log.errors, []); await ctx.close();
+});
+
+await test("Wagenreihung vom Ersatzweg: nur die Reihung pro Halt, trotzdem Wagen, Sektoren und Wagenwahl; bleibt für die Live-Seite", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }), full = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url), "utf8").replaceAll('"Brig"', '"Rapperswil SG"').replaceAll("8501609", "8503110"));
+  log.fz = { formationsAtScheduledStops: full.formationsAtScheduledStops, lastUpdate: full.lastUpdate, ersatz: "stop_based" };
+  await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j]"); await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
+  eq(await page.locator("#fzbox .pf-car b").allTextContents(), ["Lok", "18", "19", "20", "9", "7", "8", "6", "5", "4", "2", "3", "1", "Lok"]); ok((await page.textContent("#fzbox")).includes("Gleis 3"), "Gleis"); await shot(page, "ck-ersatz");
+  await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car"); await page.click("#veh .pf-car[data-car='6']"); await page.waitForSelector("#veh .pf-car.me"); await shot(page, "ck-ersatz-wahl");
+  await page.click("[data-send]"); await page.waitForFunction(() => /^#\/(fahrt|live)\//.test(location.hash)); const [, row] = log.posts.find((p) => p[0] === "trips"); ok(row.details.fz?.no, "Zug für die Live-Seite gemerkt"); eq(row.vehicle_numbers || [], []);
   eq(log.errors, []); await ctx.close();
 });
 

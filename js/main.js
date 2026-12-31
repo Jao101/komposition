@@ -211,14 +211,14 @@ root.addEventListener("click", (e) => {
 });
 
 // Während eines Tippens nicht neu zeichnen: sonst verschwindet der Knopf unter dem Finger und das Tippen geht verloren
-let pressed = false, late = false;
+let pressed = false, late = false, presses = 0;
 const redraw = () => {
   if (pressed) { late = true; return; }
   if (!current?.refresh) return;
   const m = root.querySelector("main"), y = scrollY; current.refresh(m); jump(y); hydrateAvatars(root);
 };
-const released = (e) => e.type === "blur" && e.target !== window ? 0 : setTimeout(() => { pressed = false; if (late) { late = false; redraw(); } }, 0); // erst nach dem «click». «blur» nur vom Fenster: Beim Tippen verliert auch der vorher gewählte Knopf den Fokus
-addEventListener("pointerdown", () => { pressed = true; }, true);
+const released = (e) => e.type === "blur" && e.target !== window ? 0 : setTimeout((n) => { if (n !== presses) return; pressed = false; if (late) { late = false; redraw(); } }, 0, presses); // erst nach dem «click»; nicht, wenn schon wieder getippt wird (Zeitgeber kommt bei viel Arbeit erst danach). «blur» nur vom Fenster: Beim Tippen verliert auch der vorher gewählte Knopf den Fokus
+addEventListener("pointerdown", () => { pressed = true; presses++; }, true);
 for (const e of ["pointerup", "pointercancel", "dragend", "blur"]) addEventListener(e, released, true);
 // Verschiebt sich die Seite während des Tippens (oben kommt eine Zeile dazu), gilt der Knopf, auf dem der Finger war, nicht was jetzt dort liegt
 let press = null;

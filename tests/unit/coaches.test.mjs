@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { coachLayout, coachOf } from "../../js/lib/coaches.js";
@@ -113,4 +114,15 @@ test("Kurztext: abgestellte Fahrzeuge, geschlossen, unbedient, Triebzüge; Unbek
 test("trolleyStatus ohne Kurztext: deklassiert und geschlossen", () => {
   const f = (st) => coachLayout({ formations: [{ formationVehicles: [v(1, 1, "A(2E)", [sp2("Bern", "A")], P("Chur", { number1class: 86, number2class: 0, trolleyStatus: st }))] }] }, { n: "Bern" })[0];
   assert.deepEqual([f("Normal").cls, f("Normal").declass], ["1", false]); assert.deepEqual([f("Deklassiert").cls, f("Deklassiert").declass], ["2", true]); assert.equal(f("GeschlossenTechnisch").closed, true);
+});
+
+test("Ersatzweg: nur die Reihung pro Halt, ohne Fahrzeugliste (Zug kurzfristig umformiert)", async () => {
+  const { shortCars } = await import("../../js/lib/coaches.js"), full = JSON.parse(readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url), "utf8")), stop = { ...full, formations: undefined };
+  const names = full.formationsAtScheduledStops.map((x) => x.scheduledStop.stopPoint.name), pick = (L) => L.map((c) => [c.nr, c.sector, c.cls, c.kind, c.track, c.gapBefore]);
+  assert.ok(names.length >= 4);
+  for (const n of names) { const A = coachLayout(full, { n }), B = coachLayout(stop, { n }); if (A.length === B.length) assert.deepEqual(pick(B), pick(A), n); else assert.ok(B.length > 0, n); }
+  const nr = coachLayout(stop, { n: names[0] }).find((c) => c.nr).nr, pos = names.map((n) => coachLayout(stop, { n }).find((c) => c.nr === nr)?.pos); assert.equal(new Set(pos.filter(Boolean)).size, 1, "gleiche Position über den ganzen Lauf: " + pos);
+  assert.ok(shortCars(stop) >= 8); assert.equal(shortCars({}), 0); assert.deepEqual(coachLayout({ formationsAtScheduledStops: [{}] }, { n: "Bern" }), []);
+  assert.ok(coachLayout(stop, { n: names[0] }, { dest: { n: "Gibtsnicht" } }).every((c) => c.reaches === null), "Ziel unbekannt: keine Warnung");
+  assert.ok(fzStops(stop, names.map((n) => ({ n }))).length >= 4);
 });
