@@ -54,7 +54,7 @@ test("FLIRT Evo: Nummer eintippen, nur im Bereich der Bahn", () => {
   const f = FLEET.find((x) => x[1] === 533 && x[3] === "Thurbo"); assert.equal(busNr(f, "501"), "533 501"); assert.equal(busNr(f, "12"), ""); assert.equal(busNr(FLEET.find((x) => x[1] === 533 && x[3] === "SBB"), "12"), "533 012"); assert.equal(busNr(FLEET[0], "3"), "");
 });
 test("Bahn aus dem Betreiber: Kürzel und ganze Namen", () => {
-  for (const [op, g] of [["Montreux-Berner Oberland-Bahn", "MOB"], ["Berner Oberland-Bahnen", "BOB"], ["Transports publics neuchâtelois", "transN"], ["Transports publics fribourgeois", "TPF"], ["TMR", "TMR"], ["RegionAlps", "RegionAlps"], ["ASm", "ASm"], ["THURBO", "Thurbo"], ["ZB", "zb"], ["SBB", "SBB"], ["VBZ", ""], ["Basler Verkehrsbetriebe", ""], ["Südbadenbus", ""], ["DB Regio AG, Regio Südwest", ""], ["SNCF", ""]]) assert.equal(fleetGroupOf(op), g, op);
+  for (const [op, g] of [["Montreux-Berner Oberland-Bahn", "MOB"], ["Berner Oberland-Bahnen", "BOB"], ["Transports publics neuchâtelois", "transN"], ["Transports publics fribourgeois", "TPF"], ["TMR", "TMR"], ["RegionAlps", "RegionAlps"], ["ASm", "ASm"], ["THURBO", "Thurbo"], ["ZB", "zb"], ["SBB", "SBB"], ["BVB", ""], ["Basler Verkehrsbetriebe", ""], ["Südbadenbus", ""], ["DB Regio AG, Regio Südwest", ""], ["SNCF", ""]]) assert.equal(fleetGroupOf(op), g, op);
 });
 test("Nur aktive Fahrzeuge: Ausgemustertes hat keine Karte, behält aber seinen Namen", () => {
   for (const n of ["565 731", "566 241", "561 081", "567 171", "560 213", "560 410", "524 302", "465 001", "Ge 4/4 II 628", "ABe 4/4 III 54", "RABe 4/12 NExT 32", "MOB GDe 4/4 6001"]) { assert.equal(cardOfNr(n), null, n); assert.ok(typeOf(n), n); }

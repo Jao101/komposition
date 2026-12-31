@@ -4,7 +4,7 @@ import { S, mine, patchPending, realId, tripById } from "./store.js";
 import { sb, formation } from "./api.js";
 import { modeOf } from "./lib/modes.js";
 import { zurichDate } from "./lib/format.js";
-import { FLEET, fleetGroupOf, busNr, normNr, typeFor, unitsOnRide, evuTry } from "./lib/types.js";
+import { FLEET, fleetGroupOf, busNr, busNrKnown, normNr, typeFor, unitsOnRide, evuTry } from "./lib/types.js";
 import { mateNrs, suchNr } from "./lib/nummer.js";
 
 const ohne = (t) => !t.vehicle_numbers?.length, KINDS = ["rail", "tram", "metro", "bus"], WORT = { rail: "am Zug", tram: "am Tram", metro: "an der Metro", bus: "am Bus" };
@@ -70,8 +70,8 @@ export function nummerFeld(t) {
   if (!t || t.user_id !== S.me?.id || !ohne(t) || !KINDS.includes(modeOf(t.category))) return null;
   const m = mateNrs(t, S.trips); if (navigator.onLine && !t.wait && m?.sure && !t.details?.nr0) return null; // kommt gleich von selbst
   if (navigator.onLine && !t.details?.nr0 && gefragt(t) && !tries.get(t.id)?.n) return null; // die App sucht noch
-  const G = fleetGroupOf(t.operator || ""), models = FLEET.map((f, i) => [f, i]).filter(([f]) => !f[2] && f[3] === G).map(([f, i]) => ({ k: String(i), t: f[0] }));
-  const bus = modeOf(t.category) === "bus";
+  const G = fleetGroupOf(t.operator || ""), bus = modeOf(t.category) === "bus";
+  const models = bus ? FLEET.map((f, i) => [f, i]).filter(([f]) => !f[2] && f[3] === G && !busNrKnown(f)).map(([f, i]) => ({ k: String(i), t: f[0] })) : []; // Winterthur, VBZ: Modell kommt aus der Nummer
   return { id: t.id, oben: bus, title: bus ? "Busnummer" : "Fahrzeugnummer", hint: bus ? "z. B. 114" : `Steht ${WORT[modeOf(t.category)]}, z. B. ${modeOf(t.category) === "rail" ? "511 040" : "114"}`, models, mate: m ? { t: `${m.who}: ${m.nrs.join(", ")}`, nr: m.nrs.join(", ") } : null };
 }
 
@@ -80,7 +80,7 @@ export async function nummerSpeichern(id, text, model = "") {
   const t = tripById(id), f = model === "" ? null : FLEET[+model]; if (!t) return { ok: false, t: "Fahrt nicht gefunden." };
   const alle = S.trips.flatMap((x) => x.vehicle_numbers || []), G = fleetGroupOf(t.operator || "");
   const nrs = [...new Set(String(text || "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
-    if (!/^\d{1,4}$/.test(s)) return normNr(s, t.operator);
+    if (!/^\d{1,5}$/.test(s)) return normNr(s, t.operator);
     return (f && busNr(f, s)) || (!f && G && alle.find((n) => n.startsWith(G + " ") && n.endsWith(" " + +s) && FLEET.some((x) => !x[2] && n === busNr(x, s)))) || normNr(s, t.operator); // Bus schon einmal mit Modell eingetragen
   }).filter((s) => /\d/.test(s) && s.length <= 40))].slice(0, 6);
   if (!nrs.length) return { ok: false, t: "Bitte eine Nummer eingeben." };

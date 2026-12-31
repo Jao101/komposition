@@ -12,7 +12,7 @@ const today = () => zurichDate(), abroad = (n) => (countryOf(n) && countryOf(n) 
 // Ohne bekannte Baureihe wenigstens das Land zeigen (nur Ausland)
 const label = (n, op, fallback) => typeOf(n, op) || (abroad(n) ? `Fahrzeug aus ${abroad(n)}` : fallback);
 export const trips = (n) => `${num(n)} ${n === 1 ? "Fahrt" : "Fahrten"}`;
-export const ALBUM_NOTE = ["Trams, Schiffe und Standseilbahnen fehlen noch. Nur Fahrzeuge, die noch fahren (Stand Dez. 2026). Nummern von den Bahnen selbst, aus Wikipedia und von juergs.ch, keine amtliche Liste: Einzelne Angaben können veraltet sein. Fahrten mit ausgemusterten Zügen bleiben in deiner Liste, zählen hier aber nicht. RBS, AB und die Seilbahn von Hand erfassen (z. B. «Walzer 1003»). VZO-Busse: Modelle und Bestand laut ", "vzo.ch", ", die Wagennummern trägst du selbst ein."];
+export const ALBUM_NOTE = ["Trams, Schiffe und Standseilbahnen fehlen noch. Nur Fahrzeuge, die noch fahren (Stand Dez. 2026). Nummern von den Bahnen selbst, aus Wikipedia und von juergs.ch, keine amtliche Liste: Einzelne Angaben können veraltet sein. Fahrten mit ausgemusterten Zügen bleiben in deiner Liste, zählen hier aber nicht. RBS, AB und die Seilbahn von Hand erfassen (z. B. «Walzer 1003»). VZO-Busse: Modelle und Bestand laut ", "vzo.ch", ", die Wagennummern trägst du selbst ein, ebenso bei PostAuto (häufige Modelle, Bestand nicht bekannt). Stadtbus Winterthur und VBZ: Nummern aus Wikipedia, das Modell kommt aus der Nummer."];
 
 /** «Meine»: gefahrene Fahrzeuge, die häufigsten zuerst; q: Suche */
 export function ownFleet(q = "") {
@@ -46,7 +46,7 @@ export function seriesInfo(key) {
   const l = lastOf(x.key, today()), seen = l && S.trips.filter((t) => cardsOnTrip(t).has(CARDS[x.i])).sort((a, b) => b.traveled_on.localeCompare(a.traveled_on))[0];
   return {
     ...cardInfo(x), sub: [bahnName(x.op), x.sub].filter(Boolean).join(" · "), have: x.full ? "✓ Komplett gesammelt" : x.open ? `${x.got.size} gesammelt` : `${x.got.size} von ${x.total} ${bus ? "Bussen" : x.total === 1 ? "Fahrzeug" : "Fahrzeugen"}`, left: x.owned && !x.full && miss > 0 ? `· noch ${miss}` : "",
-    notes: [x.open && "Wird noch ausgeliefert, darum gibt es keine Gesamtzahl.", x.owned && !x.got.size && "Du bist schon damit gefahren, aber ohne Fahrzeugnummer. Trage die Nummer bei der Fahrt nach, dann füllt sich die Karte.", !x.owned && "Noch nicht gesammelt."].filter(Boolean),
+    notes: [x.open && bus && "Wie viele es davon gibt, ist nicht sicher bekannt, darum gibt es keine Gesamtzahl.", x.open && !bus && "Wird noch ausgeliefert, darum gibt es keine Gesamtzahl.", x.owned && !x.got.size && "Du bist schon damit gefahren, aber ohne Fahrzeugnummer. Trage die Nummer bei der Fahrt nach, dann füllt sich die Karte.", !x.owned && "Noch nicht gesammelt."].filter(Boolean),
     kpis: x.owned ? [[num(x.rides), "", x.rides === 1 ? "Fahrt" : "Fahrten"], [num(x.km), "", "km"], [String(x.got.size), "", "gesammelt"]] : [],
     first: x.owned ? { id: x.first.id, k: `Zum ersten Mal am ${dateDe(x.first.traveled_on)}`, t: `${x.first.from_station} → ${x.first.to_station}` } : null,
     last: l && { h: l.gone ? "Nicht mehr unterwegs" : "Letzte Chance", when: l.when[0].toUpperCase() + l.when.slice(1), rows: [`${l.gone ? "Fuhr" : "Fährt"} hier: ${l.where}`, l.why, ...(seen && !l.gone ? [`In der App zuletzt gesehen: ${seen.from_station} → ${seen.to_station}, ${dateDe(seen.traveled_on)}`] : [])], src: l.src },
