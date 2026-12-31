@@ -8,7 +8,7 @@ import { FLEET, fleetGroupOf, busNr, normNr, typeFor, unitsOnRide, evuTry } from
 import { mateNrs, suchNr } from "./lib/nummer.js";
 
 const ohne = (t) => !t.vehicle_numbers?.length, KINDS = ["rail", "tram", "metro", "bus"], WORT = { rail: "am Zug", tram: "am Tram", metro: "an der Metro", bus: "am Bus" };
-const GAP = 3 * 6e4, MAX = 8, NACH = 60 * 6e4; // alle 3 Min., höchstens 8-mal, bis 1 h nach der Ankunft
+const GAP = 3 * 6e4, MAX = 8, NACH = 60 * 6e4; // alle 3 Min., höchstens 8-mal; ab 1 h nach der Ankunft nur noch zweimal (später eingecheckt). Der Dienst kennt nur den aktuellen Tag.
 const tries = new Map(), saving = new Set(); // Fahrt → { n, at, busy }
 
 // Kann der Fahrzeugdienst für diese Fahrt etwas wissen? { evus, no, date } oder null
@@ -34,8 +34,8 @@ export async function nummerSuchen(now = Date.now()) {
   let neu = false;
   for (const t of mine().filter((x) => !x.wait && ohne(x) && !x.details?.nr0 && !saving.has(x.id) && Date.parse(x.dep) <= now + 6e4 && now - Date.parse(x.dep) < 48 * 36e5)) {
     const m = mateNrs(t, S.trips); if (m?.sure) { if (await put(t, nummern(t, m.nrs))) neu = true; continue; }
-    const q = now - Date.parse(t.arr || t.dep) < NACH && gefragt(t), s = tries.get(t.id) || { n: 0, at: 0 };
-    if (!q || s.busy || s.n >= MAX || now - s.at < GAP) continue;
+    const q = gefragt(t), s = tries.get(t.id) || { n: 0, at: 0 };
+    if (!q || s.busy || s.n >= (now - Date.parse(t.arr || t.dep) < NACH ? MAX : 2) || now - s.at < GAP) continue;
     tries.set(t.id, s); s.busy = true; s.at = now;
     try {
       for (const evu of q.evus) {
@@ -65,13 +65,14 @@ export async function wagenSpeichern(id, c, L = [], wv = 0) {
   return put(t, { details, ...(c?.unit && nrs.every((n) => units.includes(n)) && nrs.join() !== c.unit ? nummern(t, [c.unit]) : {}) });
 }
 
-/** Feld auf der Live-Seite oder null: { id, title, hint, models: [{ k, t }], mate: { t, nr } } */
+/** Feld auf der Live-Seite oder null: { id, oben (Bus: gleich unter dem Kopf, Zifferntastatur, Modelle erst nach dem Tippen), title, hint, models: [{ k, t }], mate: { t, nr } } */
 export function nummerFeld(t) {
   if (!t || t.user_id !== S.me?.id || !ohne(t) || !KINDS.includes(modeOf(t.category))) return null;
   const m = mateNrs(t, S.trips); if (navigator.onLine && !t.wait && m?.sure && !t.details?.nr0) return null; // kommt gleich von selbst
   if (navigator.onLine && !t.details?.nr0 && gefragt(t) && !tries.get(t.id)?.n) return null; // die App sucht noch
   const G = fleetGroupOf(t.operator || ""), models = FLEET.map((f, i) => [f, i]).filter(([f]) => !f[2] && f[3] === G).map(([f, i]) => ({ k: String(i), t: f[0] }));
-  return { id: t.id, title: "Fahrzeugnummer", hint: `Steht ${WORT[modeOf(t.category)]}, z. B. ${modeOf(t.category) === "rail" ? "511 040" : "114"}`, models, mate: m ? { t: `${m.who}: ${m.nrs.join(", ")}`, nr: m.nrs.join(", ") } : null };
+  const bus = modeOf(t.category) === "bus";
+  return { id: t.id, oben: bus, title: bus ? "Busnummer" : "Fahrzeugnummer", hint: bus ? "z. B. 114" : `Steht ${WORT[modeOf(t.category)]}, z. B. ${modeOf(t.category) === "rail" ? "511 040" : "114"}`, models, mate: m ? { t: `${m.who}: ${m.nrs.join(", ")}`, nr: m.nrs.join(", ") } : null };
 }
 
 /** Eingetippte Nummer (mehrere mit Komma) speichern. model: Index in FLEET als Text oder "". Gibt die Meldung und ok zurück. */

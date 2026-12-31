@@ -454,7 +454,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-name.gone{text-decoration:line-through;text-decoration-color:#b5303f;text-decoration-thickness:3px;opacity:.8}
 .lv-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 .lv-acts .btn{margin:0}
-.lv-nr{display:grid;gap:10px;margin-bottom:12px}.lv-nr>*,.lv-nr .row>*{margin:0}.lv-nr .row{gap:8px}.lv-nr input{min-width:0}.lv-nr [data-nrmate]{justify-self:start;white-space:normal;text-align:left}
+.lv-nr{display:grid;gap:10px;margin-bottom:12px}.lv-nr>*,.lv-nr .row>*{margin:0}.lv-nr .row{gap:8px}.lv-nr input{min-width:0}.lv-nr.bus:has(input:placeholder-shown) select{display:none}.lv-nr [data-nrmate]{justify-self:start;white-space:normal;text-align:left}
 .lv-stops{position:relative}
 .lv-s{position:relative;display:flex;align-items:center;gap:12px;min-height:46px;padding:7px 0}
 /* Strecke als durchgehende Linie: gefahren kräftig, der Rest hell */

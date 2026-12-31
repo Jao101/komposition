@@ -19,6 +19,7 @@ import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
 import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
 import { trwlPush } from './trwl.js';
+import { nummernPush, askWith } from './nummern.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -161,6 +162,9 @@ Deno.serve(async (req) => {
   // Automatische Check-ins kurz nach der Abfahrt auch zu Träwelling, im Hintergrund: hält die Mitteilungen nicht auf
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(trwlPush(db).catch((e: unknown) => console.log('TRWLPUSH_FAIL', String(e).slice(0, 120))));
+  // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
+  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
+  EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')) }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
   const plansDone = watchPlans().catch((e) => console.log('PLAN_FAIL', String(e).slice(0, 160)));
 
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)

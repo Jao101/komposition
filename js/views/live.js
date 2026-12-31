@@ -51,10 +51,11 @@ const fzBody = (F) => html`
       ${F.car.facts.length ? html`<ul>${F.car.facts.map((v) => html`<li>${v}</li>`)}</ul>` : html`<div class="mu">Keine weiteren Angaben.</div>`}${F.car.btn ? html`<button class="btn sm ${F.car.btn === "Hier sitze ich" ? "" : "s"}" data-sit>${F.car.btn}</button>` : ""}</div>` : ""}
       <div class="mu" style="margin-top:4px;font-size:12px">${F.hint}</div>`;
 // Fahrzeugnummer fehlt: gleich hier eintippen
-const nrCard = (N) => html`<form class="card lv-nr" id="lvnr"><label for="lvnr-in"><b>${N.title}</b></label>
+const modelle = (N) => html`<select id="lvnr-m" aria-label="Modell"><option value="">Modell (freiwillig)</option>${N.models.map((m) => html`<option value="${m.k}">${m.t}</option>`)}</select>`;
+const nrCard = (N) => html`<form class="card lv-nr ${N.oben ? "bus" : ""}" id="lvnr"><label for="lvnr-in"><b>${N.title}</b></label>
       ${N.mate ? html`<button type="button" class="btn s sm" data-nrmate="${N.mate.nr}">Übernehmen von ${N.mate.t}</button>` : ""}
-      ${N.models.length ? html`<select id="lvnr-m" aria-label="Modell"><option value="">Modell (freiwillig)</option>${N.models.map((m) => html`<option value="${m.k}">${m.t}</option>`)}</select>` : ""}
-      <div class="row"><input id="lvnr-in" class="grow" maxlength="60" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${N.hint}"><button class="btn sm">Speichern</button></div></form>`;
+      ${N.models.length && !N.oben ? modelle(N) : ""}
+      <div class="row"><input id="lvnr-in" class="grow" maxlength="60" inputmode="${N.oben ? "numeric" : "text"}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${N.hint}"><button class="btn sm">Speichern</button></div>${N.models.length && N.oben ? modelle(N) : ""}</form>`;
 const stopsBody = (V) => html`<div class="mu lv-psum">${V.stopsSum}</div>${V.nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!V.hidePast)}">${V.hidePast ? (V.nPast === 1 ? "1 früheren Halt anzeigen" : `${V.nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${V.rows.map((s, i) => html`${s.here ? html`<div class="lv-here">▶ ${V.gps ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${s.passed ? "done" : ""} ${s.here ? "cur" : ""}"${V.hidePast && i < V.nPast ? " hidden" : ""}>
         <span class="lv-t">${anAb(s.an, s.ab, s.z, { ran: s.ran, rab: s.rab })}</span>
         <span class="lv-dot"></span><b class="grow ${s.gone ? "gone" : ""}">${s.n}${s.gone ? html` <span class="lv-gone">fällt aus</span>` : ""}</b>${s.pl ? (s.plOld ? html`<span class="bad" title="Gleisänderung">Gl. ${s.pl} <s class="mu">${s.plOld}</s></span>` : html`<span class="mu">Gl. ${s.pl}</span>`) : ""}</div>`)}</div>`;
@@ -90,7 +91,7 @@ export function liveView(id, want) {
       V.dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span class="grow">Am Ziel, Gleis ${V.dTrack}: <b>${accShort(V.dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
       bigM.length ? html`<button class="lv-hint" data-tab="msg">${ic("warn")}<span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
     ].filter(Boolean);
-    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}`;
+    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}${V.nummer?.oben ? nrCard(V.nummer) : ""}`;
 
     shownTab = cur;
     const tabs = html`<div class="seg lv-tabs" role="tablist">${V.T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${String(k === cur)}" data-tab="${k}">${l}</button>`)}</div>`;
@@ -102,7 +103,7 @@ export function liveView(id, want) {
     const rest = html`${tabs}${pane}`;
 
     // Weiterfahrt: neue Fahrt einchecken, beim eigenen Zug auch «Weiter ab Ziel» (Umsteigen)
-    const foot = html`${V.nummer ? nrCard(V.nummer) : ""}${V.ruhe ? ruheCard(x, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type) : ""}${V.own ? exitCard(x) : ""}${V.planHere ? planCard(V.now) : ""}<div class="lv-acts">${V.ruhe && V.running ? ruheKnopf() : ""}${V.own ? html`${V.walk ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${V.walk}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
+    const foot = html`${V.nummer && !V.nummer.oben ? nrCard(V.nummer) : ""}${V.ruhe ? ruheCard(x, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type) : ""}${V.own ? exitCard(x) : ""}${V.planHere ? planCard(V.now) : ""}<div class="lv-acts">${V.ruhe && V.running ? ruheKnopf() : ""}${V.own ? html`${V.walk ? html`<button class="btn s" data-cont="zug">Weiter mit dem Zug ab ${V.walk}</button>` : ""}<button class="btn s" data-cont>Weiter ab ${x.to_station}</button>` : html`<a class="btn s" href="#/checkin" data-newck>＋ Neue Fahrt einchecken</a>`}</div>`;
     return { top, mid, rest, foot };
   }
 
