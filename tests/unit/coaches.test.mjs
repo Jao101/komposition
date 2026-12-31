@@ -23,7 +23,7 @@ test("Wagenreihung pro Halt mit Sektor und Klasse", () => {
   assert.deepEqual(coachLayout(null, { n: "Bern" }), []);
 });
 
-import { sectorOrder, sectorBand, sectorSpan, trainParts, fzStops } from "../../js/lib/coaches.js";
+import { sectorOrder, vonVorne, sectorBand, sectorSpan, trainParts, fzStops } from "../../js/lib/coaches.js";
 // Geteilter Zug: vorne nach Chur, hinten nach St. Gallen (trennt in Zürich), mit Symbolen und Sitzplätzen
 const P = (to, more = {}) => ({ closed: false, length: 26.4, number1class: 0, number2class: 80, numberBikeHooks: 0, pictoProperties: {}, toStop: { name: to }, ...more });
 const sp2 = (name, sectors, acc = true) => ({ accessToPreviousVehicle: acc, sectors, stopPoint: { name }, track: "8" });
@@ -125,4 +125,9 @@ test("Ersatzweg: nur die Reihung pro Halt, ohne Fahrzeugliste (Zug kurzfristig u
   assert.ok(shortCars(stop) >= 8); assert.equal(shortCars({}), 0); assert.deepEqual(coachLayout({ formationsAtScheduledStops: [{}] }, { n: "Bern" }), []);
   assert.ok(coachLayout(stop, { n: names[0] }, { dest: { n: "Gibtsnicht" } }).every((c) => c.reaches === null), "Ziel unbekannt: keine Warnung");
   assert.ok(fzStops(stop, names.map((n) => ({ n }))).length >= 4);
+});
+
+test("vonVorne: von der Spitze gezählt, ohne Lok, egal wie der Zug am Perron steht", () => {
+  const c = (pos, s, kind = "wagen") => ({ pos, kind, sectors: [s], gapBefore: false }), zug = (...S) => S.map((s, i) => c(i + 1, s, i ? "wagen" : "lok"));
+  for (const L of [zug("A", "B", "C", "D"), zug("D", "C", "B", "A")]) assert.deepEqual([1, 2, 3, 4, 9].map((p) => vonVorne(sectorOrder(L), p)), [0, 1, 2, 3, 0]);
 });

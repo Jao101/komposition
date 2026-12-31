@@ -1,12 +1,12 @@
 // Fahrt-Seite, Bearbeiten, Billett, Löschen, Teilen: gleiche Auswahl und Texte wie js/views/trip.js, als Daten statt HTML
 import { S, tripById, mine } from "../../../js/store.js";
 import { uniq } from "../../../js/lib/util.js";
-import { ago, hm, dateDe, dateShort, duration, minutes, num, actualArr, earlyText, depTz, arrTz } from "../../../js/lib/format.js";
+import { ago, hm, dateDe, dateShort, duration, minutes, num, actualArr, earlyText, depTz, arrTz, zurichDate } from "../../../js/lib/format.js";
 import { lineOf, ensureRoute } from "../../../js/maps.js";
 import { infoOf } from "../../../js/lib/modes.js";
 import { ruheZeile } from "../../../js/laufruhe.js";
 import { tagsOf } from "../../../js/lib/tags.js";
-import { timeOf, dateOf } from "../../../js/lib/tripedit.js";
+import { timeOf, dateOf, wagenText, wagenWahl } from "../../../js/lib/tripedit.js";
 import { operatorChoices, typeFor, FLEET, fleetNumbers, fleetGroupOf, busNr } from "../../../js/lib/types.js";
 import { fleetDefault, nrsOf, toggleNr } from "../../../js/views/fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../../../js/lib/together.js";
@@ -36,7 +36,8 @@ export function tripPage({ id }) {
   const own = x.user_id === S.me.id, d = x.details || {}, L = S.likes.filter((l) => l.trip_id === x.id), C = S.comments.filter((c) => c.trip_id === x.id), nrs = x.vehicle_numbers || [];
   const mates = ridesWith(x, S.trips), same = nrs.length ? uniq(S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && (o.vehicle_numbers || []).some((n) => nrs.includes(n))).map((o) => o.rider)) : [];
   const prev = x.previous_id && tripById(x.previous_id), stops = (x.stops || []).filter((s) => s.n), late = actualArr(x), f = found.get(x.id), m = infoOf(x), P = (x.stops || []).filter((s) => s.c), times = !!(x.dep && x.arr);
-  const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
+  const wahl = own && wagenWahl(x, zurichDate());
+  const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], (wagenText(d) || wahl) && ["Wagen", wagenText(d) || "–", wahl && (wagenText(d) ? "Ändern" : "Wählen")], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
   const fare = own && !x.wait ? fareInfo(x) : null;
   return {
     id: x.id, own, wait: x.wait ? "Wird gesendet, sobald du wieder Netz hast." : "", uid: x.user_id, av: av(x.rider, x.user_id), rider: x.rider || "", sub: `${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}`, points: x.points ? `${x.points} P.` : "",
@@ -48,7 +49,7 @@ export function tripPage({ id }) {
     mates: mates.map((o) => { const sp = sharedPart(x, o); return { id: o.id, av: av(o.rider, o.user_id), name: o.rider, sub: `im selben ${vehicleWord(x)} · ${sp ? `gemeinsam ${sp.from} → ${sp.to}` : route(o)}` }; }),
     prev: prev ? { id: prev.id, t: route(prev) } : null, next: S.trips.filter((o) => o.previous_id === x.id).map((o) => ({ id: o.id, t: o.to_station })), tags: tagsOf(x), note: x.note || "",
     veh: nrs.length ? { k: vtype(x) || (nrs.length > 1 ? "Fahrzeuge" : "Fahrzeug"), nrs: nrs.map((n) => ({ t: n, link: /^\d{3} \d{3}$/.test(n) })), same: same.length ? `${same.join(", ")} ${same.length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.` : "" } : null,
-    rows: rows.map(([k, v]) => ({ k, v: String(v) })), fare: fare && { ticket: fare.ticket, rows: fare.rows.map(([k, v]) => ({ k, v: String(v) })), sug: fare.sug.map(({ p }) => ({ id: p.id, t: p.name })) },
+    rows: rows.map(([k, v, l]) => ({ k, v: String(v), lk: l || "" })), fare: fare && { ticket: fare.ticket, rows: fare.rows.map(([k, v]) => ({ k, v: String(v) })), sug: fare.sug.map(({ p }) => ({ id: p.id, t: p.name })) },
     trwl: own && !knownGone(d.trwl) ? statusUrl(x) || "" : "",
     stops: stops.length > 2 ? stops.map((s, i) => ({ n: s.n, x: !!s.x, an: i && s.t ? hm(s.t, s.z) : "", ab: !i ? (s.t ? hm(s.t, s.z) : "") : i < stops.length - 1 && s.ab ? hm(s.ab, s.z) : "" })) : [],
     comments: C.map((c) => ({ id: c.id, author: c.author, ago: ago(c.created_at), body: c.body, own: c.user_id === S.me.id })),

@@ -20,7 +20,7 @@ import { previewPoints } from "./lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "./lib/modes.js";
 import { toast, confirmSheet } from "./ui.js";
 import { boardRow, nearGroup, mergeBoards } from "./lib/board.js";
-import { coachLayout, sectorOrder, trainParts, sectorSpan } from "./lib/coaches.js";
+import { coachLayout, sectorOrder, vonVorne, trainParts, sectorSpan } from "./lib/coaches.js";
 import { stripSummary } from "./views/formation.js";
 import { accInfo } from "./lib/access.js";
 import { accData, accLoad } from "./access.js";
@@ -423,7 +423,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
       if (j.ojp?.j && j.ojp?.d) row.details = { ...row.details, ojp: { j: j.ojp.j, d: j.ojp.d } }; // für den genauen Streckenverlauf
       const o2 = ck.wing?.j.ojp; if (o2?.j && o2.d && o2.j !== j.ojp?.j) row.details = { ...row.details, ojp2: { j: o2.j, d: o2.d, n: j.split.n } }; // Zug ab dem Trennbahnhof n (Live-Daten)
       if (ck.lookup === "ok" && realNo(j)) row.details = { ...row.details, fz: { evu: ck.evu, no: realNo(j), date: zurichDate(j.stop.departure) } }; // Wagenreihung später (Live-Seite)
-      if (ck.wpos) row.details = { ...row.details, wpos: ck.wpos }; // gewählter Wagen (Position), auch ohne Wagennummer
+      if (ck.wpos) row.details = { ...row.details, wpos: ck.wpos, ...(vonVorne(layoutHere(), ck.wpos) ? { wv: vonVorne(layoutHere(), ck.wpos) } : {}) }; // gewählter Wagen (Position), auch ohne Wagennummer
       if (j.tr) { // Ausland (Transitous): Laufweg der Quelle übernehmen, wenn er echt ist; sonst rechnet die App die Linie wie gewohnt
         row.details = { ...row.details, tr: { trip: j.tr.trip } };
         const c = cutLine(j.tr.line, stops);

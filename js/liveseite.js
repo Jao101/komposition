@@ -4,7 +4,7 @@ import { S, tripById } from "./store.js";
 import { count } from "./lib/util.js";
 import { hm, arrTz, localInput, lineNo } from "./lib/format.js";
 import { searchStations, stationboard, formation } from "./api.js";
-import { coachLayout, coachOf, sectorOrder, sectorSpan, trainParts, fzStops } from "./lib/coaches.js";
+import { coachLayout, coachOf, sectorOrder, vonVorne, sectorSpan, trainParts, fzStops } from "./lib/coaches.js";
 import { stripSummary, clsText } from "./views/formation.js";
 import { connectionsAt, nextTrip, connStatus, needMin, needTrip, walkTo } from "./lib/connections.js";
 import { umData, umLoad } from "./umsteig.js";
@@ -179,7 +179,7 @@ export function liveSeite(id, want) {
     const sxs = !arrived ? sxForTrip(sxNow(Math.max(Date.now(), Date.parse(x.dep) || 0)), x, lineNo(x)) : [];
     const M = [...(p.info?.situations || []).map((m) => ({ t: m.summary, d: m.detail })), ...sxs.map((m) => ({ t: m.title, d: [m.consequence, m.duration].filter(Boolean).join(" ") || m.text, lift: m.lift }))]
       .filter((m, i, a) => m.t && a.findIndex((o) => o.t === m.t) === i);
-    const F = !arrived ? fzInfo(x, p) : null;
+    const F = !arrived || own ? fzInfo(x, p) : null; // nach der Ankunft nur noch, um den eigenen Wagen zu wählen
     const c = own && !arrived ? myConn(x, arr, p.platforms[last]) : null, near = arr - now < 90 * 6e4;
     const I = own && !arrived && near && (!c || c.s !== "ok") ? connInfo(x, arr, now, p.platforms[last]) : null;
     // Kurz vor dem Ziel: wo sind Treppe und Lift am Ankunftsgleis?
@@ -191,7 +191,7 @@ export function liveSeite(id, want) {
     const nx = own && activePlan(myPlans(), now), w = own ? walkTo(umData(), x.to_station) : null;
     return { x, now, p, own, arr, late, plan: late <= 0 && !arrived && liveState(x.id) !== "ok", phase, // plan: noch keine Live-Daten, die Zeit ist die vom Fahrplan
       running, arrived, gps: p.src === "gps", next, D: dyn(x, p, now), clock: clock(), arrText: hm(arr, arrTz(x)), mates: ridesWith(x, S.trips).map((o) => o.rider),
-      banners: [p.info?.cancelled && { k: "bad", t: "Dieser Zug fällt aus. Prüfe deine Verbindung." }, !running && !arrived && !before && { k: "warn", t: "Diese Fahrt läuft gerade nicht." }].filter(Boolean),
+      banners: [p.info?.cancelled && { k: "bad", t: "Dieser Zug fällt aus. Prüfe deine Verbindung." }, !running && !arrived && !before && { k: "warn", t: "Diese Fahrt läuft gerade nicht." }, want === "fz" && !F && fz.state === "fail" && { k: "warn", t: "Die Wagenreihung ist gerade nicht abrufbar." }].filter(Boolean),
       M, bigM: M.filter((m) => !m.lift), sx: sxs.length > 0, F, c, I, dTrack, dAcc, T, cur,
       stopsSum: arrived || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt",
       nPast, hidePast: nPast > 0 && !pastOpen, rows: cur === "stops" ? stopRows(x, p, z) : [],
@@ -211,7 +211,7 @@ export function liveSeite(id, want) {
     /** Angetippter Wagen ist meiner (oder doch nicht mehr) → Text für die Meldung */
     async sitHere() {
       const x = t(), F = x && fzInfo(x, prog(x)), c = F?.sel; if (!c || !F.car.btn) return "";
-      const off = c === F.mine; if (!(await wagenSpeichern(x.id, off ? null : c, F.L))) return "Nicht gespeichert, kein Netz?";
+      const off = c === F.mine; if (!(await wagenSpeichern(x.id, off ? null : c, F.L, off ? 0 : vonVorne(sectorOrder(coachLayout(fz.raw, { n: x.stops[0].n })), c.pos)))) return "Nicht gespeichert, kein Netz?";
       fz.car = null; return off ? "Kein Wagen mehr gewählt" : `${carName(c)} ist dein Wagen`;
     },
     /** Weiter ab dem Ziel, Abfahrten ab der (echten) Ankunft; train: mit dem Zug ab dem Bahnhof neben der Haltestelle */

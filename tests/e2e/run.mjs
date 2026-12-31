@@ -1050,10 +1050,15 @@ await test("Live: «Hier sitze ich» speichert Wagen, Klasse und Fahrzeug, auch 
   ok((await page.textContent(".lv-fz")).includes("Tippe auf deinen Wagen"), "Hinweis fehlt");
   await page.click(".pf-car[data-car='2']"); await page.waitForSelector(".pf-detail [data-sit]"); await zeige(page.locator(".pf-detail")); await shot(page, "48c-hier-sitze-ich"); await page.click("[data-sit]");
   await page.waitForSelector(".pf-car.me[data-car='2']"); eq(await page.locator(".pf-detail").count(), 0);
-  let u = patches().at(-1); eq([u.details.wpos, u.details.class, u.details.wagon, u.details.trwl, u.vehicle_numbers], [2, "1. Klasse", undefined, 555, ["511 010"]]);
+  let u = patches().at(-1); eq([u.details.wpos, u.details.wv, u.details.class, u.details.wagon, u.details.trwl, u.vehicle_numbers], [2, 2, "1. Klasse", undefined, 555, ["511 010"]]);
   ok((await page.textContent(".lv-fz")).replace(/\s+/g, " ").includes("2. Fahrzeug · Sektor B"), "Sektor des gewählten Wagens"); await shot(page, "48d-mein-wagen");
   db.details = u.details; const n = patches().length; await page.click(".pf-car.me"); eq(await page.textContent("[data-sit]"), "Doch nicht mein Wagen"); await page.click("[data-sit]");
-  await page.waitForFunction(() => !document.querySelector(".pf-car.me")); u = patches().at(-1); eq([patches().length, "wpos" in u.details, u.details.trwl], [n + 1, false, 555]);
+  await page.waitForFunction(() => !document.querySelector(".pf-car.me")); u = patches().at(-1); eq([patches().length, "wpos" in u.details, "wv" in u.details, u.details.trwl], [n + 1, false, false, 555]);
+  // schon angekommen: auf der Fahrt-Seite steht der Wagen, und er lässt sich am gleichen Tag noch wählen
+  Object.assign(db, { dep: iso(-60), arr: iso(-30), details: u.details, stops: [st("Rapperswil", 47.2266, 8.8184, iso(-60)), st("Zürich HB", 47.3779, 8.5403, iso(-30))] }); db.updated_at = new Date().toISOString();
+  await page.goto(BASE + "#/fahrt/21"); await page.reload(); const zeile = page.locator(".t-info a.li"); await zeile.waitFor(); ok((await zeile.textContent()).includes("Wählen"), await zeile.textContent()); await zeile.click();
+  await page.click(".pf-car[data-car='3']"); await page.click("[data-sit]"); await page.waitForSelector(".pf-car.me[data-car='3']"); eq([patches().at(-1).details.wpos, patches().at(-1).details.wv, patches().at(-1).details.class], [3, 3, "2. Klasse"]);
+  await page.goto(BASE + "#/fahrt/21"); await zeile.waitFor(); eq((await zeile.textContent()).replace(/\s+/g, " ").trim(), "Wagen3. von vorneÄndern"); await zeige(zeile); await shot(page, "48e-fahrt-wagen");
   // fremde Fahrt: nur Details, kein Knopf
   await page.goto(BASE + "#/live/22/fz"); await page.waitForSelector(".lv-fz .pf-car"); await page.click(".pf-car[data-car='2']"); await page.waitForSelector(".pf-detail"); eq(await page.locator("[data-sit]").count(), 0);
   eq(log.errors, []); await ctx.close();

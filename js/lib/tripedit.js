@@ -86,3 +86,8 @@ export function doubt(t, list, { times = true, nrs = true } = {}) {
   if (n) L.push(`«${n}» ist nur die Baureihe. Bei der Fahrzeugnummer fehlen die letzten drei Ziffern.`);
   return L.length ? [o ? "Zeiten überschneiden sich" : "Nummer unvollständig", L.join(" ")] : null;
 }
+
+/** Wo man gesessen ist: Wagennummer, sonst «6. von vorne» (wv, beim Einstieg gezählt), sonst nur die Position in der Reihung */
+export const wagenText = (d) => d?.wagon || (d?.wv ? `${d.wv}. von vorne` : d?.wpos ? `${d.wpos}. Fahrzeug` : "");
+/** Wagen auf der Live-Seite noch wählbar? Nur eigene Fahrten von heute, danach gibt es die Wagenreihung nicht mehr. */
+export const wagenWahl = (t, today) => !t.wait && !!t.details?.fz?.no && t.details.fz.date === today;

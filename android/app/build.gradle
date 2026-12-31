@@ -8,14 +8,18 @@ android {
     applicationId "io.github.jao101.komposition"
     minSdk 26
     targetSdk 35
-    versionCode 46
-    versionName "3.0.38"
+    versionCode 47
+    versionName "3.0.39"
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
   }
   buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro"; signingConfig signingConfigs.debug } }
   buildFeatures { compose true }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; testLogging { exceptionFormat = "full" }; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "") } } }
+  testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = "3g"; testLogging { exceptionFormat = "full" }; systemProperty "robolectric.dependency.repo.url", System.getProperty("maven.mirror", "https://repo.maven.apache.org/maven2"); systemProperty "robolectric.graphicsMode", "NATIVE"; systemProperty "bilder", System.getProperty("bilder", "")
+    // CI: drei Teile gleichzeitig (-Dteil=1..3), nach dem Anfang des Testnamens. Teil 3 ist «alles andere», so geht kein Test verloren.
+    def teil = System.getProperty("teil"), T1 = ("a".."j").collect { "*Test." + it + "*" }, T2 = ("k".."q").collect { "*Test." + it + "*" }
+    if (teil == "1") filter { T1.each { includeTestsMatching it } } else if (teil == "2") filter { T2.each { includeTestsMatching it } } else if (teil == "3") filter { (T1 + T2).each { excludeTestsMatching it } }
+  } } }
   sourceSets { main { assets.srcDirs += layout.buildDirectory.dir("kern") } }
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }

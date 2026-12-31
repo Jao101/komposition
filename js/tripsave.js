@@ -109,7 +109,7 @@ export async function saveTrip(t, f, ask) {
           return { n: x.name, c: [x.coordinate.x, x.coordinate.y] };
         }));
       } catch (er) { return no(/nicht gefunden/.test(er.message) ? er.message : "Orte konnten nicht gesucht werden (kein Netz?)."); }
-      ["ojp", "ojp2", "tr", "rt", "fz", "wpos", "sc"].forEach((k) => drop.add(k));
+      ["ojp", "ojp2", "tr", "rt", "fz", "wpos", "wv", "sc"].forEach((k) => drop.add(k));
     }
     Object.assign(upd, { from_station: stops[0].n, to_station: stops.at(-1).n, stops, km: pathKm(stops) }); newRoute = true;
   }
@@ -121,9 +121,9 @@ export async function saveTrip(t, f, ask) {
     const r = applyTimes({ ...t, dep: upd.dep ?? t.dep, stops }, { date: v("date"), dep: depT, arr: arrT });
     Object.assign(upd, { traveled_on: r.traveled_on, dep: r.dep, arr: r.arr, stops: r.stops });
     if (v("arr") !== arr0 || v("date") !== date0) drop.add("rt");
-    if (v("date") !== date0) { drop.add("fz"); drop.add("wpos"); }
+    if (v("date") !== date0) { drop.add("fz"); drop.add("wpos"); drop.add("wv"); }
   }
-  if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); }
+  if (v("train") !== (t.train ?? "")) { drop.add("fz"); drop.add("wpos"); drop.add("wv"); }
   const det = editDetails(d, { wagon: v("wagon"), class: v("class"), ticket: v("ticket"), checked: !!f.checked }, viaChanged || newRoute ? { via, viaChanged: true } : {});
   if (f.early !== undefined) { const n = Math.min(60, Math.max(0, parseInt(v("early")) || 0)); if (n) det.early = n; else delete det.early; } // Minuten vor der Fahrplanzeit abgefahren
   delete det.nr0; if (nrs0.length && !nrsOf(v("nr"), v("op")).length) det.nr0 = 1; // Nummer absichtlich gelöscht: nicht von selbst wieder eintragen
