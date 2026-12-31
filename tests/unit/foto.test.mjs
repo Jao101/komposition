@@ -10,7 +10,7 @@ test("Fotos: jede Datei gehört zu einer Karte und hat Fotograf und Lizenz", () 
   assert.deepEqual(files, Object.keys(FOTOS).sort());
   for (const k of files) {
     const f = fotoOf(k); assert.ok(keys.has(k), `keine Karte: ${k}`);
-    assert.ok(f.by.length > 7, `Fotograf fehlt: ${k}`); assert.ok(f.lic === "gemeinfrei" || f.licUrl, `Lizenz unklar: ${k} ${f.lic}`);
+    assert.ok(f.by.length > 7 && !/own work|unknown/i.test(f.by), `Fotograf fehlt: ${k}`); assert.ok(f.lic === "gemeinfrei" || f.licUrl, `Lizenz unklar: ${k} ${f.lic}`);
     assert.ok(fs.statSync(`img/fz/${k}.webp`).size < 120_000, `zu gross: ${k}`);
   }
 });
