@@ -87,3 +87,17 @@ test("sxForTrip: Störung nur am Zug ab dem Trennbahnhof", () => {
   const x = { journeys: ["ch:1:sjyid:1:4265-1"], stops: [], lines: [], operator: "" }, t = (details) => ({ stops: [{ n: "Bern" }, { n: "Brig" }], details });
   assert.equal(sxForTrip([x], t({ ojp: { j: "a" }, ojp2: { j: "ch:1:sjyid:1:4265-1" } })).length, 1); assert.equal(sxForTrip([x], t({ ojp: { j: "a" } })).length, 0);
 });
+
+test("Störungs-Mitteilungen: fertig gezählte Bahnhöfe geben dasselbe wie alle Fahrten", async () => {
+  const { pushPlan, eveningPlan } = await import("../../supabase/functions/disruptions/plan.js");
+  const now = Date.parse("2026-12-31T12:00:00Z"), u = "a", b = "b";
+  const old = Array.from({ length: 4 }, (_, i) => ({ id: i, user_id: u, from_station: "Bubikon", to_station: "Uster", stops: [], dep: "2026-12-0" + (i + 1) + "T08:00:00Z", arr: "2026-12-0" + (i + 1) + "T08:20:00Z" }));
+  const sx = (id, n, more = {}) => ({ id, stops: [{ n }], journeys: [], lines: [], updated: now - 6e4, periods: [], ...more });
+  const list = [sx("1", "Uster"), sx("2", "Olten"), sx("3", "Bubikon", { lift: true })];
+  const run = { id: 9, user_id: b, from_station: "Olten", to_station: "Bern", stops: [], dep: "2026-12-31T11:50:00Z", arr: "2026-12-31T12:30:00Z" };
+  const often = new Map([[u, ["Bubikon", "Uster"]]]), ids = (r) => r.map((x) => [x.user_id, x.sx.id, x.trip?.id]).sort();
+  const alle = ids(pushPlan(list, [...old, run], now)); assert.deepEqual(alle, [["a", "1", undefined], ["b", "2", 9]]);
+  assert.deepEqual(ids(pushPlan(list, [run], now, { often })), alle);
+  const m = [sx("5", "Uster", { from: now + 10 * 36e5, to: now + 20 * 36e5, periods: [[now + 10 * 36e5, now + 20 * 36e5]] })];
+  assert.equal(eveningPlan(m, old, now).length, 1); assert.deepEqual(eveningPlan(m, [], now, { often }), eveningPlan(m, old, now));
+});
