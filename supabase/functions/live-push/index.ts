@@ -6,7 +6,7 @@
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
 // Gespeicherte Reisen (Einstellung «plan», Standard: an): ab 90 Min. vor der Abfahrt Ausfall, Verspätung, Gleisänderung, Anschluss (mit Ersatz bis ans Ziel) und 7 Min. vorher «Einchecken», solange nicht eingecheckt.
-// Reisen mit «auto»: zur Abfahrt von selbst einchecken (Zeile in trips), dazu eine Meldung mit «Rückgängig». Auch ohne angemeldetes Gerät.
+// Reisen mit «auto»: zur Abfahrt von selbst einchecken (Zeile in trips), dazu eine Meldung mit «Rückgängig». Auch ohne angemeldetes Gerät. 2 Min. nach der Abfahrt auch zu Träwelling (trwl.js).
 // Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text mit Countdown, der sich jede Minute ersetzt.
 //   Weggewischt: der Service Worker ruft ?quiet=<Fahrt>.<Schlüssel> auf, dann bleibt sie für diese Fahrt weg.
 // Android-App (android/): holt mit ?open= die Schlüssel eigener Fahrten und fragt dann mit ?app=<Fahrt>.<Schlüssel> jede Minute den Stand.
@@ -18,6 +18,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
 import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
+import { trwlPush } from './trwl.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -157,6 +158,9 @@ Deno.serve(async (req) => {
     }
     console.log('PLANPUSH', JSON.stringify({ reisen: plans.length, anfragen: asked, meldungen: n, eingecheckt: autos }));
   };
+  // Automatische Check-ins kurz nach der Abfahrt auch zu Träwelling, im Hintergrund: hält die Mitteilungen nicht auf
+  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
+  EdgeRuntime.waitUntil(trwlPush(db).catch((e: unknown) => console.log('TRWLPUSH_FAIL', String(e).slice(0, 120))));
   const plansDone = watchPlans().catch((e) => console.log('PLAN_FAIL', String(e).slice(0, 160)));
 
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)

@@ -19,7 +19,7 @@ import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
 import { unitPrice } from "../worth.js";
 import { ticketField, editTicket } from "../ticketpick.js";
-import { suggested, fareInfo, usePass, addComment, alsoTrwl, deleteTrip, saveTrip, viaNamesOf } from "../tripsave.js";
+import { suggested, fareInfo, usePass, addComment, alsoTrwl, freshTrip, deleteTrip, saveTrip, viaNamesOf } from "../tripsave.js";
 import { ticketName } from "../lib/tickets.js";
 import { abroad } from "../lib/passes.js";
 import { statusUrl } from "../lib/trwl.js";
@@ -131,9 +131,9 @@ export function tripView(id) {
         else if (b.dataset.edit !== undefined) edit(x);
         else if (b.dataset.cdel) { if (!(await confirmSheet("Kommentar löschen?", "Der Kommentar wird endgültig gelöscht.", "Löschen"))) return; const { error } = await sb.from("comments").delete().eq("id", +b.dataset.cdel); if (error) toast(error.message); await load(); }
         else if (b.dataset.del !== undefined) {
-          const name = `${x.from_station} → ${x.to_station}`, both = alsoTrwl(x);
+          const f = await freshTrip(x), name = `${x.from_station} → ${x.to_station}`, both = alsoTrwl(f);
           const how = both ? await askWhere(name) : (await confirmSheet(...(x.wait ? ["Check-in verwerfen?", `${name} wird nicht gesendet.`, "Verwerfen"] : ["Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen"]))) && "here";
-          if (how && (await deleteTrip(x, how))) location.hash = "#/";
+          if (how && (await deleteTrip(f, how))) location.hash = "#/";
         }
       });
       main.addEventListener("submit", async (e) => {

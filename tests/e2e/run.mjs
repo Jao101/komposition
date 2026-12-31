@@ -96,6 +96,10 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (log.linkDown) return json(route, { message: "gestört" }, 500);
       if (m === "GET") return json(route, log.link ? [log.link] : []);
       if (m === "DELETE") { log.link = null; return json(route, []); }
+      if (m === "PATCH") { // «lock_at»: nur wer die Sperre bekommt, erhält eine Zeile zurück
+        const b = JSON.parse(req.postData()), t = /lt\."([^"]+)"/.exec(u.searchParams.get("or") || "")?.[1]; if (!log.link || (t && log.link.lock_at && Date.parse(log.link.lock_at) >= Date.parse(t))) return json(route, []);
+        Object.assign(log.link, b); return json(route, [{ user_id: ME }]);
+      }
       log.link = { ...(log.link || {}), ...JSON.parse(req.postData()) }; return json(route, [], 201);
     }
     if (p === "/rest/v1/tour_seen") { // die Einführung gilt in den Tests als gesehen, ausser log.tour === "neu"
@@ -3016,6 +3020,10 @@ await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang
   // Anderes Gerät hat schon erneuert: dessen Zugang gilt, ohne selbst zu erneuern
   await page.evaluate(() => { const k = "komposition-trwl", a = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...a, access: "alt-1", refresh: "r-1" })); });
   refreshes = 0; eq(await ask(), "testperson"); eq(refreshes, 0, "vom anderen Gerät übernommen");
+  // Der Server erneuert gerade: warten und seinen Zugang nehmen, nicht selbst erneuern
+  await page.evaluate(() => { const k = "komposition-trwl", a = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...a, access: "alt-3", refresh: "r-1" })); });
+  Object.assign(log.link, { access: "alt-3", refresh: "r-1", lock_at: new Date().toISOString() }); setTimeout(() => Object.assign(log.link, { access: "neu-2", refresh: "r-3" }), 1000);
+  refreshes = 0; eq(await ask(), "testperson"); eq(refreshes, 0, "der Server hat erneuert"); eq((await get(page)).refresh, "r-3");
   // Trennen klappt nicht (Störung): bleibt verbunden. Danach überall getrennt
   log.linkDown = true; await page.click("[data-trwloff]"); await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("nicht geklappt")); ok(await get(page), "noch verbunden");
   log.linkDown = false; await page.click("[data-trwloff]"); await page.waitForSelector("[data-trwlcon]"); eq(log.link, null); eq(await get(page), null);
@@ -3024,6 +3032,25 @@ await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang
   await page.reload(); await page.waitForSelector("[data-trwlsave]"); await page.waitForTimeout(500); eq(log.link, null, "nicht ungefragt gespeichert"); await page.click("[data-trwlsave]"); await page.waitForFunction(() => !document.querySelector("[data-trwlsave]")); eq([log.link.access, log.link.username], ["neu-2", "testperson"]);
   // Auf einem anderen Gerät getrennt: beim nächsten Öffnen auch hier
   log.link = null; await page.reload(); await has(page, null); await ctx.close();
+});
+
+await test("Träwelling, automatisch eingecheckt: zuerst ist der Server dran, die App holt erst danach nach", async () => {
+  const { ctx, page, log } = await setup(browser), iso = (m) => new Date(Date.now() + m * 6e4).toISOString(); let sent = 0;
+  await page.route("https://traewelling.de/**", (r) => {
+    const q = r.request(), h = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "*" }, p = new URL(q.url()).pathname.replace("/api/v1", "");
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: h });
+    const J = (d) => r.fulfill({ status: 200, headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
+    if (p === "/trains/checkin") { sent++; return J({ status: { id: 4242 } }); }
+    if (p === "/trips") return J({ tripId: "m1", lineName: "S5" });
+    if (p.startsWith("/trains/station/")) return J({ id: /47\.2/.test(q.url()) ? 1 : 2, name: /47\.2/.test(q.url()) ? "Bubikon" : "Uster", latitude: 47.27, longitude: 8.82 });
+    return J([]);
+  });
+  log.link = { access: "a", refresh: "r", exp: Date.now() + 3e6, username: "testperson", mirror: true };
+  const T = mk({ id: 61, from_station: "Bubikon", to_station: "Uster", dep: iso(-4), arr: iso(10), stops: [st("Bubikon", 47.27, 8.82, iso(-4)), st("Uster", 47.35, 8.72, iso(10))], details: { auto: 1 } }); log.trips.unshift(T);
+  const los = async () => { await page.goto(BASE); await page.reload(); await page.waitForFunction(async () => { const { S } = await import("./js/store.js"), { trwlAccount } = await import("./js/traewelling.js"); return S.loaded && trwlAccount()?.saved; }); await page.evaluate(async () => { await (await import("./js/trwlsend.js")).resend(); }); };
+  await los(); await page.waitForTimeout(500); eq(sent, 0, "Server ist noch dran");
+  T.dep = iso(-9); T.stops[0].t = T.dep; T.updated_at = new Date().toISOString(); await los(); for (let i = 0; i < 30 && !sent; i++) await page.waitForTimeout(200); eq(sent, 1, "von der App nachgeholt");
+  await ctx.close();
 });
 
 await test("Bewegung am PC: Kacheln auf «Ich» springen nicht, wenn die Seite im Hintergrund fertig rechnet", async () => {

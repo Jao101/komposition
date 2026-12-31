@@ -25,7 +25,7 @@ const legText = (l) => `${lineLabel({ category: l.category, train: l.line }) || 
 // «Rückgängig» aus der Mitteilung nach dem automatischen Einchecken
 async function undoLeg(p, i) {
   const l = p.legs[i]; if (!(l.trip > 0)) return { msg: "Dieser Zug ist nicht eingecheckt." };
-  if (!tripById(l.trip)) await load().catch(() => {});
+  await load().catch(() => {}); // auch damit die Nummer bei Träwelling da ist, die der Server ergänzt hat
   if (!(await confirmSheet("Check-in zurücknehmen?", `${legText(l)} ab ${l.from.n} wird gelöscht. Die weiteren Züge dieser Reise checkst du dann selber ein.`, "Zurücknehmen"))) return { msg: "" };
   const { deleteTrip, alsoTrwl } = await import("./tripsave.js"), t = tripById(l.trip);
   if (t && !(await deleteTrip(t, alsoTrwl(t) ? "both" : "here"))) return { msg: "" };

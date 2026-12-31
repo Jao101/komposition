@@ -14,7 +14,7 @@ import { isActive } from "../../../js/live.js";
 import { newInAlbum } from "../../../js/lib/album.js";
 import { newOn } from "../../../js/netz.js";
 import { unitPrice } from "../../../js/worth.js";
-import { suggested, fareInfo, usePass, addComment, alsoTrwl, deleteTrip, saveTrip, saveTicket, viaNamesOf } from "../../../js/tripsave.js";
+import { suggested, fareInfo, usePass, addComment, alsoTrwl, freshTrip, deleteTrip, saveTrip, saveTicket, viaNamesOf } from "../../../js/tripsave.js";
 import { TICKETS, ticketName, ticketOf } from "../../../js/lib/tickets.js";
 import { abroad, upgradeOn } from "../../../js/lib/passes.js";
 import { myPasses } from "../../../js/passes.js";
@@ -107,7 +107,7 @@ export const tripActions = {
     const { error } = await sb.from("comments").delete().eq("id", id); if (error) toast(error.message); await load(); return {};
   },
   async tripDelete({ id }) {
-    const x = tripById(id); if (!x) return {}; const name = route(x);
+    const x = await freshTrip(tripById(id)); if (!x) return {}; const name = route(x);
     const how = alsoTrwl(x) ? await ask("Fahrt löschen?", `${name} ist auch bei Träwelling eingecheckt. Gelöschtes kommt nicht zurück, bei Träwelling auch Likes und Kommentare nicht.`, [["both", "Auch bei Träwelling löschen"], ["here", "Nur in Komposition löschen"], ["", "Abbrechen"]]) : (await confirmSheet(...(x.wait ? ["Check-in verwerfen?", `${name} wird nicht gesendet.`, "Verwerfen"] : ["Fahrt löschen?", `${name} wird endgültig gelöscht.`, "Löschen"]))) && "here";
     return { ok: !!how && (await deleteTrip(x, how)) };
   },
