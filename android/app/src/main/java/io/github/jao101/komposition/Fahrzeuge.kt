@@ -53,11 +53,11 @@ private object Kunst { class Teil(val p: Path, val sw: Float); private var all: 
 
 /** Foto von der Website (js/lib/foto.js); solange es lädt oder ohne Netz die Zeichnung. grau: noch nicht gesammelt */
 @Composable private fun Bild(x: JSONObject, color: Color, on: Boolean, grau: Boolean, modifier: Modifier = Modifier) { val src = x.optJSONObject("foto")?.getString("src"); val store = LocalBilder.current
-  val img by produceState(src?.let { store?.now(it) }, src) { value = src?.let { store?.load(it, WEB + it) } }
+  val img by produceState(src?.let { store?.now(it) }, src) { value = src?.let { store?.load(it, if (it.startsWith("http")) it else WEB + it) } }
   if (src == null) { Zeichnung(x.optString("kind", "unit"), color, on, modifier); return }
   Box(modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(F.soft), Alignment.Center) { val b = img
     if (b == null) Zeichnung(x.optString("kind", "unit"), color, on, Modifier.padding(12.dp)) else Image(b, "Foto", Modifier.fillMaxSize().graphicsLayer { alpha = if (grau) .6f else 1f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop, colorFilter = if (grau) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null) } }
-@Composable private fun Quelle(x: JSONObject) { val q = x.optJSONObject("foto") ?: return; val go = offnen(); val f = F
+@Composable private fun Quelle(x: JSONObject) { val q = x.optJSONObject("foto") ?: return; if (q.getString("lic").isEmpty()) { T(q.getString("by"), Modifier.padding(top = 4.dp), 12, color = F.mu); return }; val go = offnen(); val f = F
   T(buildAnnotatedString { withStyle(SpanStyle(f.link)) { append(q.getString("by")) }; append(", ${q.getString("lic")}, zugeschnitten") }, Modifier.padding(top = 4.dp).tap("Originalfoto öffnen") { go(q.getString("url")) }, 12, color = F.mu) }
 
 /** Lange Listen nach und nach zeichnen, damit die Seite sofort da ist */
@@ -76,6 +76,7 @@ fun FahrzeugeSeite(sh: JSONObject, band: Boolean) {
       if (l.isEmpty()) { if (!v.getBoolean("loaded")) Platzhalter() else Karte { if (v.getInt("all") > 0) Leer("", "Nichts gefunden.") else Leer("", "Noch keine Fahrzeuge erfasst. Beim Check-in werden sie automatisch gefunden.") { Knopf("Jetzt einchecken", small = true) { weg.go("#/checkin") } } } }
       else Liste(l.take(n).map { x -> { Row(Modifier.fillMaxWidth().tap { weg.go("#/fahrzeug/" + android.net.Uri.encode(x.getString("nr"))) }.padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { val gross = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f; Nummer(x.getString("nr")); Column(Modifier.weight(1f)) { T(x.getString("t"), weight = 700); Mu(x.getString("sub")); if (gross) T(x.getString("n"), weight = 700) }; if (!gross) T(x.getString("n"), weight = 700, lines = 1) } } }) }
     else { Nacht { Karte(color = Board) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val (z, sehen) = hoch("${v.getInt("n")}"); T(z, sehen.alignByBaseline(), 38, 700, ls = -.026, lh = 1.1); Mu("von ${v.getInt("of")} Baureihen gesammelt", Modifier.alignByBaseline()) }; Balken(v.getDouble("n") / v.getDouble("of"), 8.dp, F.soft, modifier = Modifier.padding(vertical = 6.dp), wachsen = true); Mu(v.getString("sum")) } }
+      v.optJSONObject("check")?.let { p -> Luft(12); Karte { Row(Modifier.fillMaxWidth().tap { weg.go("#/album/" + p.getString("key")) }, verticalAlignment = Alignment.CenterVertically) { T(p.getString("t"), Modifier.weight(1f), weight = 700); T("›", color = F.mu) } } }
       v.optJSONObject("last")?.let { Luft(12); LetzteChance(it) }
       Luft(12); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { v.liste("shows").forEach { s -> val k = s.getString("k"); Chip(s.getString("t"), show == k) { show = k; qa = "" } } }; Luft(12)
       if (v.getBoolean("find")) { Suche(qa, "Bahn oder Fahrzeug suchen", lupe = false) { qa = it }; Luft(12) }
@@ -92,6 +93,20 @@ fun FahrzeugeSeite(sh: JSONObject, band: Boolean) {
   Karte { T("Letzte Chance", size = 17, weight = 650, ls = -.015, lh = 1.2); Mu("Diese Züge werden bald ersetzt.", Modifier.padding(top = 9.dp, bottom = 4.dp)); zeilen(l.liste("top"))
     if (more.size + far.size > 0) { Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).tap { open = !open }, verticalAlignment = Alignment.CenterVertically) { T("${more.size + far.size} weitere", weight = 600, color = F.link) }; if (open) { zeilen(more); if (far.isNotEmpty()) { T(l.getString("after"), Modifier.padding(top = 14.dp, bottom = 2.dp), 13, 700, F.mu); zeilen(far) } } } } }
 
+/** «Hilf mit»: eigenes Foto hochladen, warten, prüfen (js/fahrzeugfotos.js) */
+@Composable private fun Mitmachen(key: String, m: JSONObject, consent: String) { val kern = LocalKern.current; val all = LocalBlaetter.current; val ctx = LocalContext.current; val co = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
+  val tu: (String, JSONObject) -> Unit = { n, o -> co.launch { busy = true; try { kern.call(n, o) } finally { busy = false } } }
+  val wahl = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) co.launch { try { fotoSenden(kern, all, key, withContext(Dispatchers.IO) { kleinesBild(ctx, u, 960) }, consent) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; kern.toasts.emit(Toast("Dieses Bild geht nicht. Nimm ein anderes.", "", 0)) } } }
+  Karte { Titel(m.getString("h")); Mu(m.getString("t"))
+    m.liste("checks").forEach { p -> val o = JSONObject().put("id", p.getInt("id")); Luft(10); Bild(JSONObject().put("foto", JSONObject().put("src", p.getString("src"))), F.mu, true, false); Mu(p.getString("t"), Modifier.padding(vertical = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Box(Modifier.weight(1f)) { Knopf("Freigeben", enabled = !busy) { tu("fotoOk", o) } }; Box(Modifier.weight(1f)) { Knopf("Ablehnen", "s", enabled = !busy) { tu("fotoDrop", o) } } } }
+    m.getString("src").let { if (it.isNotEmpty()) { Luft(10); Bild(JSONObject().put("foto", JSONObject().put("src", it)), F.mu, true, false) } }
+    if (m.getBoolean("add")) { Luft(12); Knopf("Foto hochladen") { wahl.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }
+    if (m.getInt("own") > 0) { Luft(12); Knopf("Foto entfernen", "s", enabled = !busy) { tu("fotoDrop", JSONObject().put("id", m.getInt("own"))) } } } }
+/** Fenster mit Vorschau und Hinweis vor dem Hochladen */
+suspend fun fotoSenden(kern: Kern, all: Blaetter, key: String, bild: Pair<android.graphics.Bitmap, String>, consent: String) { var busy by mutableStateOf(false); var b: Blatt? = null
+  b = all.open("Foto hochladen", foot = { val co = rememberCoroutineScope(); Knopf(if (busy) "Wird hochgeladen …" else "Hochladen", enabled = !busy) { co.launch { busy = true; val r = kern.call("fotoSend", JSONObject().put("key", key).put("img", bild.second)); busy = false; if (r.optBoolean("ok")) b?.close() else kern.toasts.emit(Toast(r.optString("msg"), "", 0)) } } }) {
+    Image(bild.first.asImageBitmap(), "Dein Foto", Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop); Mu(consent, Modifier.padding(top = 12.dp)) } }
+
 /** Eine Baureihe im Album: alle Nummern, gefahrene farbig */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +117,7 @@ fun BaureiheSeite(key: String, sh: JSONObject, band: Boolean) { val weg = LocalW
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { T(x.getString("have"), Modifier.alignByBaseline(), weight = 700); Mu(x.getString("left"), Modifier.alignByBaseline()) }
         x.getJSONArray("notes").let { a -> for (i in 0 until a.length()) Mu(a.getString(i), Modifier.padding(top = 13.dp)) }
         x.optJSONObject("first")?.let { f -> Zahlen(x.liste("kpis"), Modifier.padding(top = 12.dp), F.soft); Row(Modifier.fillMaxWidth().tap { weg.go("#/fahrt/" + f.getInt("id")) }.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Mu(f.getString("k")); T(f.getString("t"), weight = 700, lines = 1) }; T("›", color = F.mu) } } }
+      x.optJSONObject("mit")?.let { Mitmachen(key, it, x.getString("consent")) }
       x.optJSONObject("last")?.let { l -> val s = l.getJSONArray("src"); Karte { Titel(l.getString("h")); T(l.getString("when"), weight = 700); l.getJSONArray("rows").let { a -> for (i in 0 until a.length()) T(a.getString(i), Modifier.padding(top = 6.dp)) }; val f = F; T(buildAnnotatedString { append("Quelle: "); withStyle(SpanStyle(f.link)) { append(s.getString(0)) }; append(" · Stand Dez. 2026, Pläne können sich ändern") }, Modifier.padding(top = 6.dp).tap("Quelle öffnen") { go(s.getString(1)) }, 13, color = F.mu) } }
       val l = x.liste("nrs"); Karte { Titel(x.getString("head")); if (l.isEmpty()) Mu(x.getString("none")) else BoxWithConstraints { val n = ((maxWidth + 5.dp) / 61.dp).toInt().coerceAtLeast(1); val dunkel = misch(Color.Black, c, .78f); val m = nachUndNach(l.size, 60, 40)
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { l.take(m).chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { r.forEach { z -> val on = z.getBoolean("on"); Box(Modifier.weight(1f).graphicsLayer { alpha = if (on) 1f else .6f }.clip(RoundedCornerShape(8.dp)).background(if (on) dunkel else F.soft).tap { weg.go("#/fahrzeug/" + android.net.Uri.encode(z.getString("n"))) }.semantics { contentDescription = z.getString("n") + if (on) ", gefahren" else ", fehlt noch" }.padding(vertical = 6.dp), Alignment.Center) { T(z.getString("t"), size = 12, weight = if (on) 600 else 400, color = if (on) Color.White else F.mu, lines = 1) } }; repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } } }

@@ -116,8 +116,8 @@ fun misch(a: Color, b: Color, k: Float) = Color(a.red + (b.red - a.red) * k, a.g
   Schrift(1f) { BoxWithConstraints(Modifier.fillMaxWidth().height(12.dp)) { val s = maxWidth / n; mon.forEach { T(it.getString("label"), Modifier.offset(x = s * it.getInt("col")).wrapContentWidth(Alignment.Start, true), 10, color = F.mu, lh = 1.0, lines = 1) } } }; Luft(6)
   Canvas(Modifier.fillMaxWidth().aspectRatio(n / 7f).semantics { contentDescription = "Aktivität pro Tag" }) { val g = 2.dp.toPx(); val s = (size.width + g) / n; val r = CornerRadius(2.dp.toPx()); for (i in 0 until n) w.getString(i).forEachIndexed { k, x -> if (x != '-') drawRoundRect(cols[x - '0'], Offset(i * s, k * s), Size(s - g, s - g), r) } } }
 
-/** Bild auf 256 px verkleinern (JPEG ohne Angaben zu Ort und Gerät), als Base64 */
-private fun kleinesBild(ctx: android.content.Context, u: android.net.Uri): Pair<android.graphics.Bitmap, String> { val max = 256
+/** Bild verkleinern (Profil 256 px, JPEG ohne Angaben zu Ort und Gerät), als Base64 */
+fun kleinesBild(ctx: android.content.Context, u: android.net.Uri, max: Int = 256): Pair<android.graphics.Bitmap, String> {
   val b = if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> val k = minOf(1f, max.toFloat() / maxOf(i.size.width, i.size.height)); d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE; d.setTargetSize((i.size.width * k).toInt().coerceAtLeast(1), (i.size.height * k).toInt().coerceAtLeast(1)) }
     else ctx.contentResolver.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it)!! }.let { x -> val k = minOf(1f, max.toFloat() / maxOf(x.width, x.height)); android.graphics.Bitmap.createScaledBitmap(x, (x.width * k).toInt().coerceAtLeast(1), (x.height * k).toInt().coerceAtLeast(1), true) }
   val o = android.graphics.Bitmap.createBitmap(b.width, b.height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(o).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(b, 0f, 0f, null) }

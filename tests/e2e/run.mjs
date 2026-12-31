@@ -134,6 +134,15 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "GET") return json(route, log.profiles);
       const b = JSON.parse(req.postData()); log.posts.push(["profile", b]); log.profiles = [b]; return route.fulfill({ status: 201, headers: CORS });
     }
+    if (p === "/rest/v1/photo_reviewers") return json(route, log.reviewer ? [{ user_id: ME }] : []);
+    if (p === "/rest/v1/vehicle_photos") { // Name, Person und Status setzt wie in der Datenbank der Server
+      if (m === "GET") return json(route, log.fotos || []);
+      log.posts.push(["foto-" + m, req.postData() || u.search]); const id = +(u.searchParams.get("id") || "").slice(3);
+      if (m === "POST") (log.fotos ||= []).push({ id: 70 + log.fotos.length, user_id: ME, rider: "Dilan", status: "neu", ...JSON.parse(req.postData()) });
+      if (m === "PATCH") log.fotos.find((f) => f.id === id).status = JSON.parse(req.postData()).status;
+      if (m === "DELETE") log.fotos = log.fotos.filter((f) => f.id !== id);
+      return route.fulfill({ status: m === "POST" ? 201 : 204, headers: CORS });
+    }
     if (p === "/rest/v1/follows") {
       if (!log.follows) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
       if (m === "GET") return json(route, log.follows);
@@ -3851,6 +3860,24 @@ await test("Sammelalbum: Fotos mit Fotograf und Lizenz, sonst die Zeichnung", as
   await g.click(); await page.waitForSelector(".al-d .al-q"); ok(/^Foto: .+, (CC|gemeinfrei)/.test(await page.textContent(".al-q")), await page.textContent(".al-q"));
   ok((await page.getAttribute(".al-q a", "href")).startsWith("https://commons.wikimedia.org/wiki/File:"), "Link zum Original"); await shot(page, "09f-foto-seite");
   await page.goto(BASE + "#/fahrzeug/502%20015"); await page.waitForSelector(".al-q"); await shot(page, "09f-foto-fahrzeug"); eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
+});
+await test("Sammelalbum: eigenes Foto hochladen, warten, entfernen, prüfen und freigeben", async () => {
+  const JPG = fs.readFileSync("img/fz/sbb-giruno-rabe-501.webp"), K = "vbz-citaro-standardbus", { ctx, page, log } = await setup(browser, { touch: true }), up = [];
+  await page.route(SBX + "/storage/v1/**", (r) => {
+    const q = r.request(), p = new URL(q.url()).pathname, m = q.method(); if (m === "OPTIONS") return r.fallback();
+    if (p.includes("/sign/") && m === "POST") return jsonX(r, JSON.parse(q.postData()).paths.map((x) => ({ path: x, signedURL: `/object/sign/fahrzeugfotos/${x}?token=t`, error: null })));
+    if (m === "GET") return r.fulfill({ status: 200, contentType: "image/webp", body: JPG }); up.push(m + " " + p); return jsonX(r, m === "DELETE" ? [] : { Key: "x", Id: "1" });
+  });
+  await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-c"); const chip = page.locator("[data-show='foto']"); const n = +/\d+/.exec(await chip.textContent())[0]; await chip.click(); eq(await page.locator(".al-c").count(), n); eq(await page.locator(".al-c img").count(), 0);
+  await page.goto(BASE + "#/album/" + K); await page.waitForSelector(".al-mit"); ok(/Hilf mit/.test(await page.textContent(".al-mit"))); await shot(page, "09g-hilf-mit");
+  const wahl = page.waitForEvent("filechooser"); await page.click("[data-foto]"); await (await wahl).setFiles({ name: "bus.webp", mimeType: "image/webp", buffer: JPG }); await page.waitForSelector(".sheet [data-up]"); await tick(300); await shot(page, "09g-vorschau");
+  await page.click("[data-up]"); await page.waitForFunction(() => /Danke für dein Foto/.test(document.querySelector(".al-mit")?.textContent || "")); ok(up[0].startsWith(`POST /storage/v1/object/fahrzeugfotos/${ME}/${K}-`), up[0]);
+  eq(Object.keys(JSON.parse(log.posts.find(([k]) => k === "foto-POST")[1])).sort(), ["card", "path"]); eq(await page.locator(".al-d img").count(), 0, "ungeprüft noch nicht gross"); await shot(page, "09g-wartet");
+  await page.click("[data-fweg]"); await page.click(".sheet [data-y]"); await page.waitForSelector("[data-foto]"); eq(log.fotos, []); ok(up.some((x) => x.startsWith("DELETE")), "Datei bleibt liegen");
+  // prüfen
+  log.reviewer = true; log.fotos = [{ id: 90, card: K, user_id: FRIEND, path: `${FRIEND}/${K}-1.jpg`, rider: "Mia", status: "neu" }];
+  await page.goto(BASE + "#/fahrzeuge"); await page.reload(); await page.click("[data-tab='album']"); await page.waitForSelector("text=1 Foto wartet auf deine Prüfung"); await page.click("text=1 Foto wartet auf deine Prüfung"); await page.waitForSelector("[data-fok]"); await shot(page, "09g-pruefen");
+  await page.click("[data-fok]"); await page.waitForFunction(() => document.querySelector(".al-d .al-q")?.textContent === "Foto: Mia"); eq(await page.locator(".al-mit").count(), 0); eq(await page.locator(".al-d img").count(), 1); await shot(page, "09g-fertig"); eq(log.errors, []); await ctx.close();
 });
 await test("Sammelalbum: Letzte Chance mit Liste, Einzelseite und Quelle", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-last");

@@ -704,6 +704,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .al-c.on{background:var(--card)}.al-c.on .al-n{color:inherit;font-weight:600}.al-c.full{border:2px solid #d4a017}
 .al-art svg{display:block;width:100%;height:auto}.al-c .al-art{margin-bottom:6px}
 .al-art.foto{position:relative;overflow:hidden;border-radius:12px;aspect-ratio:16/9;background:var(--soft)}.al-art.foto svg{display:none}.al-art.foto img{display:block;width:100%;height:100%;object-fit:cover}
+.al-mit .btn{margin-top:10px}.al-mit .row{gap:10px}.al-mit .al-art,.sheet .al-art{display:block;margin-top:10px}
 .al-c .al-art.foto{margin:-4px -6px 8px}.al-d .al-art.foto{max-width:none;margin-bottom:4px}.al-d .al-q{font-size:12px;margin:0 0 10px}
 .al-c:not(.on) .al-art,.al-d:not(.on) .al-art{filter:grayscale(1);opacity:.3}.al-c:not(.on) .al-art.foto{opacity:.6}.al-d:not(.on) .al-art.foto{filter:none;opacity:1}
 .al-c .pbar i,.al-d .pbar i{background:var(--c)}

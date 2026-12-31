@@ -1,12 +1,14 @@
 import { html, raw } from "../lib/util.js";
 import { artOf, colorOf } from "../lib/album.js";
-import { emptyBox } from "../ui.js";
+import { emptyBox, sheet, toast, confirmSheet } from "../ui.js";
+import { shrink } from "../profiles.js";
+import { loadFotos, sendFoto, dropFoto, okFoto, CONSENT } from "../fahrzeugfotos.js";
 import { tripCard, bindCards } from "./cards.js";
 import { ownFleet, albumInfo, seriesInfo, vehicleInfo, ALBUM_NOTE } from "../fahrzeugseite.js";
 
 // Foto, sonst die Zeichnung (auch wenn das Foto nicht lädt)
 const bild = (x) => html`<span class="al-art ${x.foto ? "foto" : ""}">${raw(artOf(x))}${x.foto ? html`<img src="${x.foto.src}" alt="" loading="lazy" decoding="async" width="640" height="360" onerror="this.parentNode.classList.remove('foto');this.remove()">` : ""}</span>`;
-const quelle = (f) => (f ? html`<p class="mu al-q"><a href="${f.url}" target="_blank" rel="noopener">${f.by}</a>, ${f.licUrl ? html`<a href="${f.licUrl}" target="_blank" rel="noopener">${f.lic}</a>` : f.lic}, zugeschnitten</p>` : "");
+const quelle = (f) => (f && !f.lic ? html`<p class="mu al-q">${f.by}</p>` : f ? html`<p class="mu al-q"><a href="${f.url}" target="_blank" rel="noopener">${f.by}</a>, ${f.licUrl ? html`<a href="${f.licUrl}" target="_blank" rel="noopener">${f.lic}</a>` : f.lic}, zugeschnitten</p>` : "");
 let lastOpen = false; // «weitere» bei der letzten Chance ausgeklappt
 let tab = "meine", q = "", show = "alle";
 const kpiRow = (L) => html`<div class="kpis" style="margin-top:12px">${L.map(([v, , l]) => html`<div class="kpi"><b>${v}</b><span>${l}</span></div>`)}</div>`;
@@ -25,6 +27,7 @@ export function fleetView() {
     return html`<div class="card al-top"><div class="nz-pct"><b>${A.n}</b><span class="mu">von ${A.all} Baureihen gesammelt</span></div>
         <div class="pbar" role="img" aria-label="${A.n} von ${A.all} Baureihen"><i style="${bar(A.n / A.all)}"></i></div>
         <div class="mu">${A.sum}</div></div>
+      ${A.check ? html`<a class="card row tap" href="#/album/${A.check.key}" style="margin-top:12px"><b class="grow">${A.check.t}</b><span class="chev">›</span></a>` : ""}
       ${A.last ? last(A.last) : ""}
       <div class="chips" style="margin:12px 0">${A.tabs.map(([k, l]) => html`<button class="chip ${show === k ? "on" : ""}" data-show="${k}" aria-pressed="${String(show === k)}">${l}</button>`)}</div>
       ${A.find ? html`<input type="search" id="al-q" placeholder="Bahn oder Fahrzeug suchen" aria-label="Im Sammelalbum suchen" autocomplete="off" style="margin-bottom:12px"><p class="mu" data-al-none hidden>Nichts gefunden.</p>` : ""}
@@ -42,6 +45,7 @@ export function fleetView() {
     title: "Fahrzeuge", html: page, keepScroll: true,
     refresh(main) { if (!main.querySelector("#vq")?.matches(":focus")) main.innerHTML = String(page()); },
     mount(main) {
+      loadFotos();
       main.addEventListener("toggle", (e) => { if (e.target.closest?.(".al-last")) lastOpen = e.target.open; }, true);
       main.addEventListener("input", (e) => { if (e.target.id !== "al-q") return; const w = e.target.value.trim().toLowerCase(); let any = false;
         main.querySelectorAll("[data-al-op]").forEach((sec) => { const head = sec.firstElementChild.textContent.toLowerCase().includes(w); let n = 0; sec.querySelectorAll(".al-c").forEach((c) => { c.hidden = !(head || c.textContent.toLowerCase().includes(w)); n += !c.hidden; }); sec.hidden = !n; any ||= !!n; });
@@ -52,6 +56,12 @@ export function fleetView() {
   };
 }
 
+// «Hilf mit»: Foto hochladen, warten, prüfen (js/fahrzeugfotos.js)
+const mit = (m) => html`<div class="card al-mit"><h3>${m.h}</h3><p class="mu">${m.t}</p>
+  ${m.checks.map((c) => html`<span class="al-art foto"><img src="${c.src}" alt="${c.t}"></span><p class="mu">${c.t}</p><div class="row"><button class="btn" data-fok="${c.id}">Freigeben</button><button class="btn s" data-fno="${c.id}">Ablehnen</button></div>`)}
+  ${m.src ? html`<span class="al-art foto"><img src="${m.src}" alt="Dein Foto"></span>` : ""}
+  ${m.add ? html`<button class="btn" data-foto>Foto hochladen</button>` : ""}
+  ${m.own ? html`<button class="btn s" data-fweg="${m.own}">Foto entfernen</button>` : ""}</div>`;
 /** Eine Baureihe im Album: alle Nummern, gefahrene farbig. */
 export function albumView(key) {
   const page = () => {
@@ -64,10 +74,28 @@ export function albumView(key) {
         ${x.notes.map((t) => html`<p class="mu">${t}</p>`)}
         ${x.first ? html`${kpiRow(x.kpis)}
           <a class="li tap al-f" href="#/fahrt/${x.first.id}"><span class="grow"><span class="mu">${x.first.k}</span><b class="ell">${x.first.t}</b></span><span class="chev">›</span></a>` : ""}</div>
+      ${x.mit ? mit(x.mit) : ""}
       ${l ? html`<div class="card al-lc"><h3>${l.h}</h3><b>${l.when}</b>${l.rows.map((t) => html`<p>${t}</p>`)}<p class="mu">Quelle: <a href="${l.src[1]}" target="_blank" rel="noopener">${l.src[0]}</a> · Stand Dez. 2026, Pläne können sich ändern</p></div>` : ""}
       <div class="card"><h3>${x.head}</h3>${x.nrs.length ? html`<div class="tiles al-t" style="--c:${colorOf(x.op)}">${x.nrs.map((n) => html`<a href="#/fahrzeug/${encodeURIComponent(n.n)}" class="${n.on ? "on" : ""}" aria-label="${n.n}${n.on ? ", gefahren" : ", fehlt noch"}">${n.t}</a>`)}</div>` : html`<p class="mu" style="margin:0">${x.none}</p>`}</div></div>`;
   };
-  return { back: "#/fahrzeuge", title: "Sammelalbum", html: page, keepScroll: true, refresh(main) { main.innerHTML = String(page()); } };
+  const run = async (b, f, done) => { b.disabled = true; let e; try { e = await f(); } catch (x) { e = x.message; } if (b.isConnected) b.disabled = false; toast(e || done); return !e; };
+  return {
+    back: "#/fahrzeuge", title: "Sammelalbum", html: page, keepScroll: true, refresh(main) { main.innerHTML = String(page()); },
+    mount(main) {
+      loadFotos(); let pick; // nicht in der Seite, sonst ginge die Auswahl beim Neuzeichnen verloren
+      const show = async (file) => {
+        let img; try { img = await shrink(file, 960); } catch { return toast("Dieses Bild geht nicht. Nimm ein anderes."); }
+        const url = URL.createObjectURL(img), s = sheet(html`<h3>Foto hochladen</h3><span class="al-art foto"><img src="${url}" alt="Dein Foto"></span><p class="mu">${CONSENT}</p><button class="btn" data-up>Hochladen</button>`, { onClose: () => URL.revokeObjectURL(url) });
+        s.el.querySelector("[data-up]").onclick = async (ev) => { if (await run(ev.currentTarget, () => sendFoto(key, img), "Danke für dein Foto!")) s.close(); };
+      };
+      main.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-foto]")) { pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", onchange: () => pick.files[0] && show(pick.files[0]) }); return pick.click(); }
+        const b = e.target.closest("[data-fok],[data-fno],[data-fweg]"); if (!b) return;
+        if (b.dataset.fok) return run(b, () => okFoto(b.dataset.fok), "Freigegeben");
+        const no = !!b.dataset.fno; if (await confirmSheet(no ? "Foto ablehnen?" : "Foto entfernen?", "Es wird gelöscht.", no ? "Ablehnen" : "Entfernen")) run(b, () => dropFoto(b.dataset.fno || b.dataset.fweg), no ? "Abgelehnt" : "Entfernt");
+      });
+    },
+  };
 }
 
 export function vehicleView(n) {

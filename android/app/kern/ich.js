@@ -9,6 +9,7 @@ import { profileOf, saveProfile } from "../../../js/profiles.js";
 import { PTABS, plural, calInfo, setCalMetric, punctInfo, nameOf, headInfo, shareText, kpis, nextGoal, reviewInfo, netzText, costText, records } from "../../../js/ichseite.js";
 import { reviewData, slides, reviewImage } from "../../../js/rueckseite.js";
 import { ownFleet, albumInfo, seriesInfo, vehicleInfo, ALBUM_NOTE } from "../../../js/fahrzeugseite.js";
+import { loadFotos, sendFoto, dropFoto, okFoto, CONSENT } from "../../../js/fahrzeugfotos.js";
 import { card } from "./feed.js";
 import { av, tx } from "./teile.js";
 
@@ -46,12 +47,12 @@ const paint = (c) => ({ ...c, c: colorOf(c.op) });
 export function vehiclesPage({ tab = "meine", q = "", show = "alle" }) {
   const M = ownFleet(tab === "meine" ? q : ""), o = { tab, loaded: S.loaded, tabs: pairs([["meine", `Meine (${M.all})`], ["album", "Sammelalbum"]]) };
   if (tab === "meine") return { ...o, all: M.all, list: M.list };
-  const A = albumInfo(show), w = q.trim().toLowerCase(), hit = (x) => String(x || "").toLowerCase().includes(w);
+  loadFotos(); const A = albumInfo(show), w = q.trim().toLowerCase(), hit = (x) => String(x || "").toLowerCase().includes(w);
   // Suche wie auf der Website: Name der Bahn zeigt alles von ihr, sonst einzelne Karten
   const ops = A.ops.map((g) => ({ t: g.t, cards: (!w || hit(g.t) ? g.cards : g.cards.filter((c) => hit(`${c.name} ${c.sub} ${c.t}`))).map(paint) })).filter((g) => g.cards.length);
-  return { ...o, n: A.n, of: A.all, sum: A.sum, last: A.last, show, shows: pairs(A.tabs), find: A.find, ops, none: A.ops.length ? "" : A.none, note: ALBUM_NOTE };
+  return { ...o, n: A.n, of: A.all, sum: A.sum, last: A.last, show, shows: pairs(A.tabs), find: A.find, check: A.check, ops, none: A.ops.length ? "" : A.none, note: ALBUM_NOTE };
 }
-export function seriesPage({ key }) { const x = seriesInfo(key); return x ? { ...paint(x), kpis: kpi(x.kpis) } : { gone: true }; }
+export function seriesPage({ key }) { loadFotos(); const x = seriesInfo(key); return x ? { ...paint(x), consent: CONSENT, kpis: kpi(x.kpis) } : { gone: true }; }
 export function vehiclePage({ n }) { const v = vehicleInfo(n); return { ...v, kpis: kpi(v.kpis), trips: v.trips.map((t) => card(t)) }; }
 export const editMePage = () => { const p = profileOf(S.me.id); return { bio: p?.bio || "", pic: !!p?.avatar_path, av: av(S.name, S.me.id) }; };
 
@@ -63,6 +64,10 @@ export const meActions = {
   async meCal({ m }) { setCalMetric(m); emit(); return {}; },
   async meFollow({ uid }) { await toggleFollow(uid); return {}; },
   async meSave({ bio, img, drop }) { const err = await saveProfile(drop ? { drop: true } : { bio: String(bio || "").trim(), image: img ? new Bytes(img) : null }); if (err) return { msg: err }; toast("Gespeichert"); return { ok: true }; },
+  /** Sammelalbum: Foto hochladen, entfernen oder ablehnen, freigeben */
+  async fotoSend({ key, img }) { const err = await sendFoto(key, new Bytes(img)); if (err) return { msg: err }; toast("Danke für dein Foto!"); return { ok: true }; },
+  async fotoDrop({ id }) { const err = await dropFoto(id); toast(err || "Gelöscht"); return {}; },
+  async fotoOk({ id }) { const err = await okFoto(id); toast(err || "Freigegeben"); return {}; },
   async reviewShare({ year, uid }) { const { who, r } = reviewData(whoIs(uid), year); return r ? reviewImage(r, who) : {}; },
   /** Einchecken mit offenem «Andere Fahrt erfassen» */
   async lateNext() { sessionStorage.setItem("komposition-open-late", "1"); return {}; },

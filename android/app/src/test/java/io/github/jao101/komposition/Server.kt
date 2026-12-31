@@ -117,6 +117,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     JSONObject().put("list", JSONArray(listOf(p("a", "Einschränkung Rapperswil – Uster", "Rapperswil", false), p("b", "Baustelle Brig", "Brig", false), p("c", "Lift in Brig", "Brig", true)))) }
 
   // ---- Ich, Fahrzeuge, Kosten: Profile, Pässe und Preise (erfunden) ----
+  val fotos = JSONArray(); @Volatile var pruefer = false
   val profiles = JSONArray(); @Volatile var bild = ByteArray(0)
   fun ich() = apply { fill(false); find(6)!!.put("route", see())
     profiles.put(JSONObject().put("user_id", ME).put("bio", "Fährt gerne S7").put("avatar_path", JSONObject.NULL)).put(JSONObject().put("user_id", MIA).put("bio", "Am liebsten im Oberdeck").put("avatar_path", JSONObject.NULL))
@@ -230,6 +231,10 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
       p == "/rest/v1/follows" -> json(follows)
       p == "/rest/v1/profiles" && m == "POST" -> { val o = JSONObject(body); profiles.drop { it.getString("user_id") == ME }; profiles.put(o); json("", 201) }
       p.startsWith("/storage/v1/object/avatars") && m == "POST" -> { bild = roh; json("""{"Key":"avatars/x","Id":"1"}""") }
+      p == "/storage/v1/object/sign/fahrzeugfotos" -> json(JSONArray().also { a -> JSONObject(body).getJSONArray("paths").let { l -> for (i in 0 until l.length()) a.put(JSONObject().put("path", l.getString(i)).put("signedURL", "/object/sign/fahrzeugfotos/${l.getString(i)}?token=t")) } })
+      p.startsWith("/storage/v1/object/fahrzeugfotos") && m == "POST" -> { bild = roh; json("""{"Key":"f/x","Id":"1"}""") }
+      p == "/rest/v1/photo_reviewers" -> json(if (pruefer) """[{"user_id":"$ME"}]""" else "[]")
+      p == "/rest/v1/vehicle_photos" -> { if (m == "POST") { fotos.put(JSONObject(body.trim().removePrefix("[").removeSuffix("]")).put("id", 70).put("user_id", ME).put("rider", "Dilan").put("status", "neu")); json("", 201) } else if (m == "PATCH") { fotos.getJSONObject(0).put("status", JSONObject(body).getString("status")); json("", 204) } else if (m == "DELETE") { fotos.drop { it.getInt("id") == eq("id")!!.toInt() }; json("", 204) } else json(fotos) }
       p.startsWith("/storage/v1/") -> json("[]")
       p == "/rest/v1/profiles" -> json(profiles)
       p == "/rest/v1/plans" -> json(plans)
