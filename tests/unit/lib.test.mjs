@@ -403,3 +403,12 @@ test("Überschneidungen nach dem Import: alle Paare mit einer neuen Fahrt", () =
   assert.deepEqual(clashes(L, (t) => t.id === 2).map((p) => p.map((t) => t.id)), [[1, 2]]);
   assert.deepEqual(clashes(L, (t) => t.id === 3), []);
 });
+
+{
+  const { wagenText, wagenWahl } = await import("../../js/lib/tripedit.js");
+  test("Wagen auf der Fahrt-Seite: Nummer, sonst von vorne gezählt, sonst Position; wählbar nur heute", () => {
+    assert.deepEqual([{ wagon: "7", wpos: 3, wv: 2 }, { wpos: 6, wv: 5 }, { wpos: 4 }, {}, null].map(wagenText), ["7", "5. von vorne", "4. Fahrzeug", "", ""]);
+    const t = (o, w) => wagenWahl({ wait: w, details: { fz: { no: "1", date: "2026-12-31", ...o } } }, "2026-12-31");
+    assert.deepEqual([t({}), t({ date: "2026-12-30" }), t({ no: "" }), t({}, true), wagenWahl({}, "2026-12-31")], [true, false, false, false, false]);
+  });
+}

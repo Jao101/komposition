@@ -8,7 +8,7 @@ Der Code liegt in `app/`:
 - `Kern.kt` verbindet beides, die übrigen Dateien zeichnen nur. `Stil.kt` hat die Farben und Masse aus `css/app.css`.
 - `Uebernahme.kt` holt beim ersten Start nach dem Update Anmeldung und Vormerkungen aus dem Speicher der alten App. `Neu.kt` fragt nach neueren Versionen, laden und installieren macht `Updater.java`.
 - `LiveService`: Mitteilung zur eigenen Fahrt ab 30 Min. vor der Abfahrt bis 2 Min. nach der Ankunft. Countdown und Balken rechnet das Handy, Verspätung und Gleis kommen jede Minute von der Funktion `live-push` (`?app=`). `Ride` rechnet nur (Texte, Fortschritt, welche Fahrt dran ist), `WakeReceiver` weckt vor der Abfahrt, nach Neustart und Update.
-- Tests: `gradle :app:testDebugUnitTest`, mit `-Dbilder=<Ordner>` auch Bilder. `node app/vergleich.mjs <Ordner>` stellt sie neben die Website.
+- Tests: `gradle :app:testDebugUnitTest` (auf GitHub in drei Teilen gleichzeitig, `-Dteil=1` bis `3`), mit `-Dbilder=<Ordner>` auch Bilder. `node app/vergleich.mjs <Ordner>` stellt sie neben die Website.
 - Datei: `gradle :app:assembleRelease`
 
 Etappen: 1 Anmeldung, Menü, Feed, Rangliste (fertig) · 2 Fahrt-Seite mit Karte, Kommentare, Bearbeiten, Billett, Löschen, Teilen (fertig) · 3 Einchecken mit Standort, Wagenreihung, Billett, von Hand und ohne Netz (fertig) · 4 Live-Seite, Anschlüsse, Wagen, Laufruhe und Live-Mitteilung (fertig) · 5 Karte, alle Züge live, «Schweiz freifahren», Störungen (fertig) · 6 Ich und Fahrzeuge: Profil, Statistik, Sammelalbum, Rückblick, Kosten (fertig) · 7 Einstellungen, Träwelling, Umzug, Reisen, Einführung (fertig) · 8 Abschluss: Bewegungen der Website (`Buehne.kt`), schnellerer Start, Schnellzugriffe (fertig)
@@ -28,6 +28,6 @@ Fragen nach Mitteilungen: Beim Öffnen des Feeds zeigt die App einmal die Frage 
     export ANDROID_HOME=/pfad/zum/android-sdk   # platforms;android-36, build-tools;35.0.0
     cd android && gradle :app:testDebugUnitTest :app:assembleRelease
 
-Neue Version herausgeben: in `app/build.gradle` versionCode und versionName erhöhen, in `neu.txt` kurz schreiben, was neu ist, dann `./veroeffentlichen.sh` (schreibt `/app/komposition.apk` und `/app/version.json`) und einchecken. Die App bietet das Update beim nächsten Öffnen an.
+Neue Version herausgeben: in `app/build.gradle` versionCode und versionName erhöhen, in `neu.txt` kurz schreiben, was neu ist, dann `./veroeffentlichen.sh` (baut nur; alle Tests laufen auf GitHub und müssen vor dem Übernehmen grün sein) (schreibt `/app/komposition.apk` und `/app/version.json`) und einchecken. Die App bietet das Update beim nächsten Öffnen an.
 
 Signiert wird mit dem Debug-Schlüssel des Rechners, der baut. Eine APK mit anderem Schlüssel lässt sich nur nach Deinstallieren der alten installieren. Schlüssel (*.keystore, *.jks) gehören nie ins Repo.

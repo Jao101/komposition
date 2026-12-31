@@ -147,6 +147,12 @@ export function sectorOrder(L) {
   return out;
 }
 
+/** Der wievielte Wagen von vorne (ohne Lok)? L aus sectorOrder, pos = Position in der Reihung. 0 = unbekannt */
+export function vonVorne(L, pos) {
+  const W = (L.dir === "right" ? [...L].reverse() : [...L]).filter((c) => c.kind !== "lok");
+  return W.findIndex((c) => c.pos === +pos) + 1;
+}
+
 /**
  * Sektor-Band über dem Zug: [{ s: "A", len }] in der Reihenfolge der Wagen. Ein Wagen über zwei Sektoren zählt halb-halb.
  * L ist schon in Perron-Reihenfolge (sectorOrder).

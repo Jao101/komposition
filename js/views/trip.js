@@ -1,7 +1,7 @@
 import { sb } from "../api.js";
 import { S, tripById, load, mine } from "../store.js";
 import { html, esc, uniq } from "../lib/util.js";
-import { ago, hm, dateDe, duration, minutes, num, actualArr, earlyText, depTz, arrTz } from "../lib/format.js";
+import { ago, hm, dateDe, duration, minutes, num, actualArr, earlyText, depTz, arrTz, zurichDate } from "../lib/format.js";
 import { avatar, lineBadge, vehicleLinks, vtype, toast, sheet, confirmSheet, emptyBox, icon, anAb } from "../ui.js";
 import { makeMap, lineOf, ensureRoute, leaflet } from "../maps.js";
 import { infoOf } from "../lib/modes.js";
@@ -9,7 +9,7 @@ import { drawLines } from "../motion.js";
 import { bindCards } from "./cards.js";
 import { ruheZeile } from "../laufruhe.js";
 import { tagsOf } from "../lib/tags.js";
-import { timeOf, dateOf } from "../lib/tripedit.js";
+import { timeOf, dateOf, wagenText, wagenWahl } from "../lib/tripedit.js";
 import { operatorChoices, typeFor, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
@@ -66,7 +66,8 @@ export function tripView(id) {
     const mates = ridesWith(x, S.trips);
     const same = x.vehicle_numbers.length ? S.trips.filter((o) => o.user_id !== x.user_id && !o.is_private && !mates.includes(o) && o.vehicle_numbers.some((n) => x.vehicle_numbers.includes(n))) : [];
     const prev = x.previous_id && tripById(x.previous_id), next = S.trips.filter((o) => o.previous_id === x.id);
-    const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], d.wagon && ["Wagen", d.wagon], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
+    const wahl = own && wagenWahl(x, zurichDate());
+    const rows = [earlyText(x) && ["Abfahrt", earlyText(x)], (wagenText(d) || wahl) && ["Wagen", wagenText(d) || "–", wahl && (wagenText(d) ? "Ändern" : "Wählen")], d.seat && ["Sitzplatz", d.seat], d.class && ["Klasse", d.class], !own && d.ticket && ["Billett", ticketName(d.ticket, abroad(x) === false)], d.checked && ["Kontrolle", "Ticket kontrolliert"], own && ruheZeile(x) && ["Laufruhe", ruheZeile(x)]].filter(Boolean);
     const stops = (x.stops || []).filter((s) => s.n);
     // Handy: Kopf, Karte, Rest untereinander. PC (CSS .tripgrid): Karte gross links, Kopf und Rest rechts.
     return html`<div class="tripgrid">
@@ -82,7 +83,7 @@ export function tripView(id) {
       ${prev || next.length ? html`<div class="card list">${prev ? html`<a class="li tap" href="#/fahrt/${prev.id}">↩ Anschluss von <b>${prev.from_station} → ${prev.to_station}</b></a>` : ""}${next.map((n) => html`<a class="li tap" href="#/fahrt/${n.id}">↪ weiter nach <b>${n.to_station}</b></a>`)}</div>` : ""}
       ${tagsOf(x).length ? html`<div class="tags">${tagsOf(x).map((g) => html`<span class="tag">#${g}</span>`)}</div>` : ""}
       ${x.note ? html`<div class="card">${x.note}</div>` : ""}
-      ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v]) => html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`)}</div>` : ""}
+      ${rows.length || x.vehicle_numbers.length ? html`<div class="card list t-info">${x.vehicle_numbers.length ? html`<div class="li"><span class="mu" style="flex:none">${vtype(x) || (x.vehicle_numbers.length > 1 ? "Fahrzeuge" : "Fahrzeug")}</span><div class="val tags">${vehicleLinks(x.vehicle_numbers)}</div></div>${same.length ? html`<div class="li mu">${uniq(same.map((o) => o.rider)).join(", ")} ${uniq(same.map((o) => o.rider)).length > 1 ? "sind" : "ist"} schon mit dem gleichen Fahrzeug gefahren.</div>` : ""}` : ""}${rows.map(([k, v, l]) => (l ? html`<a class="li tap" href="#/live/${x.id}/fz"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b><span class="lk">${l}</span></a>` : html`<div class="li"><span class="mu" style="flex:none">${k}</span><b class="val">${v}</b></div>`))}</div>` : ""}
       <div data-fare>${fareBox()}</div><div data-trwl>${trwlBox()}</div>
       ${stops.length > 2 ? html`<div class="card"><details class="t-stops" ${stops.length <= 8 || stopsOpen ? "open" : ""}><summary><h3>Halte · ${stops.length}</h3></summary><div class="tl">${stops.map((s, i) => html`<div class="s ${i === 0 ? "first" : ""} in ${i === stops.length - 1 ? "end" : ""}">${s.x ? html`<span class="mu">${s.n}</span>` : html`<b>${s.n}</b>`}${i ? anAb(s.t, i < stops.length - 1 ? s.ab : null, s.z) : anAb(null, s.t, s.z)}</div>`)}</div>${stops.some((s) => s.x) ? html`<p class="mu">Graue Halte: ergänzt aus dem heutigen Fahrplan (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>).</p>` : ""}</details></div>` : ""}
       ${x.wait ? "" : html`<div class="card" id="k"><h3>Kommentare</h3>${C.length ? C.map((c) => html`<div style="margin:8px 0"><b>${c.author}</b> <span class="mu">${ago(c.created_at)}</span>${c.user_id === S.me.id ? html` <button data-cdel="${c.id}" class="x-btn" aria-label="Kommentar löschen">${icon.x}</button>` : ""}<div>${c.body}</div></div>`) : ""}
