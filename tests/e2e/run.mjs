@@ -49,7 +49,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
   // Letzte Ereignisse (Tippen, Zurück, Fenster auf/zu): stehen bei einem Fehler in der Ausgabe
-  await ctx.addInitScript(() => { const Z = (window.__spur = []), add = (x) => { Z.push(Math.round(performance.now()) + " " + x); if (Z.length > 60) Z.shift(); }, name = (e) => e?.tagName ? e.tagName + "." + Object.keys(e.dataset || {}).join(".") : "";
+  await ctx.addInitScript(() => { const Z = (window.__spur = []), add = (x) => { Z.push(Math.round(performance.now()) + " " + x); if (Z.length > 60) Z.shift(); }, name = (e) => e?.tagName ? e.tagName + (e.id ? "#" + e.id : "") + "." + Object.keys(e.dataset || {}).join(".") : "";
     for (const t of ["pointerdown", "pointerup", "click", "popstate", "hashchange"]) addEventListener(t, (e) => add(t + " " + name(e.target)), true);
     new MutationObserver((M) => M.forEach((m) => { for (const n of m.addedNodes) if (n.className === "sheet-bg") add("Fenster auf"); for (const n of m.removedNodes) if (n.className === "sheet-bg") add("Fenster zu"); })).observe(document, { childList: true, subtree: true }); });
   if (share) await ctx.addInitScript(() => { if (localStorage.getItem("komp-loc") == null && !sessionStorage.getItem("t-out")) localStorage.setItem("komp-loc", "1"); }); // Frage nach dem Standort ist beantwortet
@@ -2086,6 +2086,18 @@ await test("Bearbeiten und Löschen einer eigenen Fahrt", async () => {
   await page.click("[data-del]"); await page.click(".sheet [data-y]");
   await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
   ok(log.posts.some((p) => p[0] === "trips-delete"), "kein DELETE"); eq(log.errors, []); await ctx.close();
+});
+
+await test("Meldung verdeckt keinen Knopf: Tippen geht hindurch, ihr eigener Knopf geht weiter", async () => {
+  const { ctx, page, log } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]");
+  await page.waitForTimeout(500); // Karte und Karten sind da, der Knopf bleibt, wo er ist
+  await page.evaluate(async () => { scrollTo({ top: 99999, behavior: "instant" }); const { toast } = await import(location.origin + "/js/ui.js"); toast("Gespeichert"); });
+  await page.waitForFunction(() => !document.getElementById("toast").getAnimations().length);
+  const b = await page.locator("[data-del]").boundingBox(), t = await page.locator("#toast").boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  ok(y > t.y && y < t.y + t.height, "Meldung liegt nicht über dem Knopf, Test prüft nichts");
+  await page.mouse.click(x, y); await page.waitForSelector(".sheet [data-y]", { timeout: 3000 }); await page.click(".sheet [data-n]"); await page.waitForFunction(() => !document.querySelector(".sheet"));
+  await page.evaluate(async () => { const { toast } = await import(location.origin + "/js/ui.js"); toast("Weg", { label: "Rückgängig", fn: () => (window.zurueck = 1) }); });
+  await page.click("#toast .toast-b"); eq(await page.evaluate(() => window.zurueck), 1); eq(log.errors, []); await ctx.close();
 });
 
 await test("Tippen trifft den gedrückten Knopf, auch wenn sich die Seite dabei verschiebt", async () => {

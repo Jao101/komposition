@@ -260,6 +260,8 @@ body.has-band #toast{bottom:calc(var(--nav) + 88px + env(safe-area-inset-bottom)
 .sheet-bg{animation:dim .3s ease-out}@keyframes dim{from{background:transparent}}
 @keyframes pop{from{transform:scale(.96);opacity:0}}
 @keyframes up{from{transform:translateY(100%)}}
+/* Tippen geht durch die Meldung hindurch auf den Knopf darunter; nur ihr eigener Knopf («Rückgängig») fängt es */
+#toast{pointer-events:none}.toast-b{pointer-events:auto}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav) + 12px + env(safe-area-inset-bottom));max-width:572px;margin:auto;background:var(--tx);color:var(--bg);border-radius:22px;padding:14px 18px;font-weight:500;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 
 /* Anmeldung */
