@@ -57,4 +57,5 @@ Komposition ist freie Software unter der **GNU Affero General Public License v3.
 - Verlauf der Standseilbahnen (`js/lib/seildata.js`, gebaut mit `scripts/seilbahn.py`): Seilbahnen mit Bundeskonzession vom [Bundesamt für Verkehr BAV](https://data.geo.admin.ch/browser/index.html#/collections/ch.bav.seilbahnen-bundeskonzession)
 - Gleise und Verspätungsgründe in Deutschland: Deutsche Bahn, [DB API Marketplace](https://developers.deutschebahn.com) (Timetables), über die Edge Function `gleise`. Bahnhofsnummern (`data/bahnde.json`, erzeugt mit `scripts/bahnde.mjs`): [Wikidata](https://www.wikidata.org) (CC0)
 - Karte und Strecken: © OpenStreetMap-Mitwirkende (ODbL), BRouter
+- Fahrzeuge im Album (`js/lib/types.js`): Bahnen und Busbetriebe selbst (z. B. [vzo.ch](https://www.vzo.ch/fahrzeugparkt), [postauto.ch](https://www.postauto.ch)), Wikipedia ([Stadtbus Winterthur](https://de.wikipedia.org/wiki/Stadtbus_Winterthur), [VBZ](https://de.wikipedia.org/wiki/Verkehrsbetriebe_Z%C3%BCrich) u. a.) und juergs.ch; keine amtliche Liste
 - Fremdbibliotheken: siehe `vendor/LICENSES.md`
