@@ -61,6 +61,8 @@ export async function addComment(id, body) {
 
 /** Eigene Fahrt, die es auch bei Träwelling gibt und die von hier aus dort gelöscht werden kann */
 export const alsoTrwl = (x) => !!(trwlLinked() && statusUrl(x) && !knownGone(x.details.trwl));
+/** Automatisch eingecheckte Fahrt vor dem Löschen neu laden: Vielleicht hat der Server sie inzwischen zu Träwelling geschickt. */
+export const freshTrip = async (x) => { if (!x?.details?.auto || x.details.trwl || x.wait) return x; await load().catch(() => {}); return tripById(x.id) || x; };
 /** how: "both" (auch bei Träwelling) oder "here" */
 export async function deleteTrip(x, how) {
   if (x.wait) { const id = await dropPending(x.id); if (!id) { toast("Check-in verworfen"); return true; } x = tripById(id) || { ...x, id }; } // noch nicht gesendet
