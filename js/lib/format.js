@@ -25,7 +25,7 @@ export const localInput = (d, tz) => new Date(d).toLocaleString("sv", { timeZone
 export const shiftInput = (w, min) => new Date(Date.parse(w + ":00Z") + min * 6e4).toISOString().slice(0, 16);
 export const localDate = (d, tz) => new Date(d).toLocaleDateString("sv", { timeZone: okTz(tz) ? tz : TZ });
 export const dateDe = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { day: "numeric", month: "short", year: "numeric" }) : "";
-export const dateShort = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "short" }) : "";
+export const dateShort = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "short", timeZone: TZ }) : "";
 export const zurichDate = (d = new Date()) => new Date(d).toLocaleDateString("sv", { timeZone: TZ });
 export const zurichLocalInput = (d) => new Date(d).toLocaleString("sv", { timeZone: TZ }).slice(0, 16).replace(" ", "T");
 

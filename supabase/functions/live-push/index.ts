@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
   EdgeRuntime.waitUntil(trwlPush(db).catch((e: unknown) => console.log('TRWLPUSH_FAIL', String(e).slice(0, 120))));
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
-  EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')) }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
+  EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')), ojp }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
   // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(fotoPush(db, async (s: Sub, p: unknown) => {

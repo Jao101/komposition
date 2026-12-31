@@ -12,6 +12,15 @@ const FX = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures", f
 const SHOTS = process.env.SHOTS;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
+// ---------- Uhr ----------
+// Viele Fahrten liegen ein paar Stunden vor oder nach «jetzt» und müssen am gleichen Tag sein. Nachts (20 bis 4 Uhr Schweizer Zeit) laufen Test und Browser
+// darum mit einer Uhr am Tag. Die Minuten bleiben echt. Verschoben werden nur Date und die Zeit der GPS-Position, Timer laufen normal.
+const stunde = +new Date().toLocaleString("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" });
+const VERSATZ = (stunde >= 20 ? -8 : stunde < 4 ? 10 : 0) * 36e5;
+const uhrStellen = (ms) => { const D = globalThis.Date; globalThis.Date = class Date extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + ms); } static now() { return D.now() + ms; } };
+  const G = globalThis.Geolocation?.prototype; if (G) for (const k of ["getCurrentPosition", "watchPosition"]) { const alt = G[k]; G[k] = function (ok, ...r) { return alt.call(this, (p) => ok({ coords: p.coords, timestamp: p.timestamp + ms }), ...r); }; } };
+if (VERSATZ) { uhrStellen(VERSATZ); console.log(`Uhr für die Tests: ${new Date().toISOString()} (nachts verschoben)`); }
+
 // ---------- statischer Server ----------
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = http.createServer((req, res) => {
@@ -26,7 +35,7 @@ const BASE = `http://localhost:${server.address().port}/`;
 // ---------- Testdaten ----------
 const ME = "11111111-1111-4111-8111-111111111111", FRIEND = "22222222-2222-4222-8222-222222222222";
 const st = (n, x, y, t) => ({ n, c: [x, y], t });
-const today = new Date().toLocaleDateString("sv");
+const today = new Date().toLocaleDateString("sv", { timeZone: "Europe/Zurich" });
 const mk = (o) => ({ user_id: ME, from_station: "Rapperswil", to_station: "Zürich HB", train: "18566", vehicle_type: "", vehicle_numbers: [], delay_min: 0, traveled_on: today, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), rider: "Dilan", stops: [], dep: null, arr: null, km: 0, operator: "SBB", note: "", is_private: false, event_id: null, route: null, points: 0, category: "S", details: {}, previous_id: null, ...o });
 const TRIPS = [
   mk({ id: 3, user_id: FRIEND, rider: "Mia", from_station: "Bern", to_station: "Zürich HB", train: "1021", category: "IC", operator: "SBB", vehicle_numbers: ["502 015"], vehicle_type: "FV-Dosto", km: 95, points: 14, delay_min: 4, traveled_on: "2026-11-30", dep: "2026-11-30T08:02:00Z", arr: "2026-11-30T09:00:00Z", note: "Oberdeck!", stops: [st("Bern", 46.9488, 7.4391), st("Olten", 47.3519, 7.9077), st("Zürich HB", 47.3779, 8.5403)] }),
@@ -47,6 +56,7 @@ let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
 const zu = (page) => page.waitForFunction(() => !document.querySelector(".sheet") && !history.state?.komp);
 async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
+  if (VERSATZ) await ctx.addInitScript(`(${uhrStellen})(${VERSATZ})`);
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
   // Letzte Ereignisse (Tippen, Zurück, Fenster auf/zu): stehen bei einem Fehler in der Ausgabe
   await ctx.addInitScript(() => { const Z = (window.__spur = []), add = (x) => { Z.push(Math.round(performance.now()) + " " + x); if (Z.length > 60) Z.shift(); }, name = (e) => e?.tagName ? e.tagName + (e.id ? "#" + e.id : "") + "." + Object.keys(e.dataset || {}).join(".") : "";
@@ -248,7 +258,7 @@ async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
   if (process.env.SHARD) { const [k, n] = process.env.SHARD.split("/").map(Number); if (shardNo++ % n !== k - 1) return; } // SHARD=1/3: jeder dritte Test, für gleichzeitige Läufe
   try { await fn(); passed++; console.log("ok   " + name); }
-  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     "));
+  catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.message || e).split("\n").slice(0, 4).join("\n     "));
     // Was stand zuletzt auf dem Bildschirm? Hilft bei Fehlern, die nur auf GitHub auftreten
     const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, fenster: [...document.querySelectorAll(".sheet")].map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 80)), spur: window.__spur?.slice(-24), geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
     console.log("     Zustand: " + JSON.stringify(seen) + " Datenbank: " + last?.log.trips?.slice(0, 12).map((t) => t.id) + " Abfragen: " + last?.log.tripGets?.slice(-8));
@@ -1375,12 +1385,12 @@ await test("Reise-Seite: Ablauf mit Verspätung, neuem Gleis, Umsteigen und Wage
 });
 
 await test("Reise ändern: gleicher Zug an einem anderen Tag und spätere Verbindung ersetzen die Reise, «Reise behalten» lässt sie", async () => {
-  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  const { ctx, page, log } = await setup(browser); log.plans = []; const now = Date.now(); log.connNow = now; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); const old = log.plans[0];
   await page.click(".pl-saved a.tap"); await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-swap #pdate"); await page.waitForSelector(".pl-c"); eq(await page.locator(".pl-c").count(), 2, "die eigene Verbindung bleibt in der Liste"); eq(await page.locator("[data-plsave]").count(), 0);
   await shot(page, "79-reise-aendern"); await page.click("[data-plkeep]"); await page.waitForSelector(".rj"); eq(log.plans.length, 1); eq(log.plans[0].id, old.id);
   // Morgen: gleiche Züge sind schon aufgeklappt, ein Tipp ändert die Reise
-  await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-c"); const m = new Date(Date.now() + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }); log.connNow = Date.now() + 864e5;
+  await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-c"); const m = new Date(now + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }); log.connNow = now + 864e5;
   await page.fill("#pdate", m); await page.click("[data-plsearch]"); await page.waitForSelector("[data-plsave='0']"); ok(log.connHits.at(-1).includes("date=" + m), log.connHits.at(-1));
   await page.click("[data-plsave='0']"); await page.waitForFunction(() => /#\/reise\/\d+$/.test(location.hash) && document.querySelector(".rj")); eq(log.plans.length, 1); ok(log.plans[0].id !== old.id); eq(log.plans[0].legs.map((l) => l.name), old.legs.map((l) => l.name)); ok((await page.textContent(".rj-top")).includes("morgen"));
   // Zurück führt nicht auf die alte Reise, sondern zur Liste
