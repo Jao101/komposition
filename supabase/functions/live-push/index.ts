@@ -20,6 +20,7 @@ import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
 import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
 import { trwlPush } from './trwl.js';
 import { nummernPush, askWith } from './nummern.js';
+import { umlauf, enden, tafel, tafelXML } from './umlauf.js';
 import { fotoPush } from './fotos.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
@@ -166,18 +167,16 @@ Deno.serve(async (req) => {
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')) }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
-  // PROBE (einmalig, wird wieder entfernt): pro Fahrzeug fragen, nur protokollieren
+  // PROBE (einmalig, wird wieder entfernt): Umlauf mit echten Zügen, nur protokollieren
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil((async () => {
-    if ((await db.from('push_sent').insert({ key: 'probe:fz1' })).error) return;
-    for (const no of ['18792', '824', '18787', '18780']) {
-      try {
-        const r = await fetch('https://api.opentransportdata.swiss/formation/v2/formations_vehicle_based?' + new URLSearchParams({ evu: 'SBBP', operationDate: '2026-12-31', trainNumber: no }), { headers: { Authorization: 'Bearer ' + Deno.env.get('OTD_API_KEY'), Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-        const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch { /* */ }
-        const rel = (v: any, k: string) => v.vehicleProperties?.vehicleRelation?.[k]?.trainMetaInformation?.trainNumber ?? 0;
-        console.log('PROBE', no, r.status, d?.formations ? JSON.stringify(d.formations.map((f: any) => f.formationVehicles?.map((v: any) => [v.position, v.vehicleIdentifier?.evn, v.vehicleIdentifier?.parentEvn, v.formationVehicleAtScheduledStops?.length, rel(v, 'previousVehicleJourney'), rel(v, 'nextVehicleJourney')]))).slice(0, 1500) : t.slice(0, 300));
-      } catch (e) { console.log('PROBE', no, String(e).slice(0, 100)); }
-    }
+    if ((await db.from('push_sent').insert({ key: 'probe:fz2' })).error) return;
+    const ask = askWith(Deno.env.get('OTD_API_KEY'));
+    for (const [no, l] of [['824', 'IC8'], ['18780', 'S7'], ['18768', 'S7']]) { try {
+      const q = { evu: 'SBBP', date: '2026-12-31', train: no }, raw = (await ask(q) as { data?: unknown }).data;
+      console.log('PROBE', no, JSON.stringify(enden(raw)), JSON.stringify(await umlauf(raw, q, l, { ojp, ask })));
+      if (no === '824') { const x = await ojp(tafelXML((enden(raw) as any).von, (enden(raw) as any).ab - 75 * MIN, 'arrival')); console.log('PROBE', JSON.stringify(tafel(x ?? '', 'arrival').slice(-12)), String(x).slice(0, 200)); const k = String(x).indexOf('StopEvent>'); console.log('PROBE', String(x).slice(k, k + 1500)); }
+    } catch (e) { console.log('PROBE', no, String(e).slice(0, 200)); } }
   })());
   // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
