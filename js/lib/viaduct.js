@@ -149,12 +149,12 @@ function viaStops(r, c) {
 }
 
 /**
- * Eine Viaduct-Zeile → Zeile für die Tabelle trips. Abgesagte Fahrten → null.
+ * Eine Viaduct-Zeile → Zeile für die Tabelle trips. Abgesagte und verpasste Fahrten → null.
  * @param coords Map Name → [lat, lon] (aus der Bahnhofsuche), fehlende = null
  * @param book lineBook(alle sichtbaren Fahrten): ergänzt die Linie, wenn Viaduct nur die Zugnummer kennt
  */
 export function toTrip(r, coords = new Map(), book = null) {
-  if (/cancel/i.test(r.status || "") || !r.from_station_name || !r.to_station_name) return null;
+  if (/cancel|missed/i.test(r.status || "") || !r.from_station_name || !r.to_station_name) return null;
   const dep = zonedIso(r.departure_date, r.departure_time, r.from_station_tz);
   if (!dep) return null;
   const arr = fixArr(dep, zonedIso(r.arrival_date || r.departure_date, r.arrival_time, r.to_station_tz || r.from_station_tz));

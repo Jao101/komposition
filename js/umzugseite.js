@@ -81,7 +81,7 @@ export function previewInfo() {
   const modes = mv.src === "via" ? Object.entries(R.reduce((m, t) => { const k = kind(t); m[k] = (m[k] || 0) + 1; return m; }, {})).map(([k, v]) => `${v} ${k}`).join(" · ") : "";
   return {
     title: `${num(R.length)} Fahrten gefunden`, kpis: [[num(R.length), "Fahrten"], [num(km), "km"], trwl ? [num(R.filter((t) => t.route).length), "mit Strecke"] : [num(R.filter((t) => t.stops[0].c && t.stops.at(-1).c).length), "auf der Karte"]],
-    sub: `${dateDe(D[0])} bis ${dateDe(D.at(-1))}${modes ? ` · ${modes}` : ""}${there ? ` · ${there} schon vorhanden` : ""}${mv.skipped ? ` · ${mv.skipped} ${trwl ? "Flüge oder unvollständige" : "abgesagte oder unvollständige"} übersprungen` : ""}`,
+    sub: `${dateDe(D[0])} bis ${dateDe(D.at(-1))}${modes ? ` · ${modes}` : ""}${there ? ` · ${there} schon vorhanden` : ""}${mv.skipped ? ` · ${mv.skipped} ${trwl ? "Flüge oder unvollständige" : "abgesagte, verpasste oder unvollständige"} übersprungen` : ""}`,
     list: R.slice(0, 5).map((t) => [`${t.from_station} → ${t.to_station}`, ` · ${dateDe(t.traveled_on)}${t.category || t.details.line ? ` · ${[t.category, t.details.line].filter(Boolean).join(" ")}` : ""}`]), more: R.length > 5 ? `und ${R.length - 5} weitere` : "",
     check: trwl ? `Sichtbar wie bei Träwelling (${pub} öffentlich)` : "Für alle sichtbar", on: trwl ? mv.keepVis : mv.pub,
     note: trwl ? `Ohne Haken sind alle Fahrten zuerst nur für dich sichtbar.${there ? " Schon vorhandene Fahrten behalten ihre Sichtbarkeit." : ""} Für nachgetragene Fahrten gibt es weniger Punkte.` : "Ohne Haken sind die Fahrten zuerst nur für dich sichtbar. Für nachgetragene Fahrten gibt es weniger Punkte.",

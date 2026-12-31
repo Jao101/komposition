@@ -31,12 +31,13 @@ test("Zug: Linie, Zugnummer, Betreiber, Verspätung, Pendeln, Zwischenhalt mit K
   assert.equal(t.vehicle_type, "DTZ"); assert.equal(t.is_private, true);
 });
 
-test("Tram, Schiff, Ausland; abgesagt fällt weg", () => {
+test("Tram, Schiff, Ausland; abgesagt und verpasst fallen weg", () => {
   const tram = toTrip(R[1]), ship = toTrip(R[2]), gb = toTrip(R[3]);
   assert.deepEqual([tram.category, tram.train, tram.details.line, tram.operator], ["T", "4", "4", "VBZ"]);
   assert.deepEqual([ship.category, ship.details.class, ship.note], ["BAT", "1. Klasse", "Sonnig"]);
   assert.equal(gb.dep, "2026-08-01T07:00:00.000Z"); assert.equal(gb.category, "AZUMA");
   assert.equal(toTrip(R[4]), null);
+  assert.ok(toTrip({ ...R[1], status: "Completed" })); assert.equal(toTrip({ ...R[1], status: "Missed" }), null, "verpasst: nicht gefahren");
   assert.equal(modeOf("Metro"), "metro"); assert.equal(modeOf("Bus"), "bus"); assert.equal(modeOf("???"), "rail");
   assert.equal(shortOp("BLS AG"), "BLS"); assert.equal(shortOp("Eigenes"), "Eigenes");
   for (const [l, k] of [["Aargau Verkehr", "AVA"], ["Aare Seeland mobil (snb)", "ASm"], ["Transports de Martigny et Régions (mc)", "TMR"], ["Transports Publics Neuchâtelois SA (tn)", "TRN"], ["Eigenes (abc)", "Eigenes (abc)"]]) assert.equal(shortOp(l), k);
