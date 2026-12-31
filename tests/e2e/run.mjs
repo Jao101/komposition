@@ -3843,6 +3843,15 @@ await test("Einchecken: Züge weit oben, Nebenwege auf einer Zeile und ohne Wisc
   await page.setViewportSize({ width: 360, height: 740 }); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zu breit"); eq(log.errors, []); await ctx.close();
 });
 
+await test("Sammelalbum: Fotos mit Fotograf und Lizenz, sonst die Zeichnung", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); await page.route("**/img/fz/sbb-astoro*", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-c");
+  const g = page.locator(".al-c", { hasText: "Giruno" }), a = page.locator(".al-c", { hasText: "Astoro" }); await zeige(a); await page.waitForFunction(() => [...document.querySelectorAll(".al-c")].find((x) => x.textContent.includes("Astoro")).querySelector("svg").getBoundingClientRect().width > 20);
+  eq(await a.locator("img").count(), 0, "kaputtes Foto muss weg"); await zeige(g); await page.waitForFunction(() => [...document.querySelectorAll(".al-c img")].some((i) => i.src.includes("giruno") && i.complete && i.naturalWidth === 640)); await shot(page, "09f-fotos");
+  await g.click(); await page.waitForSelector(".al-d .al-q"); ok(/^Foto: .+, (CC|gemeinfrei)/.test(await page.textContent(".al-q")), await page.textContent(".al-q"));
+  ok((await page.getAttribute(".al-q a", "href")).startsWith("https://commons.wikimedia.org/wiki/File:"), "Link zum Original"); await shot(page, "09f-foto-seite");
+  await page.goto(BASE + "#/fahrzeug/502%20015"); await page.waitForSelector(".al-q"); await shot(page, "09f-foto-fahrzeug"); eq(log.errors.filter((e) => !/404/.test(e)), []); await ctx.close();
+});
 await test("Sammelalbum: Letzte Chance mit Liste, Einzelseite und Quelle", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true }); await page.goto(BASE + "#/fahrzeuge"); await page.click("[data-tab='album']"); await page.waitForSelector(".al-last");
   eq(await page.locator(".al-last .li:visible").count(), 3); await shot(page, "83-letzte-chance"); await page.click(".al-last summary"); ok(await page.locator(".al-last .li:visible").count() > 8, "weitere fehlen"); await shot(page, "83-letzte-chance-alle");

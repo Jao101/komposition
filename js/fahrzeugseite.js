@@ -4,7 +4,8 @@ import { uniq, count } from "./lib/util.js";
 import { dateDe, num, zurichDate } from "./lib/format.js";
 import { typeOf, typeFor, countryOf } from "./lib/types.js";
 import { unitsOf } from "./lib/stats.js";
-import { albumOf, bahnName, cardsOnTrip, CARDS } from "./lib/album.js";
+import { albumOf, bahnName, cardsOnTrip, cardOfNr, cardOfType, CARDS } from "./lib/album.js";
+import { fotoOf } from "./lib/foto.js";
 import { lastOf, lastChance } from "./lib/lastcall.js";
 import { ruheTyp } from "./laufruhe.js";
 
@@ -24,7 +25,7 @@ export function ownFleet(q = "") {
 
 const share = (x) => (x.total ? Math.min(1, x.got.size / x.total) : 0);
 /** Eine Karte im Album */
-export const cardInfo = (x) => ({ key: x.key, kind: x.kind, op: x.op, name: x.name, sub: x.sub || x.op, on: x.owned, full: x.full, f: share(x), t: x.full ? "✓ komplett" : x.got.size ? (x.open ? `${x.got.size} gesammelt` : `${x.got.size} von ${x.total}`) : x.owned ? "gefahren, ohne Nummer" : "fehlt noch" });
+export const cardInfo = (x) => ({ key: x.key, foto: fotoOf(x.key), kind: x.kind, op: x.op, name: x.name, sub: x.sub || x.op, on: x.owned, full: x.full, f: share(x), t: x.full ? "✓ komplett" : x.got.size ? (x.open ? `${x.got.size} gesammelt` : `${x.got.size} von ${x.total}`) : x.owned ? "gefahren, ohne Nummer" : "fehlt noch" });
 /** Sammelalbum; show: alle | hab | fehlt */
 export function albumInfo(show) {
   const A = albumOf(mine()), all = A.cards.length, V = A.cards.filter((x) => show === "alle" || (show === "hab" ? x.owned : !x.owned));
@@ -60,8 +61,9 @@ export function vehicleInfo(n) {
   const R = count(T.map((t) => t.rider)), first = T[T.length - 1], last = T[0], myN = T.filter((t) => t.user_id === S.me.id).length, max = R[0]?.[1] || 1;
   // Link aufs Profil der Person (eigene Fahrten: «Ich»)
   const who = (name) => { const t = T.find((x) => x.rider === name); return t?.user_id === S.me.id ? "#/ich" : "#/profil/" + t?.user_id; };
+  const karte = cardOfNr(n) || cardOfType(typ, T[0]?.operator);
   return {
-    typ: typ || "Fahrzeug", sub: `${abroad(n) ? `${abroad(n)} · ` : ""}${T.length ? (myN ? `Du bist ${myN === 1 ? "einmal" : `${myN}-mal`} mitgefahren` : "Du bist noch nicht mitgefahren") : "Noch niemand ist damit gefahren"}`,
+    foto: karte && fotoOf(karte.key), kind: karte?.kind || "unit", op: karte?.op || "", typ: typ || "Fahrzeug", sub: `${abroad(n) ? `${abroad(n)} · ` : ""}${T.length ? (myN ? `Du bist ${myN === 1 ? "einmal" : `${myN}-mal`} mitgefahren` : "Du bist noch nicht mitgefahren") : "Noch niemand ist damit gefahren"}`,
     ruhe: ruheTyp(typ, (t) => typeFor(t.vehicle_numbers || [], t.operator) || t.vehicle_type),
     when: [first && ["Zum ersten Mal", dateDe(first.traveled_on), first.rider], T.length > 1 && ["Zuletzt", dateDe(last.traveled_on), last.rider]].filter(Boolean),
     kpis: [[String(T.length), "", T.length === 1 ? "Fahrt" : "Fahrten"], [num(T.reduce((s, t) => s + t.km, 0)), "", "km"], [String(R.length), "", R.length === 1 ? "Person" : "Personen"]],

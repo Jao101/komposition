@@ -43,7 +43,7 @@ class AppTest {
   private var code = 0; private var fahrend = false; private val ort = object : Ort { override fun start(id: Int, watch: Boolean, timeout: Long, maxAge: Long, answer: (JSONObject) -> Unit) { if (code > 0) answer(JSONObject().put("code", code)) else if (!watch || fahrend) answer(JSONObject("""{"coords":{"latitude":47.2249,"longitude":8.8167,"accuracy":10,"speed":${if (fahrend) "12" else "null"}}}""").put("timestamp", System.currentTimeMillis())) }; override fun stop(id: Int) {} }
   private fun start(login: Boolean = true, dark: Boolean = false, at: String = "#/") {
     if (login) ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit()
-    kern = Kern(ctx, s.client(), ort); k = kern; c.setContent { Rahmen(dark) { App(kern, null, Kacheln(s.client()), at) } }
+    kern = Kern(ctx, s.client(), ort); k = kern; c.setContent { Rahmen(dark) { App(kern, Bilder(s.client()), Kacheln(s.client()), at) } }
   }
   /** Wie die Funktion von Compose, stellt aber nach jedem Schritt die Uhr weiter: Die eingebaute fragt mit StandardTestDispatcher endlos nach, ohne dass die Animation läuft. Unten bleibt Platz für die Leiste. */
   private fun androidx.compose.ui.test.SemanticsNodeInteraction.performScrollTo(): androidx.compose.ui.test.SemanticsNodeInteraction { val roll = androidx.compose.ui.semantics.SemanticsActions.ScrollBy; var vor: Any? = null
@@ -225,6 +225,9 @@ class AppTest {
     runBlocking { kern.call("meSave", JSONObject().put("drop", true)) }; logged("DELETE /storage/v1/object/avatars", "avatar-"); assertTrue(s.profiles.getJSONObject(1).isNull("avatar_path")) }
   @Test fun fahrzeuge() { ich("#/fahrzeuge"); see("Meine (3)"); see("514 041"); shot("fz-meine"); type("Fahrzeug oder Typ suchen", "502"); gone("514 041"); tap("Sammelalbum"); see("Baureihen gesammelt"); see("Letzte Chance"); shot("fz-album"); rolle("von Hand erfassen"); type("Bahn oder Fahrzeug suchen", "gibtsnicht"); see("Nichts gefunden.") }
   @Test fun fahrzeugeDunkel() { ich("#/fahrzeuge", true); see("Meine (3)"); tap("Sammelalbum"); see("Letzte Chance"); shot("fz-album-dunkel"); rolle("SBB ·"); shot("fz-karten-dunkel") }
+  private fun foto() = c.waitUntil(8000) { c.onAllNodesWithContentDescription("Foto", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+  @Test fun fotos() { ich("#/album/sbb-giruno-rabe-501"); see("Alle Nummern"); foto(); see(", zugeschnitten", true); shot("al-foto") }
+  @Test fun fotoFahrzeug() { ich("#/fahrzeug/502%20015"); see("Wer ist damit gefahren"); foto(); shot("al-foto-fahrzeug") }
   @Test fun baureihe() { ich("#/fahrzeuge"); see("Meine (3)"); tap("Sammelalbum"); see("Letzte Chance"); type("Bahn oder Fahrzeug suchen", "Dosto"); see("FV-Dosto"); tap("FV-Dosto"); see("Zum ersten Mal am"); see("Alle Nummern"); shot("al-reihe"); c.onNodeWithContentDescription("502 015, gefahren").performScrollTo().performClick(); see("Wer ist damit gefahren") }
   @Test fun fahrzeugSeite() { ich("#/fahrzeug/514%20041"); see("Du bist einmal mitgefahren"); see("Wer ist damit gefahren"); shot("fz-eins"); rolle("Fahrten"); c.onAllNodes(hasClickAction() and hasAnyDescendant(hasText("Mia")) or (hasClickAction() and hasText("Mia"))).onFirst().performClick(); see("Am liebsten im Oberdeck") }
   @Test fun rueckblick() { val y = s.day(4).take(4); ich("#/rueckblick/$y"); see("Dein $y"); shot("rb-eins"); c.onNodeWithContentDescription("Nächste Karte").performClick(); see("Kilometer"); shot("rb-zwei"); repeat(9) { c.onNodeWithContentDescription("Nächste Karte").performClick(); c.waitForIdle() }; see("Als Bild teilen"); shot("rb-ende")

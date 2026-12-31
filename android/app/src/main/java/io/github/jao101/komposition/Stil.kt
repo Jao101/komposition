@@ -225,7 +225,9 @@ fun Platzhalter() {
 class Bilder(private val http: okhttp3.Call.Factory) {
   private val mem = object : android.util.LruCache<String, ImageBitmap>(40) {}
   fun now(key: String): ImageBitmap? = mem.get(key)
-  suspend fun load(key: String, url: String): ImageBitmap? = mem.get(key) ?: withContext(Dispatchers.IO) { try { http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(key, it) } else null } } catch (e: java.io.IOException) { null } }
+  suspend fun load(key: String, url: String): ImageBitmap? = mem.get(key) ?: withContext(Dispatchers.IO) { try { hol(key, Request.Builder().url(url).build()) } catch (e: java.io.IOException) { try { hol(key, Request.Builder().url(url).cacheControl(okhttp3.CacheControl.FORCE_CACHE).build()) } catch (e: java.io.IOException) { null } } }
+  /** Ohne Netz nochmals aus dem Speicher des Handys */
+  private fun hol(key: String, q: Request) = http.newCall(q).execute().use { r -> if (r.isSuccessful) r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(key, it) } else null }
 }
 val LocalBilder = staticCompositionLocalOf<Bilder?> { null }
 val LocalProfile = compositionLocalOf { JSONObject() }
