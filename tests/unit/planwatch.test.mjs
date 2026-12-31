@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findLeg, legEvents, planStep, pickNext, legRow, legCid, autoMsg, failMsg, rideOf } from "../../supabase/functions/live-push/planwatch.js";
+import { findLeg, legEvents, planStep, pickNext, legRow, fzOf, legCid, autoMsg, failMsg, rideOf } from "../../supabase/functions/live-push/planwatch.js";
 import { legCid as appCid } from "../../js/lib/plans.js";
+import { evuOf } from "../../js/lib/types.js";
 import { stopsOf } from "../../js/lib/stops.js";
 import { pathKm } from "../../js/lib/geo.js";
 const eq = assert.deepEqual, MIN = 6e4, T = Date.parse("2026-12-26T10:00:00Z"), at = (m) => new Date(T + m * MIN).toISOString();
@@ -106,4 +107,12 @@ test("Kennung in App und Server gleich, gültig und für jeden Zug anders; Mitte
   assert.equal(legCid(17, 1), appCid(17, 1)); assert.match(legCid(17, 11), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(new Set([legCid(1, 0), legCid(1, 1), legCid(16, 0), legCid(2, 0)]).size, 4);
   const m = autoMsg({ id: 7, legs: [A, B] }, 1, 55, T + 170 * MIN); assert.equal(m.title, "Eingecheckt: IC8 nach Bern"); assert.match(m.body, /Ankunft um 13:50/); eq([m.url, m.acts[0]], ["./#/live/55", ["Rückgängig", "./#/reise/zurueck/7/1"]]);
   eq(failMsg({ id: 7, legs: [A] }, 0, "x").acts, [["Einchecken", "./#/reise/einchecken/7/0"]]);
+});
+test("Angaben für die Wagenreihung: Zugnummer aus der Fahrplan-Kennung, Betreiber-Code wie in der App; unklar = keine", () => {
+  const j = (nr, category = "IC") => ({ category, ojp: { j: nr, d: "2026-12-31" } }), J = j("ch:1:sjyid:100001:824-001");
+  eq(fzOf(J, "SBB"), { evu: "SBBP", no: "824", date: "2026-12-31" }); eq(fzOf(j("ch:1:sjyid:100053:01033", "R"), "RhB"), { evu: "RhB", no: "1033", date: "2026-12-31" });
+  for (const o of ["SBB", "BLS", "THURBO", "RhB", "zb", "Zentralbahn", "TPF", "SZU", "MBC", "transN", "TRN", "OeBB", "MGB", "PostAuto", "VZO", "RegionAlps", ""]) assert.equal(fzOf(J, o)?.evu || "", evuOf(o), o);
+  eq([fzOf(J, "SOB"), fzOf(j("ch:1:sjyid:100015:12-001", "B"), "BLS"), fzOf(j("ch:1:x"), "SBB"), fzOf({ category: "IC" }, "SBB")], [null, null, null, null]);
+  const st = (name) => ({ name, coordinate: null }), row = legRow(A, { name: "S 15", category: "S", number: "15", operator: "SBB", ojp: { j: "ch:1:sjyid:100001:19546-001", d: "2026-12-26" }, stop: { departure: A.dep }, passList: [{ station: st(A.from.n), departure: A.dep }, { station: st(A.to.n), arrival: A.arr }] });
+  eq(row.details.fz, { evu: "SBBP", no: "19546", date: "2026-12-26" });
 });
