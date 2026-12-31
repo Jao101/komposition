@@ -21,7 +21,7 @@ export function fleetPick(op, ser, picked) {
 // Bus ohne Nummernliste: Wagennummer eintippen; schon gefahrene und gewählte Nummern dieses Modells als Kacheln
 function busPick(f, sel) {
   const pre = f[1] + " ", known = [...new Set([...mine().flatMap((t) => t.vehicle_numbers || []), ...sel])].filter((n) => n.startsWith(pre) && /^\d+$/.test(n.slice(pre.length))).sort((a, b) => a.slice(pre.length) - b.slice(pre.length));
-  return html`<div class="row fl-bus" style="margin-top:8px"><input id="fl-nr" inputmode="numeric" enterkeyhint="done" maxlength="4" autocomplete="off" placeholder="${f[2] ? `Zugnummer, z. B. ${f[2][0][0] + 11}` : "Wagennummer, z. B. 114"}" aria-label="${f[2] ? "Zugnummer" : "Wagennummer"}"><button type="button" class="btn s sm" data-flnr>Hinzufügen</button></div>
+  return html`<div class="row fl-bus" style="margin-top:8px"><input id="fl-nr" inputmode="numeric" enterkeyhint="done" maxlength="5" autocomplete="off" placeholder="${f[2] ? `Zugnummer, z. B. ${f[2][0][0] + 11}` : "Wagennummer, z. B. 114"}" aria-label="${f[2] ? "Zugnummer" : "Wagennummer"}"><button type="button" class="btn s sm" data-flnr>Hinzufügen</button></div>
     ${known.length ? html`<div class="tiles fl-tiles">${known.map((n) => html`<button type="button" class="${sel.has(n) ? "on" : ""}" data-fl="${n}" aria-pressed="${String(sel.has(n))}">${n.slice(pre.length)}</button>`)}</div>` : ""}`;
 }
 

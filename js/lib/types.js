@@ -72,10 +72,11 @@ export const normNr = (s, op) => {
     const land = !g[1] || MOTOR.test(g[1]) ? (g[2].length === 4 ? "A" : "CH") : g[1].toUpperCase();
     if (SERIES[land]?.[+g[2]] || (land === "CH" && g[2] === "526")) return `${land === "CH" || (land === "A" && !g[1]) ? "" : land + " "}${g[2]} ${g[3]}`;
   }
-  const m = s.match(/^(.*?)\s*(\d{1,4})$/);
+  const m = s.match(/^(.*?)\s*(\d{1,5})$/);
   if (!m || (m[1] && !/[a-z]/i.test(m[1]))) return s;
-  const bus = BUSES.find(([b, k]) => nameKey(m[1]) === nameKey(k) || nameKey(m[1]) === nameKey(b + k)); // «Citaro G 114» beim Betreiber VZO -> «VZO Citaro G 114»
-  if (bus && (nameKey(m[1]).startsWith(nameKey(bus[0])) || fleetGroupOf(op) === bus[0])) return `${bus[0]} ${bus[1]} ${+m[2]}`;
+  // «Citaro G 114» beim Betreiber VZO -> «VZO Citaro G 114»; nur «351» bei Betrieben mit bekannten Wagennummern -> Modell aus der Nummer
+  const w = nameKey(m[1]), G = fleetGroupOf(op), bus = BUSES.find(([b, k, , , , R]) => w === nameKey(b + k) || (b === G && (w ? w === nameKey(k) : R?.some(([x, y]) => +m[2] >= x && +m[2] <= y))));
+  if (bus) return `${bus[0]} ${bus[1]} ${+m[2]}`;
   const p = nameKey(m[1]), n = +m[2], bahn = localOp(op);
   const hit = LOCAL.filter(([, a, b, name, nick, b2, , typ]) => n >= a && n <= b && (p ? (nameKey(name).includes(p) || nameKey(nick) === p || (typ && nameKey(b2 + nick) === p)) && (!bahn || !b2 || b2 === bahn) : b2 && b2 === bahn));
   // Privatbahnen: nur mit passender Bahn (Betreiber oder im Text), damit ein Tram «Be 4/6 61» keine Forchbahn wird
@@ -221,18 +222,58 @@ export function extractUnits(json) {
 }
 
 /**
- * Busse: [Betrieb, Kurzname in der Nummer, Typ, Name im Album, Bestand].
+ * Busse: [Betrieb, Kurzname in der Nummer, Typ, Name im Album, Bestand (0 = nicht bekannt), Nummernbereiche?].
+ * Mit Nummernbereichen (Winterthur, VBZ) genügt die Wagennummer: «351» bei Stadtbus Winterthur -> «Winterthur Lion's City GL 351».
  * VZO: Modelle und Bestand laut vzo.ch «Unser Fahrzeugpark» (Dez. 2026: 46 Standardbusse, 55 Gelenkbusse, 3 Kleinbusse, alle Mercedes;
  * die 3 Elektrobusse seit 2024 sind darin mitgezählt). Eine Liste der Wagennummern gibt es nicht öffentlich.
+ * Winterthur und VBZ: Wikipedia (Dez. 2026), keine amtliche Liste. Winterthur 146–158 werden bis 2027 geliefert. Bestand 0 bei VBZ: Serie wird gerade ausgemustert, die Quellen nennen verschiedene Zahlen.
+ * PostAuto: häufige Modelle laut postauto.ch, Wikipedia und Flottenseite eines Postauto-Unternehmens; weder Bestand noch Nummern sind öffentlich.
  */
 export const BUSES = [
   ["VZO", "Citaro", "Mercedes Citaro", "Citaro (Standardbus)", 46],
   ["VZO", "Citaro G", "Mercedes Citaro G", "Citaro G (Gelenkbus)", 55],
   ["VZO", "eCitaro", "Mercedes eCitaro", "eCitaro (Elektrobus)", 3],
   ["VZO", "Sprinter", "Mercedes Sprinter", "Sprinter (Kleinbus)", 3],
+  ["PostAuto", "Citaro", "Mercedes Citaro", "Citaro (Standardbus)", 0],
+  ["PostAuto", "Citaro K", "Mercedes Citaro K", "Citaro K (kurzer Bus)", 0],
+  ["PostAuto", "Citaro G", "Mercedes Citaro G", "Citaro G (Gelenkbus)", 0],
+  ["PostAuto", "eCitaro", "Mercedes eCitaro", "eCitaro (Elektrobus)", 0],
+  ["PostAuto", "Urbino 12", "Solaris Urbino 12", "Urbino 12 (Standardbus)", 0],
+  ["PostAuto", "Urbino 18", "Solaris Urbino 18", "Urbino 18 (Gelenkbus)", 0],
+  ["PostAuto", "Urbino electric", "Solaris Urbino electric", "Urbino electric (Elektrobus)", 0],
+  ["PostAuto", "Lion's City", "MAN Lion's City", "Lion's City (Gelenkbus)", 0],
+  ["PostAuto", "Enviro500", "Alexander Dennis Enviro500", "Enviro500 (Doppelstockbus)", 0],
+  ["PostAuto", "Sprinter", "Mercedes Sprinter", "Sprinter (Kleinbus)", 0],
+  ["Winterthur", "Swisstrolley 3", "Hess Swisstrolley 3", "Swisstrolley 3 (Gelenk-Trolleybus)", 24, [[101, 124]]],
+  ["Winterthur", "lighTram 19 DC", "Hess lighTram 19 DC", "lighTram 19 DC (Gelenk-Trolleybus)", 15, [[131, 158]]],
+  ["Winterthur", "lighTram 25 DC", "Hess lighTram 25 DC", "lighTram 25 DC (Doppelgelenk-Trolleybus)", 11, [[401, 411]]],
+  ["Winterthur", "Lion's City", "MAN Lion's City", "Lion's City (Standardbus)", 13, [[231, 236], [241, 247]]],
+  ["Winterthur", "Lion's City GL", "MAN Lion's City GL", "Lion's City GL (Gelenkbus)", 27, [[351, 372], [374, 378]]],
+  ["Winterthur", "Urbino 12", "Solaris Urbino 12", "Urbino 12 (Standardbus)", 4, [[227, 230]]],
+  ["Winterthur", "Urbino 18", "Solaris Urbino 18", "Urbino 18 (Gelenkbus)", 8, [[343, 350]]],
+  ["VBZ", "Swisstrolley 3", "Hess Swisstrolley 3", "Swisstrolley 3 (Gelenk-Trolleybus)", 0, [[144, 161]]],
+  ["VBZ", "Swisstrolley 4", "Hess Swisstrolley 4", "Swisstrolley 4 (Gelenk-Trolleybus)", 21, [[162, 182]]],
+  ["VBZ", "Swisstrolley plus", "Hess Swisstrolley plus", "Swisstrolley plus (Gelenk-Trolleybus)", 1, [[183, 183]]],
+  ["VBZ", "lighTram 19 DC", "Hess lighTram 19 DC", "lighTram 19 DC (Gelenk-Trolleybus)", 30, [[200, 229]]],
+  ["VBZ", "lighTram 3", "Hess lighTram 3", "lighTram 3 (Doppelgelenk-Trolleybus)", 0, [[61, 77]]],
+  ["VBZ", "lighTram 4", "Hess lighTram 4", "lighTram 4 (Doppelgelenk-Trolleybus)", 14, [[78, 91]]],
+  ["VBZ", "lighTram 5", "Hess lighTram 5", "lighTram 5 (Doppelgelenk-Trolleybus)", 3, [[92, 94]]],
+  ["VBZ", "lighTram 25 DC", "Hess lighTram 25 DC", "lighTram 25 DC (Doppelgelenk-Trolleybus)", 13, [[1, 13]]],
+  ["VBZ", "Citaro", "Mercedes Citaro", "Citaro (Standardbus)", 0, [[601, 619], [791, 791]]],
+  ["VBZ", "Citaro G", "Mercedes Citaro G", "Citaro G (Gelenkbus)", 31, [[401, 431]]],
+  ["VBZ", "Volvo 7900", "Volvo 7900 Electric Hybrid", "Volvo 7900 (Hybridbus)", 16, [[620, 635]]],
+  ["VBZ", "Volvo 7900 G", "Volvo 7900 Hybrid", "Volvo 7900 G (Hybrid-Gelenkbus)", 32, [[190, 190], [440, 472]]],
+  ["VBZ", "Lion's City M", "MAN Lion's City M", "Lion's City M (Midibus)", 0, [[331, 338]]],
+  ["VBZ", "Lion's City GL", "MAN Lion's City GL", "Lion's City GL (Gelenkbus)", 6, [[510, 515]]],
+  ["VBZ", "Lion's City 12 E", "MAN Lion's City 12 E", "Lion's City 12 E (Elektrobus)", 22, [[636, 657]]],
+  ["VBZ", "Lion's City 18 E", "MAN Lion's City 18 E", "Lion's City 18 E (Elektro-Gelenkbus)", 28, [[474, 497], [500, 503]]],
+  ["VBZ", "lighTram 10 Plug", "Hess lighTram 10 Plug", "lighTram 10 Plug (Elektro-Midibus)", 15, [[340, 354]]],
+  ["VBZ", "Sprinter", "Mercedes Sprinter", "Sprinter (Kleinbus)", 0, [[325, 327]]],
 ];
 /** «VZO Citaro G 114» -> Eintrag aus BUSES, sonst null. Längster Kurzname zuerst (Citaro G vor Citaro). */
-export const busOf = (n) => { const m = /^(\S+) (.+) (\d{1,4})$/.exec(String(n).trim()); return m ? BUSES.find(([b, k]) => b === m[1] && k === m[2]) || null : null; };
+export const busOf = (n) => { const m = /^(\S+) (.+) (\d{1,5})$/.exec(String(n).trim()); return m ? BUSES.find(([b, k]) => b === m[1] && k === m[2]) || null : null; };
+/** Kennt die App die Wagennummern dieses Modells? Dann muss man es nicht wählen. */
+export const busNrKnown = (f) => !f[2] && !!BUSES.find(([b, k]) => `${b} ${k}` === f[1])?.[5];
 /** Bus-Nummer aus Modell (Index in FLEET) und eingetippter Wagennummer. */
 export const busNr = (f, nr) => { const k = String(nr || "").replace(/\D/g, ""); if (!f || !k) return "";
   if (f[4] === "offen") return f[2].some(([a, b]) => +k >= a && +k <= b) ? `${f[1]} ${String(+k).padStart(3, "0")}` : ""; // neue Züge: Nummer eintippen, im Bereich der Bahn
@@ -310,7 +351,7 @@ export const fleetNumbers = ([, s, ranges, , pair]) => !ranges ? [] :
   ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => i).filter((i) => pair !== "paar" || i % 2 === 0).map((i) => typeof s === "number" ? `${s} ${String(a + i).padStart(3, "0")}` : `${s} ${a + i}`));
 
 /** Bahn im Flottenalbum zum Betreiber («SBB», «AB» …), leer = unbekannt. */
-export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || (/SCHWEIZERISCHE BUNDESBAHNEN/i.test(op) ? "SBB" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB", THURBO: "Thurbo", ZB: "zb", TPF: "TPF" }[e] || ""; };
+export const fleetGroupOf = (op = "") => { const e = evuOf(op); return localOp(op) || (/\bVZO\b|ZÜRICHSEE UND OBERLAND/i.test(op) ? "VZO" : "") || (/^VBZ\b|VERKEHRSBETRIEBE ZÜRICH\b/i.test(op) ? "VBZ" : "") || (/STADTBUS WINTERTHUR/i.test(op) ? "Winterthur" : "") || (/POSTAUTO|CARPOSTAL|AUTOPOSTALE/i.test(op) ? "PostAuto" : "") || (/SCHWEIZERISCHE BUNDESBAHNEN/i.test(op) ? "SBB" : "") || { SBBP: "SBB", BLSP: "BLS", SOB: "SOB", SZU: "SZU", RhB: "RhB", THURBO: "Thurbo", ZB: "zb", TPF: "TPF" }[e] || ""; };
 
 /** EVU-Code des Formationsdienstes aus dem Betreiber (leer = unbekannt). */
 export const evuOf = (op = "") => { const o = op.toUpperCase(); return /^SBB/.test(o) ? "SBBP" : /BLS/.test(o) ? "BLSP" : /SOB/.test(o) ? "SOB" : /THURBO|^THU/.test(o) ? "THURBO" : /RHB/.test(o) ? "RhB" : /^ZB|ZENTRAL/.test(o) ? "ZB" : /TPF/.test(o) ? "TPF" : /SZU/.test(o) ? "SZU" : /MBC/.test(o) ? "MBC" : /^TRN|^TR\b/.test(o) ? "TRN" : /ÖBB|OEBB|OBB/.test(o) ? "OeBB" : ""; };
@@ -320,7 +361,7 @@ export const evuTry = (op = "") => { const e = evuOf(op); return e === "SOB" ? [
 export const realNo = (j) => { const m = String(j.trainNumber || "").match(/\d+/) || String(j.name || "").match(/\d{3,}/); return m ? String(+m[0]) : ""; };
 
 /** Betreiber zur Auswahl (Vorschläge beim Bearbeiten). Freier Text bleibt möglich. */
-export const OPERATOR_NAMES = ["SBB", "BLS", "SOB", "Thurbo", "RhB", "zb", "MGB", "MOB", "SZU", "MBC", "TPF", "transN", "TPC", "TMR", "RegionAlps", "AB", "BOB", "RBS", "FART", "ASm", "AVA", "MVR", "LEB", "NStCM", "travys", "CJ", "FB", "WB", "FLP", "WAB", "JB", "BLM", "SPB", "GGB", "Pilatusbahn", "Rigi Bahnen", "Dolderbahn", "VZO", "PostAuto", "VBZ", "Bernmobil", "tl", "TPG", "VBL", "VBSG", "BVB", "SGV", "ZSG", "ÖBB", "DB", "SNCF", "Trenitalia", "Flixtrain", "Westbahn"];
+export const OPERATOR_NAMES = ["SBB", "BLS", "SOB", "Thurbo", "RhB", "zb", "MGB", "MOB", "SZU", "MBC", "TPF", "transN", "TPC", "TMR", "RegionAlps", "AB", "BOB", "RBS", "FART", "ASm", "AVA", "MVR", "LEB", "NStCM", "travys", "CJ", "FB", "WB", "FLP", "WAB", "JB", "BLM", "SPB", "GGB", "Pilatusbahn", "Rigi Bahnen", "Dolderbahn", "VZO", "PostAuto", "VBZ", "Stadtbus Winterthur", "Bernmobil", "tl", "TPG", "VBL", "VBSG", "BVB", "SGV", "ZSG", "ÖBB", "DB", "SNCF", "Trenitalia", "Flixtrain", "Westbahn"];
 /** Vorschlagsliste: bekannte Betreiber plus eigene frühere Einträge, ohne Doppel (Gross/klein egal). */
 export function operatorChoices(used = []) {
   const seen = new Set(), out = [];

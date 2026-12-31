@@ -12,7 +12,7 @@ const ALIAS = { 502: ["Twindexx", "Bombardier Twindexx Swiss Express", "Dosto"],
 /** Alle Karten: { i, key, name, sub, op, kind, series, total, nrs } */
 export const CARDS = FLEET.map((f, i) => {
   const [, name, sub = ""] = /^(.*?)(?: \((.*)\))?$/.exec(f[0]), nrs = fleetNumbers(f);
-  return { i, key: slug(`${f[3]} ${f[0]}`), name, sub, op: f[3], kind: !f[2] ? "bus" : /seilbahn/i.test(f[0]) ? "cable" : KIND[f[1]] || (/^\S+ (Ge|GDe|HGe|He(\(m\))?|H) \d/.test(f[1]) ? "loco" : "unit"), series: f[1], open: f[4] === "offen", total: f[4] === "offen" ? 0 : f[2] ? nrs.length : f[4] || 0, nrs };
+  return { i, key: slug(`${f[3]} ${f[0]}`), name, sub, op: f[3], kind: !f[2] ? "bus" : /seilbahn/i.test(f[0]) ? "cable" : KIND[f[1]] || (/^\S+ (Ge|GDe|HGe|He(\(m\))?|H) \d/.test(f[1]) ? "loco" : "unit"), series: f[1], open: f[4] === "offen" || (!f[2] && !f[4]), total: f[4] === "offen" ? 0 : f[2] ? nrs.length : f[4] || 0, nrs };
 });
 const OPS = [...new Set(CARDS.map((c) => c.op))].join("|");
 const byNr = new Map(CARDS.flatMap((c) => c.nrs.map((n) => [n, c])));
@@ -73,7 +73,7 @@ export function newInAlbum(trips, id) {
 }
 
 // Eigene, einfache Zeichnungen (kein Nachbau der echten Lackierungen). Farbe je Bahn.
-const COLOR = { SBB: "#d9485f", BLS: "#5a9e3d", SOB: "#c98a1b", SZU: "#3f7fc1", RhB: "#b23a48", AB: "#c2563a", RBS: "#d9742b", Thurbo: "#2f9aa8", zb: "#7a5cc0", TPF: "#4a6fb5", VZO: "#3d8f7a" };
+const COLOR = { SBB: "#d9485f", BLS: "#5a9e3d", SOB: "#c98a1b", SZU: "#3f7fc1", RhB: "#b23a48", AB: "#c2563a", RBS: "#d9742b", Thurbo: "#2f9aa8", zb: "#7a5cc0", TPF: "#4a6fb5", VZO: "#3d8f7a", PostAuto: "#c79a12", Winterthur: "#c0455a", VBZ: "#2f6fb0" };
 const MORE = ["#b5533c", "#3f7fc1", "#4b8f4e", "#a8792a", "#7a5cc0", "#2f8f9a", "#b04a7a", "#5b6fb8"];
 export const colorOf = (op) => COLOR[op] || MORE[[...op].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) % MORE.length];
 const win = (x, y, n, w = 9, h = 7, gap = 4) => Array.from({ length: n }, (_, k) => `<rect x="${x + k * (w + gap)}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`).join("");
@@ -93,5 +93,5 @@ export function artOf(c) {
 }
 
 // Ausgeschriebene Namen für die Überschriften der kleineren Bahnen
-const LANG = { zb: "Zentralbahn", AB: "Appenzeller Bahnen", MGB: "Matterhorn Gotthard Bahn", MOB: "Montreux–Oberland Bernois", MVR: "Montreux–Vevey–Riviera", TPC: "Chablais", TPF: "Freiburg", TMR: "Martigny", MBC: "Morges–Bière–Cossonay", NStCM: "Nyon–St-Cergue", LEB: "Lausanne–Echallens–Bercher", travys: "Yverdon–Ste-Croix", transN: "Neuenburg", CJ: "Jurabahnen", ASm: "Aare Seeland mobil", AVA: "Aargau Verkehr", FB: "Forchbahn", WB: "Waldenburgerbahn", FLP: "Lugano–Ponte Tresa", FART: "Centovallibahn", BOB: "Berner Oberland-Bahn", WAB: "Wengernalpbahn", JB: "Jungfraubahn", BLM: "Lauterbrunnen–Mürren", SPB: "Schynige Platte-Bahn", GGB: "Gornergratbahn", PB: "Pilatusbahn", RB: "Rigi Bahnen", MG: "Monte Generoso", BRB: "Brienz Rothorn Bahn" };
+const LANG = { Winterthur: "Stadtbus", VBZ: "Zürich", zb: "Zentralbahn", AB: "Appenzeller Bahnen", MGB: "Matterhorn Gotthard Bahn", MOB: "Montreux–Oberland Bernois", MVR: "Montreux–Vevey–Riviera", TPC: "Chablais", TPF: "Freiburg", TMR: "Martigny", MBC: "Morges–Bière–Cossonay", NStCM: "Nyon–St-Cergue", LEB: "Lausanne–Echallens–Bercher", travys: "Yverdon–Ste-Croix", transN: "Neuenburg", CJ: "Jurabahnen", ASm: "Aare Seeland mobil", AVA: "Aargau Verkehr", FB: "Forchbahn", WB: "Waldenburgerbahn", FLP: "Lugano–Ponte Tresa", FART: "Centovallibahn", BOB: "Berner Oberland-Bahn", WAB: "Wengernalpbahn", JB: "Jungfraubahn", BLM: "Lauterbrunnen–Mürren", SPB: "Schynige Platte-Bahn", GGB: "Gornergratbahn", PB: "Pilatusbahn", RB: "Rigi Bahnen", MG: "Monte Generoso", BRB: "Brienz Rothorn Bahn" };
 export const bahnName = (op) => (LANG[op] ? `${op} (${LANG[op]})` : op);

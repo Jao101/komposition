@@ -979,6 +979,15 @@ await test("Fahrzeugnummer fehlt: Feld auf der Live-Seite, von Mitfahrenden, und
     await page.click("#lvnr .row .btn"); await page.waitForSelector("#lvnr", { state: "detached" });
     eq(pats(log), [{ vehicle_numbers: ["VZO Citaro G 114"], vehicle_type: "Mercedes Citaro G" }]); eq(log.errors, []); await ctx.close();
   }
+  { // Stadtbus Winterthur: nur die Nummer, kein Modell zu wählen
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base, category: "B", train: "1", operator: "Stadtbus Winterthur" }));
+    await page.goto(BASE + "#/live/21"); await page.waitForSelector("#lvnr-in"); await page.fill("#lvnr-in", "351"); eq(await page.locator("#lvnr-m").count(), 0, "kein Modell nötig");
+    await page.click("#lvnr .row .btn"); await page.waitForSelector("#lvnr", { state: "detached" });
+    eq(pats(log), [{ vehicle_numbers: ["Winterthur Lion's City GL 351"], vehicle_type: "MAN Lion's City GL" }]);
+    await page.evaluate(() => (location.hash = "#/fahrzeuge")); await page.click("[data-tab='album']"); await page.waitForSelector(".fleet-op"); await shot(page, "48f-album-busse");
+    const T = await page.locator(".al-c.on", { hasText: "Lion's City GL" }).textContent(); ok(T.includes("1 von 27"), "Album: " + T); eq(log.errors, []); await ctx.close();
+  }
   { // Zug: Mia fuhr die ganze Strecke mit, die Nummer kommt von selbst, ohne Anfrage beim Fahrzeugdienst
     const { ctx, page, log } = await setup(browser);
     log.trips.unshift(mk({ id: 21, ...base }), mk({ id: 22, ...base, user_id: FRIEND, rider: "Mia", vehicle_numbers: ["514 041"] }));
