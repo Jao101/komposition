@@ -31,20 +31,24 @@ Deno.serve(async () => {
     list = parseSx(await r.text(), now);
   } catch (e) { console.log('SX_FAIL', String(e).slice(0, 120)); return json({ skip: 'sx_fail' }); }
 
-  // Geräte mit Einstellung «sx»; nur deren Fahrten (60 Tage) ansehen
+  // Geräte mit Einstellung «sx»: nur deren laufende oder bald startende Fahrten holen, die oft gefahrenen Bahnhöfe (60 Tage) zählt die Datenbank
   const { data: subsRaw } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs');
   const subs = ((subsRaw ?? []) as Sub[]).filter((s) => s.prefs?.sx !== false);
   const users = [...new Set(subs.map((s) => s.user_id))];
   if (!users.length) return json({ sx: list.length, users: 0 });
   const { data: trips } = await db.from('trips').select('id,user_id,from_station,to_station,stops,dep,arr,train,category,operator,details')
-    .in('user_id', users).gte('traveled_on', new Date(now - 60 * 864e5).toISOString().slice(0, 10)).limit(5000);
-  const plan = pushPlan(list, trips ?? [], now);
+    .in('user_id', users).lte('dep', new Date(now + 60 * 6e4).toISOString()).gte('arr', new Date(now).toISOString()).limit(200);
+  const { data: stops, error } = await db.rpc('frequent_stops', { users });
+  if (error) console.log('STOPS_FAIL', error.message.slice(0, 120));
+  const often = new Map<string, string[]>();
+  for (const s of (stops ?? []) as { user_id: string; stop: string }[]) often.set(s.user_id, [...(often.get(s.user_id) ?? []), s.stop]);
+  const plan = pushPlan(list, trips ?? [], now, { often });
   // Vorabend: geplante für morgen
   let evening: { user_id: string; sx: { id: string }; at: number }[] = [];
   if (zurichHour(now) === 19) {
     try {
       const r = await fetch(SXP_URL, { headers: { 'User-Agent': 'komposition (github.com/Jao101/komposition)' }, signal: AbortSignal.timeout(15000) });
-      if (r.ok) evening = eveningPlan((await r.json()).list ?? [], trips ?? [], now);
+      if (r.ok) evening = eveningPlan((await r.json()).list ?? [], [], now, { often });
     } catch (e) { console.log('SXP_FAIL', String(e).slice(0, 120)); }
   }
   let sent = 0;
