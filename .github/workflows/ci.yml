@@ -46,7 +46,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      # Ohne --with-deps: Das lädt nur zusätzliche Schriften, manchmal minutenlang. Startet der Browser nicht (neues GitHub-Abbild), werden die Systempakete doch geholt.
+      - name: Browser
+        run: |
+          npx playwright install --only-shell chromium
+          node -e 'require("playwright").chromium.launch().then((b) => b.close())' || npx playwright install-deps chromium
       - name: Tests
         env:
           MOTION: ${{ matrix.motion }}
