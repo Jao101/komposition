@@ -275,7 +275,7 @@ await test("Strecke kommt von selbst: Fahrt ohne Linie wird im Hintergrund gerec
   log.routeResp = { km: 36, line: [[47.2249, 8.8167], [47.26, 8.72], [47.3, 8.6], [47.3779, 8.5403]], straight: 0, failed: 0 };
   await page.goto(BASE); await page.waitForSelector(".trip");
   const p = () => log.posts.filter((x) => x[0] === "trips-patch" && x[1].route);
-  for (let i = 0; i < 120 && !p().length; i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 120 && !(p().length && log.harvest); i++) await page.waitForTimeout(100); // die Ablage kommt kurz nach dem Speichern
   eq(p().length, 1, "Strecke gespeichert"); eq(p()[0][1].km, 36, "Kilometer der echten Strecke"); ok(p()[0][1].details.rv, "als fertig markiert"); eq(log.harvest, ["31"], "nur dieses Stück abgelegt, kein Sammellauf");
   await page.waitForTimeout(1500); eq(log.routes.length, 1, "nur einmal gerechnet"); eq(log.errors, []); await ctx.close();
 });
@@ -2037,6 +2037,15 @@ await test("Tippen trifft den gedrückten Knopf, auch wenn sich die Seite dabei 
   // Weggezogen heisst nicht gedrückt
   const c = await page.locator("[data-del]").boundingBox(); await page.mouse.move(c.x + 60, c.y + 10); await page.mouse.down(); await page.mouse.move(c.x + 60, c.y - 60); await page.mouse.up(); await page.waitForTimeout(300); eq(await page.locator(".sheet").count(), 0);
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Zwei schnelle Tipps: das Loslassen vom ersten gibt das Neuzeichnen nicht frei, solange der zweite gedrückt ist", async () => {
+  const { ctx, page, log } = await setup(browser); await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector("[data-del]"); await page.waitForTimeout(500);
+  const r = await page.evaluate(async () => {
+    const { emit } = await import(location.origin + "/js/store.js"), b = document.querySelector("[data-del]"), ev = (t) => b.dispatchEvent(new PointerEvent(t, { bubbles: true })), wait = (ms) => new Promise((x) => setTimeout(x, ms));
+    ev("pointerdown"); ev("pointerup"); ev("pointerdown"); emit(); await wait(60); const hold = b.isConnected; ev("pointerup"); await wait(60); return [hold, b.isConnected];
+  });
+  eq(r, [true, false], "gedrückt: Knopf bleibt; danach neu gezeichnet"); eq(log.errors, []); await ctx.close();
 });
 
 await test("Tippen geht nicht verloren, wenn die Seite gerade neu gezeichnet wird", async () => {
