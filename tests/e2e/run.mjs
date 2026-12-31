@@ -240,6 +240,12 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
 const cacheOf = (page) => page.evaluate(async () => { const { kvGet } = await import(location.origin + "/js/lib/kv.js"); return kvGet("komposition-cache-v2"); });
 const waitCache = async (page, f) => { for (let i = 0; i < 60; i++) { const c = await cacheOf(page); if (c && f(c)) return c; await page.waitForTimeout(100); } throw new Error("Offline-Speicher nicht geschrieben"); };
 
+/** Für Tests, deren Fahrten alle am gleichen Tag liegen müssen: Kurz vor Mitternacht (Schweiz) stellt es Test und Browser 6 Stunden zurück. Vor dem ersten goto aufrufen. */
+const amTag = async (ctx) => {
+  const tag = (t) => new Date(t).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }), t = Date.now(); if (tag(t) === tag(t + 4 * 36e5)) return t;
+  await ctx.clock.install({ time: t - 6 * 36e5 }); return t - 6 * 36e5;
+};
+
 // ---------- Mini-Testrahmen ----------
 let failed = 0, passed = 0;
 const shot = (page, n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + ".png") });
@@ -248,7 +254,7 @@ async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=Teil des Namens: nur diese Tests
   if (process.env.SHARD) { const [k, n] = process.env.SHARD.split("/").map(Number); if (shardNo++ % n !== k - 1) return; } // SHARD=1/3: jeder dritte Test, für gleichzeitige Läufe
   try { await fn(); passed++; console.log("ok   " + name); }
-  catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").slice(0, 4).join("\n     "));
+  catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.message || e).split("\n").slice(0, 4).join("\n     "));
     // Was stand zuletzt auf dem Bildschirm? Hilft bei Fehlern, die nur auf GitHub auftreten
     const seen = await Promise.race([last?.page.evaluate(async () => { const { S } = await import(location.origin + "/js/store.js"); return { hash: location.hash, titel: document.querySelector("header.top h1")?.textContent, text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").slice(0, 200), toast: document.querySelector("#toast")?.textContent, fenster: [...document.querySelectorAll(".sheet")].map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 80)), spur: window.__spur?.slice(-24), geladen: S.loaded, offline: S.offline, stand: S.syncAt, fahrten: S.trips.map((t) => t.id).slice(0, 12) }; }).catch((x) => String(x).slice(0, 200)), new Promise((r) => setTimeout(r, 3000))]);
     console.log("     Zustand: " + JSON.stringify(seen) + " Datenbank: " + last?.log.trips?.slice(0, 12).map((t) => t.id) + " Abfragen: " + last?.log.tripGets?.slice(-8));
@@ -1351,7 +1357,7 @@ await test("Reise: Verbindung suchen, speichern, im Feed mit einem Tipp eincheck
 });
 
 await test("Reise-Seite: Ablauf mit Verspätung, neuem Gleis, Umsteigen und Wagenreihung; Liste mit Live-Stand; Ausfall führt zum Ersatz", async () => {
-  const { ctx, page, log } = await setup(browser, { touch: true }); const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), at = (n, x, y) => ({ name: n, coordinate: { x, y } });
+  const { ctx, page, log } = await setup(browser, { touch: true }); const now = await amTag(ctx), iso = (m) => new Date(now + m * 6e4).toISOString(), at = (n, x, y) => ({ name: n, coordinate: { x, y } });
   const L = (a, ai, b, bi, d, e, o) => ({ from: { n: a, id: ai }, to: { n: b, id: bi }, dep: iso(d), arr: iso(e), operator: "SBB", ...o });
   log.plans = [{ id: 300, user_id: ME, from_station: "Brig", to_station: "Uster", dep: iso(30), arr: iso(200), created_at: iso(-90), legs: [
     L("Brig", "8501609", "Zürich HB", "8503000", 30, 165, { name: "000829", category: "IC", number: "8", line: "8", dir: "Romanshorn", pl: "3", plArr: "34" }),
@@ -1375,12 +1381,12 @@ await test("Reise-Seite: Ablauf mit Verspätung, neuem Gleis, Umsteigen und Wage
 });
 
 await test("Reise ändern: gleicher Zug an einem anderen Tag und spätere Verbindung ersetzen die Reise, «Reise behalten» lässt sie", async () => {
-  const { ctx, page, log } = await setup(browser); log.plans = []; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
+  const { ctx, page, log } = await setup(browser); log.plans = []; const now = await amTag(ctx); log.connNow = now; await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved"); const old = log.plans[0];
   await page.click(".pl-saved a.tap"); await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-swap #pdate"); await page.waitForSelector(".pl-c"); eq(await page.locator(".pl-c").count(), 2, "die eigene Verbindung bleibt in der Liste"); eq(await page.locator("[data-plsave]").count(), 0);
   await shot(page, "79-reise-aendern"); await page.click("[data-plkeep]"); await page.waitForSelector(".rj"); eq(log.plans.length, 1); eq(log.plans[0].id, old.id);
   // Morgen: gleiche Züge sind schon aufgeklappt, ein Tipp ändert die Reise
-  await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-c"); const m = new Date(Date.now() + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }); log.connNow = Date.now() + 864e5;
+  await page.click("[data-rj='edit']"); await page.waitForSelector(".pl-c"); const m = new Date(now + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Zurich" }); log.connNow = now + 864e5;
   await page.fill("#pdate", m); await page.click("[data-plsearch]"); await page.waitForSelector("[data-plsave='0']"); ok(log.connHits.at(-1).includes("date=" + m), log.connHits.at(-1));
   await page.click("[data-plsave='0']"); await page.waitForFunction(() => /#\/reise\/\d+$/.test(location.hash) && document.querySelector(".rj")); eq(log.plans.length, 1); ok(log.plans[0].id !== old.id); eq(log.plans[0].legs.map((l) => l.name), old.legs.map((l) => l.name)); ok((await page.textContent(".rj-top")).includes("morgen"));
   // Zurück führt nicht auf die alte Reise, sondern zur Liste
