@@ -10,6 +10,6 @@ const licUrl = (l) => {
 /** { src, by: "Foto: …", lic, licUrl, url: Seite des Originals } oder null (dann bleibt die Zeichnung) */
 export function fotoOf(key) {
   const f = FOTOS[key]; if (!f) return null;
-  const [by, lic, file] = f;
-  return { src: `img/fz/${key}.webp`, by: `Foto: ${by}`, lic: lic === "Public domain" ? "gemeinfrei" : lic, licUrl: licUrl(lic), url: "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(file.replace(/ /g, "_")) };
+  const [by, lic, file, v] = f;
+  return { src: `img/fz/${key}.webp?v=${v}`, by: `Foto: ${by}`, lic: lic === "Public domain" ? "gemeinfrei" : lic, licUrl: licUrl(lic), url: "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(file.replace(/ /g, "_")) };
 }
