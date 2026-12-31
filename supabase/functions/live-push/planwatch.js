@@ -21,14 +21,21 @@ export function findLeg(board, l) {
 /** Feste Kennung des Check-ins für Abschnitt i der Reise id: Checken App und Server gleichzeitig ein, gibt es nur eine Fahrt. Gleich in js/lib/plans.js */
 export const legCid = (id, i) => `a0700000-0000-4000-8${(+i).toString(16).padStart(3, "0")}-${(+id).toString(16).padStart(12, "0")}`;
 const dist = (a, b) => { const r = Math.PI / 180, h = Math.sin(((b[0] - a[0]) * r) / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+const EVU = [[/^SBB/, "SBBP"], [/BLS/, "BLSP"], [/THURBO|^THU/, "THURBO"], [/RHB/, "RhB"], [/^ZB|ZENTRAL/, "ZB"], [/TPF/, "TPF"], [/SZU/, "SZU"], [/MBC/, "MBC"], [/^TRN|^TR\b/, "TRN"], [/ÖBB|OEBB|OBB/, "OeBB"]];
+/** Angaben für die Wagenreihung { evu, no, date }, damit die Live-Seite sie sofort zeigt. Betreiber-Codes wie evuOf in js/lib/types.js.
+ * null = nicht eindeutig (die SOB fährt teils unter der SBB), kein Zug oder keine Daten: Dann sucht die App selber. */
+export function fzOf(j, operator) {
+  const o = String(operator || "").toUpperCase(), no = /^ch:1:sjyid:\d+:0*(\d{1,6})(?:-\d+)?$/.exec(j.ojp?.j || "")?.[1], evu = /SOB/.test(o) || /^(B|BUS|EXB|BN|T|TRAM|M|BAT|FUN|CC|GB)$/i.test(j.category || "") ? null : EVU.find(([re]) => re.test(o))?.[1];
+  return evu && no && j.ojp.d ? { evu, no, date: j.ojp.d } : null;
+}
 /** Zeile für die Tabelle «trips», wie sie der Check-in der App schreibt (js/checkin.js send). j = Abfahrt aus findLeg. null, wenn der Ausstieg fehlt. */
 export function legRow(l, j) {
   const P = j?.passList || [], x = P.findIndex((p, k) => k > 0 && norm(p.station?.name) === norm(l.to?.n)); if (x < 1 || !j.ojp?.j) return null;
   const stops = P.slice(0, x + 1).map((p, i) => { const c = p.station?.coordinate; return { n: i ? p.station?.name || "" : l.from.n, c: c?.x ? [c.x, c.y] : (i ? i === x && l.to.c : l.from.c) || null, t: p.arrival || p.departure || null, ...(i && i < x && p.arrival && p.departure ? { ab: p.departure } : {}) }; }).filter((p) => p.n || p.c);
-  const km = stops.reduce((n, p, i) => (i && p.c && stops[i - 1].c ? n + dist(stops[i - 1].c, p.c) : n), 0), num = /\d+/.exec(j.name || "") || /\d+/.exec(j.trainNumber || ""), train = num ? String(+num[0]) : "";
+  const km = stops.reduce((n, p, i) => (i && p.c && stops[i - 1].c ? n + dist(stops[i - 1].c, p.c) : n), 0), num = /\d+/.exec(j.name || "") || /\d+/.exec(j.trainNumber || ""), train = num ? String(+num[0]) : "", fz = fzOf(j, j.operator || l.operator);
   const line = j.number && !/^\d{3,}$/.test(j.number) ? String(j.number) : "";
   return { from_station: l.from.n, to_station: P[x].station.name, stops, km: km < 10 ? Math.round(km * 10) / 10 : Math.round(km), dep: j.stop.departure, arr: P[x].arrival || new Date(ms(l.arr)).toISOString(), operator: j.operator || l.operator || "", category: j.category || "",
-    traveled_on: new Date(j.stop.departure).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }), train, vehicle_type: "", vehicle_numbers: [], details: { ...(line && line !== train ? { line } : {}), ojp: { j: j.ojp.j, d: j.ojp.d }, auto: 1 } };
+    traveled_on: new Date(j.stop.departure).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }), train, vehicle_type: "", vehicle_numbers: [], details: { ...(line && line !== train ? { line } : {}), ojp: { j: j.ojp.j, d: j.ojp.d }, ...(fz ? { fz } : {}), auto: 1 } };
 }
 /** Mitteilung nach dem Check-in; id = Nummer der Fahrt */
 export const autoMsg = (plan, i, id, ae) => { const l = plan.legs[i], L = lineName(legTrip(l)) || "Zug"; return { i, kind: "ckin", title: `Eingecheckt: ${L} nach ${l.to.n}`, body: `Ab ${l.from.n} um ${hm(ms(l.dep))}, Ankunft um ${hm(ae || ms(l.arr))}\nNicht im Zug? Dann zurücknehmen.`, tile: ["ab", hm(ms(l.dep)), "ok"], url: `./#/live/${id}`, acts: [["Rückgängig", `./#/reise/zurueck/${plan.id}/${i}`]] }; };
