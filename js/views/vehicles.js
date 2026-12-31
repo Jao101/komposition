@@ -4,6 +4,9 @@ import { emptyBox } from "../ui.js";
 import { tripCard, bindCards } from "./cards.js";
 import { ownFleet, albumInfo, seriesInfo, vehicleInfo, ALBUM_NOTE } from "../fahrzeugseite.js";
 
+// Foto, sonst die Zeichnung (auch wenn das Foto nicht lädt)
+const bild = (x) => html`<span class="al-art ${x.foto ? "foto" : ""}">${raw(artOf(x))}${x.foto ? html`<img src="${x.foto.src}" alt="" loading="lazy" decoding="async" width="640" height="360" onerror="this.parentNode.classList.remove('foto');this.remove()">` : ""}</span>`;
+const quelle = (f) => (f ? html`<p class="mu al-q"><a href="${f.url}" target="_blank" rel="noopener">${f.by}</a>, ${f.licUrl ? html`<a href="${f.licUrl}" target="_blank" rel="noopener">${f.lic}</a>` : f.lic}, zugeschnitten</p>` : "");
 let lastOpen = false; // «weitere» bei der letzten Chance ausgeklappt
 let tab = "meine", q = "", show = "alle";
 const kpiRow = (L) => html`<div class="kpis" style="margin-top:12px">${L.map(([v, , l]) => html`<div class="kpi"><b>${v}</b><span>${l}</span></div>`)}</div>`;
@@ -11,7 +14,7 @@ const bar = (f) => `width:${(f * 100).toFixed(1)}%`;
 
 export function fleetView() {
   // Sammelalbum: eine Karte pro Baureihe, noch fehlende sind grau
-  const card = (x) => html`<a class="al-c ${x.on ? "on" : ""} ${x.full ? "full" : ""}" href="#/album/${x.key}" style="--c:${colorOf(x.op)}"><span class="al-art">${raw(artOf(x))}</span><b class="ell">${x.name}</b><span class="mu ell">${x.sub}</span>
+  const card = (x) => html`<a class="al-c ${x.on ? "on" : ""} ${x.full ? "full" : ""}" href="#/album/${x.key}" style="--c:${colorOf(x.op)}">${bild(x)}<b class="ell">${x.name}</b><span class="mu ell">${x.sub}</span>
       <span class="pbar" aria-hidden="true"><i style="${bar(x.f)}"></i></span>
       <span class="al-n">${x.t}</span></a>`;
   const lastRow = (l) => html`<a class="li tap" href="#/album/${l.key}"><span class="grow"><b class="ell">${l.t}</b><span class="mu">${l.when}<br>${l.where}</span></span><span class="al-s ${l.on ? "on" : ""}">${l.on ? "✓ gesammelt" : "fehlt noch"}</span></a>`;
@@ -55,7 +58,7 @@ export function albumView(key) {
     const x = seriesInfo(key), l = x?.last;
     if (!x) return html`<div class="card">${emptyBox("Diese Baureihe gibt es im Album nicht.")}</div>`;
     return html`<div class="stack">
-      <div class="card al-d ${x.on ? "on" : ""}" style="--c:${colorOf(x.op)}"><span class="al-art">${raw(artOf(x))}</span><h2>${x.name}</h2><div class="mu">${x.sub}</div>
+      <div class="card al-d ${x.on ? "on" : ""}" style="--c:${colorOf(x.op)}">${bild(x)}${quelle(x.foto)}<h2>${x.name}</h2><div class="mu">${x.sub}</div>
         <div class="pbar" role="img" aria-label="${x.have}"><i style="${bar(x.f)}"></i></div>
         <b>${x.have}</b>${x.left ? html` <span class="mu">${x.left}</span>` : ""}
         ${x.notes.map((t) => html`<p class="mu">${t}</p>`)}
@@ -71,7 +74,7 @@ export function vehicleView(n) {
   const page = () => {
     const v = vehicleInfo(n), R = v.riders;
     return html`<div class="stack">
-      <div class="card"><div class="row"><span class="ln" style="font-size:20px;padding:8px 12px">${n}</span><div class="grow"><b style="font-size:20px">${v.typ}</b><div class="mu">${v.sub}</div>${v.ruhe ? html`<div class="mu">${v.ruhe}</div>` : ""}</div></div>
+      <div class="card">${v.foto ? html`<div class="al-d on">${bild(v)}${quelle(v.foto)}</div>` : ""}<div class="row"><span class="ln" style="font-size:20px;padding:8px 12px">${n}</span><div class="grow"><b style="font-size:20px">${v.typ}</b><div class="mu">${v.sub}</div>${v.ruhe ? html`<div class="mu">${v.ruhe}</div>` : ""}</div></div>
         ${v.when.length ? html`<div class="v-when">${v.when.map(([k, d, who]) => html`<div><span class="mu">${k}</span><b>${d}</b><span class="mu ell">${who}</span></div>`)}</div>` : ""}
         ${kpiRow(v.kpis)}</div>
       ${R.length >= 3 ? html`<div class="card"><h3 aria-level="2">Wer ist damit gefahren</h3>${R.map((r) => html`<div style="margin:8px 0"><div class="row"><a class="grow ell" href="${r.to}">${r.name}</a><b>${r.n}</b></div><div class="meter"><i style="width:${Math.round(r.f * 100)}%"></i></div></div>`)}</div>`

@@ -166,6 +166,8 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (down) throw java.io.IOException("Kein Netz")
     val roh = r.body?.let { Buffer().also { b -> it.writeTo(b) }.readByteArray() } ?: ByteArray(0); val body = roh.decodeToString()
     fun json(x: Any?, code: Int = 200) = Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(code).message("").body((x?.toString() ?: "null").toResponseBody("application/json".toMediaType())).build()
+    if (r.url.encodedPath.startsWith("/komposition/img/fz/")) { val f = generateSequence(java.io.File(System.getProperty("user.dir")!!)) { it.parentFile }.map { java.io.File(it, r.url.encodedPath.removePrefix("/komposition/")) }.firstOrNull { it.exists() }
+      return Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(if (f == null) 404 else 200).message("").body((f?.readBytes() ?: ByteArray(0)).toResponseBody("image/webp".toMediaType())).build() }
     if (r.url.host == "tile.openstreetmap.org") return Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("").body(kachel.toResponseBody("image/png".toMediaType())).build()
     fun eq(k: String) = r.url.queryParameter(k)?.removePrefix("eq.")
     if (r.url.host == "transport.opendata.ch" && p.endsWith("/locations")) return json(if (r.url.queryParameter("query") == "Zürich HB") hbOrt else orte)
