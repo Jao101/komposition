@@ -129,6 +129,8 @@ class AppTest {
   private val halte = arrayOf("Jona", "Meilen", "Zürich HB", "Winterthur")
   private fun tafel(dark: Boolean = false, at: String = "#/checkin", live: Boolean = false) { s.fill(live); if (bilder.isNotEmpty()) { File(bilder).mkdirs(); File(bilder, "daten-ck.json").writeText(s.daten().toString()) }; start(dark = dark, at = at); see("Winterthur") }
   private fun post() = JSONObject(s.log.last { it.startsWith("POST /rest/v1/trips ") }.let { it.substring(it.indexOf('{')).trimEnd(']') })
+  /** Ersatzweg des Dienstes: nur die Reihung pro Halt, keine Fahrzeugliste */
+  @Test fun wagenreihungErsatz() { s.formation = echteFormation().apply { remove("formations"); put("ersatz", "stop_based") }; tafel(); tap("Winterthur"); see("Wagenreihung"); see("Modul: Wagen 18–20, Sektor A"); shot("ck-ersatz") }
   @Test fun wagenreihungModul() { s.formation = org.json.JSONObject(java.io.File(System.getProperty("user.dir")!!).let { d -> generateSequence(d) { it.parentFile }.first { java.io.File(it, "tests/fixtures/fz-ic8-829.json").exists() } }.let { java.io.File(it, "tests/fixtures/fz-ic8-829.json").readText() }.replace("\"Brig\"", "\"Rapperswil SG\"").replace("8501609", "8503110"))
     tafel(); tap("Winterthur"); see("Wagenreihung"); see("Modul"); see("Modul: Wagen 18–20, Sektor A"); see("Deklassiert: Wagen 18, Sektor A"); shot("ck-modul") }
   @Test fun einchecken() { tafel(); see("In deiner Nähe"); see("fällt aus"); see("1 eben abgefahren"); see("Einsiedeln"); shot("ck-tafel"); tap("Winterthur"); see("Wo steigst du aus?"); see("Wagenreihung"); see("Velo: Sektor C–D"); shot("ck-ausstieg")

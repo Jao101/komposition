@@ -77,15 +77,27 @@ function markModul(out) {
   add?.forEach((c) => (c.modul = true));
 }
 
+const shorts = (raw) => (Array.isArray(raw?.formationsAtScheduledStops) ? raw.formationsAtScheduledStops : []).map((x) => ({ x, K: parseShort(x?.formationShort?.formationShortString) || [] }));
+/** Anzahl Wagen (ohne Lok) laut Kurztext. Für Antworten ohne Fahrzeugliste: Der Dienst liefert dann nur die Reihung pro Halt (Edge Function «formation», Ersatzweg). */
+export const shortCars = (raw) => Math.max(0, ...shorts(raw).map(({ K }) => K.filter((c) => c.type !== "LK").length));
+/** Ersatz für fehlende Fahrzeugdaten: aus dem Kurztext an diesem Halt. Position wie am ersten Halt, auch wenn der Zug unterwegs wendet. */
+function fromShort(raw, stop) {
+  const S = shorts(raw), h = S.find(({ x }) => sameStop(x.scheduledStop?.stopPoint, stop)); if (!h?.K.length) return [];
+  const nrs = (K) => K.map((c) => c.nr).filter(Boolean), a = nrs(S.find(({ K }) => K.length)?.K || []), b = nrs(h.K), turned = b.length > 1 && a.length === b.length && a.join() !== b.join() && a.join() === [...b].reverse().join();
+  const { stopPoint, track = "" } = h.x.scheduledStop;
+  return h.K.map((c, i) => ({ position: turned ? h.K.length - i : i + 1, number: c.nr, formationVehicleAtScheduledStops: [{ stopPoint, track }] }));
+}
+
 export function coachLayout(raw, stop, { dest } = {}) {
   raw = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
-  const forms = findFormations(raw);
-  if (!Array.isArray(forms) || !stop) return [];
-  const V = activeAt(forms, stop).sort((a, b) => (+a.position || 0) - (+b.position || 0));
+  const forms = findFormations(raw) || [];
+  if (!stop) return [];
+  const only = !forms.some((f) => f?.formationVehicles?.length); // nur der Kurztext pro Halt
+  const V = only ? fromShort(raw, stop) : activeAt(forms, stop).sort((a, b) => (+a.position || 0) - (+b.position || 0));
   const halts = Array.isArray(raw?.formationsAtScheduledStops) ? raw.formationsAtScheduledStops : [], hi = halts.findIndex((x) => sameStop(x?.scheduledStop?.stopPoint, stop)), short = halts[hi]?.formationShort;
   // Kurztext nur nehmen, wenn er zu den Fahrzeugen passt; sonst zählen wie früher die Fahrzeugdaten allein
   let K = parseShort(short?.formationShortString); if (!K || K.length !== V.length || !K.length) K = null;
-  const free = new Set(V), pick = (c, i) => { const v = (c.nr && V.find((x) => String(x.number || "") === c.nr)) || V[i]; return free.delete(v) ? v : null; };
+  const free = new Set(V), pick = (c, i) => { const v = (!only && c.nr && V.find((x) => String(x.number || "") === c.nr)) || V[i]; return free.delete(v) ? v : null; };
   const rows = K ? K.map((c, i) => [pick(c, i), c, i]) : V.map((v, i) => [v, null, i]);
   if (K) for (const r of rows) r[0] ||= [...free].find((x) => free.delete(x));
   // Position über den ganzen Lauf gleich halten (nach dem Wenden zählt der Dienst von der anderen Seite)
@@ -109,7 +121,7 @@ export function coachLayout(raw, stop, { dest } = {}) {
       lowFloor: !!P.lowFloorTrolley || has("NF"), restaurant: cls === "WR" || c?.type === "W1" || c?.type === "W2" || n0(P.numberRestaurantSpace) > 0, unserved: !!c?.flags.includes("%") || /^RestaurantUnbedient/.test(st),
       group: !!c && /[>=]/.test(c.flags), gapBefore: c ? c.gapBefore : at.accessToPreviousVehicle === false, modul: false,
       to: toName, endsHere: !!toName && sameStop({ name: toName, uic: G.uic }, stop),
-      reaches: !dest ? null : di >= 0 ? gi >= di : all.slice(k + 1).some((x) => sameStop(x.stopPoint, dest)) || sameStop(at.stopPoint, dest),
+      reaches: !dest || (only && di < 0) ? null : di >= 0 ? gi >= di : all.slice(k + 1).some((x) => sameStop(x.stopPoint, dest)) || sameStop(at.stopPoint, dest),
     };
   });
   for (const c of out) c.putAway = c.endsHere && rows.some(([v]) => (stable ? base.get(evnOf(v)) : +v.position || 0) === c.pos && v.vehicleProperties?.vehicleWillBePutAway);

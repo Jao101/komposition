@@ -2741,6 +2741,17 @@ await test("Wagenreihung IC 8 (echte Daten): 14 statt 28 Fahrzeuge, Modul angesc
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Wagenreihung vom Ersatzweg: nur die Reihung pro Halt, trotzdem Wagen, Sektoren und Wagenwahl; bleibt für die Live-Seite", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }), full = JSON.parse(fs.readFileSync(new URL("../fixtures/fz-ic8-829.json", import.meta.url), "utf8").replaceAll('"Brig"', '"Rapperswil SG"').replaceAll("8501609", "8503110"));
+  log.fz = { formationsAtScheduledStops: full.formationsAtScheduledStops, lastUpdate: full.lastUpdate, ersatz: "stop_based" };
+  await page.goto(BASE + "#/checkin"); await page.fill("#q", "Rapperswil"); await page.waitForSelector("[data-hit]"); await page.click("[data-hit='0']");
+  await page.waitForSelector("[data-j]"); await page.click("[data-j]"); await page.waitForSelector("#fzbox .pf-car", { timeout: 8000 });
+  eq(await page.locator("#fzbox .pf-car b").allTextContents(), ["Lok", "18", "19", "20", "9", "7", "8", "6", "5", "4", "2", "3", "1", "Lok"]); ok((await page.textContent("#fzbox")).includes("Gleis 3"), "Gleis"); await shot(page, "ck-ersatz");
+  await page.click("[data-x]"); await page.waitForSelector("#veh .pf-car"); await page.click("#veh .pf-car[data-car='6']"); await page.waitForSelector("#veh .pf-car.me"); await shot(page, "ck-ersatz-wahl");
+  await page.click("[data-send]"); await page.waitForFunction(() => /^#\/(fahrt|live)\//.test(location.hash)); const [, row] = log.posts.find((p) => p[0] === "trips"); ok(row.details.fz?.no, "Zug für die Live-Seite gemerkt"); eq(row.vehicle_numbers || [], []);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Check-in im fahrenden Zug: eben abgefahrene Züge eingeklappt, aufklappen, einchecken", async () => {
   const { ctx, page, log } = await setup(browser);
   const isoS = (m) => new Date(Date.now() + m * 6e4).toISOString().slice(0, 17) + "00+00:00";
