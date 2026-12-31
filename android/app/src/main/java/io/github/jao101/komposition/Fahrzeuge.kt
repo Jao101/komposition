@@ -58,7 +58,7 @@ private object Kunst { class Teil(val p: Path, val sw: Float); private var all: 
   Box(modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(F.soft), Alignment.Center) { val b = img
     if (b == null) Zeichnung(x.optString("kind", "unit"), color, on, Modifier.padding(12.dp)) else Image(b, "Foto", Modifier.fillMaxSize().graphicsLayer { alpha = if (grau) .6f else 1f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop, colorFilter = if (grau) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null) } }
 @Composable private fun Quelle(x: JSONObject) { val q = x.optJSONObject("foto") ?: return; val go = offnen(); val f = F
-  T(buildAnnotatedString { withStyle(SpanStyle(f.link)) { append(q.getString("by")) }; append(", ${q.getString("lic")}, zugeschnitten") }, Modifier.padding(top = 4.dp).tap("Foto auf Wikimedia Commons öffnen") { go(q.getString("url")) }, 12, color = F.mu) }
+  T(buildAnnotatedString { withStyle(SpanStyle(f.link)) { append(q.getString("by")) }; append(", ${q.getString("lic")}, zugeschnitten") }, Modifier.padding(top = 4.dp).tap("Originalfoto öffnen") { go(q.getString("url")) }, 12, color = F.mu) }
 
 /** Lange Listen nach und nach zeichnen, damit die Seite sofort da ist */
 @Composable private fun nachUndNach(n: Int, start: Int, step: Int): Int { var k by rememberSaveable { mutableIntStateOf(start) }; LaunchedEffect(n) { while (k < n) { withFrameNanos { }; k += step } }; return minOf(n, k) }

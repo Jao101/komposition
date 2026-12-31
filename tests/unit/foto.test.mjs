@@ -16,5 +16,7 @@ test("Fotos: jede Datei gehört zu einer Karte und hat Fotograf und Lizenz", () 
 });
 test("Fotos: Lizenztext und Karten ohne Foto", () => {
   assert.equal(fotoOf("sbb-giruno-rabe-501").licUrl, "https://creativecommons.org/licenses/by-sa/4.0/");
+  assert.match(fotoOf("sbb-giruno-rabe-501").url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+  assert.equal(fotoOf("leb-rbe-4-8").url, "https://www.flickr.com/photos/philstephenrichards/46978165182/");
   assert.equal(fotoOf("gibt-es-nicht"), null);
 });
