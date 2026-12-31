@@ -24,6 +24,12 @@ export async function savePlan(p) {
   return data[0];
 }
 
+const change = async (id, upd) => { const { error } = await sb.from("plans").update(upd).eq("id", id); if (error) throw error; S.plans = (S.plans || []).map((p) => (p.id === id ? { ...p, ...upd } : p)); keep(); emit(); };
+/** Reise zur Abfahrt von selbst einchecken (macht der Server: live-push) */
+export const planAuto = (id, on) => change(id, { auto: !!on });
+/** Check-in von Abschnitt i zurückgenommen: wieder offen, und der Server checkt den Rest nicht mehr von selbst ein */
+export const legUndo = (id, i) => change(id, { auto: false, legs: S.plans.find((p) => p.id === id).legs.map(({ trip, ...l }, k) => (k === i || trip === undefined ? l : { ...l, trip })) });
+
 export const gone = new Set(); // in dieser Sitzung gelöscht oder ersetzt
 export async function deletePlan(id) {
   const { error } = await sb.from("plans").delete().eq("id", id);

@@ -2,9 +2,9 @@
 import { sb } from "./api.js";
 import { S, mine } from "./store.js";
 import { planPush, statusDep } from "./lib/trwl.js";
-import { trwlLinked, mirrorTrip, statusList, deleteStatus, syncDestination, makePublic } from "./traewelling.js";
+import { trwlLinked, mirrorOn, mirrorTrip, statusList, deleteStatus, syncDestination, makePublic } from "./traewelling.js";
 
-const KEY = "komposition-trwl-wait", MAX = 6, DAY = 864e5;
+const KEY = "komposition-trwl-wait", AUTO = "komp-trwl-auto", MAX = 6, DAY = 864e5;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]").filter((x) => x.id && Date.now() - x.at < DAY); } catch { return []; } };
 const write = (L) => { try { L.length ? localStorage.setItem(KEY, JSON.stringify(L)) : localStorage.removeItem(KEY); } catch { /* privat */ } };
 const forget = (id) => write(read().filter((x) => x.id !== id));
@@ -39,6 +39,11 @@ export function sendTrip(row, id) {
 let busy = false;
 /** Nicht fertig gesendete Check-ins nachholen (erst nach dem Laden der Fahrten aufrufen). → Anzahl */
 export async function resend() {
+  if (mirrorOn()) { // vom Server eingecheckt (gespeicherte Reise): kam noch nie zu Träwelling, einmal vormerken
+    let seen; try { seen = JSON.parse(localStorage.getItem(AUTO)) || []; } catch { seen = []; }
+    const neu = mine().filter((t) => t.details?.auto && !t.wait && !t.details.trwl && Date.now() - Date.parse(t.dep) < DAY && !seen.includes(t.id));
+    if (neu.length) { write([...read(), ...neu.map((t) => ({ id: t.id, uid: S.me?.id, at: Date.now(), n: 0 }))]); localStorage.setItem(AUTO, JSON.stringify([...seen, ...neu.map((t) => t.id)].slice(-50))); }
+  }
   const redo = trwlLinked() ? mine().filter((t) => (t.details?.trwlredo || t.details?.trwlfix || t.details?.trwlpub) && !active.has(t.id)) : [];
   if (busy || !trwlLinked() || !(read().length || redo.length)) return 0;
   busy = true; let n = 0;

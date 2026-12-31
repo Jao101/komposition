@@ -27,7 +27,7 @@ import { accData, accLoad } from "./access.js";
 import { occAt } from "./lib/occ.js";
 import { occData, occLoad } from "./occ.js";
 import { isActive } from "./live.js";
-import { matchLeg } from "./lib/plans.js";
+import { matchLeg, legCid } from "./lib/plans.js";
 import { walkTo } from "./lib/connections.js";
 import { splitOf, partOfCars } from "./lib/wings.js";
 import { wingsFor } from "./weiter.js";
@@ -402,7 +402,8 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
   const again = !my.manual && !my.cid && [...mine(), ...pending().map((q) => q.row || {})].some((t) => t.dep && Date.parse(t.dep) === Date.parse(my.j.stop.departure) && t.train === trainNo(my.j) && t.from_station === my.st.name);
   if (again && !(await confirmSheet("Schon eingecheckt", "Diese Fahrt hast du schon erfasst.", "Nochmals einchecken"))) return;
   if (isOut() && !(await confirmSheet("Zug fällt aus", "Laut Fahrplan fährt dieser Zug heute nicht. Trotzdem einchecken?", "Trotzdem einchecken"))) return;
-  my.sending = true; my.cid ||= newId(); ui.sending(true, true);
+  my.sending = true; my.cid ||= !again && my.plan?.j && my.plan.j === my.j ? legCid(my.plan.id, my.plan.i) : newId(); // Zug der Reise: gleiche Kennung wie beim automatischen Check-in
+  ui.sending(true, true);
   const f0 = ui.form(), g = (k) => String(f0[k] ?? "").trim(), here = () => ck === my && ui.on(); // noch auf der Check-in-Seite?
   try {
     let row;
@@ -598,7 +599,7 @@ export function open(preStation, { pre = null, late = false, board = false, gps 
         ck.plan = plan;
         const j = matchLeg(ck.board, pre.leg);
         if (!j) { toast("Zug nicht auf der Tafel gefunden. Bitte wählen."); return; }
-        chooseJourney(j);
+        chooseJourney(j); plan.j = j;
         const key = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), exact = ck.P.findIndex((p, k) => k > 0 && key(p.n) === key(pre.leg.to.n));
         const x = exact > 0 ? exact : ck.P.findIndex((p, k) => k > 0 && sameName(p.n, pre.leg.to.n));
         if (x > 0) return chooseExit(x);

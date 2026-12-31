@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findLeg, legEvents, planStep, pickNext } from "../../supabase/functions/live-push/planwatch.js";
+import { findLeg, legEvents, planStep, pickNext, legRow, legCid, autoMsg, failMsg, rideOf } from "../../supabase/functions/live-push/planwatch.js";
+import { legCid as appCid } from "../../js/lib/plans.js";
+import { stopsOf } from "../../js/lib/stops.js";
+import { pathKm } from "../../js/lib/geo.js";
 const eq = assert.deepEqual, MIN = 6e4, T = Date.parse("2026-12-26T10:00:00Z"), at = (m) => new Date(T + m * MIN).toISOString();
 const A = { from: { n: "Rapperswil SG", id: "8503110" }, to: { n: "Zürich HB", id: "8503000" }, dep: at(60), arr: at(96), name: "019546", category: "S", number: "15", line: "15" };
 const B = { from: { n: "Zürich HB", id: "8503000" }, to: { n: "Bern", id: "8507000" }, dep: at(108), arr: at(164), name: "000818", category: "IC", number: "8", line: "8" };
@@ -66,4 +69,41 @@ test("planStep: 7 Min. vor der Abfahrt einmal an das Einchecken erinnern; zweite
   eq(ck(await step(r.state, 54, { a: live(A) })), []); eq(ck(await step(null, 53, { a: live(A, 10) })), [], "fährt später"); eq(ck(await step(null, 53, { a: live(A, 0, 0, {}, { cancelled: true }) })), [], "fällt aus");
   assert.equal(ck(await step(null, 55, {}, { find: async () => null }))[0].title, "S15 fährt um 12:00", "auch ohne Echtzeit"); eq(ck(await step(null, 61, {})), [], "schon weg");
   eq(ck(await step(null, 102, { b: live(B) })), []); assert.equal(ck(await step(null, 102, { b: live(B) }, { done: [true, false] }))[0].i, 1); eq(ck(await step(null, 53, {}, { done: [true, false] })), []);
+});
+
+// ---- Von selbst einchecken (plan.auto) ----
+const auto = (prev, now, L, o = {}) => planStep({ id: 7, auto: true, legs: [A, B] }, prev, { now: T + now * MIN, done: [false, false], tripOf: () => null, find: async (l) => ({ j: l === A ? "a" : "b", d: "x", row: { train: l.line } }), live: async (r) => L[r.j], um: async () => null, alts: async () => [], next: async () => [], ...o });
+const ins = (r) => r.ckin.map((c) => c.i);
+test("auto: erst in der letzten Minute vor der echten Abfahrt, genau einmal, ohne Erinnerung", async () => {
+  let r = await auto(null, 50, { a: live(A) }); eq(ins(r), []); r = await auto(r.state, 54, { a: live(A, 2) }); eq([ins(r), titles(r)], [[], []]);
+  r = await auto(r.state, 59, { a: live(A, 2) }); eq(ins(r), [], "zwei Minuten später"); r = await auto(r.state, 61, { a: live(A, 2, 4) }); eq(ins(r), [0]); eq(r.ckin[0].row, { train: "15", delay_min: 4 });
+  eq(ins(await auto(r.state, 62, { a: live(A, 2) })), []); eq((await step(null, 59, { a: live(A) })).ckin, [], "ohne Schalter nie");
+});
+test("auto: nicht bei Ausfall, verpasstem Anschluss, fehlendem ersten Zug oder anderer Fahrt", async () => {
+  eq(ins(await auto(null, 59, { a: live(A, 0, 0, {}, { cancelled: true }) })), []);
+  eq(ins(await auto(null, 107, { b: live(B) }, { done: [true, false], tripOf: () => ({ ae: T + 108 * MIN, plB: "33" }) })), [], "Anschluss weg");
+  eq(ins(await auto(null, 107, { b: live(B) })), [], "erster Zug nicht eingecheckt"); eq(ins(await auto(null, 107, { b: live(B) }, { done: [true, false], has: () => false })), [], "erste Fahrt gelöscht");
+  eq(ins(await auto(null, 107, { b: live(B) }, { done: [true, false], has: () => true })), [1]);
+  const r = await auto(null, 59, { a: live(A) }, { busy: () => true }); eq(ins(r), []); assert.match(r.msgs[0].body, /anderen Fahrt/); eq((await auto(r.state, 60, { a: live(A) }, { busy: () => true })).msgs, []);
+});
+test("auto: Zug nicht gefunden → Erinnerung wie bisher; ohne frischen Stand nicht einchecken, sondern melden", async () => {
+  let r = await auto(null, 54, {}, { find: async () => null }); eq(titles(r), ["S15 fährt um 12:00"]); eq((await auto(r.state, 62, {}, { find: async () => null })).msgs, []);
+  r = await auto(null, 59, {}); eq([ins(r), r.msgs], [[], []]); r = await auto(r.state, 60, {}); eq(r.msgs, []); r = await auto(r.state, 62, {}); eq(titles(r), ["S15 nicht von selbst eingecheckt"]); eq((await auto(r.state, 63, {})).msgs, []);
+});
+test("auto: später eingeschaltet, die Angaben zum Zug werden nachgeholt", async () => {
+  const s = (await step(null, 30, { a: live(A) })).state; eq(s.r[0], { j: "a", d: "x" }); const r = await auto(s, 59, { a: live(A) }); eq(ins(r), [0]);
+});
+test("legRow: gleiche Fahrt, wie der Check-in der App sie speichert", () => {
+  const st = (name, x, y) => ({ name, coordinate: x ? { x, y } : null }), l = { ...A, from: { ...A.from, c: [47.2249, 8.8167] } };
+  const j = { name: "S 15", category: "S", number: "15", trainNumber: "19546", operator: "SBB", ojp: { j: "ch:1:x", d: "2026-12-26" }, stop: { departure: A.dep }, passList: [{ station: st("Rapperswil SG", 47.2249, 8.8167), departure: A.dep }, { station: st("Uster", 47.35, 8.72), arrival: at(80), departure: at(81) }, { station: st("Zürich HB", 47.378, 8.54), arrival: A.arr, departure: at(98) }, { station: st("Niederweningen", 47.5, 8.37), arrival: at(130) }] };
+  const r = legRow(l, j), app = stopsOf(j, { name: "Rapperswil SG" }).slice(0, 3).map((p, i, P) => ({ n: p.n, c: p.c, t: p.t, ...(p.ab && i < P.length - 1 ? { ab: p.ab } : {}) }));
+  eq(r.stops, app); assert.equal(r.km, pathKm(app)); eq([r.from_station, r.to_station, r.dep, r.arr, r.train, r.category, r.operator, r.traveled_on], ["Rapperswil SG", "Zürich HB", A.dep, A.arr, "15", "S", "SBB", "2026-12-26"]); eq(r.details, { ojp: { j: "ch:1:x", d: "2026-12-26" }, auto: 1 });
+  eq(legRow(l, { ...j, passList: j.passList.slice(0, 2) }), null); assert.equal(legRow(l, { ...j, name: "19546" }).details.line, "15", "Linie, wenn nur die Zugnummer da ist");
+  // Form wie tripsForApp in js/livenotiz.js
+  eq(rideOf(9, { ...r, delay_min: 2 }, "k"), { id: 9, l: "S15", c: "s", a: "Rapperswil SG", b: "Zürich HB", dep: Date.parse(A.dep), arr: Date.parse(A.arr), d: 2, k: "k", s: [["Rapperswil SG", A.dep], ["Uster", at(80)], ["Zürich HB", A.arr]].map(([n, t]) => ({ n, t: Date.parse(t) })) });
+});
+test("Kennung in App und Server gleich, gültig und für jeden Zug anders; Mitteilungen führen zurück", () => {
+  assert.equal(legCid(17, 1), appCid(17, 1)); assert.match(legCid(17, 11), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(new Set([legCid(1, 0), legCid(1, 1), legCid(16, 0), legCid(2, 0)]).size, 4);
+  const m = autoMsg({ id: 7, legs: [A, B] }, 1, 55, T + 170 * MIN); assert.equal(m.title, "Eingecheckt: IC8 nach Bern"); assert.match(m.body, /Ankunft um 13:50/); eq([m.url, m.acts[0]], ["./#/live/55", ["Rückgängig", "./#/reise/zurueck/7/1"]]);
+  eq(failMsg({ id: 7, legs: [A] }, 0, "x").acts, [["Einchecken", "./#/reise/einchecken/7/0"]]);
 });

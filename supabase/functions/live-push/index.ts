@@ -6,6 +6,7 @@
 // Meldungen: Zug fällt aus, Halt fällt aus, Gleisänderung (Ein-/Ausstieg), Verspätung am Ziel ±3 Min., «gleich da» (3 Min. vorher),
 // Anschluss-Wächter: eingecheckte Folgefahrt wird knapp, ist weg (mit Alternativen) oder wieder sicher.
 // Gespeicherte Reisen (Einstellung «plan», Standard: an): ab 90 Min. vor der Abfahrt Ausfall, Verspätung, Gleisänderung, Anschluss (mit Ersatz bis ans Ziel) und 7 Min. vorher «Einchecken», solange nicht eingecheckt.
+// Reisen mit «auto»: zur Abfahrt von selbst einchecken (Zeile in trips), dazu eine Meldung mit «Rückgängig». Auch ohne angemeldetes Gerät.
 // Live-Mitteilung (Einstellung «ticker», Standard: an): ein stiller Text mit Countdown, der sich jede Minute ersetzt.
 //   Weggewischt: der Service Worker ruft ?quiet=<Fahrt>.<Schlüssel> auf, dann bleibt sie für diese Fahrt weg.
 // Android-App (android/): holt mit ?open= die Schlüssel eigener Fahrten und fragt dann mit ?app=<Fahrt>.<Schlüssel> jede Minute den Stand.
@@ -16,7 +17,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { tripLiveXML, parseTripLive, requestXML, parseBoard } from './ojp.js';
 import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
-import { AHEAD, ms, findLeg, planStep } from './planwatch.js';
+import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -109,26 +110,28 @@ Deno.serve(async (req) => {
   };
   // Gespeicherte Reisen: Abschnitte, die noch nicht eingecheckt sind, ab 90 Min. vor der Abfahrt (planwatch.js). Fehler hier dürfen die Fahrten nicht stören.
   const watchPlans = async () => {
-    const { data: all } = await db.from('plans').select('id,user_id,dep,arr,legs').lte('dep', new Date(now + AHEAD).toISOString()).gte('arr', new Date(now).toISOString()).order('dep').limit(40);
+    const { data: all } = await db.from('plans').select('id,user_id,dep,arr,legs,auto').lte('dep', new Date(now + AHEAD).toISOString()).gte('arr', new Date(now).toISOString()).order('dep').limit(40);
     if (!all?.length) return;
     const users = [...new Set(all.map((p) => p.user_id))];
     const { data: sr } = await db.from('push_subscriptions').select('id,user_id,endpoint,p256dh,auth,prefs').in('user_id', users);
-    const ps = ((sr ?? []) as Sub[]).filter((s) => s.prefs?.plan !== false), plans = all.filter((p) => ps.some((s) => s.user_id === p.user_id));
+    const ps = ((sr ?? []) as Sub[]).filter((s) => s.prefs?.plan !== false), plans = all.filter((p) => p.auto || ps.some((s) => s.user_id === p.user_id));
     if (!plans.length) return;
     const [{ data: pw }, { data: tr }] = await Promise.all([db.from('plan_watch').select('plan_id,state').in('plan_id', plans.map((p) => p.id)),
-      db.from('trips').select('id,user_id,dep').in('user_id', users).gte('dep', new Date(now - 720 * MIN).toISOString()).lte('dep', new Date(now + AHEAD).toISOString())]);
+      db.from('trips').select('id,user_id,dep,arr').in('user_id', users).gte('dep', new Date(now - 720 * MIN).toISOString()).lte('dep', new Date(now + AHEAD).toISOString())]);
     const { data: tw } = tr?.length ? await db.from('live_watch').select('trip_id,state').in('trip_id', tr.map((t) => t.id)) : { data: [] };
-    let asked = 0, n = 0;
+    let asked = 0, n = 0, autos = 0;
     for (const p of plans) {
       if (asked >= 20) break; // Rest nächstes Mal
       const prev = pw?.find((w) => w.plan_id === p.id)?.state ?? null;
       // eingecheckt: über die Reise oder von Hand (eigene Fahrt mit der gleichen Abfahrt)
       const own = p.legs.map((l: { dep: string; trip?: number }) => (tr ?? []).find((t) => t.user_id === p.user_id && (t.id === Number(l.trip) || Math.abs(Date.parse(t.dep) - ms(l.dep)) < MIN)) ?? null);
       const r = await planStep(p, prev, {
-        now, done: p.legs.map((l: { trip?: number }, i: number) => !!(l.trip || own[i])), tripOf: (i: number) => (tw ?? []).find((w) => w.trip_id === own[i]?.id)?.state ?? null,
+        now, done: p.legs.map((l: { trip?: number }, i: number) => !!(l.trip || own[i])), has: (i: number) => !!own[i],
+        busy: (i: number, de: number) => (tr ?? []).some((t) => t.user_id === p.user_id && t.id !== own[i - 1]?.id && t.arr && Date.parse(t.dep) <= de && Date.parse(t.arr) > de + 2 * MIN),
+        tripOf: (i: number) => (tw ?? []).find((w) => w.trip_id === own[i]?.id)?.state ?? null,
         find: async (l: { from: { id?: string }; dep: string }) => {
           if (!/^85\d{5}$/.test(l.from.id ?? '')) return null;
-          try { const x = await ojp(requestXML(l.from.id, new Date(ms(l.dep)).toISOString(), 40)); return x ? findLeg(parseBoard(x, null), l)?.ojp ?? null : null; } catch { return null; }
+          try { const x = await ojp(requestXML(l.from.id, new Date(ms(l.dep)).toISOString(), 40)); const j = x ? findLeg(parseBoard(x, null), l) : null; return j ? { ...j.ojp, row: legRow(l, j) } : null; } catch { return null; }
         },
         // Ersatz bis ans Ziel der Reise: gleicher Dienst wie die Suche in der App, nur bei Ausfall oder verpasstem Anschluss
         next: async (l: { from: { id?: string; n: string } }, at: number) => {
@@ -137,11 +140,22 @@ Deno.serve(async (req) => {
         },
         live: journey, um: umOf, alts: (l: { from: { id?: string }; to: { n: string } }, ae: number) => (l.from.id ? altsFor(l.from.id, ae, l.to.n) : []),
       });
-      asked += r.asked; n += r.msgs.length;
+      asked += r.asked; n += r.msgs.length + r.ckin.length;
       if (JSON.stringify(r.state) !== JSON.stringify(prev)) { const { error } = await db.from('plan_watch').upsert({ plan_id: p.id, state: r.state, updated_at: new Date().toISOString() }); if (error) { console.log('PLAN_FAIL', error.message.slice(0, 120)); continue; } } // ohne Zustand käme die Meldung jede Minute
-      await send(r.msgs.map((m) => ({ to: ps.filter((s) => s.user_id === p.user_id), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: './#/reise', tag: `plan-${p.id}-${m.i}-${m.kind}` }, urgency: 'high' as const })));
+      const msgs: Record<string, unknown>[] = [...r.msgs];
+      for (const c of r.ckin) { // höchstens ein Versuch pro Zug: der Zustand ist schon gespeichert
+        const row = { ...c.row, user_id: p.user_id, client_id: legCid(p.id, c.i), previous_id: own[c.i - 1]?.id ?? null };
+        const { data: neu, error } = await db.from('trips').insert(row).select('id').single();
+        if (error?.code === '23505') continue; // eben selber eingecheckt
+        if (error || !neu) { console.log('AUTO_FAIL', error?.message.slice(0, 120)); msgs.push(failMsg(p, c.i, 'Das Speichern hat nicht geklappt.')); continue; }
+        autos++; tr?.push({ id: neu.id, user_id: p.user_id, dep: row.dep, arr: row.arr });
+        const { data: cur } = await db.from('plans').select('legs').eq('id', p.id).maybeSingle(); // nur diesen Abschnitt ändern
+        if (cur?.legs?.[c.i]) await db.from('plans').update({ legs: cur.legs.map((l: Record<string, unknown>, k: number) => (k === c.i ? { ...l, trip: neu.id } : l)) }).eq('id', p.id);
+        msgs.push({ ...autoMsg(p, c.i, neu.id, c.ae), fahrt: rideOf(neu.id, row, await secretOf(neu.id)) });
+      }
+      await send(msgs.map((m) => ({ to: ps.filter((s) => s.user_id === p.user_id), p: { title: m.title, body: m.body, tile: m.tile, acts: m.acts, url: m.url ?? './#/reise', ...(m.fahrt ? { fahrt: m.fahrt } : {}), tag: `plan-${p.id}-${m.i}-${m.kind}` }, urgency: 'high' as const })));
     }
-    console.log('PLANPUSH', JSON.stringify({ reisen: plans.length, anfragen: asked, meldungen: n }));
+    console.log('PLANPUSH', JSON.stringify({ reisen: plans.length, anfragen: asked, meldungen: n, eingecheckt: autos }));
   };
   const plansDone = watchPlans().catch((e) => console.log('PLAN_FAIL', String(e).slice(0, 160)));
 

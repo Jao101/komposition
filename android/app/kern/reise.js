@@ -3,8 +3,8 @@ import { S, emit, on } from "../../../js/store.js";
 import { hm } from "../../../js/lib/format.js";
 import { upcoming, ms, stayText } from "../../../js/lib/plans.js";
 import { toast, confirmSheet } from "../../../js/ui.js";
-import { myPlans, deletePlan } from "../../../js/plans.js";
-import { planGroups, plansLoad, planDetail, planLoad, carsLoad, planGone } from "../../../js/reiselive.js";
+import { myPlans, deletePlan, planAuto } from "../../../js/plans.js";
+import { planGroups, plansLoad, planDetail, planLoad, carsLoad, planGone, AUTO } from "../../../js/reiselive.js";
 import { planBack, planEdit, planShareText, planEvent, planLink, q, prices, recent, searchPlan, priceText, connRow, saveHit, moreHits, checkHit, nearFrom, PRICE_NOTE } from "../../../js/reiseseite.js";
 import { badge, stripData } from "./teile.js";
 import { aboData } from "./kosten.js";
@@ -24,7 +24,7 @@ export function planPage({ edit = false } = {}) {
 export function planTripPage({ id }) {
   const d = planDetail(id); if (!d) return S.loaded ? { weg: true, still: planGone(id) } : null;
   planLoad(d.p, emit); carsLoad(d.p, emit);
-  return { weg: false, id: d.id, t: d.title, sub: d.sub, sum: d.sum, edit: d.edit, swap: d.swap, legs: d.legs.map(({ l, cars, ...x }) => ({ ...x, change: x.change || { t: "", k: "" }, badge: badge(l), cars: cars && { strip: stripData(cars.L, { short: cars.short }), sum: cars.sum, warn: cars.warn } })) };
+  return { weg: false, id: d.id, t: d.title, sub: d.sub, sum: d.sum, edit: d.edit, auto: { on: d.auto, t: AUTO[0], sub: AUTO[1] }, swap: d.swap, legs: d.legs.map(({ l, cars, ...x }) => ({ ...x, change: x.change || { t: "", k: "" }, badge: badge(l), cars: cars && { strip: stripData(cars.L, { short: cars.short }), sum: cars.sum, warn: cars.warn } })) };
 }
 const WEB = "https://jao101.github.io/komposition/";
 // ---- Widget «Nächste Reise»: offene Züge an die App melden (Widget.kt) ----
@@ -55,5 +55,6 @@ export const planActions = {
   async plCal({ id }) { const p = myPlans().find((x) => x.id === id); return p ? planEvent(p, WEB) : {}; },
   async plNear({ auto }) { return nearFrom(!!auto); },
   async plSave({ k }) { const edit = !!q.swap?.edit; let id = 0; try { toast(await saveHit(k)); id = q.last; } catch (e) { toast("Nicht gespeichert: " + (e.message || "Fehler")); } emit(); return { id: edit ? id : 0 }; },
+  async plAuto({ id, on }) { try { await planAuto(id, on); toast(on ? "Diese Reise checkt sich selbst ein" : "Automatisches Einchecken ausgeschaltet"); } catch { toast("Nicht gespeichert, kein Netz?"); emit(); } return {}; },
   async plDelete({ id }) { if (!(await confirmSheet("Reise löschen?", "Deine Fahrten bleiben.", "Löschen"))) return {}; try { await deletePlan(id); toast("Reise gelöscht"); return { ok: true }; } catch (e) { toast("Nicht gelöscht: " + (e.message || "Fehler")); } return {}; },
 };

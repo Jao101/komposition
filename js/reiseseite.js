@@ -1,5 +1,5 @@
 // Reisen ohne Oberfläche: Suche Von → Nach, Preise dazu, Speichern. Gebraucht von js/views/plan.js und von der nativen App.
-import { mine } from "./store.js";
+import { mine, load, tripById } from "./store.js";
 import { count } from "./lib/util.js";
 import { hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
 import { searchStations, planOrt, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
@@ -8,7 +8,8 @@ import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg, prevTrip, stayT
 import { stayConns, cleanStay } from "./lib/stay.js";
 import { chf } from "./lib/fares.js";
 import { myAbos, priceFor } from "./fares.js";
-import { savePlan, deletePlan, loadPlans, myPlans } from "./plans.js";
+import { savePlan, deletePlan, loadPlans, myPlans, legUndo } from "./plans.js";
+import { confirmSheet } from "./ui.js";
 
 export const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(now) ? "heute" : zurichDate(t) === zurichDate(now + 864e5) ? "morgen" : dateShort(new Date(t).toISOString()));
 export const PRICE_NOTE = "Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.";
@@ -21,12 +22,22 @@ export const recent = () => count(mine().flatMap((t) => [t.from_station, t.to_st
 /** «Einchecken» bei Abschnitt i einer Reise: Zug und Ausstieg für den Check-in oder null */
 export function planPre(id, i) { const p = myPlans().find((x) => x.id === id), leg = p?.legs[i]; return leg ? { st: leg.from.n, when: localInput(ms(leg.dep) - 5 * 6e4), leg, plan: id, i, prev: prevTrip(p, i) } : null; }
 const legText = (l) => `${lineLabel({ category: l.category, train: l.line }) || "Zug"} um ${hm(ms(l.dep))}`;
-/** kind: "einchecken" oder "ersatz" (ab at, Minuten seit 1970). Gibt { pre } für den Check-in, { swap: true } (Suche ist ausgefüllt) oder { msg } zurück. */
+// «Rückgängig» aus der Mitteilung nach dem automatischen Einchecken
+async function undoLeg(p, i) {
+  const l = p.legs[i]; if (!(l.trip > 0)) return { msg: "Dieser Zug ist nicht eingecheckt." };
+  if (!tripById(l.trip)) await load().catch(() => {});
+  if (!(await confirmSheet("Check-in zurücknehmen?", `${legText(l)} ab ${l.from.n} wird gelöscht. Die weiteren Züge dieser Reise checkst du dann selber ein.`, "Zurücknehmen"))) return { msg: "" };
+  const { deleteTrip, alsoTrwl } = await import("./tripsave.js"), t = tripById(l.trip);
+  if (t && !(await deleteTrip(t, alsoTrwl(t) ? "both" : "here"))) return { msg: "" };
+  try { await legUndo(p.id, i); return { msg: "Check-in zurückgenommen" }; } catch { return { msg: "Fahrt gelöscht. Schalte das automatische Einchecken bei der Reise noch aus." }; }
+}
+/** kind: "zurueck", "einchecken" oder "ersatz" (ab at, Minuten seit 1970). Gibt { pre } für den Check-in, { swap: true } (Suche ist ausgefüllt) oder { msg } zurück. */
 export async function planLink(kind, id, i, at = 0, nrs = "", via = "", now = Date.now()) {
   if (kind === "geteilt") return sharedLink(id, i, at, nrs, via, now);
   id = +id; i = +i; await Promise.race([loadPlans(true).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); // vielleicht auf einem anderen Gerät eingecheckt oder gespeichert
   const p = myPlans().find((x) => x.id === id), l = p?.legs[i];
   if (!l) return { msg: "Diese Reise gibt es nicht mehr." };
+  if (kind === "zurueck") return undoLeg(p, i);
   if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
   if (kind === "einchecken") return ms(l.arr) < now ? { msg: "Dieser Zug ist schon angekommen." } : { pre: planPre(id, i) };
   const t = localInput(Math.max(now, at * 6e4 || ms(l.dep)));
@@ -167,7 +178,7 @@ export async function saveHit(k) {
   const p = planFrom(q.res?.[k]), s = q.swap, old = s && myPlans().find((x) => x.id === s.id); if (!p) return "";
   if (!s && myPlans().some((x) => ms(x.dep) === ms(p.dep) && nrsOf(x) === nrsOf(p))) return "Diese Reise hast du schon gespeichert.";
   const kept = old ? old.legs.slice(0, s.i) : []; if (kept.length && old.legs[s.i].stay) p.legs[0].stay = old.legs[s.i].stay;
-  const neu = await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs] } : p);
+  const neu = await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs], ...(old.auto ? { auto: true } : {}) } : old?.auto ? { ...p, auto: true } : p);
   Object.assign(q, { res: null, open: -1, swap: null, shared: null, last: neu.id }); if (!old) return "Reise gespeichert";
   try { await deletePlan(old.id); return s.edit ? "Reise geändert" : "Reise ersetzt"; } catch { return "Neue Reise gespeichert. Die alte liess sich nicht löschen."; }
 }
