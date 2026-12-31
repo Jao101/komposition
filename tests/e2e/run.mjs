@@ -973,6 +973,7 @@ await test("Fahrzeugnummer fehlt: Feld auf der Live-Seite, von Mitfahrenden, und
     const { ctx, page, log } = await setup(browser);
     log.trips.unshift(mk({ id: 21, ...base, category: "B", train: "850", operator: "VZO" }));
     await page.goto(BASE + "#/live/21"); await page.waitForSelector("#lvnr-in");
+    ok(!(await page.isVisible("#lvnr-m")), "Modell erst nach dem Tippen"); ok(await page.evaluate(() => document.querySelector("#lvnr").getBoundingClientRect().top < document.querySelector(".lv-tabs").getBoundingClientRect().top), "Busnummer über den Reitern"); await shot(page, "48e-busnummer-leer");
     await page.fill("#lvnr-in", "114"); await page.selectOption("#lvnr-m", { label: "Citaro G (Gelenkbus)" }); await page.waitForTimeout(5500);
     eq(await page.inputValue("#lvnr-in"), "114", "Eingabe verloren"); await page.locator("#lvnr").scrollIntoViewIfNeeded(); await shot(page, "48e-nummer-feld");
     await page.click("#lvnr .row .btn"); await page.waitForSelector("#lvnr", { state: "detached" });
@@ -989,6 +990,11 @@ await test("Fahrzeugnummer fehlt: Feld auf der Live-Seite, von Mitfahrenden, und
     log.trips.unshift(mk({ id: 21, ...base }), mk({ id: 22, ...base, user_id: FRIEND, rider: "Mia", to_station: "Meilen", arr: iso(6), stops: stops.slice(0, 2), vehicle_numbers: ["514 041"] }));
     await page.goto(BASE + "#/live/21"); await page.waitForSelector("[data-nrmate]"); eq(pats(log), []); eq((await page.textContent("[data-nrmate]")).trim(), "Übernehmen von Mia: 514 041");
     await page.click("[data-nrmate]"); await warte(page, () => pats(log).length, "nicht gespeichert"); eq(pats(log)[0].vehicle_numbers, ["514 041"]); eq(log.errors, []); await ctx.close();
+  }
+  { // Erst Stunden später eingecheckt, gleicher Tag: die Nummer wird trotzdem gesucht
+    const { ctx, page, log } = await setup(browser);
+    log.trips.unshift(mk({ id: 21, ...base, dep: iso(-200), arr: iso(-170), details: { ojp: { j: "ch:1:sjyid:100001:18566-001", d: today } } }));
+    await page.goto(BASE); await page.waitForSelector(".trip"); await warte(page, () => pats(log).length, "nicht gesucht"); eq(pats(log)[0].vehicle_numbers, ["502 015", "502 004"]); eq(pats(log)[0].details, undefined, "Angaben bleiben"); eq(log.errors, []); await ctx.close();
   }
   { // Beim Einchecken kam nichts: der Dienst liefert später, Nummer und Wagenreihung kommen dazu
     const { ctx, page, log } = await setup(browser);

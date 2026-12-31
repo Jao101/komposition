@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,9 +73,10 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
       v.getJSONArray("banners").each { b -> Banner(b.getString("t"), b.getString("k") == "bad") }
       v.getJSONArray("hints").each { h -> Tipp(h) { kern.lv("tab", h.getString("tab")) } }
+      val nummer = v.optJSONObject("nummer"); if (nummer?.getBoolean("oben") == true) Fahrzeugnummer(nummer)
       Reiterleiste(v.getJSONArray("tabs").list().map { it.getString("k") to it.getString("t") }, v.getString("tab")) { kern.lv("tab", it) }
       v.optJSONObject("stops")?.let { Halte(it) }; v.optJSONObject("map")?.let { Karte2(it, d) }; v.optJSONObject("fz")?.let { Wagen(it) }; v.optJSONObject("conn")?.let { Anschluesse(it) }; v.optJSONObject("msg")?.let { Meldungen(it) }
-      v.optJSONObject("nummer")?.let { Fahrzeugnummer(it) }; v.optJSONObject("ruhe")?.let { Laufruhe(it, d) }; v.optJSONObject("exit")?.let { AusstiegKarte(it) }; v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.send("planGo", nr(p.getInt("id")).put("i", p.getInt("i"))) } }
+      if (nummer?.getBoolean("oben") == false) Fahrzeugnummer(nummer); v.optJSONObject("ruhe")?.let { Laufruhe(it, d) }; v.optJSONObject("exit")?.let { AusstiegKarte(it) }; v.optJSONObject("plan")?.let { p -> ReiseKarte(p) { kern.send("planGo", nr(p.getInt("id")).put("i", p.getInt("i"))) } }
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (v.getBoolean("ruheGo")) Knopf("Laufruhe messen", "s") { kern.lv("ruhe") }
         if (v.getBoolean("own")) { v.getString("walk").let { if (it.isNotEmpty()) Knopf("Weiter mit dem Zug ab $it", "s") { kern.lv("on", true) } }; Knopf("Weiter ab ${v.getString("to")}", "s") { kern.lv("on") } } else Knopf("＋ Neue Fahrt einchecken", "s") { weg.go("#/checkin") } }
@@ -90,9 +92,12 @@ private fun Fahrzeugnummer(n: JSONObject) = Karte {
   fun save(t: String, m: String) { if (!busy) { busy = true; co.launch { try { kern.call("lvNr", nr(id).put("nr", t).put("model", m)) } finally { busy = false } } } }
   T(n.getString("title"), weight = 700)
   n.optJSONObject("mate")?.let { m -> Knopf("Übernehmen von ${m.getString("t")}", "s", true, Modifier.padding(top = 10.dp), !busy) { save(m.getString("nr"), "") } }
-  val models = n.getJSONArray("models").list(); if (models.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { models.forEach { m -> val k = m.getString("k"); Chip(m.getString("t"), model == k) { model = if (model == k) "" else k } } }
-  Feld("Fahrzeugnummer", text, { text = it.take(60) }, hint = n.getString("hint"), leise = true) { save(text, model) }
-  Knopf("Speichern", "", true, Modifier.padding(top = 10.dp), !busy) { save(text, model) }
+  val bus = n.getBoolean("oben"); val models = n.getJSONArray("models").list()
+  val feld = @Composable { Feld(n.getString("title"), text, { text = it.take(60) }, if (bus) KeyboardType.Number else KeyboardType.Text, hint = n.getString("hint"), leise = true) { save(text, model) } }
+  if (bus) feld() // Bus: zuerst die Nummer, das Modell erst nach dem Tippen
+  if (models.isNotEmpty() && (!bus || text.isNotEmpty())) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { models.forEach { m -> val k = m.getString("k"); Chip(m.getString("t"), model == k) { model = if (model == k) "" else k } } }
+  if (!bus) feld()
+  if (!bus || text.isNotEmpty()) Knopf("Speichern", "", true, Modifier.padding(top = 10.dp), !busy) { save(text, model) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
