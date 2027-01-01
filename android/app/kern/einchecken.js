@@ -1,5 +1,5 @@
 // Einchecken: Ablauf aus js/checkin.js (wie die Website), hier als Daten zum Zeichnen und Knöpfe. Texte wie js/views/checkin.js.
-import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, chooseExit, fzData,
+import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, tapExit, quickNow, fillFirst, fzData,
   confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch, jLine, joinWhen } from "../../../js/checkin.js";
 import { S, mine } from "../../../js/store.js";
 import { halteLoad, halteNow, searchStations, source } from "../../../js/api.js";
@@ -71,7 +71,7 @@ const STEPS = ["board", "exit", "confirm"];
 const layer = () => ck.step !== "start" && !(ck.step === "board" && ck.auto);
 export function checkinPage() {
   if (ck.step === "board" && !ck.st && !ck.locating) ck.step = "start";
-  const s = ck.step, base = { step: s, at: STEPS.indexOf(s), layer: layer(), rev, manual: !!ck.manual };
+  const s = ck.step, base = { step: s, at: STEPS.indexOf(s), layer: layer(), rev, manual: !!ck.manual, fast: quickNow() };
   return { ...base, ...{ start: startPage, board: boardPage, exit: exitPage, confirm: () => (ck.manual ? manualPage() : confirmPage()) }[s]() };
 }
 function startPage() {
@@ -156,7 +156,7 @@ export const checkinActions = {
     ({
       gps: () => locate(false), search: toSearch, retry, manual, back, near: () => (v < 0 ? nearAll() : near(v)), go: () => go(v), goOn: () => goOn(v, a || undefined), mode: () => setMode(v), filter: () => { ck.filter = v; redraw(); },
       late: () => { ck.late = true; toSearch(); }, when: () => { ck.whenOpen = !ck.whenOpen; redraw(); }, now: () => setWhen(""), shift: () => shift(v), at: () => setWhen(joinWhen(a, b, ck.st?.tz)), gone: () => { ck.showGone = !ck.showGone; redraw(); },
-      find: rideFind, noRide: rideClose, ride: () => ridePick(v), rideAt: () => rideFrom(v), quick: () => quick(ck.board[v], a), train: () => ck.board?.[v] && chooseJourney(ck.board[v]), exit: () => chooseExit(v, false, a), exitQ: () => { ck.exitQ = v; redraw(); },
+      find: rideFind, noRide: rideClose, ride: () => ridePick(v), rideAt: () => rideFrom(v), quick: () => quick(ck.board[v], a), train: () => ck.board?.[v] && chooseJourney(ck.board[v]), exit: () => tapExit(v, a), fillFirst, exitQ: () => { ck.exitQ = v; redraw(); },
       lateAt: () => { ck.when = joinWhen(a, b); ck.late = ck.whenOpen = true; redraw(); }, lateTo: () => { ck.to = String(v).trim(); ck.late = true; },
       car: () => { const c = pickCar(v); if (!c) return; ck.f = { ...ck.f, "d-wagon": c.wagon, ...(c.class ? { "d-class": c.class } : {}) }; ck.nrText = undefined; again(); }, noCar: () => { ck.wpos = 0; again(); },
       unit: () => { if (!v) return setPicked([]); const P = new Set(ck.picked); if (!P.delete(v)) P.add(v); setPicked(P); }, open: () => { ck.nrOpen = v; }, send: () => send(),

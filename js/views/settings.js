@@ -6,8 +6,9 @@ import { html } from "../lib/util.js";
 import { toast, confirmSheet, sheet } from "../ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, disconnect, forget, saveLink } from "../traewelling.js";
 import { shareOn, setShare } from "../locshare.js";
+import { quickOn, setQuick } from "../checkin.js";
 import { viaNow, viaOpen, viaFile } from "../viaductseite.js";
-import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, ABOUT } from "../setzseite.js";
+import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT } from "../setzseite.js";
 import { linked } from "./privacy.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
 
@@ -62,6 +63,10 @@ export function settingsView() {
 
     <h2 class="sec">Mitteilungen</h2>
     <div class="card" id="pushcard"><p class="mu set-lead">Aufs Handy, auch wenn die App zu ist. Auf dem iPhone nur, wenn Komposition auf dem Home-Bildschirm installiert ist.</p><div id="pushbody" class="mu">…</div></div>
+
+    <h2 class="sec">Einchecken</h2>
+    <div class="card"><label class="chk set-chk"><input type="checkbox" id="quickck" ${quickOn() ? "checked" : ""}>Schnell einchecken</label>
+      <p class="mu set-lead" style="margin-top:4px">${QUICK_TEXT}</p></div>
 
     <h2 class="sec">Privatsphäre</h2>
     <div class="card"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
@@ -133,6 +138,7 @@ export function settingsView() {
         toast(ok ? "Gespeichert" : "Nicht gespeichert, kein Netz?");
       });
       main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
+      main.querySelector("#quickck")?.addEventListener("change", (e) => { setQuick(e.target.checked); toast(e.target.checked ? "Der Ausstieg checkt dich gleich ein" : "Vor dem Einchecken kommen die Angaben"); });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         if (e.target.closest("[data-tour]")) return import("../tour.js").then((m) => m.openTour()).catch(() => toast("Kein Netz."));

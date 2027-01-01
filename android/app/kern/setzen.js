@@ -5,7 +5,8 @@ import { toast } from "../../../js/ui.js";
 import { trwlAccount, mirrorOn, setMirror, connect, finishConnect, disconnect, forget, saveLink, saveLater, pullLink } from "../../../js/traewelling.js";
 import { resend } from "../../../js/trwlsend.js";
 import { shareOn, setShare } from "../../../js/locshare.js";
-import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, ABOUT, PRIVACY, PRIVACY_END } from "../../../js/setzseite.js";
+import { quickOn, setQuick } from "../../../js/checkin.js";
+import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT, PRIVACY, PRIVACY_END } from "../../../js/setzseite.js";
 import { viaNow, viaOpen, viaFile } from "../../../js/viaductseite.js";
 import { STEPS, todo, tourDue, markSeen } from "../../../js/tour.js";
 import { BOX, OPEN, DRIVEN } from "../../../js/tourmap.js";
@@ -15,7 +16,7 @@ const linked = (L) => L.map((x) => (Array.isArray(x) ? { t: x[0], u: x[1] } : { 
 export function settingsPage() {
   const a = trwlAccount(), bad = failedCheckins();
   return { bad: bad.length ? { t: `${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt`, sub: bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ") } : null,
-    wait: pending().length ? `${pending().length} Check-in${pending().length > 1 ? "s" : ""} warten auf Netz` : "", share: shareOn(), shareMore: SHARE_MORE, name: S.name || "Unbekannt",
+    wait: pending().length ? `${pending().length} Check-in${pending().length > 1 ? "s" : ""} warten auf Netz` : "", share: shareOn(), shareMore: SHARE_MORE, quick: quickOn(), quickText: QUICK_TEXT, name: S.name || "Unbekannt",
     trwl: a ? { user: a.user || "", saved: !!a.saved, mirror: mirrorOn() } : null, unsent: unsentText(), del: DELETE_TEXT, about: ABOUT.map(linked), via: viaNow() };
 }
 export const privacyPage = () => ({ parts: PRIVACY.map(([t, list]) => ({ t, list })), end: linked(PRIVACY_END) });
@@ -33,6 +34,7 @@ export const linkUp = () => pullLink().then((neu) => neu && emit()).catch(() => 
 
 export const setActions = {
   async setShare({ on }) { setShare(on); toast(on ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); emit(); return {}; },
+  async setQuick({ on }) { setQuick(on); toast(on ? "Der Ausstieg checkt dich gleich ein" : "Vor dem Einchecken kommen die Angaben"); emit(); return {}; },
   async setPassword({ pw }) { if (String(pw).length < 8) return { msg: "Mindestens 8 Zeichen." }; const { error } = await sb.auth.updateUser({ password: pw }); if (error) return { msg: error.message }; toast("Passwort gespeichert"); return { ok: true }; },
   async setRetry() { retryFailed(); emit(); const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Wieder vorgemerkt"); if (n) await load().catch(() => {}); emit(); return {}; },
   async setDrop() { clearFailed(); toast("Verworfen"); emit(); return {}; },

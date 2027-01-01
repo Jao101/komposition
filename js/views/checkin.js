@@ -20,7 +20,7 @@ import { planCard, planTabs } from "./plancard.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
 import { trwlLinked, mirrorOn } from "../traewelling.js";
-import { attach, joinWhen, ck, jLine, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, chooseExit, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
+import { attach, joinWhen, ck, jLine, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, tapExit, quickNow, fillFirst, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
 
 // main: Inhalt der zuletzt geöffneten Check-in-Seite. Modulweit, damit späte Antworten (GPS, Tafel) einer früheren Seite dort zeichnen.
 let main = null;
@@ -68,7 +68,7 @@ export function checkinView(preStation, opts = {}) {
   }
 
   // Schrittanzeige oben (Abfahrt → Ausstieg → Bestätigen); erledigte Schritte sind anklickbar
-  const steps = () => { const k = ["board", "exit", "confirm"], at = k.indexOf(ck.step); return html`<ol class="steps">${[["board", "Abfahrt"], ["exit", "Ausstieg"], ["confirm", "Bestätigen"]].map(([s, l], i) => html`<li class="${i === at ? "on" : i < at ? "done" : ""}">${i < at ? html`<button data-gostep="${s}">${i + 1}. ${l}</button>` : html`<span>${i + 1}. ${l}</span>`}</li>`)}</ol>`; };
+  const steps = () => { const k = ["board", "exit", "confirm"], at = k.indexOf(ck.step); return html`<ol class="steps">${[["board", "Abfahrt"], ["exit", "Ausstieg"], ["confirm", "Bestätigen"]].slice(0, quickNow() && at < 2 ? 2 : 3).map(([s, l], i) => html`<li class="${i === at ? "on" : i < at ? "done" : ""}">${i < at ? html`<button data-gostep="${s}">${i + 1}. ${l}</button>` : html`<span>${i + 1}. ${l}</span>`}</li>`)}</ol>`; };
   // ---------- Schritt 2: Abfahrtstafel (eine Tafel für Check-in und #/abfahrten) ----------
   function board() {
     const { B, now, T, gone, L, openGone, modes, multi, nearOn, filters, nearAll } = boardData();
@@ -116,6 +116,7 @@ export function checkinView(preStation, opts = {}) {
     return html`${steps()}${goneNote()}<div class="row">${lineBadge(jLine(j))}<div class="grow ell"><b>${W.length ? W.map((x) => x.to).join(" / ") : j.to}</b><div class="mu">ab ${ck.st.name} ${hm(j.stop.departure, ck.st.tz)}</div></div><button class="btn q sm" data-back>Zurück</button></div>
       <div id="fzbox">${fzBox()}</div>
       <h2 style="font-size:22px;margin:14px 0 8px">Wo steigst du aus?</h2>
+      ${quickNow() ? html`<div class="row ck-fast"><span class="mu grow">Antippen checkt dich gleich ein.</span><button class="btn g sm" data-fillfirst>Zuerst Angaben ausfüllen</button></div>` : ""}
       <div class="search">${icon.search}<input id="xq" placeholder="Halt suchen" enterkeyhint="search" aria-label="Halt suchen" value="${ck.exitQ || ""}" autocomplete="off"></div>
       ${!q && fav.length ? html`<div class="sec">Häufig</div><div class="card list">${fav.map(row)}</div>` : ""}
       <div class="sec">${W.length > 1 ? `Bis ${j.split.n} zusammen` : "Alle Halte"}</div>
@@ -342,10 +343,11 @@ export function checkinView(preStation, opts = {}) {
         else if (d.manual !== undefined) manual();
         else if (d.back !== undefined) back();
         else if (d.gostep) go(d.gostep);
+        else if (d.fillfirst !== undefined) fillFirst();
         else if (d.latef !== undefined) { ck.late = true; search(); el("#late")?.scrollIntoView({ block: "start" }); el("#qdate")?.focus({ preventScroll: true }); }
         else if (d.quick !== undefined) quick(ck.board[+d.quick], d.to);
         else if (d.j !== undefined) chooseJourney(ck.board[+d.j]);
-        else if (d.x) chooseExit(+d.x, false, +(d.w ?? -1));
+        else if (d.x) tapExit(+d.x, +(d.w ?? -1));
         else if (d.mode) setMode(d.mode);
         else if (d.filter) { ck.filter = d.filter; draw(); }
         else if (d.whent !== undefined) { ck.whenOpen = !ck.whenOpen; draw(); }
