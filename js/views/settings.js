@@ -8,7 +8,7 @@ import { trwlAccount, mirrorOn, setMirror, connect, disconnect, forget, saveLink
 import { shareOn, setShare } from "../locshare.js";
 import { quickOn, setQuick } from "../checkin.js";
 import { viaNow, viaOpen, viaFile } from "../viaductseite.js";
-import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT } from "../setzseite.js";
+import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT, TEILE } from "../setzseite.js";
 import { linked } from "./privacy.js";
 import { pushSupported, pushPermission, pushState, enablePush, disablePush, setPushPrefs, testPush, serverKey } from "../push.js";
 
@@ -55,58 +55,59 @@ function viaCard(main) {
     ${v.again ? html`<button class="btn g sm" style="margin-top:8px" data-via="again">Letzte Datei nochmals</button>` : ""}`);
 }
 
-export function settingsView() {
-  const q = pending().length, bad = failedCheckins();
-  const page = () => html`<div class="stack set">
-    ${bad.length ? html`<div class="card"><b>${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt</b><div class="mu">${bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ")}</div><div class="row" style="margin-top:8px"><button class="btn s" data-retryfail>Nochmals versuchen</button><button class="btn s" data-clearfail>Verwerfen</button></div></div>` : ""}
-    ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
-
-    <h2 class="sec">Mitteilungen</h2>
-    <div class="card" id="pushcard"><p class="mu set-lead">Auf dem iPhone zuerst Komposition zum Home-Bildschirm hinzufügen.</p><div id="pushbody" class="mu">…</div></div>
-
-    <h2 class="sec">Einchecken</h2>
-    <div class="card"><label class="chk set-chk"><input type="checkbox" id="quickck" ${quickOn() ? "checked" : ""}>Schnell einchecken</label>
-      <p class="mu set-lead" style="margin-top:4px">${QUICK_TEXT}</p></div>
-
-    <h2 class="sec">Privatsphäre</h2>
-    <div class="card"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
-      <p class="mu set-lead" style="margin-top:4px">Andere sehen dich auf der Karte, nur solange du eingecheckt bist.</p>
-      <details class="more"><summary>Mehr erfahren</summary><p class="mu">${SHARE_MORE}</p></details></div>
-
-    <h2 class="sec">Konto</h2>
-    <div class="card set-acc">
+const PARTS = {
+  mitteilungen: () => html`<div class="card" id="pushcard"><p class="mu set-lead">Auf dem iPhone zuerst Komposition zum Home-Bildschirm hinzufügen.</p><div id="pushbody" class="mu">…</div></div>`,
+  konto: () => html`<div class="card set-acc">
       <div class="row"><div class="grow"><div class="mu">Angemeldet als</div><b>${S.name || "Unbekannt"}</b></div></div>
       <form id="pwform" class="set-part"><label class="f" for="newpw">Passwort setzen</label><p class="mu set-lead">Damit meldest du dich in der Homescreen-App ohne Mail an.</p><div class="row"><input id="newpw" class="grow" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required><button class="btn s sm">Speichern</button></div></form>
       <button class="set-out" data-out>Abmelden</button></div>
-    <div class="card list"><a class="li tap" href="#/datenschutz"><b class="grow">Datenschutz</b><span class="chev">›</span></a><button class="li tap set-del" data-delacc><b class="grow">Konto löschen</b><span class="chev">›</span></button></div>
-
-    <h2 class="sec">Träwelling</h2>
-    <div class="card" id="trwlcard">${trwlCard()}</div>
-
-    <h2 class="sec">Meine Daten</h2>
-    <a class="card tap mv-cta" href="#/umzug"><div class="grow"><b>Fahrten übernehmen</b><div class="mu">Von Träwelling, aus Viaduct oder einer CSV-Datei</div></div><span class="chev">›</span></a>
+    <div class="card list"><a class="li tap" href="#/datenschutz"><b class="grow">Datenschutz</b><span class="chev">›</span></a><button class="li tap set-del" data-delacc><b class="grow">Konto löschen</b><span class="chev">›</span></button></div>`,
+  traewelling: () => html`<div class="card" id="trwlcard">${trwlCard()}</div>`,
+  daten: () => html`<a class="card tap mv-cta" href="#/umzug"><div class="grow"><b>Fahrten übernehmen</b><div class="mu">Von Träwelling, aus Viaduct oder einer CSV-Datei</div></div><span class="chev">›</span></a>
     <div class="card row"><div class="grow"><b>Fahrten exportieren</b><div class="mu">Als CSV-Datei, zum Beispiel für Excel</div></div><button class="btn s sm" data-export>Exportieren</button></div>
-    <div class="card" id="viacard" hidden></div>
-
-    <h2 class="sec">Kollegen einladen</h2>
-    <div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn s" data-invite>Einladungslink erstellen</button>
-      <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>
-
-    <h2 class="sec">Über</h2>
-    <div class="card" id="appver" hidden></div>
+    <div class="card" id="viacard" hidden></div>`,
+  einladen: () => html`<div class="card"><p class="mu set-lead">Jeder Link gilt 7 Tage und für eine Person.</p><button class="btn s" data-invite>Einladungslink erstellen</button>
+      <div id="invout" hidden><label class="f">Link</label><input id="invlink" readonly><button class="btn s" data-copy>Kopieren</button></div></div>`,
+  ueber: () => html`<div class="card" id="appver" hidden></div>
     <button class="card tap set-tour" data-tour><span class="grow"><b>Einführung ansehen</b><span class="mu" style="display:block">Was Komposition alles kann</span></span><span class="chev">›</span></button>
     ${androidWeb() ? html`<div class="card"><b>Android-App</b><p class="mu" style="margin:4px 0 10px">${APK_HELP}</p>${apkButton()}</div>` : ""}
-    <div class="card">${ABOUT.map((p, i) => html`<p class="mu" style="margin:${i ? "8px 0 0" : "0"}">${linked(p)}</p>`)}</div></div>`;
+    <div class="card">${ABOUT.map((p, i) => html`<p class="mu" style="margin:${i ? "8px 0 0" : "0"}">${linked(p)}</p>`)}</div>`,
+};
+
+/** teil: "" = Übersicht, sonst eine Seite aus TEILE */
+export function settingsView(teil = "") {
+  const q = pending().length, bad = failedCheckins(), a = trwlAccount();
+  const start = () => html`
+    ${bad.length ? html`<div class="card"><b>${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt</b><div class="mu">${bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ")}</div><div class="row" style="margin-top:8px"><button class="btn s" data-retryfail>Nochmals versuchen</button><button class="btn s" data-clearfail>Verwerfen</button></div></div>` : ""}
+    ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
+    <div class="card" id="appver" hidden></div>
+    <div class="card"><label class="chk set-chk"><input type="checkbox" id="quickck" ${quickOn() ? "checked" : ""}>Schnell einchecken</label>
+      <p class="mu set-lead" style="margin-top:4px">${QUICK_TEXT}</p>
+      <div class="set-part"><label class="chk set-chk"><input type="checkbox" id="locshare" ${shareOn() ? "checked" : ""}>Standort während der Fahrt teilen</label>
+      <p class="mu set-lead" style="margin-top:4px">Andere sehen dich auf der Karte, nur solange du eingecheckt bist.</p>
+      <details class="more"><summary>Mehr erfahren</summary><p class="mu">${SHARE_MORE}</p></details></div></div>
+    <div class="card list">${TEILE.map(([k, t, sub]) => html`<a class="li tap" href="#/einstellungen/${k}"><div class="grow"><b>${t}</b><div class="mu" data-sub="${k}">${k === "mitteilungen" ? "…" : k === "traewelling" && a ? `Verbunden${a.user ? ` als @${a.user}` : ""}` : sub}</div></div><span class="chev">›</span></a>`)}</div>`;
+  const page = () => html`<div class="stack set">${(PARTS[teil] || start)()}</div>`;
   return {
-    back: "#/ich", title: "Einstellungen", html: page, busy: () => true,
+    back: teil ? "#/einstellungen" : "#/ich", title: TEILE.find(([k]) => k === teil)?.[1] || "Einstellungen", html: page, busy: () => true,
     mount(main) {
+      // Zeile «Mitteilungen» in der Übersicht: an oder aus auf diesem Gerät
+      const pushSub = async () => {
+        const el = main.querySelector("[data-sub=mitteilungen]"); if (!el) return;
+        const an = window.KompApp ? (await import("../native.js")).nativeState().notify : pushSupported() && !!(await pushState().catch(() => null));
+        el.textContent = an ? "An auf diesem Gerät" : "Aus auf diesem Gerät";
+      };
+      const appVersion = async () => {
+        const v = main.querySelector("#appver"); if (!v || !window.KompApp) return;
+        const { nativeState, newerApp } = await import("../native.js"), n = await newerApp(); if (!nativeState().name || (!teil && !n)) return; // in der Übersicht nur, wenn es etwas zu tun gibt
+        v.hidden = false; v.innerHTML = String(html`<b>App-Version ${nativeState().name}</b><p class="mu" style="margin:4px 0 0">${n ? `Version ${n.name} ist da.` : "Das ist die neuste Version."}</p>${n ? html`<button class="btn" data-appupdate style="margin-top:8px">Aktualisieren</button>` : ""}`);
+      };
       // Mitteilungen: Zustand dieses Geräts anzeigen
       let pushPrefs = {};
       const pushBody = async () => {
         const box = main.querySelector("#pushbody"); if (!box) return;
         if (window.KompApp) {
-          const { nativeState, newerApp } = await import("../native.js"), on = nativeState().notify, v = main.querySelector("#appver");
-          newerApp().then((n) => { if (!nativeState().name) return; v.hidden = false; v.innerHTML = String(html`<b>App-Version ${nativeState().name}</b><p class="mu" style="margin:4px 0 0">${n ? `Version ${n.name} ist da.` : "Das ist die neuste Version."}</p>${n ? html`<button class="btn" data-appupdate style="margin-top:8px">Aktualisieren</button>` : ""}`); });
+          const on = (await import("../native.js")).nativeState().notify;
           box.className = ""; box.innerHTML = String(html`<p style="margin:0 0 8px">${on ? "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." : "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis."}</p>${on ? "" : html`<button class="btn" data-appnotify>Mitteilungen erlauben</button>`}<p class="mu" style="margin:8px 0 0">Likes, Kommentare, Check-ins von Freunden und Störungen kommen vorerst nur über den Browser, wenn du sie dort eingeschaltet hast.</p>`);
           return;
         }
@@ -127,7 +128,8 @@ export function settingsView() {
           <div class="row" style="margin-top:8px;gap:8px"><button class="btn s sm" data-pushtest>Test senden</button><button class="btn g sm" data-pushoff>Ausschalten</button></div>`);
       };
       const off = on(() => (main.querySelector("#viacard") ? viaCard(main) : off())); viaOpen().catch(() => {});
-      pushBody(); const onApp = () => (main.querySelector("#pushbody") ? pushBody() : document.removeEventListener("kompapp", onApp)); document.addEventListener("kompapp", onApp);
+      const show = () => { pushBody(); pushSub(); appVersion(); }; show();
+      const onApp = () => (main.isConnected ? show() : document.removeEventListener("kompapp", onApp)); document.addEventListener("kompapp", onApp);
       main.addEventListener("change", async (e) => {
         if (!e.target.matches("[data-pp]")) return;
         const box = e.target, all = [...main.querySelectorAll("[data-pp]")], next = setGroup(pushPrefs, box.dataset.pp, box.checked);
@@ -143,7 +145,7 @@ export function settingsView() {
       main.addEventListener("click", async (e) => {
         if (e.target.closest("[data-tour]")) return import("../tour.js").then((m) => m.openTour()).catch(() => toast("Kein Netz."));
         const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-        if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen"); }
+        if (d.trwlcon !== undefined) { b.disabled = true; return connect("#/einstellungen/traewelling"); }
         if (d.trwlsave !== undefined) { b.disabled = true; const ok = await saveLink().catch(() => false); main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast(ok ? "Im Konto gespeichert" : "Speichern hat nicht geklappt. Bitte nochmals versuchen."); }
         if (d.trwloff !== undefined) { b.disabled = true; if (!(await disconnect().catch(() => false))) { b.disabled = false; return toast("Trennen hat nicht geklappt. Bitte nochmals versuchen."); } main.querySelector("#trwlcard").innerHTML = String(trwlCard()); return toast("Träwelling getrennt"); }
         if (d.out !== undefined) {
@@ -175,7 +177,7 @@ export function settingsView() {
           saveFile(r.name, r.text); 
         }
       });
-      main.querySelector("#pwform").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert"); };
+      const pf = main.querySelector("#pwform"); if (pf) pf.onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: main.querySelector("#newpw").value }); if (error) return toast(error.message); e.target.reset(); toast("Passwort gespeichert"); };
     },
   };
 }

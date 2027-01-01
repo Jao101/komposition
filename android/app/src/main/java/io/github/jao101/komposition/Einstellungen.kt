@@ -17,8 +17,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -57,38 +55,51 @@ import org.json.JSONObject
 @Composable private fun Zeile(t: String, color: Color = F.tx, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(onClick = onClick).padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(t, Modifier.weight(1f), weight = 700, color = color); T("›", color = F.mu) }
 private fun an(on: Boolean) = JSONObject().put("on", on)
 
-/** Einstellungen (wie js/views/settings.js). teil: dorthin scrollen («trwlcard») */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** Zeile mit Text darunter und Pfeil */
+@Composable private fun Mehr(t: String, sub: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(onClick = onClick).padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(t, weight = 700); Mu(sub) }; T("›", color = F.mu) }
+/** Sind Mitteilungen auf diesem Handy erlaubt? Nach der Rückkehr aus den Android-Einstellungen neu geprüft */
+@Composable private fun erlaubt(): MutableState<Boolean> { val ctx = LocalContext.current; val life = LocalLifecycleOwner.current; val on = remember { mutableStateOf(NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }
+  LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { on.value = NotificationManagerCompat.from(ctx).areNotificationsEnabled() } }; return on }
+
+/** Einstellungen (wie js/views/settings.js). teil: "" = Übersicht, sonst eine Seite aus TEILE (js/setzseite.js) oder «handy» (nur in der App) */
 @Composable
 fun EinstellungenSeite(teil: String, sh: JSONObject, band: Boolean) {
-  val kern = LocalKern.current; val weg = LocalWeg.current; val all = LocalBlaetter.current; val ctx = LocalContext.current; val co = rememberCoroutineScope(); val v = ansicht("einstellungen"); val da = remember { BringIntoViewRequester() }; val tour = LocalTour.current
-  LaunchedEffect(v != null) { if (v != null && teil == "trwlcard") { withFrameNanos { }; da.bringIntoView() } }
+  val kern = LocalKern.current; val weg = LocalWeg.current; val all = LocalBlaetter.current; val ctx = LocalContext.current; val co = rememberCoroutineScope(); val v = ansicht("einstellungen"); val tour = LocalTour.current
   val sagen: (String) -> Unit = { kern.toasts.tryEmit(Toast(it, "", 0)) }
   var csv by remember { mutableStateOf("") }; val sichern = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u -> val t = csv; csv = ""; if (u != null && t.isNotEmpty()) co.launch { sagen(if (withContext(Dispatchers.IO) { schreiben(ctx, u, t) }) "Gespeichert" else "Die Datei liess sich nicht speichern.") } }
-  Seite("Einstellungen", sh, band, back = true) { if (v == null) { Platzhalter(); return@Seite }
-    v.optJSONObject("bad")?.let { b -> Karte { T(b.getString("t"), weight = 700); Mu(b.getString("sub")); Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { Knopf("Nochmals versuchen", "s", true) { kern.send("setRetry") }; Knopf("Verwerfen", "s", true) { kern.send("setDrop") } } }; Luft(12) }
-    v.getString("wait").let { if (it.isNotEmpty()) { Karte { T(it, weight = 700); Mu("Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt."); Luft(8); Knopf("Jetzt senden", "s") { kern.send("setFlush") } }; Luft(12) } }
-    Abschnitt("Mitteilungen", true); Mitteilungen()
-    if (linksZu(ctx)) { Luft(12); Karte { T("Links in der App öffnen", weight = 700); Mu("Tippe auf «Link hinzufügen» und wähle jao101.github.io.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Einstellen", "s") { linksEinstellen(ctx) } } }
-    Abschnitt("Startbildschirm"); Karte { T("Widget «Nächste Reise»", weight = 700); Mu("Zeigt deinen nächsten Zug mit Gleis und Verspätung.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Hinzufügen", "s") { if (!ReiseWidget.anbieten(ctx)) sagen("Halte den Startbildschirm gedrückt und wähle dort das Widget von Komposition.") } }
-    Abschnitt("Einchecken"); Karte { HakenMit("Schnell einchecken", "", v.getBoolean("quick"), 600) { kern.send("setQuick", an(it)) }; Mu(v.getString("quickText"), Modifier.padding(top = 4.dp)) }
-    Abschnitt("Privatsphäre"); Karte { var mehr by rememberSaveable { mutableStateOf(false) }; HakenMit("Standort während der Fahrt teilen", "", v.getBoolean("share"), 600) { kern.send("setShare", an(it)) }; Mu("Andere sehen dich auf der Karte, nur solange du eingecheckt bist.", Modifier.padding(top = 4.dp, bottom = 10.dp)); Klapp("Mehr erfahren", mehr) { mehr = !mehr }; if (mehr) Mu(v.getString("shareMore"), Modifier.padding(top = 12.dp)) }
-    Abschnitt("Konto"); Karte(pad = 0.dp) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Mu("Angemeldet als"); T(v.getString("name"), weight = 700); Luft(14); Strich(); Luft(14); Passwort(sagen); Luft(16) }; Strich()
+  val seiten = v?.liste("teile").orEmpty(); val titel = if (teil == "handy") HANDY else seiten.firstOrNull { it.getString("k") == teil }?.getString("t") ?: "Einstellungen"
+  Seite(titel, sh, band, back = true) { if (v == null) { Platzhalter(); return@Seite }
+    when (teil) {
+      "mitteilungen" -> Mitteilungen()
+      "handy" -> { Karte { T("Widget «Nächste Reise»", weight = 700); Mu("Zeigt deinen nächsten Zug mit Gleis und Verspätung.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Hinzufügen", "s") { if (!ReiseWidget.anbieten(ctx)) sagen("Halte den Startbildschirm gedrückt und wähle dort das Widget von Komposition.") } }
+        if (linksZu(ctx)) { Luft(12); Karte { T("Links in der App öffnen", weight = 700); Mu("Tippe auf «Link hinzufügen» und wähle jao101.github.io.", Modifier.padding(top = 4.dp)); Luft(10); Knopf("Einstellen", "s") { linksEinstellen(ctx) } } } }
+      "konto" -> { Karte(pad = 0.dp) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { Mu("Angemeldet als"); T(v.getString("name"), weight = 700); Luft(14); Strich(); Luft(14); Passwort(sagen); Luft(16) }; Strich()
       Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { co.launch { val u = v.getString("unsent"); val weiter = { kern.send("logout") }; if (u.isEmpty()) all.ask("Abmelden?", "Im Browser und auf anderen Geräten bleibst du angemeldet.", listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } else all.ask("Trotzdem abmelden?", u, listOf("1" to "Abmelden", "" to "Abbrechen")) { if (it == "1") weiter() } } }.padding(horizontal = 16.dp), Alignment.CenterStart) { T("Abmelden", weight = 600, color = F.mu) } }
-    Luft(12); Liste(listOf({ Zeile("Datenschutz") { weg.go("#/datenschutz") } }, { Zeile("Konto löschen", F.bad) { loeschen(kern, all, v) } }))
-    Abschnitt("Träwelling"); Karte(Modifier.bringIntoViewRequester(da)) { Traewelling(v.optJSONObject("trwl")) }
-    Abschnitt("Meine Daten"); Karte(pad = 0.dp) { Row(Modifier.fillMaxWidth().tap { weg.go("#/umzug") }.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten übernehmen", weight = 700); Mu("Von Träwelling, aus Viaduct oder einer CSV-Datei") }; T("›", color = F.mu) } }
+    Luft(12); Liste(listOf({ Zeile("Datenschutz") { weg.go("#/datenschutz") } }, { Zeile("Konto löschen", F.bad) { loeschen(kern, all, v) } })) }
+      "traewelling" -> Karte { Traewelling(v.optJSONObject("trwl")) }
+      "daten" -> { Karte(pad = 0.dp) { Row(Modifier.fillMaxWidth().tap { weg.go("#/umzug") }.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten übernehmen", weight = 700); Mu("Von Träwelling, aus Viaduct oder einer CSV-Datei") }; T("›", color = F.mu) } }
     Luft(12); Karte { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Fahrten exportieren", weight = 700); Mu("Als CSV-Datei, zum Beispiel für Excel") }; var busy by remember { mutableStateOf(false) }
       Knopf("Exportieren", "s", true, enabled = !busy) { busy = true; co.launch { val r = kern.call("setExport"); busy = false; if (r.has("text")) { csv = r.getString("text"); sichern.launch(r.getString("name")) } else sagen(r.optString("msg")) } } } }
-    ViaductDatei(v.getJSONObject("via"), sagen) { name, text -> csv = text; sichern.launch(name) }
-    Abschnitt("Kollegen einladen"); Karte { Mu("Jeder Link gilt 7 Tage und für eine Person."); Luft(10); Einladen("Einladungslink erstellen", small = false) }
-    Abschnitt("Über"); Karte { val neu = LocalNeu.current; var sucht by remember { mutableStateOf(false) }; var antwort by remember { mutableStateOf("") }; val n by (neu?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); T("App-Version ${BuildInfo.version(ctx)}", weight = 700); Mu(if (n.isEmpty()) antwort.ifEmpty { "Neue Versionen bietet die App von selbst an." } else "Version $n ist da.", Modifier.padding(top = 4.dp)); if (n.isNotEmpty()) { Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } }
+    ViaductDatei(v.getJSONObject("via"), sagen) { name, text -> csv = text; sichern.launch(name) } }
+      "einladen" -> Karte { Mu("Jeder Link gilt 7 Tage und für eine Person."); Luft(10); Einladen("Einladungslink erstellen", small = false) }
+      "ueber" -> { Karte { val neu = LocalNeu.current; var sucht by remember { mutableStateOf(false) }; var antwort by remember { mutableStateOf("") }; val n by (neu?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); T("App-Version ${BuildInfo.version(ctx)}", weight = 700); Mu(if (n.isEmpty()) antwort.ifEmpty { "Neue Versionen bietet die App von selbst an." } else "Version $n ist da.", Modifier.padding(top = 4.dp)); if (n.isNotEmpty()) { Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } }
       else if (neu != null) { Luft(10); Knopf(if (sucht) "Wird gesucht…" else "Nach Update suchen", "s", true, enabled = !sucht) { sucht = true; co.launch { try { antwort = neu.suchen() } finally { sucht = false } } } }
       val log = remember { Updater.trouble(ctx) }; if (log.isNotEmpty()) { Luft(10); Mu("Ablauf des letzten Updates"); Mu(log, Modifier.padding(top = 4.dp)) } }
     Luft(12); Karte(onClick = { tour() }) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Einführung ansehen", weight = 700); Mu("Was Komposition alles kann") }; T("›", color = F.mu) } }
-    Luft(12); Karte { val l = v.getJSONArray("about"); for (i in 0 until l.length()) { if (i > 0) Luft(8); T(Verlinkt(l.getJSONArray(i)), size = 13, color = F.mu) } }
+    Luft(12); Karte { val l = v.getJSONArray("about"); for (i in 0 until l.length()) { if (i > 0) Luft(8); T(Verlinkt(l.getJSONArray(i)), size = 13, color = F.mu) } } }
+      else -> {
+    v.optJSONObject("bad")?.let { b -> Karte { T(b.getString("t"), weight = 700); Mu(b.getString("sub")); Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { Knopf("Nochmals versuchen", "s", true) { kern.send("setRetry") }; Knopf("Verwerfen", "s", true) { kern.send("setDrop") } } }; Luft(12) }
+    v.getString("wait").let { if (it.isNotEmpty()) { Karte { T(it, weight = 700); Mu("Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt."); Luft(8); Knopf("Jetzt senden", "s") { kern.send("setFlush") } }; Luft(12) } }
+    val n by (LocalNeu.current?.da ?: remember { kotlinx.coroutines.flow.MutableStateFlow("") }).collectAsState(); if (n.isNotEmpty()) { Karte { T("Version $n ist da.", weight = 700); Luft(10); Knopf("Aktualisieren") { (ctx as? android.app.Activity)?.let { Updater.start(it) } } }; Luft(12) }
+    Karte { HakenMit("Schnell einchecken", "", v.getBoolean("quick"), 600) { kern.send("setQuick", an(it)) }; Mu(v.getString("quickText"), Modifier.padding(top = 4.dp)); Luft(14); Strich(); Luft(14)
+      var mehr by rememberSaveable { mutableStateOf(false) }; HakenMit("Standort während der Fahrt teilen", "", v.getBoolean("share"), 600) { kern.send("setShare", an(it)) }; Mu("Andere sehen dich auf der Karte, nur solange du eingecheckt bist.", Modifier.padding(top = 4.dp, bottom = 10.dp)); Klapp("Mehr erfahren", mehr) { mehr = !mehr }; if (mehr) Mu(v.getString("shareMore"), Modifier.padding(top = 12.dp)) }
+    Luft(12); val darf by erlaubt()
+    Liste(seiten.flatMap { x -> val k = x.getString("k"); listOf<@Composable () -> Unit>({ Mehr(x.getString("t"), if (k == "mitteilungen") (if (darf) "An auf diesem Handy" else "Aus auf diesem Handy") else x.getString("sub")) { weg.go("#/einstellungen/$k") } }) + if (k == "mitteilungen") listOf<@Composable () -> Unit>({ Mehr(HANDY, "Nächste Reise auf dem Startbildschirm") { weg.go("#/einstellungen/handy") } }) else emptyList() })
+      }
+    }
   }
 }
+private const val HANDY = "Widget und Links"
 /** «Neue Fahrten für Viaduct» (js/viaductseite.js): nur für Leute, die Fahrten aus Viaduct übernommen haben */
 @Composable
 private fun ViaductDatei(d: JSONObject, sagen: (String) -> Unit, sichern: (String, String) -> Unit) { val kern = LocalKern.current; val co = rememberCoroutineScope(); val go = offnen(); var busy by remember { mutableStateOf(false) }
@@ -102,8 +113,7 @@ private fun ViaductDatei(d: JSONObject, sagen: (String) -> Unit, sichern: (Strin
 @Composable fun Klapp(t: String, open: Boolean, onClick: () -> Unit) = Row(Modifier.ueber(0, 0, 8, 8).heightIn(min = 40.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { Dreieck(open, F.link); T(t, size = 14, weight = 600, color = F.link) }
 
 @Composable
-private fun Mitteilungen() = Karte { val ctx = LocalContext.current; val life = LocalLifecycleOwner.current; var on by remember { mutableStateOf(NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }
-  LaunchedEffect(Unit) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { on = NotificationManagerCompat.from(ctx).areNotificationsEnabled() } }
+private fun Mitteilungen() = Karte { val ctx = LocalContext.current; var on by erlaubt()
   val einstellungen = { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
   val frage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> on = ok; if (ok) LiveService.kick(ctx) else einstellungen() }
   T(if (on) "Die Live-Mitteilung deiner Fahrt ist an: Countdown, nächster Halt, Verspätung, Gleisänderung, Ausfall, gleich da." else "Für die Live-Mitteilung deiner Fahrt braucht die App deine Erlaubnis.")

@@ -8,5 +8,5 @@ export const privacyHtml = () => html`${PRIVACY.map(([t, L]) => html`<h3 aria-le
   <p class="mu">${linked(PRIVACY_END)}</p>`;
 
 export function privacyView() {
-  return { back: "#/einstellungen", title: "Datenschutz", html: () => html`<div class="card pv-card">${privacyHtml()}</div>` };
+  return { back: "#/einstellungen/konto", title: "Datenschutz", html: () => html`<div class="card pv-card">${privacyHtml()}</div>` };
 }

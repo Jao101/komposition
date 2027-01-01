@@ -105,7 +105,7 @@ test("legRow: gleiche Fahrt, wie der Check-in der App sie speichert", () => {
 });
 test("Kennung in App und Server gleich, gültig und für jeden Zug anders; Mitteilungen führen zurück", () => {
   assert.equal(legCid(17, 1), appCid(17, 1)); assert.match(legCid(17, 11), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(new Set([legCid(1, 0), legCid(1, 1), legCid(16, 0), legCid(2, 0)]).size, 4);
-  const m = autoMsg({ id: 7, legs: [A, B] }, 1, 55, T + 170 * MIN); assert.equal(m.title, "Eingecheckt: IC8 nach Bern"); assert.match(m.body, /Ankunft um 13:50/); eq([m.url, m.acts[0]], ["./#/live/55", ["Rückgängig", "./#/reise/zurueck/7/1"]]);
+  const m = autoMsg({ id: 7, legs: [A, B] }, 1, 55, T + 170 * MIN); assert.equal(m.title, "Eingecheckt: IC8 nach Bern"); assert.match(m.body, /Ankunft um 13:50/); eq([m.url, m.acts], ["./#/live/55", [["Zug verpasst", "./#/reise/verpasst/7/1"], ["Rückgängig", "./#/reise/zurueck/7/1"]]]);
   eq(failMsg({ id: 7, legs: [A] }, 0, "x").acts, [["Einchecken", "./#/reise/einchecken/7/0"]]);
 });
 test("Angaben für die Wagenreihung: Zugnummer aus der Fahrplan-Kennung, Betreiber-Code wie in der App; unklar = keine", () => {

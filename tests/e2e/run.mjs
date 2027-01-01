@@ -291,7 +291,7 @@ await test("Einführung: einmal für alle, durchklicken, in der Datenbank gemerk
   await page.waitForTimeout(300); eq(log.tourPosts, [{ user_id: ME }]); eq(await page.evaluate(() => localStorage.getItem("komp-tour")), ME);
   await page.reload(); await page.waitForSelector(".trip"); await page.waitForTimeout(800); eq(await page.locator(".to").count(), 0, "nicht nochmals");
   // neu starten, überspringen; dann vom letzten Schritt direkt zum Umzug
-  await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-tour]"); await page.waitForSelector(".to"); await page.click("[data-toskip]"); await page.waitForFunction(() => !document.querySelector(".to")); ok(page.url().endsWith("#/einstellungen"));
+  await page.evaluate(() => { location.hash = "#/einstellungen/ueber"; }); await page.click("[data-tour]"); await page.waitForSelector(".to"); await page.click("[data-toskip]"); await page.waitForFunction(() => !document.querySelector(".to")); ok(page.url().endsWith("#/einstellungen/ueber"));
   await page.click("[data-tour]"); for (let i = 0; i < 7; i++) await page.click("[data-tonext]");
   await page.click("[data-todo='0']"); await page.waitForSelector("#mv-form"); eq(log.errors, []); await ctx.close();
 });
@@ -312,7 +312,7 @@ await test("Einführung: anderes Gerät sieht sie nicht nochmals; kein Netz-Fehl
   const a = await setup(browser); await a.page.goto(BASE); await a.page.waitForSelector(".trip"); await a.page.waitForTimeout(800);
   eq(await a.page.locator(".to").count(), 0); eq(a.log.errors, []); await a.ctx.close();
   const b = await setup(browser, { viewport: { width: 320, height: 568 }, dark: true }); b.log.tour = "neu";
-  await b.page.goto(BASE + "#/einstellungen"); await b.page.waitForSelector("[data-tour]"); await b.page.waitForTimeout(800); eq(await b.page.locator(".to").count(), 0, "nur im Feed");
+  await b.page.goto(BASE + "#/einstellungen/ueber"); await b.page.waitForSelector("[data-tour]"); await b.page.waitForTimeout(800); eq(await b.page.locator(".to").count(), 0, "nur im Feed");
   await b.page.evaluate(() => { location.hash = "#/"; }); await b.page.waitForSelector(".to");
   for (let i = 0; i < 8; i++) { await b.page.waitForTimeout(300); await shot(b.page, "k" + i); ok(await b.page.evaluate(() => { const e = document.querySelector(".to"); return e.scrollWidth <= innerWidth && document.querySelector("[data-tonext]").getBoundingClientRect().bottom <= innerHeight; }), "Überlauf in Schritt " + i); if (i < 7) await b.page.keyboard.press("ArrowRight"); }
   await b.page.keyboard.press("Escape"); await b.page.waitForFunction(() => !document.querySelector(".to")); await b.page.waitForTimeout(200); eq(b.log.tourPosts.length, 1); eq(b.log.errors, []); await b.ctx.close();
@@ -703,7 +703,7 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
   });
   log.trips.push(mk({ id: 60, from_station: "Sargans", to_station: "Landquart", train: "5", category: "IC", traveled_on: "2026-11-14", dep: "2026-11-14T08:10:00+00:00", arr: "2026-11-14T09:05:00+00:00" }), // gleiche Zeit wie die importierte RE 36
     mk({ id: 61, from_station: "Bern", to_station: "Thun", train: "8", category: "IC", traveled_on: "2025-01-02", dep: "2025-01-02T10:00:00Z", arr: "2025-01-02T11:00:00Z" }), mk({ id: 62, from_station: "Olten", to_station: "Bern", train: "6", category: "IC", traveled_on: "2025-01-02", dep: "2025-01-02T10:10:00Z", arr: "2025-01-02T11:00:00Z" })); // schon vorher falsch: gehört nicht zum Import
-  await page.goto(BASE + "#/einstellungen"); await page.click(".mv-cta"); await page.waitForSelector("#mv-form");
+  await page.goto(BASE + "#/einstellungen/daten"); await page.click(".mv-cta"); await page.waitForSelector("#mv-form");
   await page.fill("#mv-user", "@niemand"); await page.click("#mv-form button");
   await page.waitForSelector("[role=alert]"); ok((await page.textContent("[role=alert]")).includes("gibt es bei Träwelling nicht"), "unbekannter Name");
   await page.fill("#mv-user", "https://traewelling.de/@testperson"); await page.click("#mv-form button");
@@ -736,7 +736,7 @@ await test("Umzug von Träwelling: öffentliche Fahrten holen, Vorschau, überne
 await test("Umzug von Viaduct: CSV wählen, Bahnhöfe suchen, Vorschau, übernehmen, zweites Mal nichts Neues", async () => {
   const { ctx, page, log } = await setup(browser, { geo: false });
   const file = path.join(ROOT, "tests/fixtures/viaduct-trips.csv");
-  await page.goto(BASE + "#/einstellungen"); await page.click(".mv-cta"); await page.click("[data-mvsrc='via']");
+  await page.goto(BASE + "#/einstellungen/daten"); await page.click(".mv-cta"); await page.click("[data-mvsrc='via']");
   await page.waitForSelector("#mv-file", { state: "attached" });
   ok((await page.textContent(".seg [aria-selected=true]")).includes("Viaduct"), "Viaduct-Reiter aktiv");
   await page.setInputFiles("#mv-file", file);
@@ -776,7 +776,7 @@ await test("Umzug von Viaduct: Fahrzeugnummern kommen mit, auch bei schon vorhan
 });
 await test("Neue Fahrten für Viaduct: nur nach einem Umzug sichtbar, Datei, danach nichts mehr offen", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-export]"); await page.waitForTimeout(500); ok(!(await page.isVisible("#viacard")), "ohne Viaduct keine Karte");
+  await page.goto(BASE + "#/einstellungen/daten"); await page.waitForSelector("[data-export]"); await page.waitForTimeout(500); ok(!(await page.isVisible("#viacard")), "ohne Viaduct keine Karte");
   let meta = {}; const puts = [];
   await page.route("**/auth/v1/user*", async (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS }); if (r.request().method() === "PUT") { const d = JSON.parse(r.request().postData()); puts.push(d); meta = { ...meta, ...d.data }; } return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ ...SESSION.user, user_metadata: meta }) }); });
   const at = (h) => new Date(Date.now() - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
@@ -1505,6 +1505,18 @@ await test("Reise: automatisch einchecken ein- und ausschalten, Check-in vom Ser
   await page.goto(BASE + "?2#/reise/zurueck/300/0"); await page.waitForFunction(() => document.body.innerText.includes("ist nicht eingecheckt")); eq(log.errors, []); await ctx.close();
 });
 
+await test("Reise: «Zug verpasst» löscht die Fahrt ohne Rückfrage und sucht ab jetzt weiter, die neue Reise checkt wieder selbst ein", async () => {
+  const { ctx, page, log } = await setup(browser); const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(), L = (a, b, d, e, o) => ({ from: { n: a }, to: { n: b }, dep: iso(d), arr: iso(e), operator: "SBB", category: "S", number: "15", line: "15", name: "15", ...o });
+  const plan = (o) => ({ id: 300, user_id: ME, from_station: "Rapperswil", to_station: "Bern", dep: iso(-5), arr: iso(120), created_at: iso(-90), auto: true, legs: [L("Rapperswil", "Zürich HB", -5, 15, { trip: 2 }), L("Zürich HB", "Bern", 30, 120)], ...o }), weg = () => JSON.stringify(log.posts).includes("eq.2"), da = (t) => page.waitForFunction((x) => document.body.innerText.includes(x), t);
+  // Selber eingecheckt oder schon angekommen: nichts löschen
+  const trip = log.trips.find((t) => t.id === 2), det = trip.details; log.plans = [plan()]; await page.goto(BASE + "#/reise/verpasst/300/0"); await da("selber eingecheckt"); ok(!weg());
+  trip.details = { ...det, auto: 1 }; log.plans = [plan({ legs: [L("Rapperswil", "Zürich HB", -60, -30, { trip: 2 }), L("Zürich HB", "Bern", 30, 120)] })]; await page.goto(BASE + "?1#/reise/verpasst/300/0"); await da("schon angekommen"); ok(!weg());
+  log.plans = [plan()]; await page.goto(BASE + "?2#/reise/verpasst/300/0"); await page.waitForSelector("[data-plsave='0']"); ok(weg(), "Fahrt gelöscht"); eq(await page.locator("dialog[open]").count(), 0);
+  eq([log.plans[0].auto, log.plans[0].legs[0].trip], [false, undefined]); ok((await page.textContent(".pl-swap")).includes("Verpasst: S"), await page.textContent(".pl-swap")); await shot(page, "79-reise-verpasst");
+  await page.click("[data-plsave='0']"); await da("Reise ersetzt"); eq(log.plans.length, 1); ok(log.plans[0].id !== 300 && log.plans[0].auto, "checkt wieder selbst ein");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Reise: Rückreise, Teilen als Text mit Link, geteilte Reise öffnen und speichern", async () => {
   const { ctx, page, log } = await setup(browser); log.plans = []; await page.addInitScript(() => { navigator.share = async (d) => { window.__shared = d; }; }); await page.goto(BASE + "#/reise"); await page.waitForSelector("#pfrom");
   await page.fill("#pfrom", "Rapperswil"); await page.fill("#pto", "Bern"); await page.click("[data-plsearch]"); await page.waitForSelector(".pl-c"); await page.click("[data-plc='0']"); await page.click("[data-plsave='0']"); await page.waitForSelector(".pl-saved");
@@ -1689,14 +1701,14 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
     if (u.pathname === "/api/v1/trains/checkin") { tw.checkin = JSON.parse(req.postData()); return J(r, { data: { status: { id: 777 } } }, 201); }
     return J(r, { message: "?" }, 404);
   });
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-trwlcon]");
+  await page.goto(BASE + "#/einstellungen/traewelling"); await page.waitForSelector("[data-trwlcon]");
   await page.click("[data-trwlcon]");
   await page.waitForSelector("#trwlmirror");
   eq([tw.auth.client_id, tw.auth.code_challenge_method, tw.auth.scope, tw.auth.response_type], ["498", "S256", "read-statuses write-statuses", "code"]);
   eq([tw.token.grant_type, tw.token.code, tw.token.client_id], ["authorization_code", "abc123", "498"]);
   ok(tw.token.code_verifier?.length >= 43 && !("client_secret" in tw.token), "PKCE ohne Geheimnis");
   eq(tw.token.redirect_uri, tw.auth.redirect_uri);
-  eq(await page.evaluate(() => location.search + location.hash), "#/einstellungen", "Adresse aufgeräumt");
+  eq(await page.evaluate(() => location.search + location.hash), "#/einstellungen/traewelling", "Adresse aufgeräumt");
   ok((await page.textContent("#trwlcard")).includes("@testperson"), "verbunden als");
   for (let k = 0; k < 20 && !log.link; k++) await page.waitForTimeout(100); eq([log.link?.access, log.link?.username], ["tok-1", "testperson"], "im Konto gespeichert");
   // Check-in mit «Auch bei Träwelling»
@@ -1714,7 +1726,7 @@ await test("Träwelling verbinden (Login mit PKCE) und gleichzeitig dort einchec
   await page.waitForFunction(() => true); await page.waitForTimeout(300);
   const patch = log.posts.find((p) => p[0] === "trips-patch"); ok(patch && patch[1].details.trwl === 777, "Träwelling-ID gespeichert");
   // Trennen
-  await page.goto(BASE + "#/einstellungen"); await page.click("[data-trwloff]"); await page.waitForSelector("[data-trwlcon]");
+  await page.goto(BASE + "#/einstellungen/traewelling"); await page.click("[data-trwloff]"); await page.waitForSelector("[data-trwlcon]");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -1763,7 +1775,7 @@ await test("Alle Fahrten zu Träwelling senden: abgleichen, Vorschau, echter Zug
     if (u.pathname === "/api/v1/trains/checkin") { const b = JSON.parse(req.postData()); tw.checkins.push(b); return J(r, { data: { status: { id: 900 + tw.checkins.length } } }, 201); }
     return J(r, { message: "?" }, 404);
   });
-  await page.goto(BASE + "#/einstellungen"); await page.click("[data-topush]");
+  await page.goto(BASE + "#/einstellungen/traewelling"); await page.click("[data-topush]");
   await page.click("[data-pscheck]"); await page.waitForSelector("[data-psgo]");
   const own = log.trips.filter((t) => t.user_id === ME && t.dep && t.arr && Date.parse(t.dep) < Date.now());
   const pv = (await page.textContent(".set")).replace(/\s+/g, " ");
@@ -1998,21 +2010,27 @@ await test("Profil, Statistik, Karte, Einstellungen", async () => {
   ok(kp.includes("Verspätung total") && kp.includes("Längste Serie") && kp.includes("1 Tag"), "Kacheln: " + kp);
   await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".p-big"); ok((await page.textContent("main")).includes("Mia"), "Name");
   await page.goto(BASE + "#/karte"); await page.waitForSelector("#map .leaflet-overlay-pane path"); await shot(page, "11-map");
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pwform"); await shot(page, "12-settings");
+  await page.goto(BASE + "#/einstellungen/konto"); await page.waitForSelector("#pwform"); await shot(page, "12-settings");
   eq(log.errors, []); await ctx.close();
 });
 
 await test("Einstellungen: Gruppen in fester Reihenfolge; Fahrten übernehmen: CSV-Datei mit Knopf auf Deutsch", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector(".set");
-  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Einchecken", "Privatsphäre", "Konto", "Träwelling", "Meine Daten", "Kollegen einladen", "Über"]);
-  eq(await page.locator("#dev, [data-gpx], [data-ics], #file").count(), 0, "Entfernte Teile"); eq(await page.locator(".mv-cta").count(), 1, "ein Eintrag zum Übernehmen");
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-export]")]); eq(dl.suggestedFilename(), "komposition-fahrten.csv");
-  ok(await page.evaluate(() => document.querySelector(".set-acc").lastElementChild.matches("[data-out]")), "Abmelden nicht unten in Konto");
+  eq(await page.$$eval(".set .li b", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Konto", "Träwelling", "Meine Daten", "Kollegen einladen", "Über Komposition"]); ok(await page.locator("main button:visible").count() < 2, "Übersicht ohne Knöpfe");
+  await page.waitForFunction(() => document.querySelector("[data-sub=mitteilungen]").textContent === "Aus auf diesem Gerät"); await shot(page, "12b-settings");
   // Datenschutz-Text zum Standort bleibt erhalten, nur eingeklappt
   ok(!(await page.isVisible("text=kein Verlauf")), "langer Standort-Text sollte eingeklappt sein");
   await page.click("details.more summary"); ok(await page.isVisible("text=kein Verlauf"), "Mehr erfahren");
-  await shot(page, "12b-settings"); await page.click(".mv-cta"); await page.click("[data-mvsrc='csv']");
+  // Jede Seite: eigener Titel, Zurück führt zur Übersicht
+  for (const [k, t] of [["mitteilungen", "Mitteilungen"], ["konto", "Konto"], ["traewelling", "Träwelling"], ["einladen", "Kollegen einladen"], ["ueber", "Über Komposition"], ["daten", "Meine Daten"]]) {
+    await page.click(`.li[href='#/einstellungen/${k}']`); await page.waitForFunction((x) => document.querySelector("header.top h1")?.textContent === x, t); await page.waitForTimeout(300); await shot(page, "12-set-" + k);
+    if (k === "konto") ok(await page.evaluate(() => document.querySelector(".set-acc").lastElementChild.matches("[data-out]")), "Abmelden nicht unten in Konto");
+    if (k === "daten") break; await page.click("header.top a[aria-label*='ur'], header.top .back, header.top [data-back]"); await page.waitForSelector("#quickck");
+  }
+  eq(await page.locator("#dev, [data-gpx], [data-ics], #file").count(), 0, "Entfernte Teile"); eq(await page.locator(".mv-cta").count(), 1, "ein Eintrag zum Übernehmen");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-export]")]); eq(dl.suggestedFilename(), "komposition-fahrten.csv");
+  await page.click(".mv-cta"); await page.click("[data-mvsrc='csv']");
   ok(await page.isVisible("#filebtn") && !(await page.isVisible("#file")), "eigener Datei-Knopf fehlt"); eq((await page.textContent("#filebtn")).trim(), "CSV-Datei wählen"); await shot(page, "12c-uebernehmen-csv");
   // Import über den eigenen Knopf: Datei wird gelesen und die Spalten-Zuordnung erscheint
   await page.setInputFiles("#file", { name: "fahrten.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach;Abfahrt;Ankunft\n2026-01-02;Bern;Thun;23:50;0:08\n") });
@@ -2267,7 +2285,7 @@ await test("Android: App laden, ausblenden, Datei kommt trotz Service Worker", a
   eq(fs.statSync(await d2.path()).size, fs.statSync(path.join(ROOT, "app/komposition.apk")).size);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "apk.png") });
   await page.click("[data-apkoff]"); await page.waitForFunction(() => !document.querySelector(".install"));
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-apk]");
+  await page.goto(BASE + "#/einstellungen/ueber"); await page.waitForSelector("[data-apk]");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2335,7 +2353,7 @@ await test("Feed: Knopf «Aktualisieren» holt Neues, auch die Rangliste hat ihn
 
 await test("Datenschutz und Einstellungen: Kontakt-Adresse öffnet eine E-Mail", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true });
-  for (const h of ["#/datenschutz", "#/einstellungen"]) { await page.goto(BASE + h); const a = page.locator("a[href^='mailto:']"); await a.waitFor(); eq([await a.count(), await a.getAttribute("href"), await a.getAttribute("target")], [1, "mailto:zug474@gmail.com", null], h); await page.evaluate(() => document.querySelector("a[href^='mailto:']").scrollIntoView({ block: "center" })); await shot(page, "kontakt-" + h.slice(2)); }
+  for (const h of ["#/datenschutz", "#/einstellungen/ueber"]) { await page.goto(BASE + h); const a = page.locator("a[href^='mailto:']"); await a.waitFor(); eq([await a.count(), await a.getAttribute("href"), await a.getAttribute("target")], [1, "mailto:zug474@gmail.com", null], h); await page.evaluate(() => document.querySelector("a[href^='mailto:']").scrollIntoView({ block: "center" })); await shot(page, "kontakt-" + h.slice(2).replace("/", "-")); }
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2371,10 +2389,10 @@ await test("Mitteilungen: iPhone-App fragt von selbst, höchstens zweimal; im Br
 
 await test("Mitteilungen: Einstellungen; ein Like meldet der Server gesammelt, nicht sofort", async () => {
   const { ctx, page, log } = await setup(browser);
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
+  await page.goto(BASE + "#/einstellungen/mitteilungen"); await page.waitForSelector("#pushcard");
   await page.waitForFunction(() => /noch nicht eingerichtet/.test(document.querySelector("#pushbody").textContent)); // Server ohne Schlüssel
   log.pushKey = "B".repeat(87);
-  await page.goto(BASE + "#/"); await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pushon]");
+  await page.goto(BASE + "#/"); await page.goto(BASE + "#/einstellungen/mitteilungen"); await page.waitForSelector("[data-pushon]");
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("[data-like]");
   await page.click("[data-like]");
   await page.waitForSelector("[data-like].on"); await page.waitForTimeout(500);
@@ -2388,7 +2406,7 @@ await test("Mitteilungen: Einstellungen; ein Like meldet der Server gesammelt, n
 await test("Mitteilungen: Schalter speichert; ohne Netz springt er zurück", async () => {
   const { ctx, page, log } = await setup(browser); log.pushRow = { prefs: { social: false } };
   await page.addInitScript(() => { const sub = { endpoint: "https://push.test/1" }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); });
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 4);
+  await page.goto(BASE + "#/einstellungen/mitteilungen"); await page.waitForSelector("[data-pp]"); eq(await page.locator("[data-pp]:checked").count(), 4);
   const sx = page.locator("[data-pp=stoerung]"), toast = (t) => page.waitForFunction((x) => { const e = document.getElementById("toast"); return !e.hidden && e.textContent.includes(x); }, t);
   await sx.click(); await toast("Gespeichert"); eq(await sx.isChecked(), false); eq(log.pushRow, { prefs: { social: false, sx: false } });
   log.pushFail = true; await sx.click(); await toast("Nicht gespeichert"); eq(await sx.isChecked(), false, "springt zurück"); ok(await sx.isEnabled()); eq(log.pushRow.prefs.sx, false);
@@ -2817,7 +2835,8 @@ await test("Fahrt erkennen: GPS bewegt sich entlang der S6, Einstieg wählen, ei
   log.ojp = (stop) => ({ stationboard: stop === "8503115" ? [{ name: "S6", category: "S", number: "6", operator: "11", to: "Rapperswil SG", stop: { departure: iso(dep), platform: "2", delay: 0, prognosis: {} },
     passList: [{ station: { name: "Schmerikon", coordinate: { x: 47.2252, y: 8.9434 } }, departure: iso(dep) }, { station: { name: "Blumenau", coordinate: { x: 47.2238, y: 8.8413 } }, arrival: iso(Date.parse(dep) + 6 * 6e4) }, { station: { name: "Rapperswil SG", coordinate: { x: 47.2251, y: 8.8166 } }, arrival: iso(Date.parse(dep) + 10 * 6e4) }] }] : [] });
   await ctx.setGeolocation({ latitude: P(0.4)[0], longitude: P(0.4)[1] });
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".ck-st h2");
+  await page.goto(BASE + "#/checkin");
+  await page.waitForFunction(() => !document.querySelector("main .skel") && /Im Moment fährt nichts mehr|Schmerikon/.test(document.querySelector("main")?.textContent || "")); // fertige Tafel: die Überschrift beim Laden ist nur kurz da
   await page.waitForTimeout(800);
   await ctx.setGeolocation({ latitude: P(0.5)[0], longitude: P(0.5)[1] }); // etwa 400 m weiter: man fährt
   await page.waitForSelector(".ck-ride [data-ride]", { timeout: 8000 });
@@ -3070,7 +3089,7 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   await page.evaluate(async () => { await navigator.share({ title: "T", files: [new File(["abc"], "x.png", { type: "image/png" })] }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["a;b"], { type: "text/csv" })); a.download = "f.csv"; a.click(); });
   await page.waitForFunction(() => got.some((m) => m.t === "save"));
   eq(await page.evaluate(() => got.filter((m) => m.t === "share" || m.t === "save").map((m) => [m.t, m.name, m.type, atob(m.data)])), [["share", "x.png", "image/png", "abc"], ["save", "f.csv", "text/csv", "a;b"]]);
-  await page.evaluate(() => { location.hash = "#/einstellungen"; }); await page.click("[data-appnotify]"); await page.waitForSelector("text=Live-Mitteilung deiner Fahrt ist an");
+  await page.evaluate(() => { location.hash = "#/einstellungen/mitteilungen"; }); await page.click("[data-appnotify]"); await page.waitForSelector("text=Live-Mitteilung deiner Fahrt ist an");
   eq(await page.locator("[data-apptest]").count(), 0);
   // Neue App-Datei: alte Apps (v 2) bleiben still, neuere bekommen den Hinweis beim Öffnen und den Knopf in den Einstellungen
   ok(!(await page.isVisible("#appver")));
@@ -3085,7 +3104,7 @@ await test("Android-App: laufende Fahrt geht mit Schlüssel an die App, gelösch
   await page.addInitScript(() => { const k = window.KompApp; window.KompApp = { postMessage: (m) => { if (JSON.parse(m).t === "hello") setTimeout(() => KompApp.onmessage?.({ data: JSON.stringify({ notify: true, v: 9, name: "9.1", up: true }) })); else k.postMessage(m); } }; });
   await page.reload(); await page.waitForSelector("#toast >> text=Aktualisiert auf 9.1: Neues Startbild"); eq(await page.evaluate(() => localStorage.getItem("komp-appv")), "9");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/app-neu.png` });
-  await page.reload(); await page.waitForSelector("text=Das ist die neuste Version"); ok(!(await page.isVisible("#toast")));
+  await page.evaluate(() => { location.hash = "#/einstellungen/ueber"; }); await page.reload(); await page.waitForSelector("text=Das ist die neuste Version"); ok(!(await page.isVisible("#toast")));
   eq(log.errors, []); await ctx.close();
 });
 
@@ -3124,7 +3143,7 @@ await test("Träwelling im Konto: neuer Browser ist verbunden, erneuerter Zugang
   });
   // Neuer Browser: Verbindung kommt aus dem Konto, samt Schalter
   log.link = { access: "alt-1", refresh: "r-1", exp: 1, username: "testperson", mirror: false };
-  await page.goto(BASE + "#/einstellungen"); await has(page, "alt-1"); await page.waitForSelector("[data-trwloff]"); ok(!(await page.isChecked("#trwlmirror")), "Schalter aus dem Konto"); ok(!(await page.$("[data-trwlsave]")), "schon gespeichert");
+  await page.goto(BASE + "#/einstellungen/traewelling"); await has(page, "alt-1"); await page.waitForSelector("[data-trwloff]"); ok(!(await page.isChecked("#trwlmirror")), "Schalter aus dem Konto"); ok(!(await page.$("[data-trwlsave]")), "schon gespeichert");
   const ask = () => page.evaluate(async () => { const m = await import("./js/traewelling.js"); return Promise.all([m.api("/auth/user"), m.api("/auth/user")]).then((x) => x[0].data.username, (e) => "Fehler: " + e.message); });
   // Störung bei Träwelling beim Erneuern: Verbindung bleibt
   status = 503; ok((await ask()).startsWith("Fehler")); eq((await get(page)).access, "alt-1"); ok(log.link, "bleibt im Konto");
@@ -3330,7 +3349,11 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   await page.waitForSelector("#nmap canvas"); await page.waitForTimeout(400); await shot(page, "netz");
   // Nächstes Ziel antippen: Kanton gewählt, Karte zoomt dorthin, «Ganze Schweiz» geht zurück
   const goal = (await page.textContent(".nz-next b")).trim(); await page.click(".nz-next"); await page.waitForSelector(".nz-k.on"); ok((await page.textContent(".nz-k.on")).includes(goal), "Ziel gewählt");
-  await page.waitForTimeout(500); await shot(page, "netz-kanton"); await page.click("[data-ch]"); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
+  await page.waitForTimeout(500); await shot(page, "netz-kanton");
+  // Was fehlt im Kanton? Liste der offenen Strecken, Antippen zeigt eine auf der Karte
+  ok((await page.textContent(".nz-c h3")).includes(goal) && /offen/.test(await page.textContent(".nz-c h4")), "offene Strecken"); await page.click(".nz-g >> nth=0"); eq(await page.locator(".nz-g.on").count(), 1); await page.waitForTimeout(600); await shot(page, "netz-strecke");
+  await page.click(".nz-k[data-k=BE]"); await page.waitForSelector(".nz-c h3:has-text('Bern')"); eq(await page.locator(".nz-g.on").count(), 0); eq(await page.locator(".nz-g").count(), 8); await page.waitForTimeout(600); await shot(page, "netz-bern"); await page.click("[data-gall]"); ok((await page.locator(".nz-g").count()) > 8);
+  await page.click("[data-ch]"); eq(await page.locator(".nz-c").count(), 0); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
   // Prozent steht danach bei «Karte», unter «Ich» kein zweiter Link; bei anderen zählen nur öffentliche Fahrten
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".ko-cta"); eq(await page.locator(".nz-cta").count(), 0);
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); ok(/0\.7 %/.test(await page.textContent(".nz-link")), await page.textContent(".nz-link"));
@@ -3600,7 +3623,7 @@ await test("Konto löschen: nur mit dem eigenen Namen, danach alles weg vom Ger�
   const { ctx, page, log } = await setup(browser, { geo: false }); const rpc = []; let fail = true;
   await page.route(SBX + "/rest/v1/rpc/delete_my_account", (r) => { if (r.request().method() === "OPTIONS") return r.fallback(); rpc.push(1); return fail ? jsonX(r, { message: "x" }, 500) : r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }); });
   await page.route(SBX + "/storage/v1/**", (r) => (r.request().method() === "OPTIONS" ? r.fallback() : jsonX(r, [])));
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-delacc]"); await shot(page, "96-konto"); await page.click("[data-delacc]"); await page.waitForSelector("#delname");
+  await page.goto(BASE + "#/einstellungen/konto"); await page.waitForSelector("[data-delacc]"); await shot(page, "96-konto"); await page.click("[data-delacc]"); await page.waitForSelector("#delname");
   await page.fill("#delname", "Jemand"); ok(await page.isDisabled(".sheet .danger"), "falscher Name"); await page.fill("#delname", "dilan"); await shot(page, "97-loeschen"); await page.click(".sheet .danger");
   await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("liess sich nicht löschen")); ok(await page.evaluate(() => !!localStorage.getItem("komposition-name")), "bei Fehler bleibt alles");
   fail = false; await page.evaluate(() => addEventListener("pagehide", () => { sessionStorage.setItem("rest", "rest:" + Object.keys(localStorage).filter((k) => /^komp|auth-token/.test(k)).join()); }));
@@ -3705,7 +3728,7 @@ await test("Karten: Haltenamen werden nie als HTML ausgeführt", async () => {
 await test("Abmelden löscht Persönliches vom Gerät und warnt vor Ungesendetem", async () => {
   const { ctx, page } = await setup(browser); await page.goto(BASE); await page.waitForSelector(".trip"); await tick(500);
   await page.evaluate((me) => { localStorage.setItem("komposition-trwl", '{"access":"test","exp":4e12}'); localStorage.setItem("komp-loc", "0"); localStorage.setItem("komposition-queue-failed-v1", JSON.stringify([{ id: "a", uid: me, row: { from_station: "A", to_station: "B" }, error: "x" }])); }, ME);
-  await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-out]"); await page.click("[data-out]"); await page.click(".sheet [data-n]"); await tick(300);
+  await page.goto(BASE + "#/einstellungen/konto"); await page.waitForSelector("[data-out]"); await page.click("[data-out]"); await page.click(".sheet [data-n]"); await tick(300);
   ok(await page.locator("[data-out]").count(), "trotz Abbrechen abgemeldet");
   await page.click("[data-out]"); await page.click(".sheet [data-y]"); await page.waitForSelector("#login"); await tick(500);
   eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => !/^sb-/.test(k) && k !== "komp-loc")), [], "bleibt liegen"); eq(await cacheOf(page), null, "Fahrten noch auf dem Gerät"); await ctx.close();

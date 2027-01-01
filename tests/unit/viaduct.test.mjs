@@ -80,3 +80,12 @@ test("Viaduct: Fahrzeugnummern in der Schreibweise der App, Typ aus der Nummer",
   assert.equal(fresh.length, 0); assert.deepEqual(fill(pairs[0][1], pairs[0][0]), { vehicle_numbers: ["514 012"], details: { class: "2. Klasse", viaduct: "900001" } });
   assert.equal(fill({ ...h, vehicle_numbers: ["514 099"] }, t).vehicle_numbers, undefined);
 });
+
+test("Viaduct: gleichnamige Haltestelle in einer anderen Stadt gibt keinen Strich quer durchs Land und keine doppelte Fahrt", async () => {
+  const r = { trip_id: "9", status: "Completed", mode: "tram", departure_date: "2026-11-01", departure_time: "14:13", arrival_date: "2026-11-01", arrival_time: "14:16", from_station_name: "Johanneskirche", to_station_name: "Heinrich-von-Stephan-Straße", from_station_country: "DE", to_station_country: "DE", line_number: "4", distance_km: "367" };
+  const t = toTrip(r, new Map([["Johanneskirche", [48.8315, 9.1756]], ["Heinrich-von-Stephan-Straße", [52.0421, 10.3858]]]));
+  assert.deepEqual([t.stops.map((s) => s.c), t.km], [[null, null], 0]);
+  const h = { id: 7, traveled_on: "2026-11-01", dep: t.dep, arr: t.arr, train: "4", from_station: "Freiburg, Johanneskirche", to_station: "Freiburg, H.-von-Stephan-Straße", details: { trwl: 1 }, stops: [{ n: "Freiburg, Johanneskirche", c: [47.9892, 7.8479] }, { n: "Freiburg, H.-von-Stephan-Straße", c: [47.9863, 7.8368] }] };
+  const { pairUp } = await import("../../js/lib/trwl.js"), { fresh, pairs } = pairUp([t], [h]); assert.deepEqual([fresh.length, pairs[0]?.[1].id], [0, 7]);
+  const near = toTrip({ ...r, distance_km: "0.9" }, new Map([["Johanneskirche", [47.9892, 7.8479]], ["Heinrich-von-Stephan-Straße", [47.9863, 7.8368]]])); assert.deepEqual([near.stops[0].c, near.km], [[47.9892, 7.8479], .9]);
+});

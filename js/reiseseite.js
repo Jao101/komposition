@@ -31,18 +31,30 @@ async function undoLeg(p, i) {
   if (t && !(await deleteTrip(t, alsoTrwl(t) ? "both" : "here"))) return { msg: "" };
   try { await legUndo(p.id, i); return { msg: "Check-in zurückgenommen" }; } catch { return { msg: "Fahrt gelöscht. Schalte das automatische Einchecken bei der Reise noch aus." }; }
 }
-/** kind: "zurueck", "einchecken" oder "ersatz" (ab at, Minuten seit 1970). Gibt { pre } für den Check-in, { swap: true } (Suche ist ausgefüllt) oder { msg } zurück. */
+// «Zug verpasst» aus der gleichen Mitteilung: ohne Rückfrage löschen, danach sucht planLink den nächsten Zug. Nur, was von selbst eingecheckt wurde und noch fährt. → Meldung, wenn es nicht geht
+async function missLeg(p, i, now) {
+  const l = p.legs[i]; if (ms(l.arr) < now) return "Dieser Zug ist schon angekommen.";
+  if (!l.trip) return "";
+  await load().catch(() => {});
+  const t = tripById(l.trip); if (t && !t.details?.auto) return "Diesen Zug hast du selber eingecheckt. Löschen kannst du ihn bei der Fahrt.";
+  const { deleteTrip, alsoTrwl } = await import("./tripsave.js");
+  if (t && !(await deleteTrip(t, alsoTrwl(t) ? "both" : "here"))) return null; // Meldung kam schon
+  await legUndo(p.id, i).catch(() => {}); return "";
+}
+/** kind: "zurueck", "verpasst", "einchecken" oder "ersatz" (ab at, Minuten seit 1970). Gibt { pre } für den Check-in, { swap: true } (Suche ist ausgefüllt) oder { msg } zurück. */
 export async function planLink(kind, id, i, at = 0, nrs = "", via = "", now = Date.now()) {
   if (kind === "geteilt") return sharedLink(id, i, at, nrs, via, now);
   id = +id; i = +i; await Promise.race([loadPlans(true).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); // vielleicht auf einem anderen Gerät eingecheckt oder gespeichert
   const p = myPlans().find((x) => x.id === id), l = p?.legs[i];
   if (!l) return { msg: "Diese Reise gibt es nicht mehr." };
   if (kind === "zurueck") return undoLeg(p, i);
-  if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
+  const miss = kind === "verpasst", auto = miss && (!!p.auto || l.trip > 0); // die neue Verbindung checkt dann auch wieder von selbst ein
+  if (miss) { const msg = await missLeg(p, i, now); if (msg !== "") return { msg: msg || "" }; }
+  else if (l.trip) return { msg: "Dieser Zug ist schon eingecheckt." };
   if (kind === "einchecken") return ms(l.arr) < now ? { msg: "Dieser Zug ist schon angekommen." } : { pre: planPre(id, i) };
   const t = localInput(Math.max(now, at * 6e4 || ms(l.dep)));
-  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", ...stayAt(p, i), shared: null, fill: q.fill + 1, swap: { id, i, at: swapAt(p, i), stay: stayNote(p, i), from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, text: `Ersatz für ${legText(l)} ab ${l.from.n}` } });
-  return { swap: true };
+  Object.assign(q, { from: l.from.n, to: p.to_station, date: t.slice(0, 10), time: t.slice(11, 16), arr: false, res: null, err: "", ...stayAt(p, i), shared: null, fill: q.fill + 1, swap: { id, i, at: swapAt(p, i), stay: stayNote(p, i), from: l.from.n, to: p.to_station, dep: ms(l.dep), name: l.name, auto, text: `${miss ? "Verpasst:" : "Ersatz für"} ${legText(l)} ab ${l.from.n}` } });
+  return { swap: true, ...(miss && l.trip ? { msg: "Fahrt gelöscht" } : {}) };
 }
 // ---- Reise teilen: Der Link nennt nur Bahnhöfe, Abfahrt und Zugnummern (#/reise/geteilt/<von>/<nach>/<Minuten seit 1970>/<Nummern>/<Umstieg>), der Rest kommt frisch vom Fahrplan ----
 const trainNr = (l) => String(l.name || "").replace(/^0+/, "").replace(/[^A-Za-z0-9]/g, "") || "0";
@@ -178,7 +190,7 @@ export async function saveHit(k) {
   const p = planFrom(q.res?.[k]), s = q.swap, old = s && myPlans().find((x) => x.id === s.id); if (!p) return "";
   if (!s && myPlans().some((x) => ms(x.dep) === ms(p.dep) && nrsOf(x) === nrsOf(p))) return "Diese Reise hast du schon gespeichert.";
   const kept = old ? old.legs.slice(0, s.i) : []; if (kept.length && old.legs[s.i].stay) p.legs[0].stay = old.legs[s.i].stay;
-  const neu = await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs], ...(old.auto ? { auto: true } : {}) } : old?.auto ? { ...p, auto: true } : p);
+  const neu = await savePlan(kept.length ? { from_station: old.from_station, to_station: p.to_station, dep: old.dep, arr: p.arr, legs: [...kept, ...p.legs], ...(old.auto || s.auto ? { auto: true } : {}) } : old && (old.auto || s.auto) ? { ...p, auto: true } : p);
   Object.assign(q, { res: null, open: -1, swap: null, shared: null, last: neu.id }); if (!old) return "Reise gespeichert";
   try { await deletePlan(old.id); return s.edit ? "Reise geändert" : "Reise ersetzt"; } catch { return "Neue Reise gespeichert. Die alte liess sich nicht löschen."; }
 }

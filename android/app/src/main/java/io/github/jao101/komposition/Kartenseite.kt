@@ -165,29 +165,45 @@ fun NetzSeite(wer: String, sh: JSONObject, band: Boolean) {
   val v = ansicht("netz", JSONObject(uid)); val st = v?.optJSONObject("st"); val me = v?.optBoolean("me") == true; var sel by remember { mutableStateOf("") }; var segs by remember { mutableStateOf<List<Linie>>(emptyList()) }; var tapped by remember { mutableStateOf<Triple<Int, Offset, JSONObject>?>(null) }; var at by remember { mutableStateOf(0.0 to 0.0) }; var info by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
   val has = st != null; LaunchedEffect(has) { if (has) { val t = kern.view("netzlinien"); if (t != "null") segs = withContext(Dispatchers.Default) { JSONObject(t).getJSONArray("segs").list().map { Linie(it.getString("p"), OFFEN, 1f, false, it.getString("k")) } } } }
   val dt = st?.getString("done") ?: ""; val done = remember(dt) { dt.split(",").mapNotNull { it.toIntOrNull() }.toHashSet() }
-  LaunchedEffect(segs, sel, a.size) { val l = segs.filter { sel.isEmpty() || it.k == sel }; if (l.isEmpty()) { if (!a.set) { a.x = weltX(8.23); a.y = weltY(46.82); a.z = 7.0; if (a.size.width > 0) a.set = true } } else { var n = 0; val p = DoubleArray(l.sumOf { it.pts.size }); l.forEach { it.pts.copyInto(p, n); n += it.pts.size }; a.fit(p, 14, snap = .25) } }
-  fun pick(k: String) { sel = k; tapped = null }
+  var kt by remember { mutableStateOf<JSONObject?>(null) }; var nr by remember { mutableIntStateOf(-1) }; var alle by remember { mutableStateOf(false) } // kt: was im gewählten Kanton fehlt, nr: angetippte Strecke daraus
+  LaunchedEffect(sel, dt) { if (sel.isNotEmpty() && has) { val neu = kern.call("netGaps", JSONObject().put("k", sel)).takeIf { it.has("L") }; if (neu?.toString() != kt?.toString()) { nr = -1; kt = neu } } }
+  val wahl = remember(kt, nr) { kt?.liste("L")?.getOrNull(nr)?.getJSONArray("i")?.let { l -> (0 until l.length()).map { l.getInt(it) }.toHashSet() } }
+  LaunchedEffect(segs, sel, wahl, a.size) { val l = segs.filterIndexed { i, x -> wahl?.contains(i) ?: (sel.isEmpty() || x.k == sel) }; if (l.isEmpty()) { if (!a.set) { a.x = weltX(8.23); a.y = weltY(46.82); a.z = 7.0; if (a.size.width > 0) a.set = true } } else { var n = 0; val p = DoubleArray(l.sumOf { it.pts.size }); l.forEach { it.pts.copyInto(p, n); n += it.pts.size }; a.fit(p, if (wahl == null) 14 else 36, snap = .25) } }
+  fun pick(k: String) { sel = k; tapped = null; kt = null; nr = -1; alle = false }
   Seite(v?.getString("title") ?: "Schweiz freifahren", sh, band, back = true) {
     val hoch = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
     Kartenflaeche(a, Modifier.fillMaxWidth().height(max(260f, hoch.value * .46f).dp), quelle = "© OpenStreetMap, Schienennetz: BAV", onTap = { p -> val i = segs.indices.minByOrNull { segs[it].far(a, p) }; tapped = null
       if (i != null && segs[i].far(a, p) < 14 * a.d) co.launch { val t = kern.view("netzstueck", JSONObject().put("i", i)); if (t != "null") { at = a.x + (p.x - a.size.width / 2) / a.w to a.y + (p.y - a.size.height / 2) / a.w; tapped = Triple(i, p, JSONObject(t)) } } }, draw = {
-      for (gone in listOf(false, true)) segs.forEachIndexed { i, l -> if ((i in done) == gone) with(l) { draw(a, if (gone) 4f else 2f, (if (gone) GRUEN else OFFEN).copy(if (sel.isNotEmpty() && k != sel) .2f else if (gone) .95f else .6f)) } } }) {
+      if (sel.isEmpty()) { for (gone in listOf(false, true)) segs.forEachIndexed { i, l -> if ((i in done) == gone) with(l) { draw(a, if (gone) 4f else 2f, (if (gone) GRUEN else OFFEN).copy(if (gone) .95f else .6f)) } } }
+      else { // im Kanton zählt, was noch fehlt: zuoberst, kräftig
+        segs.forEachIndexed { i, l -> val d = i in done; if (l.k != sel) with(l) { draw(a, 2f, (if (d) GRUEN else OFFEN).copy(.2f)) } else if (d) with(l) { draw(a, 3f, GRUEN.copy(.7f)) } }
+        segs.forEachIndexed { i, l -> if (l.k == sel && i !in done) { val an = wahl?.contains(i); with(l) { draw(a, if (an == true) 8f else if (an == false) 3f else 5f, FEHLT.copy(if (an == false) .6f else 1f)) } } } } }) {
       tapped?.let { (i, _, t) -> Infokarte(a, at.first, at.second, i, onClose = { tapped = null }) { T(t.getString("title"), size = 14, weight = 700, lh = 1.4); T(t.getString("t"), size = 14, lh = 1.4) } } }
-    Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) { Farbstrich(GRUEN); Mu(" gefahren"); Spacer(Modifier.width(16.dp)); Farbstrich(OFFEN); Mu(" noch offen"); Spacer(Modifier.weight(1f)); if (sel.isNotEmpty()) T("Ganze Schweiz", Modifier.tap { pick("") }, 13, 600, F.link) }
+    Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) { Farbstrich(GRUEN); Mu(" gefahren"); Spacer(Modifier.width(16.dp)); Farbstrich(if (sel.isEmpty()) OFFEN else FEHLT); Mu(" noch offen"); Spacer(Modifier.weight(1f)); if (sel.isNotEmpty()) T("Ganze Schweiz", Modifier.tap { pick("") }, 13, 600, F.link) }
     Luft(12)
     if (v?.optBoolean("err") == true) Karte { T("Das Bahnnetz konnte nicht geladen werden.", Modifier.fillMaxWidth().padding(14.dp, 28.dp), color = F.mu, align = androidx.compose.ui.text.style.TextAlign.Center); Knopf("Nochmals versuchen", "s") { kern.send("netAgain") } }
     else if (st == null) Karte { Mu("Bahnnetz wird geladen …") }
-    else { Karte { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val (z, sehen) = hoch(st.getString("pct")); T(z, sehen.alignByBaseline(), 38, 700, ls = -.026, lh = 1.1); Mu("vom Schweizer Bahnnetz", Modifier.alignByBaseline()) }
+    else { val c = kt; if (sel.isNotEmpty() && c != null) { KantonOffen(c, nr, alle, { alle = true }) { nr = if (nr == it) -1 else it; tapped = null }; Luft(12) } else { Karte { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val (z, sehen) = hoch(st.getString("pct")); T(z, sehen.alignByBaseline(), 38, 700, ls = -.026, lh = 1.1); Mu("vom Schweizer Bahnnetz", Modifier.alignByBaseline()) }
         Balken(st.getDouble("part"), 8.dp, F.soft, GRUEN, Modifier.padding(vertical = 6.dp), true); T(st.getString("sum"), size = 13, color = F.mu)
         if (me) Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Knopf("Als Bild teilen", "s", true, enabled = !busy) { co.launch { busy = true; try { teilen(ctx, kern.call("netShare")) } finally { busy = false } } }; if (st.getString("priv").isNotEmpty()) Mu(st.getString("priv"), Modifier.weight(1f)) } }
       Luft(12); st.optJSONObject("next")?.let { x -> Karte(onClick = { pick(x.getString("k")) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Nächstes Ziel", size = 13, color = F.mu); T(x.getString("name"), weight = 700); T(x.getString("t"), size = 13, color = F.mu) }; T("›", size = 20, color = F.mu) } }; Luft(12) }
-      if (st.getString("open").isNotEmpty()) { T(st.getString("open"), size = 13, color = F.mu); Luft(12) }
+      if (st.getString("open").isNotEmpty()) { T(st.getString("open"), size = 13, color = F.mu); Luft(12) } }
       Karte { Titel("Kantone"); T("Antippen zeigt den Kanton auf der Karte.", Modifier.padding(bottom = 4.dp), 13, color = F.mu)
         st.getJSONArray("cantons").each { c -> val k = c.getString("k"); val on = sel == k; val bg = F.soft; Column(Modifier.fillMaxWidth().then(if (on) Modifier.drawBehind { val m = 10.dp.toPx(); drawRect(bg, Offset(-m, 0f), androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height)) } else Modifier).tap { pick(if (on) "" else k) }.semanticsOn(on)) { Strich(); Luft(10)
           Row { T(c.getString("name"), Modifier.weight(1f), weight = 700, lines = 1); T(c.getString("pct"), weight = 700) }; Balken(c.getDouble("part"), 8.dp, if (on) F.card else F.soft, GRUEN, Modifier.padding(vertical = 6.dp), true); Mu(c.getString("t")); Luft(10) } } }
       Luft(12); Karte { Klappe("So wird gezählt", info) { info = !info }; if (info) st.getJSONArray("info").let { l -> for (i in 0 until l.length()) T(l.getString(i), Modifier.padding(top = 8.dp), 13, color = F.mu) } } }
   }
 }
+
+private val FEHLT = Color(0xFFe07a1f) // wie TODO in js/netzseite.js
+/** Gewählter Kanton: welche Strecken noch fehlen, die längste zuerst. Antippen zeigt sie auf der Karte. */
+@Composable private fun KantonOffen(c: JSONObject, nr: Int, alle: Boolean, mehr: () -> Unit, tippen: (Int) -> Unit) = Karte { val L = c.liste("L"); val bg = F.soft
+  Row { T(c.getString("name"), Modifier.weight(1f), 17, 650); T(c.getString("pct"), weight = 700) }; Balken(c.getDouble("part"), 8.dp, F.soft, GRUEN, Modifier.padding(vertical = 6.dp), true); Mu(c.getString("t"))
+  if (L.isNotEmpty()) { T(c.getString("head"), Modifier.padding(top = 16.dp, bottom = 4.dp), 15, 650)
+    (if (alle) L else L.take(8)).forEachIndexed { i, g -> val on = nr == i; if (i > 0) Strich()
+      Row(Modifier.fillMaxWidth().then(if (on) Modifier.drawBehind { val m = 10.dp.toPx(); drawRect(bg, Offset(-m, 0f), androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height)) } else Modifier).height(IntrinsicSize.Min).tap { tippen(i) }.semanticsOn(on).padding(vertical = 9.dp), Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(FEHLT)); Column(Modifier.weight(1f)) { T(g.getString("t"), weight = 700); Mu(g.getString("sub")) } } }
+    if (!alle && L.size > 8) { Luft(10); Knopf("Alle ${L.size} zeigen", "s", true) { mehr() } } } }
 
 /** Störungen im öV: meine Bahnhöfe, aktuell, geplant; mit Suche */
 @Composable
