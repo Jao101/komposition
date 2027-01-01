@@ -14,7 +14,7 @@ import { pushSupported, pushPermission, pushState, enablePush, disablePush, setP
 
 function trwlCard() {
   const a = trwlAccount();
-  if (!a) return html`<p class="mu set-lead">Verbinde dein Konto: Deine Check-ins erscheinen dann auch bei Träwelling. Du meldest dich bei Träwelling an, Komposition sieht dein Passwort nie. Die Verbindung wird in deinem Konto gespeichert.</p>
+  if (!a) return html`<p class="mu set-lead">Deine Check-ins erscheinen dann auch bei Träwelling. Komposition sieht dein Passwort nie.</p>
     <button class="btn" data-trwlcon>Mit Träwelling verbinden</button>`;
   return html`<p style="margin:0 0 8px">✓ Verbunden${a.user ? html` als <b>@${a.user}</b>` : ""}</p>
     ${a.saved ? "" : html`<p class="mu set-lead">Die Verbindung gilt nur in diesem Browser. Im Konto gespeichert, bleibt sie auch nach dem Abmelden und auf anderen Geräten.</p><button class="btn s sm" data-trwlsave style="margin-bottom:8px">Im Konto speichern</button>`}
@@ -62,7 +62,7 @@ export function settingsView() {
     ${q ? html`<div class="card"><b>${q} Check-in${q > 1 ? "s" : ""} warten auf Netz</b><div class="mu">Sie werden automatisch gesendet, sobald du online bist. Nachträglich gibt es nur 1 Punkt.</div><button class="btn s" data-flush style="margin-top:8px">Jetzt senden</button></div>` : ""}
 
     <h2 class="sec">Mitteilungen</h2>
-    <div class="card" id="pushcard"><p class="mu set-lead">Aufs Handy, auch wenn die App zu ist. Auf dem iPhone nur, wenn Komposition auf dem Home-Bildschirm installiert ist.</p><div id="pushbody" class="mu">…</div></div>
+    <div class="card" id="pushcard"><p class="mu set-lead">Auf dem iPhone zuerst Komposition zum Home-Bildschirm hinzufügen.</p><div id="pushbody" class="mu">…</div></div>
 
     <h2 class="sec">Einchecken</h2>
     <div class="card"><label class="chk set-chk"><input type="checkbox" id="quickck" ${quickOn() ? "checked" : ""}>Schnell einchecken</label>
@@ -138,7 +138,7 @@ export function settingsView() {
         toast(ok ? "Gespeichert" : "Nicht gespeichert, kein Netz?");
       });
       main.addEventListener("change", (e) => { if (e.target.id === "trwlmirror") { setMirror(e.target.checked); toast(e.target.checked ? "Check-ins gehen auch an Träwelling" : "Check-ins nur noch in Komposition"); } });
-      main.querySelector("#quickck")?.addEventListener("change", (e) => { setQuick(e.target.checked); toast(e.target.checked ? "Der Ausstieg checkt dich gleich ein" : "Vor dem Einchecken kommen die Angaben"); });
+      main.querySelector("#quickck")?.addEventListener("change", (e) => { setQuick(e.target.checked); toast(e.target.checked ? "Schnell einchecken ist an" : "Vor dem Einchecken kommen die Angaben"); });
       main.querySelector("#locshare")?.addEventListener("change", (e) => { setShare(e.target.checked); toast(e.target.checked ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); });
       main.addEventListener("click", async (e) => {
         if (e.target.closest("[data-tour]")) return import("../tour.js").then((m) => m.openTour()).catch(() => toast("Kein Netz."));

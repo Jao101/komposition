@@ -4,13 +4,13 @@ import { uniq } from "../../../js/lib/util.js";
 import { hm, num, arrTz, depTz, lineNo, ago, dateShort, duration, minutes, earlyOf } from "../../../js/lib/format.js";
 import { followingIds } from "../../../js/follows.js";
 import { nummerSuchen } from "../../../js/nummer.js";
-import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../../../js/live.js";
+import { isActive, ebenDa, progressOf, refreshDelay, saveRealDelay, liveState } from "../../../js/live.js";
 import { livePositions } from "../../../js/locshare.js";
 import { vehicleWord, groupRides, groupMain, ridesWith } from "../../../js/lib/together.js";
 import { tagsOf } from "../../../js/lib/tags.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../../../js/sx.js";
 import { sxForTrip, sxAtStop, frequentStops } from "../../../js/lib/sx.js";
-import { toggleLike } from "../../../js/views/cards.js";
+import { toggleLike, herz } from "../../../js/views/cards.js";
 import { pct } from "../../../js/lib/netz.js";
 import { netRanking } from "../../../js/netz.js";
 import { sb } from "../../../js/api.js";
@@ -25,7 +25,7 @@ function stateText(t, p, now, short = false) {
   if (p.status === "before") return [tx(`Abfahrt ${hm(p.eta[0], z(0))} `), tx(`(${inMin(p.eta[0], now)})`, "m"), ...(p.platforms[0] ? [tx(` · Gleis ${p.platforms[0]}`)] : [])];
   if (p.status === "arrived") return [tx("Angekommen in "), tx(t.to_station, "b")];
   const ns = S0[p.next], eta = p.eta[p.next]; if (!ns) return [tx("Unterwegs")];
-  return [...(short ? [] : [tx("Nächster Halt ")]), tx(ns.n, "b"), ...(Number.isFinite(eta) ? [tx(` ${hm(eta, z(p.next))} `), tx(`(${inMin(eta, now)})`, "m")] : []), ...(!short && p.platforms[p.next] ? [tx(` · Gleis ${p.platforms[p.next]}`)] : [])];
+  return [...(short ? [] : [tx("Nächster Halt ")]), tx(ns.n, "b"), ...(Number.isFinite(eta) ? [tx(` ${hm(eta, z(p.next))}${short ? "" : " "}`), ...(short ? [] : [tx(`(${inMin(eta, now)})`, "m")])] : []), ...(!short && p.platforms[p.next] ? [tx(` · Gleis ${p.platforms[p.next]}`)] : [])];
 }
 function alertLine(p, sx) {
   const i = p.status === "before" ? 0 : p.next, chg = p.platforms[i] && p.platformPlan[i] && p.platformPlan[i] !== p.platforms[i];
@@ -39,14 +39,14 @@ function sxRow() {
 }
 const lateOf = (t, arr) => Math.round((arr - +new Date(t.arr)) / 6e4) || 0;
 function live(now) {
-  const act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private)); if (!act.length) return { mine: null, others: [], n: 0 };
+  const act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private)); const d = ebenDa(S.trips, now), da = d && { id: d.id, t: `Angekommen in ${d.to_station}` }; if (!act.length) return { mine: null, da, others: [], n: 0 };
   const G = groupRides(act, S.me.id), myG = G.find((g) => g.some((t) => t.user_id === S.me.id)), others = G.filter((g) => g !== myG);
   const card = (g) => {
     const t = groupMain(g, S.me.id), p = progressOf(t, now, gpsOf(t)), arr = p.eta.at(-1), mates = uniq(g.filter((o) => o !== t).map((o) => o.rider));
     return { id: t.id, src: p.src === "gps" ? "GPS" : "Fahrplan", badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: stateText(t, p, now), alert: alertLine(p, sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x) => !x.lift) : []), arr: hm(arr, arrTz(t)), late: lateOf(t, arr), plan: lateOf(t, arr) <= 0 && liveState(t.id) !== "ok", mates: mates.length ? `du und ${mates.join(", ")} im selben ${vehicleWord(t)}` : "" };
   };
-  const row = (g) => { const t = g[0], p = progressOf(t, now, gpsOf(t)); return { id: t.id, av: g.slice(0, 3).map((o) => av(o.rider, o.user_id)), names: g.map((o) => o.rider).join(" · "), gps: p.src === "gps", late: Math.max(0, lateOf(t, p.eta.at(-1))), badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: [...stateText(t, p, now, true), tx(` · an ${hm(p.eta.at(-1), arrTz(t))}`)] }; };
-  return { mine: myG ? card(myG) : null, others: others.map(row), n: others.reduce((n, g) => n + g.length, 0) };
+  const row = (g) => { const t = g[0], p = progressOf(t, now, gpsOf(t)); return { id: t.id, herz: g.length === 1 && !t.wait ? herz(t) : null, av: g.slice(0, 3).map((o) => av(o.rider, o.user_id)), names: g.map((o) => o.rider).join(" · "), gps: p.src === "gps", late: Math.max(0, lateOf(t, p.eta.at(-1))), badge: badge(t), route: `${t.from_station} → ${t.to_station}`, f: p.f, state: [...stateText(t, p, now, true), tx(` · an ${hm(p.eta.at(-1), arrTz(t))}`)] }; };
+  return { mine: myG ? card(myG) : null, da, others: others.map(row), n: others.reduce((n, g) => n + g.length, 0) };
 }
 /** Eine Fahrt als Karte (wie tripCard) */
 export function card(t, { showUser = true, group = null } = {}) {

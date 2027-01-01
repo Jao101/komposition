@@ -14,7 +14,7 @@ import { operatorChoices, typeFor, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../lib/together.js";
 import { isActive } from "../live.js";
-import { newInAlbum } from "../lib/album.js";
+import { albumNeu } from "../lib/album.js";
 import { newOn } from "../netz.js";
 import { shareTrip } from "./tripshare.js";
 import { unitPrice } from "../worth.js";
@@ -29,7 +29,7 @@ import { statusGone, knownGone } from "../traewelling.js";
 export function tripView(id) {
   const t = () => tripById(id);
   // Sammelalbum: neue Baureihe oder neue Nummern mit dieser Fahrt
-  const albumBox = (x) => newInAlbum(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.card.key}"><span class="grow"><b>${n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`}</b>${n.have ? html`<span class="mu">${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt</span>` : ""}</span><span class="chev">›</span></a>`);
+  const albumBox = (x) => albumNeu(mine(), x.id).map((n) => html`<a class="nz-new al-new" href="#/album/${n.key}"><span class="grow"><b>${n.t}</b>${n.sub ? html`<span class="mu">${n.sub}</span>` : ""}</span><span class="chev">›</span></a>`);
   // «Schweiz freifahren»: neue km dieser Fahrt, wird nach dem Zeichnen gerechnet
   let found = null, stopsOpen = false; // lange Halteliste: auf- oder zugeklappt lassen, wenn neu gezeichnet wird
   const newBox = () => (found && found.km >= 0.05 ? html`<a class="nz-new" href="#/netz${t()?.user_id === S.me.id ? "" : "/" + t()?.user_id}"><span class="grow"><b>+${num(found.km, found.km < 10 ? 1 : 0)} km neu entdeckt</b>${found.cantons.length ? html`<span class="mu">${found.cantons.join(", ")} komplett</span>` : ""}</span><span class="chev">›</span></a>` : "");

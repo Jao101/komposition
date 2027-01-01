@@ -85,7 +85,7 @@ private fun Start(invited: Boolean) {
         if (invited) { Spacer(Modifier.height(8.dp)); Knopf(if (up) "Ich habe schon ein Konto" else "Neues Konto erstellen", "g") { have = up; msg = null } }
         Spacer(Modifier.height(8.dp)); Knopf(if (up) "Ohne Passwort: Link per Mail" else "Passwort vergessen? Login-Link per Mail", "g", enabled = !busy) { send("link") } }
       if (!invited) Einladung()
-      Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Mu("Offen und frei (AGPL) · Fahrplandaten: opentransportdata.swiss, Transitous, Karten © OpenStreetMap", size = 12, align = TextAlign.Center)
+      Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Mu("Offen und frei (AGPL) · Fahrplandaten: opentransportdata.swiss, Transitous, Karten © OpenStreetMap", size = 13, align = TextAlign.Center)
         Row { listOf("Quellcode" to "https://github.com/Jao101/komposition", "Transitous" to "https://transitous.org/sources/", "Datenschutz" to WEB + "#/datenschutz").forEach { (t, u) -> Box(Modifier.heightIn(min = 44.dp).tap { go(u) }.padding(horizontal = 10.dp), Alignment.Center) { T(t, size = 13, weight = 600, color = F.link) } } } }
     }
   }

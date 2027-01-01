@@ -32,6 +32,11 @@ export const isActive = (t, now = Date.now()) => {
   if (now < dep - 6e5 || now > arrAt(t)) return false;
   return now >= dep || !(S.trips || []).some((o) => o !== t && o.id !== t.id && o.user_id === t.user_id && o.dep && o.arr && +new Date(o.dep) < dep && now <= arrAt(o));
 };
+/** Eigene Fahrt, die in den letzten 30 Min. angekommen ist (nur, wenn gerade keine eigene läuft), sonst null */
+export const ebenDa = (trips, now = Date.now()) => {
+  const M = trips.filter((t) => t.user_id === S.me?.id && t.dep && t.arr && !t.wait); if (M.some((t) => isActive(t, now))) return null;
+  return M.filter((t) => now > arrAt(t) && now - arrAt(t) < 18e5).sort((a, b) => arrAt(b) - arrAt(a))[0] || null;
+};
 
 export const delayOf = (t) => liveDelay[t.id] ?? t.delay_min ?? 0;
 
