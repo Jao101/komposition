@@ -51,7 +51,7 @@ export function vehiclesPage({ tab = "meine", q = "", show = "alle" }) {
   loadFotos(); const A = albumInfo(show), w = q.trim().toLowerCase(), hit = (x) => String(x || "").toLowerCase().includes(w);
   // Suche wie auf der Website: Name der Bahn zeigt alles von ihr, sonst einzelne Karten
   const ops = A.ops.map((g) => ({ t: g.t, cards: (!w || hit(g.t) ? g.cards : g.cards.filter((c) => hit(`${c.name} ${c.sub} ${c.t}`))).map(paint) })).filter((g) => g.cards.length);
-  return { ...o, n: A.n, unit: A.unit, neu: A.neu, sum: A.n ? A.sum : "Checke ein, dann landet dein erster Zug hier.", last: A.last, show, shows: pairs(A.tabs), find: A.find, check: A.check, ops, none: A.ops.length ? "" : A.none, note: ALBUM_NOTE };
+  return { ...o, n: A.n, unit: A.unit, neu: A.neu.map(paint), sum: A.n ? A.sum : "Checke ein, dann landet dein erster Zug hier.", last: A.last, show, shows: pairs(A.tabs), find: A.find, check: A.check, ops, none: A.ops.length ? "" : A.none, note: ALBUM_NOTE };
 }
 export function seriesPage({ key }) { loadFotos(); const x = seriesInfo(key); return x ? { ...paint(x), consent: CONSENT, kpis: kpi(x.kpis) } : { gone: true }; }
 export function vehiclePage({ n }) { const v = vehicleInfo(n); return { ...v, kpis: kpi(v.kpis), trips: v.trips.map((t) => card(t)) }; }
