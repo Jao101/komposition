@@ -1,1 +1,1 @@
-Offene Strecken pro Kanton, Zug verpasst, Einstellungen
+CSV-Import: keine falschen Orte und doppelten Fahrten
