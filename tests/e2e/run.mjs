@@ -2835,7 +2835,8 @@ await test("Fahrt erkennen: GPS bewegt sich entlang der S6, Einstieg wählen, ei
   log.ojp = (stop) => ({ stationboard: stop === "8503115" ? [{ name: "S6", category: "S", number: "6", operator: "11", to: "Rapperswil SG", stop: { departure: iso(dep), platform: "2", delay: 0, prognosis: {} },
     passList: [{ station: { name: "Schmerikon", coordinate: { x: 47.2252, y: 8.9434 } }, departure: iso(dep) }, { station: { name: "Blumenau", coordinate: { x: 47.2238, y: 8.8413 } }, arrival: iso(Date.parse(dep) + 6 * 6e4) }, { station: { name: "Rapperswil SG", coordinate: { x: 47.2251, y: 8.8166 } }, arrival: iso(Date.parse(dep) + 10 * 6e4) }] }] : [] });
   await ctx.setGeolocation({ latitude: P(0.4)[0], longitude: P(0.4)[1] });
-  await page.goto(BASE + "#/checkin"); await page.waitForSelector(".ck-st h2");
+  await page.goto(BASE + "#/checkin");
+  await page.waitForFunction(() => !document.querySelector("main .skel") && /Im Moment fährt nichts mehr|Schmerikon/.test(document.querySelector("main")?.textContent || "")); // fertige Tafel: die Überschrift beim Laden ist nur kurz da
   await page.waitForTimeout(800);
   await ctx.setGeolocation({ latitude: P(0.5)[0], longitude: P(0.5)[1] }); // etwa 400 m weiter: man fährt
   await page.waitForSelector(".ck-ride [data-ride]", { timeout: 8000 });
