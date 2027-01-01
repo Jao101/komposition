@@ -74,8 +74,8 @@ class AppTest {
     c.waitUntilAtLeastOneExists(hasContentDescription("Gefällt mir, 2"), 8_000); c.waitUntil(8_000) { s.log.any { it.startsWith("POST /rest/v1/likes") && it.contains("\"trip_id\":3") } }
     c.onNodeWithContentDescription("Gefällt mir, 2").performClick(); c.waitUntil(8_000) { s.log.any { it.startsWith("DELETE /rest/v1/likes") && it.contains("trip_id=eq.3") } } }
   @Test fun rangliste() { s.fill(); start(); see("Oberdeck!"); tap("Rangliste"); see("30 Tage"); see("1."); shot("rang") }
-  @Test fun menuUndEinstellungen() { s.fill(); start(); see("Oberdeck!"); tap("Ich"); see("Profil bearbeiten"); c.onNodeWithContentDescription("Einstellungen").performClick(); see("Angemeldet als")
-    c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); c.onNodeWithContentDescription("Zurück").performClick(); see("Angemeldet als") }
+  @Test fun menuUndEinstellungen() { s.fill(); start(); see("Oberdeck!"); tap("Ich"); see("Profil bearbeiten"); c.onNodeWithContentDescription("Einstellungen").performClick(); see("Widget und Links")
+    c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); c.onNodeWithContentDescription("Zurück").performClick(); see("Widget und Links") }
   @Test fun abmelden() { s.fill(false); start(at = "#/einstellungen/konto"); see("Angemeldet als"); tap("Abmelden"); see("bleibst du angemeldet."); tap("Abmelden"); see("Jede Fahrt festhalten.")
     assertTrue(s.log.any { it.startsWith("POST /auth/v1/logout scope=local") }) }
   @Test fun anmelden() { s.fill(false); start(login = false); see("Jede Fahrt festhalten."); shot("start-hell")
@@ -362,7 +362,7 @@ class AppTest {
 
   /** Kleines Handy mit grosser Schrift und Querformat: alle Hauptseiten gehen auf */
   private fun rundgang(n: String) { s.fill(); start(); see("Deine Fahrt läuft"); shot("$n-feed"); val weg = mutableListOf("Rangliste" to "30 Tage", "Fahrzeuge" to "Meine (", "Ich" to "Profil bearbeiten"); weg.forEach { (t, x) -> tap(t); see(x); shot("$n-" + t.lowercase()) }
-    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Angemeldet als"); shot("$n-einstellungen"); c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); shot("$n-live") }
+    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Widget und Links"); shot("$n-einstellungen"); c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); shot("$n-live") }
   @Config(qualifiers = "w320dp-h640dp-xhdpi") @Test fun kleinUndGross() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); rundgang("gr") }
   /** Vorlesefunktion: Jeder Knopf und jedes Feld auf der Seite sagt, was es ist (Links im Fliesstext nennt der Text selbst) */
   private fun stumm(wo: String): List<String> { c.waitForIdle(); val K = androidx.compose.ui.semantics.SemanticsProperties; val A = androidx.compose.ui.semantics.SemanticsActions
@@ -370,7 +370,7 @@ class AppTest {
     return c.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { !sagt(it) && it.config.none { x -> x.key.name == "LinkTestMarker" } }.map { "$wo: ohne Beschriftung ${it.size} bei ${it.positionInRoot} ${it.config.map { x -> x.key.name }}, darüber: ${it.parent?.config?.getOrElseNullable(K.Text) { null }}, daneben: ${it.parent?.children?.flatMap { x -> x.config.getOrElseNullable(K.Text) { null } ?: emptyList() }?.joinToString()?.take(200)}" } }
   @Test fun vorlesen() { val M = mutableListOf<String>(); s.fill(); start(); see("Deine Fahrt läuft"); M += stumm("Feed")
     listOf("Rangliste" to "30 Tage", "Karte" to "Unterwegs", "Fahrzeuge" to "Meine (", "Ich" to "Profil bearbeiten").forEach { (t, x) -> tap(t); see(x); M += stumm(t) }
-    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Angemeldet als"); M += stumm("Einstellungen")
+    c.onAllNodesWithContentDescription("Einstellungen").onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("Widget und Links"); M += stumm("Einstellungen")
     c.onNodeWithContentDescription("Live: deine Fahrt läuft").performClick(); see("Nächster Halt"); M += stumm("Live"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
   @Test fun vorlesenFahrt() { s.fill(); start(at = "#/fahrt/6"); see("Mit Mia"); val M = stumm("Fahrt").toMutableList(); tap("Bearbeiten"); see("Baureihe"); M += stumm("Bearbeiten"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
   @Test fun vorlesenTafel() { tafel(); val M = stumm("Abfahrten"); assertTrue(M.joinToString("\n"), M.isEmpty()) }
