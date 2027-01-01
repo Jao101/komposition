@@ -6,9 +6,10 @@ import { modeOf } from "./lib/modes.js";
 import { zurichDate } from "./lib/format.js";
 import { FLEET, fleetGroupOf, busNr, busNrKnown, normNr, typeFor, unitsOnRide, evuTry } from "./lib/types.js";
 import { mateNrs, suchNr } from "./lib/nummer.js";
+import { vonVorne } from "./lib/coaches.js";
 
 const ohne = (t) => !t.vehicle_numbers?.length, KINDS = ["rail", "tram", "metro", "bus"], WORT = { rail: "am Zug", tram: "am Tram", metro: "an der Metro", bus: "am Bus" };
-const GAP = 3 * 6e4, MAX = 8, NACH = 60 * 6e4; // alle 3 Min., höchstens 8-mal; ab 1 h nach der Ankunft nur noch zweimal (später eingecheckt). Der Dienst kennt nur den aktuellen Tag.
+const GAP = 3 * 6e4, MAX = 8, NACH = 60 * 6e4; // alle 3 Min., höchstens 8-mal; vor der Abfahrt und ab 1 h nach der Ankunft nur noch zweimal (später eingecheckt). Der Dienst kennt nur den aktuellen Tag.
 const tries = new Map(), saving = new Set(); // Fahrt → { n, at, busy }
 
 // Kann der Fahrzeugdienst für diese Fahrt etwas wissen? { evus, no, date } oder null
@@ -32,10 +33,10 @@ const nummern = (t, nrs) => ({ vehicle_numbers: nrs, vehicle_type: typeFor(nrs, 
 export async function nummerSuchen(now = Date.now()) {
   if (!S.me || !navigator.onLine) return false;
   let neu = false;
-  for (const t of mine().filter((x) => !x.wait && ohne(x) && !x.details?.nr0 && !saving.has(x.id) && Date.parse(x.dep) <= now + 6e4 && now - Date.parse(x.dep) < 48 * 36e5)) {
+  for (const t of mine().filter((x) => !x.wait && ohne(x) && !x.details?.nr0 && !saving.has(x.id) && Date.parse(x.dep) <= now + 60 * 6e4 && now - Date.parse(x.dep) < 48 * 36e5)) {
     const m = mateNrs(t, S.trips); if (m?.sure) { if (await put(t, nummern(t, m.nrs))) neu = true; continue; }
     const q = gefragt(t), s = tries.get(t.id) || { n: 0, at: 0 };
-    if (!q || s.busy || s.n >= (now - Date.parse(t.arr || t.dep) < NACH ? MAX : 2) || now - s.at < GAP) continue;
+    if (!q || s.busy || s.n >= (now >= Date.parse(t.dep) - 6e4 && now - Date.parse(t.arr || t.dep) < NACH ? MAX : 2) || now - s.at < GAP) continue;
     tries.set(t.id, s); s.busy = true; s.at = now;
     try {
       for (const evu of q.evus) {
@@ -63,6 +64,24 @@ export async function wagenSpeichern(id, c, L = [], wv = 0) {
   const { wagon, wpos, wv: _, ...rest } = d, nrs = t.vehicle_numbers || [], units = L.map((x) => x.unit).filter(Boolean);
   const details = c ? { ...rest, ...(c.nr ? { wagon: c.nr } : {}), wpos: c.pos, ...(wv ? { wv } : {}), ...(c.cls === "1" || c.cls === "2" ? { class: `${c.cls}. Klasse` } : {}) } : rest;
   return put(t, { details, ...(c?.unit && nrs.every((n) => units.includes(n)) && nrs.join() !== c.unit ? nummern(t, [c.unit]) : {}) });
+}
+
+const TEIL = "komp-teil", teilWeg = () => { try { return JSON.parse(localStorage.getItem(TEIL)) || []; } catch { return []; } };
+/**
+ * Zwei oder mehr Zugteile eingetragen, aber noch nicht gewählt, in welchem man sitzt: { id, L: [{ nr, t: "Vorne" | "Hinten" … }] } oder null.
+ * L: Wagenreihung am Einstieg (sectorOrder). Loks zählen nicht, darin sitzt man nicht.
+ */
+export function teilFeld(t, L = [], now = Date.now()) {
+  const d = t?.details || {}; if (!t || t.user_id !== S.me?.id || d.wagon || d.wpos || d.ojp2 || now > Date.parse(t.arr) + 60 * 6e4 || teilWeg().includes(t.id)) return null;
+  const U = (t.vehicle_numbers || []).map((nr) => ({ nr, k: Math.min(...L.filter((c) => c.unit === nr && c.kind !== "lok").map((c) => vonVorne(L, c.pos))) })).filter((u) => Number.isFinite(u.k)).sort((a, b) => a.k - b.k);
+  if (U.length < 2) return null;
+  return { id: t.id, L: U.map((u, i) => ({ nr: u.nr, t: !L.dir ? "" : i === 0 ? "Vorne" : i === U.length - 1 ? "Hinten" : U.length === 3 ? "Mitte" : `${i + 1}. von vorne` })) };
+}
+/** Zugteil gewählt: Nur dieses Fahrzeug zählt. nr leer = «Weiss nicht», nicht mehr fragen. true = gespeichert */
+export async function teilSpeichern(id, nr) {
+  const t = tripById(id); if (!t) return false;
+  if (!nr) { try { localStorage.setItem(TEIL, JSON.stringify([...teilWeg().slice(-19), t.id])); } catch { /* privat */ } return true; }
+  return (t.vehicle_numbers || []).includes(nr) && put(t, nummern(t, [nr]));
 }
 
 /** Feld auf der Live-Seite oder null: { id, oben (Bus: gleich unter dem Kopf, Zifferntastatur, Modelle erst nach dem Tippen), title, hint, models: [{ k, t }], mate: { t, nr } } */

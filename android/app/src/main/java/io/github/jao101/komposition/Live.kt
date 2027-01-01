@@ -73,6 +73,7 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
       v.getJSONArray("banners").each { b -> Banner(b.getString("t"), b.getString("k") == "bad") }
       v.getJSONArray("hints").each { h -> Tipp(h) { kern.lv("tab", h.getString("tab")) } }
+      v.optJSONObject("teil")?.let { Zugteil(it) }
       val nummer = v.optJSONObject("nummer"); if (nummer?.getBoolean("oben") == true) Fahrzeugnummer(nummer)
       Reiterleiste(v.getJSONArray("tabs").list().map { it.getString("k") to it.getString("t") }, v.getString("tab")) { kern.lv("tab", it) }
       v.optJSONObject("stops")?.let { Halte(it) }; v.optJSONObject("map")?.let { Karte2(it, d) }; v.optJSONObject("fz")?.let { Wagen(it) }; v.optJSONObject("conn")?.let { Anschluesse(it) }; v.optJSONObject("msg")?.let { Meldungen(it) }
@@ -82,6 +83,14 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
         if (v.getBoolean("own")) { v.getString("walk").let { if (it.isNotEmpty()) Knopf("Weiter mit dem Zug ab $it", "s") { kern.lv("on", true) } }; Knopf("Weiter ab ${v.getString("to")}", "s") { kern.lv("on") } } else Knopf("＋ Neue Fahrt einchecken", "s") { weg.go("#/checkin") } }
     }
   }
+}
+
+/** Zwei Zugteile: in welchem sitzt du? Nur dieses Fahrzeug zählt (wie teilCard in js/views/live.js) */
+@Composable
+private fun Zugteil(t: JSONObject) = Karte { val kern = LocalKern.current; fun wahl(nr: String) = kern.send("lvTeil", nr(t.getInt("id")).put("nr", nr))
+  T("In welchem Zugteil sitzt du?", weight = 700)
+  Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { t.getJSONArray("L").each { u -> Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(F.soft).tap { wahl(u.getString("nr")) }.padding(8.dp, 10.dp), Arrangement.Center, Alignment.CenterHorizontally) { u.getString("t").let { if (it.isNotEmpty()) T(it, weight = 700, lines = 1) }; T(u.getString("nr"), size = 14, lines = 1) } } }
+  Box(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 44.dp).tap { wahl("") }, Alignment.Center) { T("Weiss nicht", size = 14, weight = 600, color = F.mu) }
 }
 
 /** Fahrzeugnummer fehlt: gleich hier eintippen (wie nrCard in js/views/live.js) */

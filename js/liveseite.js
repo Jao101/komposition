@@ -14,7 +14,7 @@ import { keepAwake } from "./wakelock.js";
 import { infoOf } from "./lib/modes.js";
 import { ruheStart, ruheStop, ruheRest, ruheSenden } from "./laufruhe.js";
 import { sameStop } from "./lib/types.js";
-import { nummerFeld, nummerSuchen, wagenSpeichern } from "./nummer.js";
+import { nummerFeld, nummerSuchen, teilFeld, wagenSpeichern } from "./nummer.js";
 import { ridesWith } from "./lib/together.js";
 import { sxForTrip } from "./lib/sx.js";
 import { sxNow, sxLoad } from "./sx.js";
@@ -196,7 +196,7 @@ export function liveSeite(id, want) {
       stopsSum: arrived || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt",
       nPast, hidePast: nPast > 0 && !pastOpen, rows: cur === "stops" ? stopRows(x, p, z) : [],
       planHere: !!nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station }), // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
-      nummer: own ? nummerFeld(x) : null, ruhe: own && infoOf(x).route === "rail", walk: w ? w.name : "" }; // ruhe: Versuch Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
+      nummer: own ? nummerFeld(x) : null, teil: own && fz.state === "ok" && S0.length ? teilFeld(x, sectorOrder(coachLayout(fz.raw, { n: S0[0].n })), now) : null, ruhe: own && infoOf(x).route === "rail", walk: w ? w.name : "" }; // ruhe: Versuch Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
   }
 
   // Check-in vorbereiten (Umsteigen: gleiche Kette) → Adresse der Check-in-Seite
