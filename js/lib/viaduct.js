@@ -152,6 +152,12 @@ function viaStops(r, c) {
   return ok ? V : [];
 }
 
+/** Liegen zwei Orte für die Fahrzeit unmöglich weit auseinander? (Luftlinie; 2 Minuten Spielraum, weil die Zeiten gerundet sind) */
+export function tooFast(a, b, dep, arr, mode = "rail") {
+  const h = (Date.parse(arr) - Date.parse(dep) + 12e4) / 36e5;
+  return !!a && !!b && h > 0 && kmBetween(a, b) / h > (mode === "rail" ? 450 : 150);
+}
+
 /**
  * Eine Viaduct-Zeile → Zeile für die Tabelle trips. Abgesagte und verpasste Fahrten → null.
  * @param coords Map Name → [lat, lon] (aus der Bahnhofsuche), fehlende = null
@@ -171,13 +177,14 @@ export function toTrip(r, coords = new Map(), book = null) {
   if (r.seat) details.seat = r.seat.slice(0, 20);
   const tags = [/commute/i.test(r.reason) && "pendeln", /business/i.test(r.reason) && "geschäftlich", ...String(r.tags || "").split(/[,;|]/)].map((x) => String(x || "").trim().toLowerCase().replace(/^#/, "").slice(0, 20)).filter(Boolean);
   if (tags.length) details.tags = [...new Set(tags)].slice(0, 8);
-  const c = (n) => coords.get(n) || null;
+  // Ohne Ort im Namen («Johanneskirche») trifft die Suche leicht eine andere Stadt: Was in der Zeit nicht zu schaffen ist, kommt ohne Koordinaten und ohne km
+  const far = tooFast(coords.get(r.from_station_name), coords.get(r.to_station_name), dep, arr, mode), c = (n) => (far ? null : coords.get(n) || null);
   const late = Math.max(0, parseInt(r.delay) || 0), op = shortOp(r.operator), nrs = vehicleNumbers(r.vehicle_numbers, op);
   return {
     traveled_on: r.departure_date, dep, arr,
     from_station: r.from_station_name, to_station: r.to_station_name,
     stops: [{ n: r.from_station_name, c: c(r.from_station_name), t: dep }, ...viaStops(r, c), { n: r.to_station_name, c: c(r.to_station_name), ...(arr ? { t: arr } : {}) }],
-    km: Math.max(0, Math.round((parseFloat(r.distance_km) || 0) * 10) / 10),
+    km: far ? 0 : Math.max(0, Math.round((parseFloat(r.distance_km) || 0) * 10) / 10),
     category, train, operator: op,
     vehicle_type: vehicleType(r.vehicles, op) || typeFor(nrs, op).slice(0, 60),
     vehicle_numbers: nrs,
