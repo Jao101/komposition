@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -149,8 +150,11 @@ class Kern(private val app: Context, private val http: Call.Factory = client(), 
     }
   }
 
-  /** Daten einer Seite als JSON-Text («null», solange niemand angemeldet ist). */
-  suspend fun view(name: String, args: JSONObject = JSONObject()): String { ready.await(); return withContext(thread) { lock.withLock { js.evaluate<String>("__view(${JSONObject.quote(name)},${JSONObject.quote(args.toString())})") } } }
+  /**
+   * Daten einer Seite als JSON-Text («null», solange niemand angemeldet ist).
+   * Nicht abbrechbar, sobald JavaScript läuft: Beim Abbrechen (Seite gewechselt) unterbricht QuickJS den Kern und wirft alle wartenden Promises weg, auch fremde Abfragen.
+   */
+  suspend fun view(name: String, args: JSONObject = JSONObject()): String { ready.await(); return withContext(thread) { lock.withLock { withContext(NonCancellable) { js.evaluate<String>("__view(${JSONObject.quote(name)},${JSONObject.quote(args.toString())})") } } } }
 
   /** Etwas auslösen und auf das Ergebnis warten (msg = Meldung für den Nutzer, failed = ging nicht). */
   suspend fun call(name: String, args: JSONObject = JSONObject()): JSONObject {
