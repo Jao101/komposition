@@ -197,10 +197,10 @@ val LocalPlatz = staticCompositionLocalOf { 600.dp }
 /** Stelle der Seite, um von innen nach oben zu springen */
 val LocalRolle = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 @Composable
-fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, eng: Boolean = false, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, night: Boolean = false, foot: (@Composable () -> Unit)? = null, eng: Boolean = false, kopf: Boolean = true, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
   val weg = LocalWeg.current; val scroll = rememberScrollState(); val dens = LocalDensity.current; var fh by remember { mutableStateOf(0.dp) }; val typing = WindowInsets.ime.getBottom(dens) > 0; val auf = LocalAuftritt.current
   BoxWithConstraints(Modifier.fillMaxSize()) { val ganz = maxHeight
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (back || action != null) 66.dp else 61.dp; val low = nav + (if (eng) 82.dp else 100.dp) + if (band) 76.dp else 0.dp
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(); val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(); val head = top + if (!kopf) 10.dp else if (back || action != null) 66.dp else 61.dp; val low = nav + (if (eng) 82.dp else 100.dp) + if (band) 76.dp else 0.dp
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).graphicsLayer { val k = auf(); if (k != 1f) { alpha = k.coerceIn(0f, 1f); translationY = 18.dp.toPx() * (1 - k) } }.padding(top = head, bottom = low + if (foot != null) fh + 22.dp else 0.dp)) {
       val n = sh.optInt("pending")
       if (n > 0 && !night) Hinweis(if (n == 1) "1 Check-in wartet auf Netz und wird automatisch gesendet." else "$n Check-ins warten auf Netz und werden automatisch gesendet.")
@@ -208,7 +208,7 @@ fun Seite(title: String, sh: JSONObject, band: Boolean, back: Boolean = false, n
       Column(Modifier.widthIn(max = 600.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(16.dp, 4.dp)) { CompositionLocalProvider(LocalRolle provides scroll, LocalPlatz provides (ganz - head - low - 8.dp)) { content() } }
     }
     if (foot != null && !typing) Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp).widthIn(max = 568.dp).onSizeChanged { fh = with(dens) { it.height.toDp() } }) { foot() }
-    Row(Modifier.fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (!kopf) Box(Modifier.fillMaxWidth().height(top).background(F.bg.copy(.94f))) else Row(Modifier.fillMaxWidth().height(head).background(if (night) Board else F.bg.copy(.94f)).padding(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
       if (back) Box(Modifier.size(44.dp).clip(CircleShape).background(if (night) Color.White.copy(.16f) else F.card).tap { weg.back() }.semantics { contentDescription = "Zurück" }, Alignment.Center) { Symbol("back", 20.dp, if (night) Color.White else F.tx) }
       T(title, Modifier.weight(1f).semantics { heading() }, size = if (back) 22 else 32, weight = 700, color = if (night) Color.White else F.tx, ls = if (back) -.025 else -.035, lh = 1.2, lines = 1)
       action?.invoke()

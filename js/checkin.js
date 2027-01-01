@@ -19,7 +19,7 @@ import { sxNow, sxLoad } from "./sx.js";
 import { previewPoints } from "./lib/points.js";
 import { MODES, PICK, CODE, modeOf } from "./lib/modes.js";
 import { toast, confirmSheet } from "./ui.js";
-import { boardRow, nearGroup, mergeBoards } from "./lib/board.js";
+import { boardRow, bigMin, nearGroup, mergeBoards } from "./lib/board.js";
 import { coachLayout, sectorOrder, vonVorne, trainParts, sectorSpan } from "./lib/coaches.js";
 import { stripSummary } from "./views/formation.js";
 import { accInfo } from "./lib/access.js";
@@ -34,7 +34,8 @@ import { wingsFor } from "./weiter.js";
 import { umData } from "./umsteig.js";
 import { legDone } from "./plans.js";
 import { tracksNow, boardTracks } from "./gleis.js";
-import { deleteStatus } from "./traewelling.js";
+import { deleteStatus, trwlLinked, mirrorOn } from "./traewelling.js";
+import { suggested } from "./tripsave.js";
 import { sendTrip } from "./trwlsend.js";
 
 /**
@@ -210,6 +211,19 @@ export function boardData() {
   const filters = (kinds.length > 1 && ck.mode === "rail") || (ck.hint && BM.some(hintMatch)) ? [["alle", "Alle"], ["hint", "Hält in " + hintName()], ["fern", "Fernverkehr"], ["regio", "Regio"], ["s", "S-Bahn"], ["andere", "Andere"]].filter(([k]) => k === "alle" || (k === "hint" ? ck.hint && B.some(hintMatch) : kinds.includes(k))) : [];
   return { B, now, T, gone, L, openGone, modes, multi, nearOn, filters, nearAll: nearGroup(ck.near).length > 1 };
 }
+const M_KURZ = 4; // so viele Abfahrten pro Haltestelle, wenn mehrere zusammen gezeigt werden
+/** Tafel nach Haltestelle: groups = [{ n, d (Meter), rows, all (Knopf zur ganzen Tafel), i (Nummer in ck.near) }], other = weitere Haltestellen in der Nähe, back = «Alle in der Nähe» anbieten */
+export function boardGroups({ L, multi, nearOn, nearAll }) {
+  const at = (st) => ck.near.findIndex((x) => x.id === st.id), dist = (st) => { const d = st.distance ?? ck.near[at(st)]?.distance; return d ? Math.round(d) : 0; };
+  if (!multi) return { groups: ck.st && L.length ? [{ n: ck.st.name, d: dist(ck.st), rows: L, all: "", i: -1 }] : [], other: nearOn && !nearAll ? ck.near.map((x, i) => ({ n: x.name, d: dist(x), i })).filter((x) => ck.near[x.i].id !== ck.st.id) : [], back: nearOn && nearAll };
+  const groups = ck.group.map((g) => { const R = L.filter((j) => (j.at || ck.group[0]).id === g.id), M = uniq(R.map((j) => modeOf(j.category))); return { id: g.id, n: g.name, d: dist(g), i: at(g), rows: R.slice(0, R.length === M_KURZ + 1 ? R.length : M_KURZ), all: M.length > 1 ? "Alle Abfahrten" : M[0] === "rail" ? "Alle Züge" : M[0] === "bus" ? "Alle Busse" : M[0] === "tram" ? "Alle Trams" : "Alle Abfahrten" }; }).filter((g) => g.rows.length);
+  return { groups, other: ck.near.map((x, i) => ({ n: x.name, d: dist(x), i })).filter((x) => !groups.some((g) => g.i === x.i)), back: false };
+}
+/** Links gross: Minuten bis zur Abfahrt; bei gewählter Zeit, Ausfall und ab 1 Std. die Uhrzeit. → { a, b, clock: Uhrzeit steht schon gross da } */
+export function rowTime(j, r, now = Date.now()) {
+  const m = ck.when || r.cancelled ? null : bigMin(r.dep, now);
+  return m ? { a: m[0], b: m[1], clock: false } : { a: hm(j.stop.departure, ck.st.tz), b: "", clock: true };
+}
 // Stammstrecken (ab hier mindestens 2-mal gefahren) und die Rückfahrt von heute (frühestens 1 Std. nach der Ankunft): nächster Zug, mit einem Tipp eingecheckt
 export function quickTrips() {
   if (ck.when || ck.prev || ck.plan || !ck.board?.length) return [];
@@ -224,26 +238,36 @@ export function quickTrips() {
 }
 export async function quick(j, to) {
   chooseJourney(j);
-  const i = ck.P.findIndex((p, k) => k > 0 && p.n === to), my = ck;
-  if (i < 1) return;
-  await chooseExit(i, true); await sendSoon(my);
+  const i = ck.P.findIndex((p, k) => k > 0 && p.n === to);
+  if (i > 0) await fastExit(i);
 }
-async function sendSoon(my) {
-  for (let k = 0; k < 25 && my.lookup === "busy"; k++) await sleep(100); // kurz auf die Fahrzeugnummer warten
-  if (ck === my && ck.step === "confirm" && ui.on()) await send(true);
+// Gleich einchecken: Der Halt zeigt, dass gesendet wird (goAt), «Bestätigen» kommt gar nicht erst. Die Fahrzeugnummer sucht danach die Live-Seite (nummer.js);
+// nur beim Flügelzug kennt sie bloss der Check-in, dort kurz warten.
+async function fastExit(i, w = -1) {
+  const my = ck; if (my.going || my.sending) return;
+  my.going = true; my.goAt = { i, w }; setExit(i, w); ui.fill(i, w);
+  try {
+    for (let k = 0; k < 25 && my.wing && my.lookup === "busy"; k++) await sleep(100);
+    if (ck === my && ck.step === "exit" && ui.on()) await send(true);
+  } finally { my.going = false; my.goAt = null; if (ck === my && ck.step === "exit") ui.draw(); }
+}
+// Angaben beim schnellen Einchecken: schon Ausgefülltes, sonst das Gleiche wie vorausgefüllt auf «Bestätigen»
+function quickForm() {
+  const v = (k) => ck.f?.["d-" + k], s = S.passesOk && !v("ticket") ? suggested(rideNow())[0] : null, p = s?.auto ? s.p : null;
+  return { note: v("note"), wagon: v("wagon"), class: v("class") || p?.class || "", ticket: v("ticket") || p?.name || "", price: v("price"), checked: !!v("checked"), priv: !!v("priv"), trwl: trwlLinked() && (v("trwl") ?? mirrorOn()), nr: [...ck.picked].join(", ") };
 }
 // «Schnell einchecken» (Einstellungen, ohne Wahl an): Der Ausstieg checkt gleich ein, ohne «Bestätigen».
 // Nicht beim Nachtragen, nicht für eine gespeicherte Reise und nicht, wenn man die Angaben zuerst ausfüllen will (ck.full)
 const QUICK = "komp-quick";
 export const quickOn = () => { try { return localStorage.getItem(QUICK) !== "0"; } catch { return true; } };
 export const setQuick = (on) => { try { localStorage.setItem(QUICK, on ? "1" : "0"); } catch { /* privat */ } };
-export const quickNow = () => quickOn() && !ck.when && !ck.plan && !ck.manual && !ck.full;
-export const fillFirst = () => { ck.full = true; ui.draw(); };
+export const quickCan = () => quickOn() && !ck.when && !ck.plan && !ck.manual;
+export const quickNow = () => quickCan() && !ck.full;
+/** Schalter «Zuerst Angaben ausfüllen» */
+export const fillFirst = () => { ck.full = !ck.full; ui.draw(); };
+export const toggleFz = () => { ck.fzOpen = !ck.fzOpen; ui.draw(); };
 /** Halt auf der Seite «Ausstieg» angetippt */
-export async function tapExit(i, w = -1) {
-  const my = ck, fast = quickNow();
-  await chooseExit(i, false, w); if (fast && ck === my && ck.exitI === i) await sendSoon(my);
-}
+export const tapExit = (i, w = -1) => (quickNow() ? fastExit(i, w) : chooseExit(i, false, w));
 /** Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl. null = keine */
 export function sxHere() {
   if (!ck.st || ck.when) return null;
@@ -325,16 +349,16 @@ export function exitData() {
   const q = (ck.exitQ || "").toLowerCase();
   const pick = (P, w) => P.map((p, i) => ({ ...p, i, w })).filter((p) => p.i && p.n && (!q || p.n.toLowerCase().includes(q)));
   const stops = pick(ck.P), LH = W.length > 1 ? layoutHere() : [], PM = partMap(LH), parts = W.map((x, w) => ({ to: x.to, at: partInfo(w, LH, PM), stops: pick(stopsOf(x, ck.st), w).filter((p) => p.i > j.split.i) }));
-  const fav = [...stops, ...parts.flatMap((x) => x.stops)].filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).slice(0, 4);
-  return { j, W, q, stops, parts, fav };
+  const fav = [...stops, ...parts.flatMap((x) => x.stops)].filter((p) => usual.includes(p.n) || sameName(p.n, ck.hint)).sort((a, b) => (sameName(a.n, ck.hint) ? -1 : sameName(b.n, ck.hint) ? 1 : 0) || usual.indexOf(a.n) - usual.indexOf(b.n)).filter((p, k, A) => A.findIndex((o) => o.n === p.n) === k).slice(0, 2);
+  return { j, W, q, stops, parts, fav, many: stops.length + parts.reduce((n, x) => n + x.stops.length, 0) > 12 || !!q };
 }
 export async function chooseExit(i, fast = false, w = -1) { // fast: ohne Animation der Strecke; w: Zugteil (Flügelzug)
   const j = ck.j; if (ck.going) return; ck.going = true;
   try { if (!fast) await ui.fill(i, w); } finally { ck.going = false; }
   if (ck.j !== j || ck.step !== "exit" || !ui.on()) return; // inzwischen zurück oder weg
-  ck.wing = j.wings?.[w] || null; ck.P = ck.wing ? stopsOf(ck.wing, ck.st) : baseP(j);
-  ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); go("confirm");
+  setExit(i, w); go("confirm");
 }
+function setExit(i, w) { const j = ck.j; ck.wing = j.wings?.[w] || null; ck.P = ck.wing ? stopsOf(ck.wing, ck.st) : baseP(j); ck.exit = ck.P[i]; ck.exitI = i; rideUnits(); }
 // Nur Fahrzeuge, die zwischen Ein- und Ausstieg im Zug sind
 function rideUnits() {
   if (!ck.found) return;
@@ -362,7 +386,7 @@ const occOf = (j) => (realNo(j) ? [j.ojp?.d || zurichDate(j.stop.departure), rea
 
 // ---------- Fahrzeugsuche (läuft schon ab Zugwahl) ----------
 async function startLookup(j) {
-  const no = realNo(j), date = zurichDate(j.stop.departure), seq = ++lookupSeq;
+  const no = realNo(j), date = zurichDate(j.stop.departure), seq = ++lookupSeq, my = ck;
   const known = evuOf(j.operator); ck.evu = known || "SBBP";
   if (j.tr) { ck.lookup = "abroad"; return; } // Formationsdaten gibt es offen nur für die Schweiz
   if (!no || modeOf(j.category) !== "rail") { ck.lookup = "none"; return; } // Fahrzeugdaten gibt es nur für Züge
@@ -375,13 +399,13 @@ async function startLookup(j) {
     let r = null, err = null;
     for (const evu of evuTry(j.operator)) {
       try { r = await formation({ evu, date, train: no }); err = null; } catch (e) { err = e; r = null; }
-      if (seq !== lookupSeq) return;
+      if (seq !== lookupSeq || ck !== my) return; // auch: schon eingecheckt
       if (r && (r.units.length || r.coaches)) { ck.evu = evu; break; }
     }
     if (!r && err) throw err;
     ck.raw = r.raw; ck.stand = r.at || 0; ck.found = { units: r.units, coaches: r.coaches }; ck.units = r.units; ck.coaches = r.coaches;
     rideUnits(); ck.lookup = ck.units.length || ck.coaches ? "ok" : "none";
-  } catch (e) { if (seq === lookupSeq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
+  } catch (e) { if (ck !== my) return; if (seq === lookupSeq) ck.lookup = /HTTP 502/.test(e?.message) ? "none" : "fail"; } // 502: Dienst hat für diesen Zug keine Formation
   if (ck.step === "confirm") ui.veh();
   if (ck.step === "exit") ui.strip();
 }
@@ -410,7 +434,7 @@ async function undo(id, sent) {
   toast(tid ? "Check-in gelöscht, auch bei Träwelling" : "Check-in gelöscht");
 }
 export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel, darum mit «Rückgängig»
-  const toTrwl = !ck.manual && !!ui.form().trwl;
+  const form = fast ? quickForm : ui.form, toTrwl = !ck.manual && !!form().trwl;
   const my = ck; // my: dieser Check-in, auch wenn man inzwischen woanders ist
   if (my.sending) return;
   const again = !my.manual && !my.cid && [...mine(), ...pending().map((q) => q.row || {})].some((t) => t.dep && Date.parse(t.dep) === Date.parse(my.j.stop.departure) && t.train === trainNo(my.j) && t.from_station === my.st.name);
@@ -418,7 +442,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
   if (isOut() && !(await confirmSheet("Zug fällt aus", "Laut Fahrplan fährt dieser Zug heute nicht. Trotzdem einchecken?", "Trotzdem einchecken"))) return;
   my.sending = true; my.cid ||= !again && my.plan?.j && my.plan.j === my.j ? legCid(my.plan.id, my.plan.i) : newId(); // Zug der Reise: gleiche Kennung wie beim automatischen Check-in
   ui.sending(true, true);
-  const f0 = ui.form(), g = (k) => String(f0[k] ?? "").trim(), here = () => ck === my && ui.on(); // noch auf der Check-in-Seite?
+  const f0 = form(), g = (k) => String(f0[k] ?? "").trim(), here = () => ck === my && ui.on(); // noch auf der Check-in-Seite?
   try {
     let row;
     const common = { client_id: my.cid, rider: S.name, note: g("note"), delay_min: ck.manual ? 0 : Math.max(0, +ck.exit?.d || +ck.j?.stop.delay || 0), is_private: !!f0.priv,
@@ -531,6 +555,7 @@ export function stopRide() { if (rideWatch != null) navigator.geolocation?.clear
 function rideStart(p0, manual = false) {
   stopRide();
   if (!navigator.geolocation) return;
+  if (!manual) ck.rideLow = false;
   const seq = ++rideSeq, t0 = Date.now(), S = p0 ? [smp(p0)] : [];
   if (manual) { ck.ride = { busy: true }; ui.draw(); }
   let done = false;
@@ -577,6 +602,7 @@ async function rideAt(c, x) {
 export function rideFrom(i) { const r = ck.ride; if (r?.stops) rideAt(r.cands[r.pick], r.stops[i]); }
 export function rideClose() { stopRide(); rideSeq++; ck.ride = null; ui.draw(); }
 export function rideFind() {
+  ck.rideLow = ck.step === "board" && !ck.locating && ck.near.length > 0; // unter «Schon im Zug?» angetippt: dort zeigen, nicht oben
   if (ck.step === "board" && ck.near.length && !ck.locating) { navigator.geolocation?.getCurrentPosition((p) => rideStart(p, true), () => rideStart(null, true), { timeout: 10000, maximumAge: 5000 }); ck.ride = { busy: true }; ui.draw(); } else { ck.rideManual = true; locate(false); }
 }
 

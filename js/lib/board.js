@@ -14,6 +14,12 @@ export function inMin(ms, now = Date.now()) {
   return m >= 60 || m <= -60 ? "" : m < -1 ? `vor ${-m} Min.` : m <= 0 ? "jetzt" : `in ${m} Min.`;
 }
 
+/** Gross links in der Zeile: [Minuten, "Min."], sonst null (ab 1 Std. oder bei gewählter Zeit: die Uhrzeit zeigen) */
+export function bigMin(ms, now = Date.now()) {
+  const m = Math.round((ms - now) / 6e4);
+  return m >= 60 || m <= -60 ? null : m < -1 ? [`vor ${-m}`, "Min."] : m <= 0 ? ["jetzt", ""] : [String(m), "Min."];
+}
+
 // ---------- Tafel für alle Halte in der Nähe ----------
 
 /** Halte für die gemeinsame Tafel: der nächste und alle weiteren bis 300 m (höchstens 4). L: nach Entfernung sortiert, mit distance in m. */

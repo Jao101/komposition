@@ -82,9 +82,8 @@ function rise(root, d0 = 60) {
 /** Inhalt gleitet von rechts (dir 1) oder links (dir -1) herein. */
 export function stepIn(main, dir) {
   if (calm() || wide()) return;
-  [...main.querySelectorAll(":scope > *")].flatMap((e) => (e.matches(".ck-fill") ? [...e.children] : [e])).filter((e) => !e.matches(".steps,.ck-send") && e.getBoundingClientRect().top < innerHeight).slice(0, 10)
+  [...main.querySelectorAll(":scope > *")].flatMap((e) => (e.matches(".ck-fill") ? [...e.children] : [e])).filter((e) => !e.matches(".ck-send") && e.getBoundingClientRect().top < innerHeight).slice(0, 10)
     .forEach((e, i) => mv(e, [{ opacity: 0, transform: `translateX(${32 * dir}px)` }, { opacity: 1, transform: "none" }], 440, SO, i * 28));
-  const bar = main.querySelector(".steps li.on"); if (bar && dir > 0) mv(bar, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }], 520);
 }
 /** Strecke füllt sich vom Einstieg bis zum gewählten Halt; danach geht es weiter. */
 export async function fillTrack(row) {

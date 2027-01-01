@@ -19,7 +19,7 @@ import { accShort } from "../lib/access.js";
 import { liveSeite, countdown } from "../liveseite.js";
 import { planCard } from "./plancard.js";
 import { exitCard } from "./exitcard.js";
-import { nummerSpeichern } from "../nummer.js";
+import { nummerSpeichern, teilSpeichern } from "../nummer.js";
 export { countdown };
 
 const myConnCard = (c) => html`<a class="card lv-conn lv-my cn-${c.s}" href="#/fahrt/${c.n.id}"><h3>Dein Anschluss</h3>
@@ -56,6 +56,8 @@ const nrCard = (N) => html`<form class="card lv-nr ${N.oben ? "bus" : ""}" id="l
       ${N.mate ? html`<button type="button" class="btn s sm" data-nrmate="${N.mate.nr}">Übernehmen von ${N.mate.t}</button>` : ""}
       ${N.models.length && !N.oben ? modelle(N) : ""}
       <div class="row"><input id="lvnr-in" class="grow" maxlength="60" inputmode="${N.oben ? "numeric" : "text"}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${N.hint}"><button class="btn sm">Speichern</button></div>${N.models.length && N.oben ? modelle(N) : ""}</form>`;
+// Zwei Zugteile: in welchem sitzt du? Nur dieses Fahrzeug zählt für die Sammlung
+const teilCard = (Q) => html`<div class="card lv-teil"><b>In welchem Zugteil sitzt du?</b><div class="chips">${Q.L.map((u) => html`<button class="btn s" data-teil="${u.nr}">${u.t ? html`<b>${u.t}</b>` : ""}<span>${u.nr}</span></button>`)}</div><button class="btn q sm" data-teil="">Weiss nicht</button></div>`;
 const stopsBody = (V) => html`<div class="mu lv-psum">${V.stopsSum}</div>${V.nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!V.hidePast)}">${V.hidePast ? (V.nPast === 1 ? "1 früheren Halt anzeigen" : `${V.nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${V.rows.map((s, i) => html`${s.here ? html`<div class="lv-here">▶ ${V.gps ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${s.passed ? "done" : ""} ${s.here ? "cur" : ""}"${V.hidePast && i < V.nPast ? " hidden" : ""}>
         <span class="lv-t">${anAb(s.an, s.ab, s.z, { ran: s.ran, rab: s.rab })}</span>
         <span class="lv-dot"></span><b class="grow ${s.gone ? "gone" : ""}">${s.n}${s.gone ? html` <span class="lv-gone">fällt aus</span>` : ""}</b>${s.pl ? (s.plOld ? html`<span class="bad" title="Gleisänderung">Gl. ${s.pl} <s class="mu">${s.plOld}</s></span>` : html`<span class="mu">Gl. ${s.pl}</span>`) : ""}</div>`)}</div>`;
@@ -91,7 +93,7 @@ export function liveView(id, want) {
       V.dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span class="grow">Am Ziel, Gleis ${V.dTrack}: <b>${accShort(V.dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
       bigM.length ? html`<button class="lv-hint" data-tab="msg">${ic("warn")}<span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
     ].filter(Boolean);
-    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}${V.nummer?.oben ? nrCard(V.nummer) : ""}`;
+    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}${V.teil ? teilCard(V.teil) : ""}${V.nummer?.oben ? nrCard(V.nummer) : ""}`;
 
     shownTab = cur;
     const tabs = html`<div class="seg lv-tabs" role="tablist">${V.T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${String(k === cur)}" data-tab="${k}">${l}</button>`)}</div>`;
@@ -192,11 +194,16 @@ export function liveView(id, want) {
         btn.disabled = true; const r = await nummerSpeichern(id, nr, model); if (btn.isConnected) btn.disabled = false;
         toast(r.t); if (r.ok && !stop) paint0();
       };
+      const teilSave = async (nr, btn) => {
+        btn.disabled = true; const ok = await teilSpeichern(id, nr); if (btn.isConnected) btn.disabled = false;
+        if (!ok) toast("Nicht gespeichert, kein Netz?"); else { if (nr) toast(`Gespeichert: ${nr}`); if (!stop) paint0(); }
+      };
       main.addEventListener("submit", (e) => {
         if (e.target.id !== "lvnr") return;
         e.preventDefault(); nrSave(e.target.querySelector("#lvnr-in").value, e.target.querySelector("#lvnr-m")?.value || "", e.target.querySelector(".row .btn"));
       });
       main.addEventListener("click", (e) => {
+        const teil = e.target.closest("[data-teil]"); if (teil) return teilSave(teil.dataset.teil, teil);
         const mate = e.target.closest("[data-nrmate]"); if (mate) return nrSave(mate.dataset.nrmate, "", mate);
         const fs = e.target.closest("[data-fzs]"), car = e.target.closest("[data-car]"), tb = e.target.closest("[data-tab]");
         if (tb) {

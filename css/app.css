@@ -391,10 +391,6 @@ details.psec>.stack{margin-top:6px}
 .ck-when input{flex:0 1 170px;width:auto;padding:8px}
 .ck-recent .chip{display:block;max-width:13em;line-height:26px;overflow:hidden;text-overflow:ellipsis}
 .ck-transfer{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;border:2px solid var(--info);cursor:pointer}
-.ck-head{align-items:center}
-.ck-head h2{font-size:22px}
-.ck-head .chip{flex:none;display:inline-flex;align-items:center;gap:6px}
-.ck-head .chip svg{width:15px;height:15px}
 .ck-ride{border:2px solid var(--info);margin-bottom:10px}
 .ck-ride .list .li{padding-left:0;padding-right:0}
 .ck-quick .li{gap:10px}.ck-quick{margin-bottom:14px}.ck-quick .sec{margin:0;padding:12px 14px 4px;border:0}.ck-quick .sec+.li{border-top:0}.ck-q{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.ck-q .grow{min-width:0}.ck-q .mu{display:block}
@@ -541,22 +537,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .lv-my.cn-weg .cn-tag { background: var(--bad-bg); color: var(--bad); }
 /* Live-Abfahrtstafel */
 .bd-row { gap: 10px; align-items: center; }
-.bd-t { min-width: 52px; display: flex; flex-direction: column; line-height: 1.2; }
-.bd-pl { font-weight: 800; font-size: 17px; }
-.bd-pl.chg { color: var(--bad); }
-.bd-pl s { font-weight: 500; font-size: 13px; color: var(--mu); }
 .bd-row.gone .grow b, .bd-row.gone .bd-t b { text-decoration: line-through; opacity: .6; }
 .bd-row.past, .bd-row.past b { color: var(--mu); }
-.ck-gone { display: flex; align-items: center; gap: 4px; min-height: 44px; width: 100%; padding: 0 4px; border: 0; background: none; color: var(--tx); font: inherit; font-weight: 600; text-align: left; }
 [data-dyn]{font-variant-numeric:tabular-nums}
 #lvmid:empty{display:none}
 
 /* Schmale Handys und grosse Schrift: nichts abschneiden, was man lesen muss */
-.ck-head{flex-wrap:wrap}.ck-head>.grow{flex:1 1 150px}
 @media(max-width:380px){
-  .bd-row{gap:8px}.bd-t{min-width:44px}
-  .bd-row>.grow.ell{white-space:normal}.bd-row>.grow.ell>b{display:block;line-height:1.25;overflow-wrap:anywhere}
-  .bd-pl>.mu{display:none}
 }
 .fz-sum{display:flex;flex-wrap:wrap;gap:2px 12px;margin:6px 0 2px;font-size:14px;font-weight:600}
 .fz-load{margin:8px 0}
@@ -743,13 +730,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .t-stops summary{display:flex;align-items:center;min-height:var(--tap);margin:-10px 0;cursor:pointer;list-style:none}.t-stops summary::-webkit-details-marker{display:none}.t-stops summary h3{flex:1;margin:0}
 .t-stops summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--mu);border-width:0 2px 2px 0;rotate:45deg}.t-stops[open] summary::after{rotate:225deg}.t-stops[open] .tl{margin-top:12px}
 /* Einchecken: Schritte als schmale Linie, Zeit und Nebenwege auf einer Zeile, Auswahl als Reiter: mehr Platz für die Züge */
-.steps{display:flex;gap:6px;list-style:none;margin:0 0 10px;padding:0;font-size:13px;font-weight:600}
-.steps li{flex:1;position:relative;padding-top:9px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.steps li::before{content:"";position:absolute;inset:0 0 auto;height:4px;border-radius:9px;background:var(--ln)}
-.steps li.on{color:var(--tx)}.steps li.on::before,.steps li.done::before{background:var(--ac)}.steps li.done{padding:0}
-.steps button{display:block;width:100%;min-height:var(--tap);padding:9px 0 0;border:0;background:none;color:var(--mu);font:inherit;text-align:left;line-height:1.3;display:flex;align-items:flex-start}
-.ck-more{gap:0 16px!important}.ck-more>*{display:inline-flex;align-items:center;flex:none;min-height:var(--tap);padding:0;border:0;background:none;color:var(--mu);font:inherit;font-size:13.5px;text-decoration:none;white-space:nowrap;cursor:pointer}.ck-more .ck-whent{color:var(--link);font-weight:600}.ck-whent span{margin-left:4px}
-.ck-tabs{gap:0 18px!important;padding-top:0;margin-bottom:8px}.ck-tabs .chip{border:0;border-radius:0;background:none;padding:0;color:var(--mu)}.ck-tabs .chip.on{background:none;color:var(--tx);font-weight:700;box-shadow:inset 0 -2px 0 var(--ac)}
-.card+.ck-head{margin-top:12px}
 /* Sammelalbum: Letzte Chance */
 .al-last{margin-top:12px}.al-last>p{margin:2px 0 4px}.al-last .li{padding-left:0;padding-right:0}.al-last .li .grow{min-width:0}.al-last .li .grow>*{display:block}.al-last .li .mu{font-size:13px;line-height:1.4}.al-last h4{margin:14px 0 2px;font-size:13px;color:var(--mu)}
 .al-last summary{min-height:var(--tap);display:flex;align-items:center;color:var(--link);font-weight:600;cursor:pointer;list-style:none}.al-last summary::-webkit-details-marker{display:none}
@@ -856,12 +836,34 @@ main{overflow-x:clip}
 .appbar .x{flex:none;width:40px;height:40px;border:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
 .appbar .x svg{width:18px;height:18px}
 /* Grosse Schrift am Handy: nichts überdeckt sich, nichts wird mitten im Wort getrennt */
-nav.tabs,.steps,.lband{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.lv-s b.grow{overflow-wrap:anywhere;hyphens:auto}.bd-row>.grow.ell>b{hyphens:auto}
-.ck-head h2.ell{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.2}
+nav.tabs,.lband{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.lv-s b.grow{overflow-wrap:anywhere;hyphens:auto}.bd-row .grow>b{hyphens:auto}
 .fl-li.li{flex-wrap:wrap}.fl-li>.grow{flex:1 1 9em}
 #mv-form{flex-wrap:wrap}#mv-form>.grow{flex:1 1 9em}
 .lv-to.ell{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}
 /* Seite im Browser stark vergrössert: Menü-Wörter nebeneinander, Zusatz in der Abfahrtstafel ganz lesbar */
 @media(max-width:300px){nav.tabs a:not(.fab){font-size:8.5px}.bd-row .mu.ell{white-space:normal}}
-.ck-fast{gap:8px;margin:-4px 0 8px}
+/* Abfahrten nach Haltestelle */
+:where(.ck-such~*,.ck-kopf~*){margin-top:12px}
+.ck-such{display:flex;gap:4px;padding:5px;background:var(--card);border-radius:var(--r-pill)}
+.ck-such button{display:flex;align-items:center;gap:10px;min-height:var(--tap);border:0;border-radius:var(--r-pill);background:none;color:var(--mu);text-align:left}.ck-such svg{width:18px;height:18px;flex:none}
+.ck-sq{flex:1;min-width:0;padding:0 8px 0 12px}.ck-such .ck-whent{flex:none;gap:6px;padding:0 15px;background:var(--up);color:var(--tx);font-size:14px;font-weight:600}.ck-whent svg{width:16px;height:16px}
+.ck-when{flex-wrap:wrap}
+.ck-st{display:flex;align-items:baseline;gap:12px;margin:18px 4px 0!important}.ck-st h2{flex:1;min-width:0;font-size:17px;letter-spacing:-.015em;overflow-wrap:anywhere}.ck-st+*{margin-top:8px!important}.ck-st .mu{flex:none}
+.bd>.li.bd-row{gap:12px;padding:10px 16px;min-height:60px}.bd-t{flex:none;width:38px;text-align:center;line-height:1}.bd-t b{display:block;font-size:21px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}.bd-t.kl b{font-size:15px;letter-spacing:-.02em}.bd-row small{display:block;font-size:11px;line-height:1.3;font-weight:400;color:var(--mu)}
+.bd-row .grow>b{display:block;line-height:1.25;overflow-wrap:anywhere}.bd-row .grow>.mu{display:block}
+.bd-pl{flex:none;text-align:center}.bd-pl b{display:block;font-size:18px;font-weight:700;line-height:1.15;white-space:nowrap}.bd-pl.chg{color:var(--bad)}.bd-pl s{font-weight:500;font-size:13px;color:var(--mu)}
+.list>.li.ck-all{color:var(--link);font-weight:600;font-size:14px;min-height:var(--tap);padding:10px 16px}
+.ck-back{display:inline-flex;align-items:center;gap:4px;min-height:var(--tap);padding:0 8px 0 0;border:0;background:none;color:var(--link);font-weight:600;font-size:14px}.ck-back svg{width:18px;height:18px}.ck-back~.ck-st{margin-top:4px!important}
+.ck-mehr .li{min-height:56px;cursor:pointer}.ck-mehr .li .mu{display:block}.ck-pf{display:grid;color:var(--mu);transform:rotate(-90deg);transition:transform .3s}.ck-pf svg{width:18px;height:18px}[aria-expanded=true]>.ck-pf{transform:rotate(90deg)}
+.ck-im{padding:0 16px 12px}.ck-im .btn{margin-bottom:12px}.ck-im .ck-ride{background:none;border:0;padding:0}
+/* Ausstieg */
+.app:has(.ck-kopf) header.top{display:none}
+.ck-kopf{display:flex;align-items:center;gap:10px;padding-top:calc(12px + env(safe-area-inset-top))}.ck-kopf .ell{display:block}.ck-kopf .ib{margin-left:-6px;background:none}.ck-kopf h2{font-size:25px;letter-spacing:-.025em}
+.ck-wo{font-size:25px;letter-spacing:-.025em;margin:20px 2px 0!important}
+.ck-oft{display:flex;gap:10px}.ck-oft button{flex:1;min-width:0;padding:13px 16px;border:0;border-radius:20px;background:var(--board);color:#fff;text-align:left}.ck-oft b{display:block;overflow-wrap:anywhere;line-height:1.25}.ck-oft .x-t{display:block;min-height:20px;font-size:13px;color:rgba(255,255,255,.8)}
+.li .x-t{flex:none;text-align:right;line-height:1.25;white-space:nowrap}.li .x-t small{display:block}.x-t svg{width:20px;height:20px;display:block}.li.go::after{border-color:var(--c);background:var(--c)}.ck-oft .x-t .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+.ck-mehr #fzbox:empty+.li,.ck-mehr #fzbox .li{border-top:0}.ck-mehr .li{display:flex;align-items:center;gap:12px;width:100%;padding:10px 16px;text-align:left}.ck-mehr #fzbox+.li{border-top:1px solid var(--ln)}.ck-mehr #fzbox:empty+.li{border-top:0}.ck-mehr .fz-card{padding:0 16px 14px}.ck-mehr .fz-load{display:flex}
+/* Live: Zugteil wählen */
+.lv-teil .chips{margin:10px 0 2px}.lv-teil .chips .btn{flex:1;min-width:0;display:block;margin:0;padding:10px 12px;border-radius:var(--r-md)}.lv-teil .btn b,.lv-teil .btn span{display:block}.lv-teil .chips .btn span{font-size:14px;font-weight:400}
+.lv-teil>.btn.q{display:flex;width:100%;justify-content:center}

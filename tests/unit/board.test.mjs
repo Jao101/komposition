@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardRow, inMin, nearGroup, mergeBoards } from "../../js/lib/board.js";
+import { boardRow, inMin, nearGroup, mergeBoards, bigMin } from "../../js/lib/board.js";
 
 test("Abfahrtstafel-Zeile: Gleisänderung aus OJP und opendata, Ausfall, Auslastung", () => {
   const ojp = boardRow({ cancelled: true, stop: { departure: "2026-12-19T10:00:00Z", platform: "7", platformPlan: "5", delay: 3, prognosis: {} } });
@@ -39,4 +39,10 @@ test("mergeBoards: nach Zeit, Halt an jeder Abfahrt, gleiche Fahrt nur einmal", 
   ]);
   assert.deepEqual(L.map((x) => `${x.name}@${x.at.id}:${x.stop.departure.slice(14, 16)}`), ["B1@2:01", "S5@1:03", "B993@1:10", "B993@1:20", "B993@2:30"]);
   assert.deepEqual(mergeBoards([{ st: A, board: null }]), []);
+});
+
+test("Minuten gross auf der Tafel: bis 59 Minuten, danach zählt die Uhrzeit", () => {
+  const f = (min) => bigMin(min * 6e4, 0);
+  assert.deepEqual([f(6), f(59), f(0), f(-1), f(-3)], [["6", "Min."], ["59", "Min."], ["jetzt", ""], ["jetzt", ""], ["vor 3", "Min."]]);
+  assert.deepEqual([f(60), f(-60)], [null, null]);
 });
