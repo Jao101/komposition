@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildNet, newSeen, cover, coverTrips, coverCalm, counts, progress, pct, discovered } from "../../js/lib/netz.js";
+import { buildNet, newSeen, cover, coverTrips, coverCalm, gaps, counts, progress, pct, discovered } from "../../js/lib/netz.js";
 import { badges } from "../../js/lib/stats.js";
 import { encodePolyline } from "../../js/lib/sync.js";
 
@@ -73,4 +73,18 @@ test("Abzeichen: Prozent der Schweiz und Kanton komplett", () => {
 test("in Häppchen gerechnet kommt das Gleiche heraus", async () => {
   const j = JSON.parse(fs.readFileSync(new URL("../../data/netz.json", import.meta.url))), net = buildNet(j), T = net.segs.filter((_, i) => i % 7 === 0).map((s) => ({ category: "IC", route: s.line }));
   const a = coverTrips(net, T), b = await coverCalm(net, T, undefined, 0); assert.deepEqual(b, a); assert.ok(progress(net, a).km > 0);
+});
+
+test("offene Strecken: zusammenhängend, an Verzweigungen getrennt, Abzweigung heisst wie der nächste Bahnhof, kurze zusammen", () => {
+  const s = (a, b, A, B, km = 7.6, k = "A") => [k, km, a, b, encodePolyline([A, B])], n = buildNet({ ...J, s: [s("Eins", "Zwei", [47, 8], [47, 8.1]), s("Zwei", "Drei", [47, 8.1], [47, 8.2]), s("Drei", "Abzw", [47, 8.2], [47, 8.3]), s("Abzw", "Vier", [47, 8.3], [47, 8.4]), s("Abzw", "Süd", [47, 8.3], [46.9, 8.3], 11), s("Vier", "Gleis", [47, 8.4], [47, 8.402], .2), s("Vier", "Fünf", [47, 8.4], [47, 8.5], 7.6, "B")] });
+  const kurz = (x) => x.L.map((g) => [g.a, g.b, Math.round(g.km * 10) / 10, g.i]);
+  const alles = gaps(n, new Set(), "A"); assert.deepEqual(kurz(alles), [["Eins", "Abzw", 22.8, [0, 1, 2]], ["Abzw", "Süd", 11, [4]], ["Abzw", "Gleis", 7.8, [3, 5]]]);
+  const H = [["Eins", [47, 8]], ["Drei", [47, 8.2]], ["Vier", [47, 8.4]], ["Ort", [47.005, 8.3]]].map(([name, c]) => ({ name, c }));
+  const teil = gaps(n, new Set([1, 3]), "A", H); assert.deepEqual(kurz(teil), [["Drei", "Süd", 18.6, [2, 4]], ["Eins", "Zwei", 7.6, [0]]]); assert.deepEqual([teil.short.n, teil.short.i], [1, [5]]);
+  assert.deepEqual(kurz(gaps(n, new Set([0, 1, 2]), "A", H)), [["Süd", "Vier", 18.8, [4, 3, 5]]]);
+  assert.deepEqual(gaps(n, new Set([0, 1, 2, 3, 4, 5]), "A"), { L: [], short: { n: 0, km: 0, i: [] } });
+});
+test("offene Strecken im echten Netz: jedes offene Stück genau einmal, auch Ringe", () => {
+  const n = buildNet(JSON.parse(fs.readFileSync("data/netz.json", "utf8"))), done = new Set(n.segs.map((_, i) => i).filter((i) => i % 7 === 0));
+  for (const k of Object.keys(n.cantons)) { const g = gaps(n, done, k), I = [...g.L.flatMap((x) => x.i), ...g.short.i]; assert.deepEqual(I.sort((a, b) => a - b), n.segs.map((_, i) => i).filter((i) => n.segs[i].k === k && !done.has(i)), k); }
 });

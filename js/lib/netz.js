@@ -94,6 +94,32 @@ export function progress(net, seen) {
   return { done, km, total: net.km, part: net.km ? km / net.km : 0, cantons, next };
 }
 
+const KURZ = 1; // km: kürzere Lücken (Gleise in Bahnhöfen, Verbindungskurven) kommen zusammen in eine Zeile
+/** Noch offene Strecken im Kanton k, die längste zuerst: { L: [{ a, b, via, km, i: [Stücke] }], short: { n, km, i } }.
+ *  Stücke hintereinander werden eine Strecke, bis sie sich verzweigt. halts: Bahnhöfe { name, c }: Endet eine Strecke an einer Abzweigung, steht der nächste Bahnhof da. */
+export function gaps(net, done, k, halts = []) {
+  const at = new Map(), rest = new Set(), add = (n, i) => (at.has(n) ? at.get(n).push(i) : at.set(n, [i]));
+  net.segs.forEach((s, i) => { if (s.k === k && !done.has(i)) { rest.add(i); add(s.a, i); add(s.b, i); } });
+  const known = new Set(halts.map((h) => h.name)), pos = (i, n) => { const s = net.segs[i]; return s.a === n ? s.line[0] : s.line.at(-1); };
+  const near = (n, i) => {
+    if (known.has(n) || !halts.length) return n;
+    const p = pos(i, n); let best = n, d = 2;
+    for (const h of halts) { const e = Math.hypot((h.c[0] - p[0]) * KY, (h.c[1] - p[1]) * KX); if (e < d) { d = e; best = h.name; } }
+    return best;
+  };
+  const walk = (start, i) => { const I = [], N = [start]; while (rest.delete(i)) { I.push(i); const s = net.segs[i], n = s.a === N.at(-1) ? s.b : s.a; N.push(n); const w = at.get(n); if (w.length !== 2) break; i = w.find((x) => rest.has(x)); } return { I, N }; };
+  const C = [];
+  for (const [n, w] of at) if (w.length !== 2) for (const i of w) if (rest.has(i)) C.push(walk(n, i));
+  for (const i of [...rest]) if (rest.has(i)) C.push(walk(net.segs[i].a, i)); // Ringe ohne Anfang
+  const L = [], short = { n: 0, km: 0, i: [] };
+  for (const { I, N } of C) {
+    const km = I.reduce((n, i) => n + net.segs[i].km, 0); if (km < KURZ) { short.n++; short.km += km; short.i.push(...I); continue; }
+    const a = near(N[0], I[0]), b = near(N.at(-1), I.at(-1)), M = N.slice(1, -1).filter((n) => (!halts.length || known.has(n)) && n !== a && n !== b);
+    L.push({ a, b, via: I.length > 3 && M.length ? M[M.length >> 1] : "", km, i: I });
+  }
+  L.sort((x, y) => y.km - x.km); return { L, short };
+}
+
 /** Was war auf dieser Fahrt neu? before: schon gerechneter Stand aller früheren Fahrten. trips: alle Fahrten der Person, neuste zuerst (byTime). Verglichen wird mit allen früheren Fahrten.
  *  @returns { km, cantons: [frisch komplette Kantone] } oder null, wenn die Fahrt nicht zählt */
 export function discovered(net, trips, id, before = null) {

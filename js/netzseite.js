@@ -1,10 +1,11 @@
 // «Schweiz freifahren» ohne Oberfläche: Texte und Linienfarben. Gemeinsam für die Website (js/views/netz.js) und die native App (android/app/kern/karte.js).
 import { S, mine } from "./store.js";
 import { num } from "./lib/format.js";
-import { pct, counts } from "./lib/netz.js";
+import { pct, counts, gaps } from "./lib/netz.js";
+import { halteLoad } from "./api.js";
 import { fitLine } from "./lib/tripcard.js";
 
-export const OPEN = "#64748b", DONE = "#2f8a6f";
+export const OPEN = "#64748b", DONE = "#2f8a6f", TODO = "#e07a1f"; // TODO: offen im gewählten Kanton
 export const km = (v) => num(v, v < 10 ? 1 : 0) + " km";
 // Fehlende km: aufgerundet, damit nie «noch 0 km» steht
 const leftKm = (v) => num(v < 10 ? Math.ceil(v * 10 - 1e-9) / 10 : Math.ceil(v), 1) + " km";
@@ -19,6 +20,14 @@ export const netInfo = (st, isMe) => ({
   info: [`Es zählen nur Züge, keine Trams, Busse und Museumsbahnen. Ein Streckenstück gilt als gefahren, wenn du den grössten Teil davon gefahren bist. Tunnel und alte Strecke zählen einzeln.${isMe ? " Deine privaten Fahrten zählen mit, das siehst nur du." : " Hier zählen nur öffentliche Fahrten."}`,
     `Quelle Schienennetz: Bundesamt für Verkehr BAV, Stand ${new Date(st.net.stand + "T12:00:00").toLocaleDateString("de-CH")}. Kantonsgrenzen: swisstopo.`],
 });
+/** Gewählter Kanton: was fehlt noch? { k, name, pct, part, t, head, L: [{ t, sub, i: [Stücke] }] } */
+export async function cantonInfo(st, k) {
+  const c = netInfo(st, false).cantons.find((x) => x.k === k); if (!c) return null;
+  const H = ((await halteLoad().catch(() => null)) || []).map((h) => ({ name: h[1], c: [h[3], h[4]] })), { L, short: s } = gaps(st.net, st.done, k, H), n = L.length;
+  return { ...c, head: n ? (n === 1 ? "Noch 1 Strecke offen" : `Noch ${n} Strecken offen`) : s.n ? "Fast geschafft" : "",
+    L: [...L.map((x) => ({ t: x.a === x.b ? `Bei ${x.a}` : `${x.a} – ${x.b}`, sub: `${leftKm(x.km)}${x.via ? ` über ${x.via}` : ""}`, i: x.i })),
+      ...(s.n ? [{ t: s.n === 1 ? "1 kurzes Stück" : `${s.n} kurze Stücke`, sub: `zusammen ${leftKm(s.km)}, meist Gleise bei Bahnhöfen`, i: s.i }] : [])] };
+}
 /** Ein Streckenstück angetippt */
 export const segInfo = (st, i) => { const s = st.net.segs[i]; return { title: `${s.a} – ${s.b}`, t: `${km(s.km)} · ${st.done.has(i) ? "gefahren ✓" : "noch offen"}` }; };
 /** Angaben zum Teilen-Bild (1080 × 1350). st: Stand nur aus öffentlichen Fahrten */

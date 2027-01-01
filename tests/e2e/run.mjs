@@ -3348,7 +3348,11 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   await page.waitForSelector("#nmap canvas"); await page.waitForTimeout(400); await shot(page, "netz");
   // Nächstes Ziel antippen: Kanton gewählt, Karte zoomt dorthin, «Ganze Schweiz» geht zurück
   const goal = (await page.textContent(".nz-next b")).trim(); await page.click(".nz-next"); await page.waitForSelector(".nz-k.on"); ok((await page.textContent(".nz-k.on")).includes(goal), "Ziel gewählt");
-  await page.waitForTimeout(500); await shot(page, "netz-kanton"); await page.click("[data-ch]"); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
+  await page.waitForTimeout(500); await shot(page, "netz-kanton");
+  // Was fehlt im Kanton? Liste der offenen Strecken, Antippen zeigt eine auf der Karte
+  ok((await page.textContent(".nz-c h3")).includes(goal) && /offen/.test(await page.textContent(".nz-c h4")), "offene Strecken"); await page.click(".nz-g >> nth=0"); eq(await page.locator(".nz-g.on").count(), 1); await page.waitForTimeout(600); await shot(page, "netz-strecke");
+  await page.click(".nz-k[data-k=BE]"); await page.waitForSelector(".nz-c h3:has-text('Bern')"); eq(await page.locator(".nz-g.on").count(), 0); eq(await page.locator(".nz-g").count(), 8); await page.waitForTimeout(600); await shot(page, "netz-bern"); await page.click("[data-gall]"); ok((await page.locator(".nz-g").count()) > 8);
+  await page.click("[data-ch]"); eq(await page.locator(".nz-c").count(), 0); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
   // Prozent steht danach bei «Karte», unter «Ich» kein zweiter Link; bei anderen zählen nur öffentliche Fahrten
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".ko-cta"); eq(await page.locator(".nz-cta").count(), 0);
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); ok(/0\.7 %/.test(await page.textContent(".nz-link")), await page.textContent(".nz-link"));

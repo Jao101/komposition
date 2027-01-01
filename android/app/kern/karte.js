@@ -11,7 +11,7 @@ import { toast } from "../../../js/ui.js";
 import { sxLoad } from "../../../js/sx.js";
 import { liveTrips, tripsOf, lineStyle, overview, rideInfo, livePins, liveSource, myPlace } from "../../../js/kartenseite.js";
 import { KINDS, shows, trainName, trainInfo, trainText, trainSource } from "../../../js/zugseite.js";
-import { netName, netTitle, netInfo, segInfo, netImage } from "../../../js/netzseite.js";
+import { netName, netTitle, netInfo, segInfo, netImage, cantonInfo } from "../../../js/netzseite.js";
 import { sxPage, sxInfo, SX_NOTE } from "../../../js/stoerseite.js";
 
 const redraw = () => __host.emit("change", "");
@@ -93,6 +93,7 @@ export const mapActions = {
   /** Auf mich: { p: Ort, dot: Standort des Handys } */
   kaMe: () => new Promise((ok) => { const p = myPlace(); if (p) return ok({ p }); navigator.geolocation.getCurrentPosition((g) => ok({ p: [g.coords.latitude, g.coords.longitude], dot: true }), () => { toast("Standort nicht gefunden. Ist er für Komposition erlaubt?"); ok({}); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }); }),
   async netOpen({ uid }) { N = { uid: uid || S.me.id, st: null, err: false, run: 0 }; if (isMe()) ensureRoutes(mine().filter((t) => modeOf(t.category) === "rail" && needsRoute(t)), netLoad); await netLoad(); return {}; },
+  async netGaps({ k }) { return (N?.st && (await cantonInfo(N.st, k))) || {}; },
   async netAgain() { await netLoad(); return {}; },
   async netClose({ uid }) { if (N?.uid === (uid || S.me.id)) N = null; return {}; },
   async netShare() { const uid = N.uid; try { await loadNet(); const p = await standOf(uid, true); if (p.km > 0) return netImage(p, S.name || netName(uid), uid); toast("Im Bild zählen nur öffentliche Fahrten. Du hast noch keine."); } catch { toast("Das Bild konnte nicht erstellt werden."); } return {}; },
