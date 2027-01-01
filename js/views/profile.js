@@ -3,14 +3,14 @@ import { html } from "../lib/util.js";
 import { summarize, years, badges, CAL_METRICS } from "../lib/stats.js";
 import { num } from "../lib/format.js";
 import { avatar, bars, emptyBox, icon, ic } from "../ui.js";
-import { editProfile, inviteFriend } from "../profiles.js";
+import { editProfile } from "../profiles.js";
 import { following, toggleFollow } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall, hideApk } from "../install.js";
 import { albumOf } from "../lib/album.js";
 import { lastStand, standOf } from "../netz.js";
 import { settled } from "../motion.js";
-import { PTABS, plural, UNIT, calInfo, setCalMetric, punctInfo, nameOf, headInfo, shareText, kpis, nextGoal, reviewInfo, netzText, costText, records } from "../ichseite.js";
+import { PTABS, plural, UNIT, calInfo, setCalMetric, punctInfo, nameOf, headInfo, shareText, kpis, badgeInfo, reviewInfo, netzText, costText, records } from "../ichseite.js";
 
 let year = "";
 function calendarCard(T, year) {
@@ -35,7 +35,7 @@ function head(uid, isMe, name, T, s) {
       <div class="mu">${h.sub}</div></div></div>
     ${h.bio ? html`<p class="p-bio">${h.bio}</p>` : ""}
     ${h.big.length ? html`<div class="p-big">${h.big.map(([v, l]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>` : ""}
-    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}${isMe ? html`<button class="btn s sm" data-invitef style="margin-left:6px">Einladen</button>` : ""}</div>`;
+    ${s.n && navigator.share ? html`<button class="btn s sm" data-shareprofile aria-label="Profil teilen" style="margin-right:6px">Teilen</button>` : ""}${S.followsOk && !isMe ? html`<button class="btn ${following(uid) ? "s" : ""} sm" data-follow="${uid}">${following(uid) ? "Folge ich ✓" : "Folgen"}</button>` : ""}${isMe && S.profilesOk ? html`<button class="btn s sm" data-editprofile>Profil bearbeiten</button>` : ""}</div>`;
 }
 const moreNumbers = (s, isMe) => html`<div class="kpis">${kpis(s, isMe, year).map(([v, unit, label]) => html`<div class="kpi"><b>${v}${unit ? html`<small> ${unit}</small>` : ""}</b><span>${label}</span></div>`)}</div>`;
 
@@ -47,22 +47,23 @@ const section = (id, title, body, def) => html`<details class="psec" data-sec="$
 const badge = (x) => html`<div class="badge ${x.ok ? "" : "off"}" title="${x.ok ? "Erreicht" : x.need ? `${x.have} von ${x.need}` : "Noch nicht erreicht"}">${icon[x.icon]}${x.name}</div>`;
 
 const cta = (cls, href, t, sub) => html`<a class="li tap ${cls}" href="${href}"><div class="grow"><b>${t}</b><div class="mu">${sub}</div></div><span class="chev">›</span></a>`;
-function reviewCard(uid, isMe, T) { const r = reviewInfo(isMe, T, year); return r ? cta("rv-cta", `#/rueckblick/${r.y}${isMe ? "" : "/" + uid}`, r.t, r.sub) : ""; }
+function reviewCard(uid, isMe, T) { const r = reviewInfo(isMe, T, ""); return r ? cta("rv-cta", `#/rueckblick/${r.y}${isMe ? "" : "/" + uid}`, r.t, r.sub) : ""; }
 const netzCard = (uid) => cta("nz-cta", "#/netz/" + uid, "Schweiz freifahren", netzText(uid));
 // Abos, Preise und Billette stehen auf einer eigenen Seite (costs.js)
 const costRow = () => cta("ko-cta", "#/kosten", "Abos und Kosten", costText());
 
+// Übersicht: nur das Wichtigste. Abzeichen klappen auf, Rekorde stehen in der Statistik
 function overview(s, b, rv = "") {
-  const got = b.filter((x) => x.ok), open = b.filter((x) => !x.ok), next = nextGoal(b), R = records(s);
-  return html`${rv}${R.length ? html`<div class="card list">${R.map((r) => html`
-      <a class="li tap p-hl" href="#/fahrt/${r.id}"><div class="grow"><div class="mu">${r.k}</div><b>${r.t}</b><div class="mu">${r.sub}</div></div><span class="chev">›</span></a>`)}</div>` : ""}
-    <div class="card"><h3>Abzeichen · ${got.length} von ${b.length}</h3>
-      ${got.length ? html`<div class="badges">${got.map(badge)}</div>` : html`<p class="mu" style="margin:0">Noch keine Abzeichen.</p>`}
+  const B = badgeInfo(b), next = B.next;
+  return html`${rv}
+    <div class="card"><h3>${B.title}</h3>
       ${next ? html`<div class="p-next"><div class="mu">Nächstes Ziel</div><div class="row">${ic(next.icon)}<b class="grow">${next.name}</b><span class="mu">${num(next.have)}/${num(next.need)}</span></div><div class="pbar" role="img" aria-label="${next.have} von ${next.need}"><i style="width:${Math.round(next.have / next.need * 100)}%"></i></div></div>` : ""}
-      ${open.length ? html`<details class="more" data-sec="badges" ${isOpen("badges", false) ? "open" : ""}><summary>Alle Abzeichen</summary><div class="badges">${open.map(badge)}</div></details>` : ""}</div>
+      <details class="more" data-sec="badges" ${isOpen("badges", false) ? "open" : ""}><summary>Alle Abzeichen</summary>${B.got.length ? html`<div class="badges">${B.got.map(badge)}</div>` : ""}${B.open.length ? html`<div class="badges">${B.open.map(badge)}</div>` : ""}</details></div>
     <div class="row sec"><span class="grow">Letzte Fahrten</span>${s.trips.length > 3 ? html`<button class="lnk" data-ptab="fahrten">Alle ${s.trips.length} →</button>` : ""}</div>
     ${s.trips.slice(0, 3).map((t) => tripCard(t, { showUser: false }))}`;
 }
+const recordList = (s) => { const R = records(s); return R.length ? html`<div class="card list">${R.map((r) => html`
+      <a class="li tap p-hl" href="#/fahrt/${r.id}"><div class="grow"><div class="mu">${r.k}</div><b>${r.t}</b><div class="mu">${r.sub}</div></div><span class="chev">›</span></a>`)}</div>` : ""; };
 
 /** Topliste: 5 Einträge, der Rest über «Alle zeigen». */
 function rank(key, title, list, link) {
@@ -74,7 +75,7 @@ function rank(key, title, list, link) {
 
 function statistics(s, isMe) {
   const y = year ? " " + year : "";
-  return html`${section("ueb", "Überblick" + y, html`${moreNumbers(s, isMe)}${punctualityCard(s.trips)}<div class="card"><h3>km pro Monat${y}</h3>${bars(s.perMonth)}</div>`, true)}
+  return html`${section("ueb", "Überblick" + y, html`${moreNumbers(s, isMe)}${recordList(s)}${punctualityCard(s.trips)}<div class="card"><h3>km pro Monat${y}</h3>${bars(s.perMonth)}</div>`, true)}
     ${section("kal", "Kalender", calendarCard(s.trips, year), true)}
     ${section("rang", "Ranglisten", html`${rank("str", "Strecken", s.routes)}${rank("bhf", "Bahnhöfe", s.stations)}`, false)}`;
 }
@@ -87,13 +88,13 @@ export function profileView(uid, isMe) {
     const T = visibleTo(uid);
     const name = nameOf(uid, isMe, T);
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
-    const s = summarize(T, year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T), year ? undefined : s);
-    const yearChips = Y.length > 1 ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
+    const s = summarize(T, ptab === "ueb" ? "" : year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T), ptab === "ueb" || !year ? s : undefined);
+    const yearChips = Y.length > 1 && ptab !== "ueb" ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
     const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${isMe ? costRow() : netzCard(uid)}</div>`);
     return html`<div class="p-grid">
-      <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${yearChips}</aside>
-      <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>
+      <aside class="stack p-side">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}</aside>
+      <div class="stack p-main"><div class="seg" role="tablist">${PTABS.map(([k, l]) => html`<button class="${ptab === k ? "on" : ""}" data-ptab="${k}" role="tab" aria-selected="${String(ptab === k)}">${l}</button>`)}</div>${yearChips}
       ${s.n ? body : html`<div class="card">${emptyBox("In diesem Jahr keine Fahrten.")}</div>`}</div>
     </div>`;
   };
@@ -118,7 +119,6 @@ export function profileView(uid, isMe) {
       main.addEventListener("change", (e) => { if (e.target.matches("[data-calm]")) { setCalMetric(e.target.value); redraw(main); } });
       main.addEventListener("click", (e) => {
         if (e.target.closest("[data-editprofile]")) return editProfile();
-        if (e.target.closest("[data-invitef]")) return inviteFriend();
         if (e.target.closest("[data-install]")) return promptInstall();
         if (e.target.closest("[data-apkoff]")) return hideApk();
         if (e.target.closest("[data-shareprofile]")) {

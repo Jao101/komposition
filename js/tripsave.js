@@ -4,7 +4,6 @@ import { rideOn } from "./weiter.js";
 import { S, mine, load, dropPending, patchPending, realId, emit, tripById } from "./store.js";
 import { toast } from "./ui.js";
 import { retryRoute } from "./maps.js";
-import { notify } from "./push.js";
 import { depTz, arrTz } from "./lib/format.js";
 import { plausibleVia } from "./lib/via.js";
 import { pathKm } from "./lib/geo.js";
@@ -54,8 +53,7 @@ export async function usePass(x, id) {
 }
 
 export async function addComment(id, body) {
-  const { data, error } = await sb.from("comments").insert({ trip_id: id, author: S.name, body }).select("id"); if (error) { toast(error.message); return false; }
-  if (data?.[0]) notify("comment", data[0].id);
+  const { error } = await sb.from("comments").insert({ trip_id: id, author: S.name, body }); if (error) { toast(error.message); return false; }
   await load(); return true;
 }
 

@@ -226,10 +226,10 @@ class AppTest {
   // ---- Etappe 6: Ich, Fahrzeuge, Rückblick, Kosten ----
   private fun ich(at: String, dark: Boolean = false) { s.ich(); daten("daten-ich"); start(at = at, dark = dark) }
   private fun rolle(t: String) { see(t); c.onAllNodesWithText(t, substring = true).onFirst().performScrollTo() }
-  @Test fun ichUebersicht() { ich("#/ich"); see("Fährt gerne S7"); see("Das bist du"); see("Abos und Kosten"); see("Längste Fahrt"); see("+70'"); Thread.sleep(400); shot("ich-oben"); rolle("Abzeichen ·"); shot("ich-abzeichen"); tap("Alle Abzeichen"); rolle("Letzte Fahrten"); shot("ich-unten")
+  @Test fun ichUebersicht() { ich("#/ich"); see("Fährt gerne S7"); see("Das bist du"); see("Abos und Kosten"); gone("Längste Fahrt"); gone("Einladen"); Thread.sleep(400); shot("ich-oben"); tap("Alle Abzeichen"); shot("ich-abzeichen"); rolle("Letzte Fahrten"); shot("ich-unten")
     c.onNode(hasText("Alle 1", substring = true) and hasText("→", substring = true)).performScrollTo().performClick(); gone("Letzte Fahrten") }
-  @Test fun ichDunkel() { ich("#/ich", true); see("Fährt gerne S7"); see("Längste Fahrt"); Thread.sleep(400); shot("ich-oben-dunkel") }
-  @Test fun ichStatistik() { ich("#/ich"); see("Fährt gerne S7"); tap("Statistik"); see("Unterwegs"); see("Pünktlichkeit"); shot("st-oben"); rolle("aktive Tage"); shot("st-kalender"); wahl("Anzeige", "Kilometer"); see(" km"); tap("Ranglisten"); see("Rapperswil → Zürich HB"); rolle("Bahnhöfe"); shot("st-rang") }
+  @Test fun ichDunkel() { ich("#/ich", true); see("Fährt gerne S7"); see("Alle Abzeichen"); Thread.sleep(400); shot("ich-oben-dunkel") }
+  @Test fun ichStatistik() { ich("#/ich"); see("Fährt gerne S7"); tap("Statistik"); see("Unterwegs"); see("Längste Fahrt"); see("+70'"); see("Pünktlichkeit"); shot("st-oben"); rolle("aktive Tage"); shot("st-kalender"); wahl("Anzeige", "Kilometer"); see(" km"); tap("Ranglisten"); see("Rapperswil → Zürich HB"); rolle("Bahnhöfe"); shot("st-rang") }
   @Test fun ichStatistikDunkel() { ich("#/ich", true); see("Fährt gerne S7"); tap("Statistik"); see("Pünktlichkeit"); shot("st-oben-dunkel"); rolle("aktive Tage"); shot("st-kalender-dunkel") }
   @Test fun ichFahrten() { ich("#/ich"); see("Fährt gerne S7"); tap("Fahrten"); see("Neuchâtel"); gone("Längste Fahrt") }
   @Test fun ichLeer() { start(at = "#/ich"); see("Erste Fahrt einchecken"); shot("ich-leer"); tap("oder eine Fahrt nachtragen"); see("Datum (leer = heute)") }

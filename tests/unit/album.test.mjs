@@ -62,3 +62,8 @@ test("Nur aktive Fahrzeuge: Ausgemustertes hat keine Karte, behält aber seinen 
   assert.equal(name(cardOfNr("560 246")), "TPF Domino"); assert.equal(name(cardOfNr("520 016")), "Thurbo GTW Seetaler"); assert.equal(name(cardOfNr("525 038")), "RegionAlps NINA"); assert.equal(name(cardOfNr(normNr("17", "RBS"))), "RBS Worbla"); assert.equal(name(cardOfNr("125 013")), "zb Meiringen–Innertkirchen");
   assert.equal(CARDS.find((c) => c.key === "thurbo-gtw-rabe-526").total, 108); // so viele nennt thurbo.ch (41 + 13 + 54)
 });
+test("Album: nur nahe am Ziel steht, wie viel noch fehlt", async () => {
+  const { standText, nahe } = await import("../../js/lib/album.js");
+  assert.deepEqual([[2, 62], [5, 93], [60, 62], [50, 62], [53, 62], [1, 2], [0, 2], [62, 62], [4, 0]].map(([a, b]) => standText(a, b)), ["2 gesammelt", "5 gesammelt", "Noch 2 bis komplett", "50 gesammelt", "Noch 9 bis komplett", "Noch 1 bis komplett", "0 gesammelt", "✓ komplett", "4 gesammelt"]);
+  assert.equal(nahe(0, 2), 0);
+});

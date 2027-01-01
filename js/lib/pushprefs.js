@@ -3,7 +3,7 @@ export const PUSH_GROUPS = [
   ["fahrt", ["live", "ticker"], "Meine Fahrt", "Verspätung, Gleis, Ausfall, Ankunft"],
   ["reise", ["plan"], "Gespeicherte Reisen", "Änderungen, Anschluss, Erinnerung"],
   ["stoerung", ["sx"], "Störungen", "Auf meiner Fahrt und an meinen Bahnhöfen"],
-  ["kollegen", ["checkin", "social"], "Kollegen", "Check-ins, Likes und Kommentare"],
+  ["kollegen", ["checkin", "social"], "Kollegen", "Check-ins sofort, Likes und Kommentare gesammelt"],
 ];
 /** An, sobald eine Art davon an ist (nicht gesetzt zählt als an). */
 export const groupOn = (prefs, id) => PUSH_GROUPS.find((g) => g[0] === id)[1].some((k) => prefs?.[k] !== false);

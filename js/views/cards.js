@@ -5,7 +5,6 @@ import { tagsOf } from "../lib/tags.js";
 import { ago, hm, dateShort, duration, minutes, num, depTz, arrTz, earlyOf } from "../lib/format.js";
 import { avatar, lineBadge, lineClass, vehicleLinks, vtype, toast, icon } from "../ui.js";
 import { ridesWith, vehicleWord } from "../lib/together.js";
-import { notify } from "../push.js";
 
 /** «Gefällt mir» einer Fahrt: { id, name, n, liked } */
 export const herz = (t) => { const L = S.likes.filter((l) => l.trip_id === t.id); return { id: t.id, name: t.rider || "", n: L.length, liked: L.some((l) => l.user_id === S.me.id) }; };
@@ -50,7 +49,6 @@ export async function toggleLike(id) {
   emit();
   const r = had ? await sb.from("likes").delete().match({ trip_id: id, user_id: S.me.id }) : await sb.from("likes").insert({ trip_id: id });
   if (r.error) { S.likes = had ? [...S.likes, { trip_id: id, user_id: S.me.id }] : S.likes.filter((l) => !(l.trip_id === id && l.user_id === S.me.id)); emit(); toast(r.error.message); load().catch(() => {}); } // nicht gespeichert: zurücknehmen
-  else if (!had) notify("like", id);
 }
 
 export function bindCards(main) {

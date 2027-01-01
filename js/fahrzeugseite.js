@@ -4,7 +4,7 @@ import { uniq, count } from "./lib/util.js";
 import { dateDe, num, zurichDate } from "./lib/format.js";
 import { typeOf, typeFor, countryOf } from "./lib/types.js";
 import { unitsOf } from "./lib/stats.js";
-import { albumOf, bahnName, cardsOnTrip, cardOfNr, cardOfType, CARDS } from "./lib/album.js";
+import { albumOf, nahe, standText, bahnName, cardsOnTrip, cardOfNr, cardOfType, CARDS } from "./lib/album.js";
 import { bildOf, mitmachen, offene } from "./fahrzeugfotos.js";
 import { lastOf, lastChance } from "./lib/lastcall.js";
 import { ruheTyp } from "./laufruhe.js";
@@ -24,30 +24,32 @@ export function ownFleet(q = "") {
 }
 
 const share = (x) => (x.total ? Math.min(1, x.got.size / x.total) : 0);
-/** Eine Karte im Album */
-export const cardInfo = (x) => ({ key: x.key, foto: bildOf(x.key), kind: x.kind, op: x.op, name: x.name, sub: x.sub || x.op, on: x.owned, full: x.full, f: share(x), t: x.full ? "✓ komplett" : x.got.size ? (x.open ? `${x.got.size} gesammelt` : `${x.got.size} von ${x.total}`) : x.owned ? "gefahren, ohne Nummer" : "fehlt noch" });
+const soll = (x) => (x.open ? 0 : nahe(x.got.size, x.total));
+/** Eine Karte im Album; bar: Balken nur, wenn die Baureihe komplett oder fast komplett ist */
+export const cardInfo = (x) => ({ key: x.key, foto: bildOf(x.key), kind: x.kind, op: x.op, name: x.name, sub: x.sub || x.op, on: x.owned, full: x.full, f: share(x), bar: x.full || soll(x) > 0, t: x.got.size ? standText(x.got.size, x.open ? 0 : x.total) : x.owned ? "gefahren, ohne Nummer" : "fehlt noch" });
 /** Sammelalbum; show: alle | hab | fehlt | foto (ohne Bild) */
 export function albumInfo(show) {
-  const A = albumOf(mine()), all = A.cards.length, ohne = A.cards.filter((x) => !bildOf(x.key)), wait = offene(), V = A.cards.filter((x) => show === "alle" || (show === "foto" ? ohne.includes(x) : false) || show !== "foto" && (show === "hab" ? x.owned : !x.owned));
+  const A = albumOf(mine()), ohne = A.cards.filter((x) => !bildOf(x.key)), wait = offene(), V = A.cards.filter((x) => show === "alle" || (show === "foto" ? ohne.includes(x) : false) || show !== "foto" && (show === "hab" ? x.owned : !x.owned));
   // Letzte Chance: was bald ersetzt wird, das Dringendste zuerst
   const L = lastChance(A.cards, today()), near = L.filter((x) => x.last.soon), far = L.filter((x) => !x.last.soon);
   const row = ({ card: x, last: l }) => ({ key: x.key, t: x.name.startsWith(x.op) ? x.name : `${x.op} ${x.name}`, when: l.when, where: l.where, on: x.owned });
   return {
-    n: A.owned, all, sum: `${num(A.nrs)} ${A.nrs === 1 ? "Fahrzeug" : "verschiedene Fahrzeuge"}${A.full ? ` · ${A.full} ${A.full === 1 ? "Baureihe" : "Baureihen"} komplett` : ""}`,
+    n: A.owned, unit: A.owned === 1 ? "Baureihe gesammelt" : "Baureihen gesammelt", neu: A.cards.filter((x) => x.owned).sort((a, b) => b.first.traveled_on.localeCompare(a.first.traveled_on) || b.first.id - a.first.id).slice(0, 3).map(cardInfo), sum: `${num(A.nrs)} ${A.nrs === 1 ? "Fahrzeug" : "verschiedene Fahrzeuge"}${A.full ? ` · ${A.full} ${A.full === 1 ? "Baureihe" : "Baureihen"} komplett` : ""}`,
     last: L.length ? { top: near.slice(0, 3).map(row), more: near.slice(3).map(row), far: far.map(row), after: `Nach ${new Date().getFullYear() + 4}` } : null,
-    tabs: [["alle", "Alle"], ["hab", `Gesammelt (${A.owned})`], ["fehlt", `Fehlt noch (${all - A.owned})`], ...(ohne.length || show === "foto" ? [["foto", `Ohne Foto (${ohne.length})`]] : [])], check: wait.length ? { key: wait[0], t: wait.length === 1 ? "1 Foto wartet auf deine Prüfung" : `${wait.length} Fotos warten auf deine Prüfung` } : null, find: V.length > 12,
-    ops: uniq(V.map((x) => x.op)).map((op) => { const O = A.cards.filter((x) => x.op === op); return { op, t: `${bahnName(op)} · ${O.filter((x) => x.owned).length} von ${O.length}`, cards: V.filter((x) => x.op === op).map(cardInfo) }; }), // Reihenfolge der Liste: grosse Bahnen zuerst
+    tabs: [["alle", "Alle"], ["hab", `Gesammelt (${A.owned})`], ["fehlt", "Fehlt noch"], ...(ohne.length || show === "foto" ? [["foto", `Ohne Foto (${ohne.length})`]] : [])], check: wait.length ? { key: wait[0], t: wait.length === 1 ? "1 Foto wartet auf deine Prüfung" : `${wait.length} Fotos warten auf deine Prüfung` } : null, find: V.length > 12,
+    // Gesammeltes zuerst: Bahnen und Karten, sonst Reihenfolge der Liste (grosse Bahnen zuerst)
+    ops: uniq(V.map((x) => x.op)).map((op) => { const n = A.cards.filter((x) => x.op === op && x.owned).length; return { op, n, t: bahnName(op) + (n ? ` · ${n} gesammelt` : ""), cards: V.filter((x) => x.op === op).sort((a, b) => b.owned - a.owned).map(cardInfo) }; }).sort((a, b) => !!b.n - !!a.n),
     none: show === "foto" ? "Alle Fahrzeuge haben ein Foto. Danke fürs Mitmachen!" : show === "hab" ? "Noch keine Baureihe gesammelt. Sobald beim Check-in ein Fahrzeug erkannt wird, landet es hier." : "Alle Baureihen gesammelt!",
   };
 }
 /** Eine Baureihe: alle Nummern, gefahrene markiert. null: gibt es nicht */
 export function seriesInfo(key) {
   const x = albumOf(mine()).cards.find((c) => c.key === key); if (!x) return null;
-  const bus = x.kind === "bus", list = bus || x.open ? [...x.got].sort((a, b) => a.split(" ").pop() - b.split(" ").pop()) : x.nrs, miss = x.total - x.got.size;
+  const bus = x.kind === "bus", list = bus || x.open ? [...x.got].sort((a, b) => a.split(" ").pop() - b.split(" ").pop()) : x.nrs;
   const l = lastOf(x.key, today()), seen = l && S.trips.filter((t) => cardsOnTrip(t).has(CARDS[x.i])).sort((a, b) => b.traveled_on.localeCompare(a.traveled_on))[0];
   return {
-    ...cardInfo(x), mit: mitmachen(key), sub: [bahnName(x.op), x.sub].filter(Boolean).join(" · "), have: x.full ? "✓ Komplett gesammelt" : x.open ? `${x.got.size} gesammelt` : `${x.got.size} von ${x.total} ${bus ? "Bussen" : x.total === 1 ? "Fahrzeug" : "Fahrzeugen"}`, left: x.owned && !x.full && miss > 0 ? `· noch ${miss}` : "",
-    notes: [x.open && bus && "Wie viele es davon gibt, ist nicht sicher bekannt, darum gibt es keine Gesamtzahl.", x.open && !bus && "Wird noch ausgeliefert, darum gibt es keine Gesamtzahl.", x.owned && !x.got.size && "Du bist schon damit gefahren, aber ohne Fahrzeugnummer. Trage die Nummer bei der Fahrt nach, dann füllt sich die Karte.", !x.owned && "Noch nicht gesammelt."].filter(Boolean),
+    ...cardInfo(x), mit: mitmachen(key), sub: [bahnName(x.op), x.sub].filter(Boolean).join(" · "), have: x.full ? "✓ Komplett gesammelt" : x.owned ? `${x.got.size} gesammelt` : "Fehlt noch", left: x.open || x.full || !x.total ? "" : soll(x) ? `· noch ${soll(x)} bis komplett` : `· es gibt ${x.total}`,
+    notes: [x.open && bus && "Wie viele es davon gibt, ist nicht sicher bekannt, darum gibt es keine Gesamtzahl.", x.open && !bus && "Wird noch ausgeliefert, darum gibt es keine Gesamtzahl.", x.owned && !x.got.size && "Du bist schon damit gefahren, aber ohne Fahrzeugnummer. Trage die Nummer bei der Fahrt nach, dann füllt sich die Karte."].filter(Boolean),
     kpis: x.owned ? [[num(x.rides), "", x.rides === 1 ? "Fahrt" : "Fahrten"], [num(x.km), "", "km"], [String(x.got.size), "", "gesammelt"]] : [],
     first: x.owned ? { id: x.first.id, k: `Zum ersten Mal am ${dateDe(x.first.traveled_on)}`, t: `${x.first.from_station} → ${x.first.to_station}` } : null,
     last: l && { h: l.gone ? "Nicht mehr unterwegs" : "Letzte Chance", when: l.when[0].toUpperCase() + l.when.slice(1), rows: [`${l.gone ? "Fuhr" : "Fährt"} hier: ${l.where}`, l.why, ...(seen && !l.gone ? [`In der App zuletzt gesehen: ${seen.from_station} → ${seen.to_station}, ${dateDe(seen.traveled_on)}`] : [])], src: l.src },
