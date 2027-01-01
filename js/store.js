@@ -6,7 +6,7 @@ import { notify } from "./push.js";
 import { kvGet, kvSet, kvDel } from "./lib/kv.js";
 
 const listeners = new Set();
-export const S = { plans: [], plansOk: false, passes: [], passesOk: false, follows: [], followsOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
+export const S = { plans: [], plansOk: false, passes: [], passesOk: false, follows: [], followsOk: false, marks: [], marksOk: false, profiles: [], profilesOk: false, me: null, name: "", trips: [], likes: [], comments: [], loaded: false, partial: false, offline: !navigator.onLine, pending: [] };
 export const on = (f) => (listeners.add(f), () => listeners.delete(f));
 export const emit = () => listeners.forEach((f) => f());
 
@@ -66,6 +66,7 @@ async function doLoad() {
       fetchAll("likes", { order: [["trip_id"], ["user_id"]] }), fetchAll("comments"), fetchAll("trip_prices", { order: [["trip_id"]] }),
       import("./profiles.js").then((m) => m.loadProfiles()).catch(() => { /* letzter Stand bleibt */ }),
       import("./follows.js").then((m) => m.loadFollows()).catch(() => { /* letzter Stand bleibt */ }),
+      import("./marken.js").then((m) => m.loadMarks()).catch(() => { /* Markierungen sind optional */ }),
       import("./plans.js").then((m) => m.loadPlans(true)).catch(() => { /* Reisen sind optional */ }),
       import("./konto.js").then((m) => { m.syncKonto(); }).catch(() => { /* Gerät reicht */ }),
       import("./passes.js").then((m) => m.loadPasses()).catch(() => { /* Pässe sind optional */ }),
@@ -92,7 +93,7 @@ async function doLoad() {
     const [likes, comments, prices] = await side;
     if (gone()) return;
     // Nur neu zeichnen und speichern, wenn sich etwas geändert hat (die App gleicht jede Minute ab)
-    const now = JSON.stringify([me, likes, comments, prices, S.profiles, S.follows, S.plans, S.passes]);
+    const now = JSON.stringify([me, likes, comments, prices, S.profiles, S.follows, S.plans, S.passes, S.marks]);
     if (!fresh && now === sig && S.loaded && !S.offline) return;
     sig = now;
     S.syncAt = lastStamp(trips);
@@ -116,7 +117,7 @@ export async function cached() {
   if (!c || c.uid !== me || S.me?.id !== me || S.loaded) return;
   onDevice = c.side || "";
   Object.assign(S, { trips: withPending(unpackTrips(c.trips)), syncAt: c.syncAt || null, likes: c.likes, comments: c.comments, loaded: true });
-  await Promise.all([import("./profiles.js"), import("./follows.js")].map((p) => p.then((m) => m.restore()).catch(() => {})));
+  await Promise.all([import("./profiles.js"), import("./follows.js"), import("./marken.js")].map((p) => p.then((m) => m.restore()).catch(() => {})));
 }
 /** Beim allerersten Start fehlen kurz die älteren Fahrten: warten, bis alle da sind (für Export, Import und Abgleich). */
 export const allTrips = async () => { while (S.partial && navigator.onLine) await load(); };

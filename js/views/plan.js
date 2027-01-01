@@ -10,7 +10,7 @@ import { planTabs, keepPre } from "./plancard.js";
 import { aboCard, bindAbos } from "../abocard.js";
 import { myPlans } from "../plans.js";
 import { planGroups, plansLoad } from "../reiselive.js";
-import { planIcs, q, dayText, recent, searchPlan, prices, priceText, connRow, saveHit, moreHits, checkHit, nearFrom, planLink, PRICE_NOTE } from "../reiseseite.js";
+import { planIcs, q, dayText, recent, searchPlan, prices, newText, priceText, connRow, saveHit, moreHits, checkHit, nearFrom, planLink, PRICE_NOTE } from "../reiseseite.js";
 
 /** Text teilen; ohne Teilen-Menü (PC) in die Zwischenablage */
 export async function shareText(text) {
@@ -43,7 +43,7 @@ export function planView(link = null) {
     const open = q.open === k;
     return html`<div class="pl-c ${open ? "open" : ""}"><button class="li tap" data-plc="${k}" aria-expanded="${String(open)}"><div class="grow"><b>${x.dep}${plus(x.late.dep)} → ${x.arr}${plus(x.late.arr)}</b>
       <div class="mu">${x.sub}</div>${x.warn ? html`<div class="pl-warn ${x.bad ? "bad" : ""}">${x.warn}</div>` : ""}</div>
-      <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
+      <span class="pl-r"><span class="pl-bs">${x.legs.map((l) => lineBadge(l))}</span><span class="pl-n" data-new-km="${k}">${newText(k)}</span><span class="pl-p" data-price="${k}">${price(k)}</span></span></button>
       ${open ? html`<div class="pl-legs">${x.legs.map((l, i) => html`${l.stay ? html`<div class="pl-stay">${stayText(x.legs, i)}</div>` : ""}${legRow(l, x.live[i])}${midStops(x.mid[i])}`)}<button class="btn" data-plsave="${k}" style="width:100%;margin-top:8px" ${S.plansOk ? "" : "disabled"}>${q.swap?.edit ? "Diese Verbindung nehmen" : q.swap ? "Reise ersetzen" : "Reise speichern"}</button></div>` : ""}</div>`;
   };
   const plus = (d) => (d > 0 ? html` <span class="late">+${d}</span>` : "");
@@ -92,7 +92,7 @@ export function planView(link = null) {
         let L = []; try { L = await searchStations(s); } catch { return; }
         const d = main.querySelector("#plst"); if (d) d.innerHTML = L.slice(0, 8).map((x) => `<option value="${String(x.name).replace(/"/g, "&quot;")}">`).join("");
       }, 250);
-      const onPrice = (k) => { const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${price(k)}`); };
+      const onPrice = (k) => { const el = main.querySelector(`[data-price="${k}"]`); if (el) el.innerHTML = String(html`${price(k)}`); const n = main.querySelector(`[data-new-km="${k}"]`); if (n) n.textContent = newText(k); };
       bindAbos(main, () => { take(); prices(onPrice); draw(); });
       const near = async (auto) => {
         if (q.gps) return; if (!auto) { take(); q.gps = true; draw(); }
@@ -109,6 +109,7 @@ export function planView(link = null) {
       else if (q.swap?.edit) { q.swap = null; q.res = null; draw(); } // Ändern verlassen
       const live = () => { if (!document.hidden && !q.swap) plansLoad(() => { if (main.isConnected) this.refresh(main); }); };
       live(); const timer = setInterval(live, 3e4); document.addEventListener("visibilitychange", live);
+      if (q.auto) { q.auto = false; find = "suchen"; }
       if (!q.from && !find) near(true);
       const search = async () => { take(); const err = await searchPlan(draw, onPrice); if (err) toast(err); };
       if (find === "suchen") search(); else if (find) { prices(onPrice); checkHit(0, draw); }

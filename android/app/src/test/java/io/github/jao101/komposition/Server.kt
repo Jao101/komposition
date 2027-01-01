@@ -20,7 +20,7 @@ const val TIM = "33333333-3333-4333-8333-333333333333"
 class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   @Volatile var down = false; @Volatile var member = true; @Volatile var password = "richtig-lang"
   val log = CopyOnWriteArrayList<String>(); val hosts = CopyOnWriteArrayList<String>()
-  val trips = JSONArray(); val likes = JSONArray(); val comments = JSONArray(); val follows = JSONArray()
+  val trips = JSONArray(); val likes = JSONArray(); val comments = JSONArray(); val follows = JSONArray(); val marken = java.util.Collections.synchronizedList(ArrayList<String>())
   fun iso(min: Int) = Instant.ofEpochMilli(now + min * 60_000L).toString()
   val prices = JSONArray(); val passes = JSONArray(); private val changed = HashSet<Int>(); private var tickNr = 0
   fun find(id: Int) = (0 until trips.length()).map { trips.getJSONObject(it) }.firstOrNull { it.getInt("id") == id }
@@ -208,6 +208,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
         else if (m == "PATCH") json(JSONArray().also { l -> for (i in 0 until geraete.length()) geraete.getJSONObject(i).let { if (it.getString("endpoint") == eq("endpoint")) { it.put("prefs", JSONObject(body).get("prefs")); l.put(it) } } }) else json(geraete) }
       p == "/rest/v1/tour_seen" -> if (m == "POST") { tourSeen = true; json("", 201) } else json(if (tourSeen) """[{"user_id":"$ME"}]""" else "[]")
       p == "/rest/v1/trwl_link" -> { if (m == "POST") { link = JSONObject(body); json("", 201) } else if (m == "DELETE") { link = null; json("", 204) } else if (m == "PATCH") json("", 204) else json(JSONArray().also { a -> link?.let { a.put(it) } }) }
+      p == "/rest/v1/net_marks" -> { if (m == "POST") { val a = JSONArray(body); for (i in 0 until a.length()) marken += a.getJSONObject(i).getString("seg"); json("", 201) } else if (m == "DELETE") { val q = r.url.queryParameter("seg").orEmpty(); marken.removeAll { q.contains(it) }; json("", 204) } else json(JSONArray(marken.map { JSONObject().put("seg", it) })) }
       p == "/rest/v1/rpc/delete_my_account" -> json("null")
       p == "/rest/v1/plans" && m == "POST" -> { val o = JSONObject(body).put("id", 400 + plans.length()).put("user_id", ME); plans.put(o); json(JSONArray().put(o), 201) }
       p == "/rest/v1/plans" && m == "PATCH" -> { val o = JSONObject(body); (0 until plans.length()).map { plans.getJSONObject(it) }.filter { it.getInt("id") == eq("id")!!.toInt() }.forEach { x -> o.keys().forEach { x.put(it, o.get(it)) } }; json("", 204) }

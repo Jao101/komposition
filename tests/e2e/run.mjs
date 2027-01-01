@@ -158,6 +158,13 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
       if (m === "DELETE") log.fotos = log.fotos.filter((f) => f.id !== id);
       return route.fulfill({ status: m === "POST" ? 201 : 204, headers: CORS });
     }
+    if (p === "/rest/v1/net_marks") { // «früher gefahren»; ohne log.marks fehlt die Tabelle
+      if (!log.marks) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
+      if (log.marksDown && m !== "GET") return json(route, { message: "gestört" }, 500);
+      if (m === "GET") return json(route, log.marks.map((seg) => ({ seg })));
+      if (m === "POST") { const b = JSON.parse(req.postData()); log.posts.push(["marks", b]); for (const x of b) if (!log.marks.includes(x.seg)) log.marks.push(x.seg); return route.fulfill({ status: 201, headers: CORS }); }
+      const q = u.searchParams.get("seg"); log.posts.push(["marks-weg", q]); log.marks = log.marks.filter((k) => !q.includes(`"${k}"`) && !q.includes(k)); return route.fulfill({ status: 204, headers: CORS });
+    }
     if (p === "/rest/v1/follows") {
       if (!log.follows) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
       if (m === "GET") return json(route, log.follows);
@@ -3355,25 +3362,24 @@ await test("Schweiz freifahren: Prozent, Kantone, Karte, nächstes Ziel; private
   const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
   let id = 5000; const trips = (k, o) => ride(k).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", details: { rv: 5 }, ...o }));
   log.trips = [...trips("AI", {}), ...trips("NW", { is_private: true }), ...trips("UR", { category: "B" }).slice(0, 5), ...trips("ZG", { user_id: FRIEND, rider: "Mia" })];
-  await page.goto(BASE + "#/karte"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
+  await page.goto(BASE + "#/karte"); await page.click(".nz-link"); await page.waitForSelector(".nz-pct");
+  ok(/0\.7 %/.test(await page.textContent(".nz-pct")) && /von 5['’]?117 km gefahren/.test(await page.textContent(".nz-pct")), await page.textContent(".nz-pct")); ok(/2 von 26 fertig/.test(await page.textContent(".nz-kl")), "private Fahrt zählt für mich");
+  await page.waitForSelector("#nmap canvas"); await page.waitForTimeout(400); await shot(page, "netz");
+  // Kantone eine Ebene tiefer, Zurück-Taste und Pfeil gehen je eine Ebene hinauf
+  await page.click("[data-kantone]"); await page.waitForSelector(".nz-k"); eq(await page.textContent("header.top h1"), "Kantone"); ok(await page.locator("#nmap").isHidden(), "ohne Karte"); ok(await page.locator("[data-share]").isHidden(), "Teilen nur in der Übersicht"); await shot(page, "netz-kantone");
   const rows = await page.locator(".nz-k").allTextContents(); eq(rows.length, 26, "alle Kantone");
   const row = (n) => rows.find((r) => r.includes(n));
-  ok(/✓\s*100 %/.test(row("Appenzell Innerrhoden")) && /Komplett/.test(row("Appenzell Innerrhoden")), row("Appenzell Innerrhoden")); ok(/Komplett/.test(row("Nidwalden")), "private Fahrt zählt für mich"); ok(/^\s*Uri\s*0 %/.test(row("Uri")), "Bus zählt nicht: " + row("Uri"));
-  ok(/0\.7 %/.test(await page.textContent(".nz-pct")), await page.textContent(".nz-pct"));
-  await page.waitForSelector("#nmap canvas"); await page.waitForTimeout(400); await shot(page, "netz");
-  // Nächstes Ziel antippen: Kanton gewählt, Karte zoomt dorthin, «Ganze Schweiz» geht zurück
-  const goal = (await page.textContent(".nz-next b")).trim(); await page.click(".nz-next"); await page.waitForSelector(".nz-k.on"); ok((await page.textContent(".nz-k.on")).includes(goal), "Ziel gewählt");
-  await page.waitForTimeout(500); await shot(page, "netz-kanton");
-  // Was fehlt im Kanton? Liste der offenen Strecken, Antippen zeigt eine auf der Karte
-  ok((await page.textContent(".nz-c h3")).includes(goal) && /offen/.test(await page.textContent(".nz-c h4")), "offene Strecken"); await page.click(".nz-g >> nth=0"); eq(await page.locator(".nz-g.on").count(), 1); await page.waitForTimeout(600); await shot(page, "netz-strecke");
-  await page.click(".nz-k[data-k=BE]"); await page.waitForSelector(".nz-c h3:has-text('Bern')"); eq(await page.locator(".nz-g.on").count(), 0); eq(await page.locator(".nz-g").count(), 8); await page.waitForTimeout(600); await shot(page, "netz-bern"); await page.click("[data-gall]"); ok((await page.locator(".nz-g").count()) > 8);
-  await page.click("[data-ch]"); eq(await page.locator(".nz-c").count(), 0); eq(await page.locator(".nz-k.on").count(), 0); ok(await page.locator("[data-ch]").isHidden(), "Knopf weg");
+  ok(/fertig\s*100 %/.test(row("Appenzell Innerrhoden")), row("Appenzell Innerrhoden")); ok(/fertig/.test(row("Nidwalden"))); ok(/^\s*Uri\s*noch \d+ km\s*0 %/.test(row("Uri")), "Bus zählt nicht: " + row("Uri"));
+  await page.click(".nz-k[data-k=BE]"); await page.waitForSelector(".nz-c"); eq(await page.textContent("header.top h1"), "Bern"); ok(/Noch \d+ Strecken offen/.test(await page.textContent(".nz-c"))); eq(await page.locator(".nz-g").count(), 8); await page.waitForTimeout(600); await shot(page, "netz-bern"); await page.click("[data-all]"); await page.waitForFunction(() => document.querySelectorAll(".nz-g").length > 8);
+  // Strecke antippen: auf der Karte hervorgehoben. Ohne Tabelle kein Knopf zum Markieren
+  const first = await page.textContent(".nz-g b"); await page.click(".nz-g >> nth=0"); await page.waitForSelector(".nz-s"); eq(await page.textContent(".nz-s h2"), first); ok(/noch offen/.test(await page.textContent(".nz-s"))); eq(await page.locator("[data-mark]").count(), 0); await page.waitForTimeout(600); await shot(page, "netz-strecke");
+  await page.goBack(); await page.waitForSelector(".nz-c"); await page.click("header.top [data-back]"); await page.waitForSelector(".nz-k"); await page.click("header.top [data-back]"); await page.waitForSelector(".nz-pct"); eq(await page.textContent("header.top h1"), "Schweiz freifahren"); ok(await page.locator("#nmap").isVisible());
   // Prozent steht danach bei «Karte», unter «Ich» kein zweiter Link; bei anderen zählen nur öffentliche Fahrten
   await page.goto(BASE + "#/ich"); await page.waitForSelector(".ko-cta"); eq(await page.locator(".nz-cta").count(), 0);
   await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); ok(/0\.7 %/.test(await page.textContent(".nz-link")), await page.textContent(".nz-link"));
-  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".nz-cta"); await page.click(".nz-cta"); await page.waitForSelector(".nz-k"); ok(/Komplett/.test(await page.locator(".nz-k").filter({ hasText: "Zug" }).first().textContent()), "Mia: Zug komplett");
-  ok(/nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis bei anderen");
-  await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); await page.click(".nz-link"); await page.waitForSelector(".nz-k");
+  await page.goto(BASE + "#/profil/" + FRIEND); await page.waitForSelector(".nz-cta"); await page.click(".nz-cta"); await page.waitForSelector(".nz-kl"); ok(/nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis bei anderen"); eq(await page.locator("[data-share]").count(), 0);
+  await page.click("[data-g] >> nth=0"); await page.waitForSelector(".nz-s"); eq(await page.locator(".nz-s .btn").count(), 0, "bei anderen nichts zum Markieren"); await page.goBack(); await page.click("[data-kantone]"); await page.waitForSelector(".nz-k"); ok(/fertig/.test(await page.locator(".nz-k").filter({ hasText: "Zug" }).first().textContent()), "Mia: Zug komplett");
+  await page.goto(BASE + "#/karte"); await page.waitForSelector(".nz-link"); await page.click(".nz-link"); await page.waitForSelector(".nz-kl");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -3395,10 +3401,40 @@ await test("Schweiz freifahren: neu entdeckt nach der Fahrt, Rangliste nur öffe
   await page.click("[data-period='30']"); ok(await page.locator("#fb").innerText().then((t) => /Punkte wie bei/.test(t)), "zurück zu 30 Tage");
   // Bild: nur öffentliche Fahrten
   await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async (d) => { window.shared = { text: d.text, size: d.files[0].size, type: d.files[0].type, url: URL.createObjectURL(d.files[0]) }; }; });
-  await page.evaluate(() => { location.hash = "#/netz"; }); await page.waitForSelector("[data-share]"); ok(/nur öffentliche/.test(await page.textContent(".nz-share")), "Hinweis zum Bild");
+  await page.evaluate(() => { location.hash = "#/netz"; }); await page.waitForSelector("[data-share]:not([hidden])"); ok(/Bild zum Teilen zählen nur öffentliche/.test(await page.textContent(".nz-info")), "Hinweis zum Bild");
   await page.click("[data-share]"); await page.waitForFunction(() => window.shared); const sh = await page.evaluate(() => window.shared); ok(/0\.3 % vom Schweizer Bahnnetz/.test(sh.text) && sh.size > 2e4 && sh.type === "image/png", JSON.stringify(sh));
   if (SHOTS) fs.writeFileSync(path.join(SHOTS, "netz-bild.png"), Buffer.from(await page.evaluate(async () => { const b = new Uint8Array(await (await fetch(window.shared.url)).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); }), "base64"));
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Schweiz freifahren: früher gefahren markieren und zurücknehmen, kleine Lücken, Verbindung suchen mit neuen km", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true }); log.marks = []; log.plans = [];
+  const net = JSON.parse(fs.readFileSync(path.join(ROOT, "data/netz.json"), "utf8")), { decodePolyline } = await import(path.join(ROOT, "js/lib/transitous.js"));
+  const mids = (l) => (l.length > 2 ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], l[1]]);
+  // Ganzer Kanton Zürich gefahren, ausser Wallisellen – Dietlikon
+  let id = 5000; log.trips = net.s.filter((s) => s[0] === "ZH" && !(/^(Wallisellen|Dietlikon)/.test(s[2]) && /^(Wallisellen|Dietlikon)/.test(s[3]))).map((s) => mk({ id: id++, from_station: s[2], to_station: s[3], km: s[1], route: mids(decodePolyline(s[4], 5)), traveled_on: "2026-11-03", details: { rv: 5 } }));
+  await page.goto(BASE + "#/netz"); await page.waitForSelector(".nz-l"); const sum = ".nz-pct .mu", pct0 = await page.textContent(sum), L = page.locator(".nz-l").first(); ok(/Kleine Lücken/.test(await L.textContent()) && /Wallisellen – Dietlikon|Dietlikon – Wallisellen/.test(await L.textContent()), await L.textContent());
+  const open = async () => { await page.locator(".nz-g", { hasText: "Dietlikon" }).first().click(); await page.waitForSelector(".nz-s[data-state=open]"); }; await open(); await page.waitForTimeout(500); await shot(page, "netz-luecke");
+  // Gefahrene Linie daneben antippen: nur ein Hinweis, die Auswahl bleibt. Lage aus den zwei Kreisen an den Enden
+  const gap = net.s.filter((s) => /^(Wallisellen|Dietlikon)/.test(s[2]) && /^(Wallisellen|Dietlikon)/.test(s[3])), X = gap.flatMap((s) => decodePolyline(s[4], 5)), ort = (n) => { const s = gap.find((s) => s[2] === n || s[3] === n), l = decodePolyline(s[4], 5); return s[2] === n ? l[0] : l.at(-1); }, K = await page.locator("#nmap .leaflet-overlay-pane path").evaluateAll((L) => L.map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })); eq(K.length, 2, "Anfang und Ende markiert");
+  K.sort((p, q) => p[0] - q[0]); const E = [ort("Wallisellen"), ort("Dietlikon")].sort((p, q) => p[1] - q[1]), px = ([la, lo]) => [K[0][0] + (lo - E[0][1]) / (E[1][1] - E[0][1]) * (K[1][0] - K[0][0]), K[0][1] + (la - E[0][0]) / (E[1][0] - E[0][0]) * (K[1][1] - K[0][1])];
+  const B = await page.locator("#nmap").boundingBox(), dist = (p) => Math.min(...X.map(px).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))), P = net.s.filter((s) => s[0] === "ZH" && !gap.includes(s)).flatMap((s) => decodePolyline(s[4], 5)).map(px).filter((p) => p[0] > B.x + 60 && p[0] < B.x + B.width - 30 && p[1] > B.y + 90 && p[1] < B.y + B.height - 40 && dist(p) > 40)[0];
+  ok(P, "gefahrene Linie in der Nähe"); await page.mouse.click(...P); await page.waitForSelector(".leaflet-popup-content"); ok(/gefahren ✓/.test(await page.textContent(".leaflet-popup-content"))); eq(await page.locator(".nz-s[data-state=open]").count(), 1);
+  // Markieren: sofort hell, im Konto gespeichert; wieder wegnehmen geht
+  await page.click("[data-mark='1']"); await page.waitForSelector(".nz-s[data-state=early]"); ok(/früher gefahren/.test(await page.textContent(".nz-s")) && /In der Rangliste und im Bild zum Teilen zählen nur erfasste Fahrten/.test(await page.textContent(".nz-s"))); ok(log.marks.length > 0, "gespeichert"); await page.waitForTimeout(400); await shot(page, "netz-markiert");
+  await page.goBack(); await page.waitForSelector(".nz-pct"); ok((await page.textContent(sum)) !== pct0, "zählt mit"); eq(await page.locator(".nz-g", { hasText: "Dietlikon" }).count(), 0);
+  await page.reload(); await page.waitForSelector(".nz-pct"); await page.waitForFunction((p) => document.querySelector(".nz-pct .mu")?.textContent !== p, pct0);
+  // Rangliste ohne Markierung
+  await page.evaluate(() => { location.hash = "#/rangliste"; }); await page.click("[data-period=netz]"); await page.waitForSelector("#fb a.li"); ok((await page.textContent("#fb a.li")).includes(pct0.split(" ")[0] + " km"), `Rangliste nur erfasst: ${pct0}`);
+  await page.evaluate(() => { location.hash = "#/netz"; }); await page.waitForSelector(".nz-kl");
+  log.marksDown = true; const marked = log.marks.length; await page.evaluate(() => import("./js/marken.js").then((m) => m.setMarks(m.marked(), false)).catch(() => {})); eq(log.marks.length, marked); ok((await page.textContent(sum)) !== pct0, "Speichern klappt nicht: alter Stand kommt zurück"); log.marksDown = false;
+  await page.evaluate(() => import("./js/marken.js").then((m) => m.setMarks(m.marked(), false))); eq(log.marks, []); await page.waitForFunction((p) => document.querySelector(".nz-pct .mu").textContent === p, pct0);
+  // Nur ein Teil einer langen Strecke
+  await page.locator(".nz-l").nth(1).locator(".nz-g").first().click(); await page.waitForSelector(".nz-s summary"); const ganz = await page.textContent(".nz-s h2"); await page.click(".nz-s summary"); await page.selectOption("#nzbis", "1"); await page.waitForFunction((t) => document.querySelector(".nz-s h2").textContent !== t, ganz); ok(await page.locator("#nzbis").isVisible(), "Auswahl bleibt offen"); await shot(page, "netz-teil");
+  await page.click("[data-mark='1']"); await page.waitForSelector(".nz-s[data-state=early]"); ok(log.marks.length > 0); await page.click("[data-mark='0']"); await page.waitForSelector(".nz-s[data-state=open]"); eq(log.marks, []); await page.goBack(); await page.waitForSelector(".nz-pct");
+  // Verbindung suchen: Reisen mit Von und Nach, gleich gesucht; neue km beim Treffer
+  await open(); const asked = ["Wallisellen", "Dietlikon"].map((n) => page.waitForRequest((r) => !r.url().startsWith(BASE) && decodeURIComponent(r.url()).includes(n))); await page.click("[data-reise]"); await Promise.all(asked); await page.waitForSelector("#pfrom"); ok(await page.inputValue("#pfrom") && await page.inputValue("#pto"), "ausgefüllt"); await page.waitForFunction(() => document.querySelector(".pl-c") || document.querySelector(".empty"));
+  await page.goBack(); await page.waitForSelector(".nz-kl"); eq(log.errors.filter((e) => !/500/.test(e)), []); await ctx.close();
 });
 
 await test("Handy schmal (360 px): nichts ragt über den Bildschirmrand", async () => {
