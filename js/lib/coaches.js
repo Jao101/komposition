@@ -22,7 +22,7 @@ const n0 = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
 const TYPES = { 1: "1", 2: "2", 12: "1/2", FA: "2", W1: "1", W2: "2", WR: "WR" }, ART = { CC: "Liegewagen", WL: "Schlafwagen", D: "Gepäckwagen" };
 export function parseShort(text) {
   const s = String(text || ""), out = [];
-  let sec = "", inside = !s.includes("["), gap = false;
+  let sec = "", inside = !s.includes("["), gap = false, vor = "";
   for (const m of s.matchAll(/@([A-Z])|([[\]()])|([^@,[\]()]+)/g)) {
     if (m[1]) { // Sektorwechsel direkt nach einem Wagen: Der Wagen steht in beiden
       const last = s[m.index - 1] !== "," && inside && out.at(-1); sec = m[1];
@@ -32,9 +32,11 @@ export function parseShort(text) {
     else if (m[2]) gap = true;
     else {
       const c = /^([-%>=]*)([A-Z]?[A-Z]|W[12]|\d{1,2})?(?::(\d+))?(?:#(.*))?$/.exec(m[3]); if (!c) return null; // unbekannte Schreibweise: nicht raten
+      if (!c[2] && c[1] && s[m.index + m[3].length] === "(") { vor = c[1]; continue; } // «-(2,-12»: Zeichen vor der Klammer gehört zum ersten Wagen
       if (!c[2]) { const l = inside && out.at(-1); if (l && c[3]) l.nr = String(+c[3]); if (l && c[4]) l.offers.push(...c[4].split(";")); continue; } // «2):20#NF»: Nummer und Angebote nach der Klammer
+      const flags = vor + c[1]; vor = "";
       if (!inside || c[2] === "F" || c[2] === "X") continue;
-      out.push({ type: c[2], nr: c[3] ? String(+c[3]) : "", flags: c[1], offers: c[4] ? c[4].split(";") : [], sectors: sec ? [sec] : [], gapBefore: out.length > 0 && gap }); gap = false;
+      out.push({ type: c[2], nr: c[3] ? String(+c[3]) : "", flags, offers: c[4] ? c[4].split(";") : [], sectors: sec ? [sec] : [], gapBefore: out.length > 0 && gap }); gap = false;
     }
   }
   return out;

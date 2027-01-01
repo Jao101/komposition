@@ -162,7 +162,10 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
    return listOf(b("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"), b("{\"sub\":\"$ME\",\"role\":\"authenticated\",\"exp\":4102444800}"), "sig").joinToString(".")
   }
 
+  /** Alle Anfragen der Reihe nach, für die Meldung bei einem Fehler */
+  val wege = mutableListOf<String>()
   override fun intercept(chain: Interceptor.Chain): Response {
+    synchronized(wege) { wege += chain.request().let { "${it.method} ${it.url.encodedPath}" } }
     val r = chain.request(); val p = r.url.encodedPath; val m = r.method; hosts += r.url.host
     if (down) throw java.io.IOException("Kein Netz")
     val roh = r.body?.let { Buffer().also { b -> it.writeTo(b) }.readByteArray() } ?: ByteArray(0); val body = roh.decodeToString()

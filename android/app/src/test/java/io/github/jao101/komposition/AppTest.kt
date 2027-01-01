@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -52,7 +53,11 @@ class AppTest {
       var p = n.parent; var dran = false; while (p != null && !dran) { if (roll in p.config) { val b = p.boundsInRoot; val x = weg(a.x, e.x, b.left, b.right); val y = weg(a.y, e.y, b.top, if (b.height > 700) b.bottom - 240 else b.bottom); if (x != 0f || y != 0f) { val f = p.config[roll].action!!; c.runOnUiThread { f(x, y) }; c.mainClock.advanceTimeBy(700); dran = true } }; p = p.parent }
       if (!dran) return this }
     return this }
-  private fun see(t: String, sub: Boolean = true) = c.waitUntilAtLeastOneExists(hasText(t, substring = sub), 8_000)
+  private fun see(t: String, sub: Boolean = true) = try { c.waitUntilAtLeastOneExists(hasText(t, substring = sub), 8_000) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) { throw AssertionError("«$t» fehlt. ${lage()}", e) }
+  /** Für die Fehlersuche: was zu sehen war, die letzten Anfragen und die Fehler des Kerns */
+  private fun lage(): String { val alles = c.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("alle") { true }).fetchSemanticsNodes().flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty() }.joinToString(" | ").take(600)
+    val log = org.robolectric.shadows.ShadowLog.getLogs().filter { it.type >= android.util.Log.WARN && it.tag in setOf("Kern", "App") }.takeLast(8).joinToString("\n") { "${it.tag}: ${it.msg.take(200)} ${it.throwable ?: ""}" }
+    return "Zu sehen: $alles\nAnfragen: ${synchronized(s.wege) { s.wege.takeLast(25).joinToString(" ") }}\nFehler: $log" }
   private fun tap(t: String) { val m = hasText(t) and hasClickAction() or (hasClickAction() and hasAnyDescendant(hasText(t))); c.waitUntilAtLeastOneExists(m, 8_000); c.onAllNodes(m).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); c.waitForIdle() }
   private fun shot(name: String) { if (bilder.isEmpty()) return; c.waitForIdle(); File(bilder).mkdirs(); File(bilder, "$name.png").outputStream().use { val v = c.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); c.runOnUiThread { v.draw(android.graphics.Canvas(b)) }; b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
   private fun view(n: String, a: String = "{}") = runBlocking { kern.view(n, JSONObject(a)) }
