@@ -2369,7 +2369,7 @@ await test("Mitteilungen: iPhone-App fragt von selbst, höchstens zweimal; im Br
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-Funktion", async () => {
+await test("Mitteilungen: Einstellungen; ein Like meldet der Server gesammelt, nicht sofort", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
   await page.waitForFunction(() => /noch nicht eingerichtet/.test(document.querySelector("#pushbody").textContent)); // Server ohne Schlüssel
@@ -2377,8 +2377,8 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
   await page.goto(BASE + "#/"); await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pushon]");
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("[data-like]");
   await page.click("[data-like]");
-  for (let i = 0; i < 30 && !(log.push || []).some((x) => x.startsWith("like:")); i++) await page.waitForTimeout(100);
-  ok((log.push || []).includes("like:3"), "Like nicht gemeldet: " + JSON.stringify(log.push));
+  await page.waitForSelector("[data-like].on"); await page.waitForTimeout(500);
+  eq((log.push || []).filter((x) => /^(like|comment):/.test(x)), [], "Likes sammelt der Server, keine Sofortmeldung");
   eq(log.errors, []); await ctx.close();
 });
 

@@ -694,7 +694,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .al-c{display:flex;flex-direction:column;min-width:0;padding:12px 14px 14px;border-radius:20px;background:var(--card);border:2px solid transparent;color:inherit;text-decoration:none}
 .al-c .mu{font-size:13px}.al-c .pbar{display:block;height:6px;margin:8px 0 4px}.al-n{font-size:13px;color:var(--mu)}
 .al-c.on{background:var(--card)}.al-c.on .al-n{color:inherit;font-weight:600}.al-c.full{border:2px solid #d4a017}
-.al-neu{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.al-neu a{min-width:0;color:inherit;text-decoration:none;font-size:13px}.al-neu .al-art{margin-bottom:6px}
+.al-neu{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.al-neu a{min-width:0;color:inherit;text-decoration:none;font-size:13px}.al-neu .al-art{display:block;border-radius:12px;overflow:hidden;margin-bottom:6px}.al-neu b{display:block;line-height:1.4}.card.al-top{padding-bottom:16px}
 .al-art svg{display:block;width:100%;height:auto}.al-c .al-art{margin-bottom:6px}
 .al-art.foto{position:relative;overflow:hidden;border-radius:12px;aspect-ratio:16/9;background:var(--soft)}.al-art.foto svg{display:none}.al-art.foto img{display:block;width:100%;height:100%;object-fit:cover}
 .al-mit .btn{margin-top:10px}.al-mit .row{gap:10px}.al-mit .al-art,.sheet .al-art{display:block;margin-top:10px}
