@@ -31,7 +31,7 @@ export function unsentText() {
   return n ? `${n === 1 ? "1 Check-in ist" : n + " Check-ins sind"} noch nicht gesendet und ${n === 1 ? "geht" : "gehen"} beim Abmelden verloren.` : "";
 }
 
-export const QUICK_TEXT = "Den Ausstieg antippen genügt. Wagen, Billett und Sichtbarkeit kannst du danach bei der Fahrt ändern. Ausgeschaltet kommen diese Angaben vor dem Einchecken.";
+export const QUICK_TEXT = "Ausstieg antippen, kurz bestätigen, fertig. Wagen, Billett und Sichtbarkeit kannst du danach bei der Fahrt ändern. Ausgeschaltet kommen diese Angaben vor dem Einchecken.";
 export const SHARE_MORE = "Solange du eingecheckt bist und die App offen ist, sehen alle Mitglieder auf der Karte, wo du gerade bist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht, spätestens 20 Minuten nach dem letzten Punkt.";
 
 /** Kontakt, für alle sichtbar */

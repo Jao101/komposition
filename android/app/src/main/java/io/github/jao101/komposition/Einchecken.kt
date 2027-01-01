@@ -218,14 +218,22 @@ private fun Ausstieg(v: JSONObject) {
   if (v.getBoolean("more")) Laden("Weitere Halte werden geladen …", Modifier.padding(2.dp, 10.dp))
   parts.forEach { p -> Abschnittstitel(p.getString("t")); p.getString("at").let { if (it.isNotEmpty()) T(it, Modifier.padding(start = 4.dp, bottom = 10.dp).ueber(0, 0, 0, 8), 13, 500, F.mu) }; Haltliste(p.getJSONArray("stops").list(), if (track) b else null, fill, go) }
   v.getString("short").let { if (it.isNotEmpty()) Mu(it, Modifier.padding(2.dp, 10.dp)) }
-  val fz = v.getJSONObject("fz"); val load = fz.getBoolean("load"); val can = v.getBoolean("can")
-  if (load || can || fz.has("strip")) { Luft(14); Karte(pad = 0.dp) {
+  val fz = v.getJSONObject("fz"); val load = fz.getBoolean("load"); val all = LocalBlaetter.current
+  LaunchedEffect(v.optJSONObject("sure") != null) { v.optJSONObject("sure")?.let { nachfragen(kern, all, it) } }
+  if (load || fz.has("strip")) { Luft(14); Karte(pad = 0.dp) {
     if (load) Laden("Wagenreihung wird geladen …", Modifier.heightIn(min = 56.dp).padding(16.dp, 18.dp)) else if (fz.has("strip")) { val open = fz.getBoolean("open"); Ausklapp("Wagenreihung", fz.getString("short"), open) { kern.ck("fz") }
-      if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { fz.getString("track").let { if (it.isNotEmpty()) Mu(it) }; fz.optJSONObject("occ")?.let { Auslastung(it) }; Sektoren(fz.getJSONArray("sum").strs()); val p = fz.getJSONArray("parts").list(); if (p.isNotEmpty()) Kasten { p.forEach { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(it.getString("s")) }; append(" → " + it.getString("to")) }) } }; Wagenreihung(fz.getJSONObject("strip"), acc = fz.optJSONObject("acc")); T("laut Plan, kann abweichen", Modifier.padding(top = 4.dp), 12, color = F.mu) } }
-    if (can) { if (load || fz.has("strip")) Strich(); Box(Modifier.padding(12.dp, 10.dp, 12.dp, 4.dp)) { Schalter("Zuerst Angaben ausfüllen", "Fahrzeug, Notiz, Sichtbarkeit", v.getBoolean("full")) { kern.ck("fillFirst") } } } } }
+      if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { fz.getString("track").let { if (it.isNotEmpty()) Mu(it) }; fz.optJSONObject("occ")?.let { Auslastung(it) }; Sektoren(fz.getJSONArray("sum").strs()); val p = fz.getJSONArray("parts").list(); if (p.isNotEmpty()) Kasten { p.forEach { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(it.getString("s")) }; append(" → " + it.getString("to")) }) } }; Wagenreihung(fz.getJSONObject("strip"), acc = fz.optJSONObject("acc")); T("laut Plan, kann abweichen", Modifier.padding(top = 4.dp), 12, color = F.mu) } } } }
   if (v.getBoolean("tr")) Fremd("Fahrplan im Ausland: ", " · © OpenStreetMap", Modifier.padding(2.dp, 10.dp))
 }
 private fun trifft(go: JSONObject?, s: JSONObject) = go != null && go.getInt("i") == s.getInt("i") && go.getInt("w") == s.getInt("w")
+/** Kurze Rückfrage nach dem Ausstieg (wie sure in js/views/checkin.js); schliessen = anderer Halt */
+private fun nachfragen(kern: Kern, all: Blaetter, q: JSONObject) { var a = ""; fun ende(b: Blatt, k: String) { if (a.isEmpty()) { a = k; b.close() } }
+  all.open(q.getString("title"), onClose = { kern.ck("sure", a) }) { b -> val l = q.getJSONObject("badge"); val track = q.getString("track"); val late = q.getString("late")
+    Column(Modifier.padding(vertical = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(F.soft).padding(16.dp)) {
+      Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Linie(l); T(q.getString("towards"), Modifier.weight(1f), weight = 700, lines = 1); Mu(q.getString("min"), lines = 1) }
+      VonNach(q, F.line(l.getString("k")), F.soft)
+      if (track.isNotEmpty() || late.isNotEmpty()) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { if (track.isNotEmpty()) T(track, size = 14, weight = 600); if (late.isNotEmpty()) T(late, size = 14, weight = 600, color = F.bad) } }
+    Knopf("Einchecken") { ende(b, "go") }; Luft(4); Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { ende(b, "fill") }, Alignment.Center) { T("Zuerst Angaben ausfüllen", weight = 600, color = F.mu) } } }
 /** Halt, mit dem gerade eingecheckt wird: dreht, danach der Haken */
 @Composable private fun Gesendet(go: JSONObject, color: Color) = Box(Modifier.size(20.dp).semantics { contentDescription = if (go.getBoolean("done")) "Eingecheckt" else "Wird gesendet" }, Alignment.Center) { if (go.getBoolean("done")) Symbol("check", 20.dp, color) else Kreisel() }
 /** Halte zum Antippen; mit Linie links, die sich bis zum gewählten Halt füllt */
@@ -287,14 +295,18 @@ private fun Wagen(c: JSONObject, dir: String, onCar: ((Int) -> Unit)?) { val f =
     if (me) Box(Modifier.offset(y = (-10).dp).clip(RoundedCornerShape(6.dp)).background(f.tx).padding(6.dp, 2.dp)) { T("Du", size = 10, weight = 700, color = f.card, lh = 1.275) } } }
 
 // ---------- Bestätigen ----------
+/** Einstieg und Ausstieg mit Zeiten, verbunden in der Farbe der Linie */
+@Composable private fun VonNach(v: JSONObject, c: Color, card: Color) {
+    Column(Modifier.fillMaxWidth().drawBehind { val u = 1.dp.toPx(); val x = 7 * u; val a = size.height * .25f; val z = size.height * .75f; drawLine(c, Offset(x, a), Offset(x, z), 4 * u); drawCircle(card, 7 * u, Offset(x, a)); drawCircle(c, 5 * u, Offset(x, a), style = Stroke(4 * u)); drawCircle(c, 7 * u, Offset(x, z)) }.padding(start = 26.dp), Arrangement.spacedBy(2.dp)) {
+      listOf("from" to "dep", "to" to "arr").forEach { (n, t) -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { T(v.getString(n), Modifier.weight(1f), 22, 600, ls = -.03, lh = 1.3, lines = 1); T(v.getString(t), size = 18, weight = 600, lh = 1.3) } } }
+}
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bestaetigen(v: JSONObject, f: Angaben) { val kern = LocalKern.current; val all = LocalBlaetter.current; val co = rememberCoroutineScope()
   Kopfzeile { T("Bestätigen", Modifier.semantics { heading() }, 25, 700, ls = -.025, lh = 1.2) }; if (v.getBoolean("out")) Ausfall()
   Karte { val b = v.getJSONObject("badge"); val c = F.line(b.getString("k")); val card = F.card
     Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) { Linie(b); Mu(v.getString("meta"), Modifier.weight(1f), align = TextAlign.End) }
-    Column(Modifier.fillMaxWidth().drawBehind { val u = 1.dp.toPx(); val x = 7 * u; val a = size.height * .25f; val z = size.height * .75f; drawLine(c, Offset(x, a), Offset(x, z), 4 * u); drawCircle(card, 7 * u, Offset(x, a)); drawCircle(c, 5 * u, Offset(x, a), style = Stroke(4 * u)); drawCircle(c, 7 * u, Offset(x, z)) }.padding(start = 26.dp), Arrangement.spacedBy(2.dp)) {
-      listOf("from" to "dep", "to" to "arr").forEach { (n, t) -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { T(v.getString(n), Modifier.weight(1f), 22, 600, ls = -.03, lh = 1.3, lines = 1); T(v.getString(t), size = 18, weight = 600, lh = 1.3) } } }
+    VonNach(v, c, card)
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) { Box(Modifier.clip(Pill).background(F.soft).padding(9.dp, 3.dp)) { T(v.getString("pts"), size = 13, weight = 700, color = F.mu) }; v.getString("track").let { if (it.isNotEmpty()) Marke(it) }; v.getString("late").let { if (it.isNotEmpty()) Marke(it, if (v.getBoolean("bad")) F.bad else F.warn) } } }
   v.optJSONObject("tk")?.let { t -> val l = t.getJSONArray("list").list(); Luft(10); Karte { Titel("Billett"); if (l.isNotEmpty()) FlowRow(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { l.forEach { x -> Chip(x.getString("t"), x.getBoolean("on")) { kern.ck("ticket", x.getString("k"), x.getString("c")) } } }
     val neu = { co.launch { billettNeu(kern, all, v.getString("day")) }; Unit }; if (l.isEmpty()) Knopf("Billett gekauft? Hier erfassen", "s", true, onClick = neu) else Leise("Neues Billett erfassen", onClick = neu) } }

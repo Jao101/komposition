@@ -11,7 +11,7 @@ import { hm, zurichDate, duration, num } from "../lib/format.js";
 import { typeFor, operatorChoices, FLEET, busNr } from "../lib/types.js";
 import { fleetPick, fleetDefault, nrsOf, toggleNr } from "./fleetpick.js";
 import { MODES, PICK } from "../lib/modes.js";
-import { lineBadge, lineClass, delayText, toast, confirmSheet, emptyBox, icon, pushLayer, dropLayer, ic } from "../ui.js";
+import { lineBadge, lineClass, delayText, toast, confirmSheet, sheet, emptyBox, icon, pushLayer, dropLayer, ic } from "../ui.js";
 import { stepIn, fillTrack, doneButton, growFrom } from "../motion.js";
 import { boardRow, inMin, LOAD } from "../lib/board.js";
 import { sectorSpan } from "../lib/coaches.js";
@@ -20,7 +20,7 @@ import { planCard, planTabs } from "./plancard.js";
 import { shareAsked, setShare } from "../locshare.js";
 import { umLoad } from "../umsteig.js";
 import { trwlLinked, mirrorOn } from "../traewelling.js";
-import { attach, joinWhen, ck, jLine, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, boardGroups, rowTime, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, tapExit, quickCan, quickNow, fillFirst, toggleFz, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
+import { attach, joinWhen, ck, jLine, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, boardGroups, rowTime, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, layoutHere, partMap, partInfo, isOut, exitData, tapExit, toggleFz, fzData, confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch } from "../checkin.js";
 
 // main: Inhalt der zuletzt geöffneten Check-in-Seite. Modulweit, damit späte Antworten (GPS, Tafel) einer früheren Seite dort zeichnen.
 let main = null;
@@ -117,7 +117,7 @@ export function checkinView(preStation, opts = {}) {
 
   const goneNote = () => (isOut() ? html`<div class="banner bad" role="alert" style="margin:0 0 12px">Dieser Zug fällt aus.</div>` : "");
   function exitStep() {
-    const { j, W, q, stops, parts, fav, many } = exitData(), pl = boardRow(j).plat, can = quickCan();
+    const { j, W, q, stops, parts, fav, many } = exitData(), pl = boardRow(j).plat;
     const at = (p) => html`data-x="${p.i}" ${p.w === undefined ? "" : html`data-w="${p.w}"`}`, late = (p) => (p.d > 0 ? html` <span class="bad">+${p.d}'</span>` : "");
     const row = (p) => html`<button class="li tap" ${at(p)}><b class="grow">${p.n}</b><span class="x-t">${p.t ? html`<b>${hm(p.t, p.z)}</b>${late(p)}` : ""}${p.ab && (!p.t || Date.parse(p.ab) - Date.parse(p.t) >= 12e4) ? html`<small class="mu">ab ${hm(p.ab, p.z)}</small>` : ""}</span></button>`;
     return html`${kopf(html`${lineBadge(jLine(j))}<div class="grow"><b class="ell">${W.length ? W.map((x) => x.to).join(" / ") : j.to}</b><div class="mu ell">ab ${ck.st.name}, ${hm(j.stop.departure, ck.st.tz)}${pl ? `, Gleis ${pl}` : ""}</div></div>`)}${goneNote()}
@@ -129,8 +129,7 @@ export function checkinView(preStation, opts = {}) {
       ${stops.length && ck.wingP && ck.trLoading ? html`<p class="mu" style="margin:10px 2px"><span class="spin"></span> Weitere Halte werden geladen …</p>` : ""}
       ${parts.filter((x) => x.stops.length).map((x) => html`<div class="sec">${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}${x.at ? html`<div class="mu ck-part">${x.at}</div>` : ""}</div><div class="card list ${q ? "" : `trk ${lineClass(j)}`}">${x.stops.map(row)}</div>`)}
       ${j.short ? html`<p class="mu" style="margin:10px 2px">Angeschrieben ist der Zug bis ${j.to}. Die Halte nach ${j.short} fehlen im Fahrplan.</p>` : ""}
-      ${can || fzBox() ? html`<div class="card list ck-mehr"><div id="fzbox">${fzBox()}</div>
-        ${can ? html`<label class="li" for="ckfull"><span class="grow"><b>Zuerst Angaben ausfüllen</b><span class="mu">Fahrzeug, Notiz, Sichtbarkeit</span></span><input type="checkbox" id="ckfull" class="sw" role="switch" ${ck.full ? "checked" : ""}></label>` : ""}</div>` : html`<div id="fzbox"></div>`}
+      ${fzBox() ? html`<div class="card list ck-mehr"><div id="fzbox">${fzBox()}</div></div>` : html`<div id="fzbox"></div>`}
       ${j.tr || j.extended ? trNote() : ""}`;
   }
   // Wagenreihung am Einstieg (sobald die Fahrzeugsuche Daten hat): Kurzinfo pro Sektor, Leiste, Zugteile
@@ -227,8 +226,15 @@ export function checkinView(preStation, opts = {}) {
   let label = "";
   const hooks = { on: () => !!main?.isConnected, draw, go: step, show: () => { draw(); syncLayer(); }, veh: fillVehicles, strip: fillFz, form,
     fill: (i, w) => fillTrack(el(`.trk [data-x="${i}"]${w < 0 ? "" : `[data-w="${w}"]`}`)),
+    sure: (q) => new Promise((res) => { // kurze Rückfrage vor dem Einchecken
+      let a = ""; const s = sheet(html`<h3>${q.title}</h3><div class="card ck-sure"><div class="row">${lineBadge(jLine(q.j))}<b class="grow ell">${q.towards}</b><span class="mu">${q.min}</span></div>
+        <div class="od big ${lineClass(q.j)}"><span class="rail"><i></i><i></i></span><span class="ell">${q.from}</span><span class="t">${q.dep}</span><span class="ell">${q.to}</span><span class="t">${q.arr}</span></div>
+        ${q.track || q.late ? html`<div class="tags">${q.track ? html`<span class="tag">${q.track}</span>` : ""}${q.late ? html`<span class="tag bad">${q.late}</span>` : ""}</div>` : ""}</div>
+        <button class="btn" data-sure="go">Einchecken</button><button class="btn q" data-sure="fill">Zuerst Angaben ausfüllen</button>`, { onClose: () => { if (!a) res(""); } });
+      s.el.querySelectorAll("[data-sure]").forEach((b) => { b.onclick = async () => { if (a) return; a = b.dataset.sure; await s.close(); res(a); }; });
+    }),
     sending(on, same) { if (ck.goAt) { if (on) markGo('<span class="spin"></span>'); return; } const b = same && el("[data-send]"); if (!b) return; b.disabled = on; if (on) label = b.textContent; b.textContent = on ? "Wird gesendet …" : label; },
-    async done() { if (!ck.goAt) return doneButton(el("[data-send]"), String(icon.check)); markGo(String(icon.check)); await sleep(350); }, // erst der Haken, dann neu zeichnen
+    async done() { if (!ck.goAt) return doneButton(el("[data-send]"), String(icon.check)); markGo(String(icon.check)); await sleep(1000); }, // erst der Haken, dann neu zeichnen
     leave(hash) { left = true; if (hash !== "#/") growFrom(goRows()[0] || el("[data-send]")); location.hash = hash; }, // left: diese Seite geht, nicht mehr neu zeichnen
     home() { if (/#\/(live|fahrt)\//.test(location.hash)) location.hash = "#/"; },
     async after({ live, row }) { // einmal fragen, ob der Standort während der Fahrt geteilt werden darf
@@ -374,7 +380,6 @@ export function checkinView(preStation, opts = {}) {
       m.addEventListener("toggle", (e) => { if (e.target.id === "nrfix") ck.nrOpen = e.target.open; }, true);
       m.addEventListener("input", (e) => { remember(e.target); if (e.target.id === "qto") { ck.to = e.target.value.trim(); ck.late = true; } if (e.target.id === "xq") { ck.exitQ = e.target.value; const pos = e.target.selectionStart; draw(); const i = el("#xq"); i?.focus(); i?.setSelectionRange(pos, pos); } });
       m.addEventListener("change", (e) => {
-        if (e.target.id === "ckfull") return fillFirst();
         remember(e.target); if (e.target.id === "d-ticket-s" || e.target.id === "d-ticket") setTimeout(() => { remember(el("#d-ticket")); fillTickets(); });
         const id = e.target.id;
         if (id === "qdate" || id === "qtime") { ck.when = joinWhen(el("#qdate").value, el("#qtime").value); ck.late = ck.whenOpen = true; } // Nachtragen: Zeitwahl auf der Tafel offen

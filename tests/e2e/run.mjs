@@ -2670,23 +2670,25 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
 await test("Schnell einchecken: Ausstieg antippen genügt, Rückgängig; zuerst Angaben ausfüllen; in den Einstellungen ausschalten; Nachtragen fragt", async () => {
   const { ctx, page, log } = await setup(browser, { touch: true, quick: true }); liveBoard(log);
   const exit = async () => { await page.goto(BASE + "#/checkin"); await page.waitForSelector(".bd-row"); await page.tap("[data-j='1']"); await page.waitForSelector("[data-x]"); };
-  await exit(); ok(await page.$("#ckfull:not(:checked)"), "Schalter fehlt"); await shot(page, "62-schnell");
+  await exit(); await page.tap("[data-x] >> nth=0"); await page.waitForSelector("[data-sure=go]"); const q = (await page.textContent(".sheet")).replace(/\s+/g, " "); ok(q.includes("Hier einchecken?") && q.includes("Rapperswil SG") && q.includes("Meilen") && q.includes("Gleis 2"), "Rückfrage: " + q); await page.waitForTimeout(500); await shot(page, "62-schnell");
+  // anderer Halt: Fenster zu, nichts gespeichert, weiter auf «Ausstieg»
+  await page.goBack(); await page.waitForSelector(".sheet-bg", { state: "detached" }); ok(await page.isVisible("[data-x]"), "noch auf «Ausstieg»"); eq(log.posts.filter((x) => x[0] === "trips").length, 0, "ohne Bestätigung nichts gespeichert");
   await page.evaluate(() => { window.blitz = false; new MutationObserver(() => { if (document.querySelector("[data-send]")) window.blitz = true; }).observe(document.body, { childList: true, subtree: true }); });
-  await page.tap("[data-x]:last-of-type"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  await page.tap("[data-x]:last-of-type"); await page.tap("[data-sure=go]"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
   const P = () => log.posts.filter((q) => q[0] === "trips"); eq(P().length, 1, "genau einmal gespeichert"); eq(await page.evaluate(() => window.blitz), false, "«Bestätigen» blitzt auf"); eq(P()[0][1].to_station, "Chur"); eq(P()[0][1].is_private, false);
   await page.waitForSelector("#toast .toast-b"); ok((await page.textContent("#toast")).includes("Rückgängig")); await page.waitForTimeout(200); await shot(page, "62-schnell-live");
   const del = page.waitForRequest((r) => r.method() === "DELETE" && r.url().includes("/trips"), { timeout: 5000 }); await page.tap("#toast .toast-b"); await del; await page.waitForFunction(() => location.hash === "#/");
   eq(log.errors, []); await ctx.close();
   // Zuerst Angaben ausfüllen: nur für diesen Check-in
   const b = await setup(browser, { touch: true, quick: true }); liveBoard(b.log); const p = b.page;
-  await p.goto(BASE + "#/checkin"); await p.waitForSelector(".bd-row"); await p.tap("[data-j='1']"); await p.tap("label[for=ckfull]"); await p.waitForSelector("#ckfull:checked");
-  await p.tap("[data-x]:last-of-type"); await p.waitForSelector("#d-priv", { state: "attached" }); await p.waitForTimeout(2800); eq(b.log.posts.filter((q) => q[0] === "trips").length, 0, "nicht von selbst gesendet");
+  await p.goto(BASE + "#/checkin"); await p.waitForSelector(".bd-row"); await p.tap("[data-j='1']"); await p.waitForSelector("[data-x]");
+  await p.tap("[data-x]:last-of-type"); await p.tap("[data-sure=fill]"); await p.waitForSelector("#d-priv", { state: "attached" }); await p.waitForTimeout(2800); eq(b.log.posts.filter((q) => q[0] === "trips").length, 0, "nicht von selbst gesendet");
   await p.goto(BASE + "#/einstellungen"); await p.waitForSelector("#quickck"); ok(await p.isChecked("#quickck"), "ohne Wahl an"); await p.locator("#quickck").scrollIntoViewIfNeeded(); await shot(p, "62-schnell-einstellung"); await p.tap("#quickck");
   eq(await p.evaluate(() => localStorage.getItem("komp-quick")), "0"); eq(b.log.errors, []); await b.ctx.close();
   // Nachtragen (Zeit gewählt): Angaben kommen weiterhin
   const c = await setup(browser, { touch: true, quick: true }), n = c.page;
   await n.goto(BASE + "#/checkin"); await n.waitForSelector("[data-j]"); await n.tap("[data-whent]"); await n.tap("[data-shift='-30']"); await n.waitForSelector("[data-j]"); await n.tap("[data-j]"); await n.waitForSelector("[data-x]");
-  ok(!(await n.$("#ckfull")), "beim Nachtragen nicht"); await n.tap("[data-x]:last-of-type"); await n.waitForSelector("[data-send]"); await n.waitForTimeout(2800); eq(c.log.posts.filter((q) => q[0] === "trips").length, 0); await c.ctx.close();
+  await n.tap("[data-x]"); await n.waitForSelector("[data-send]"); ok(!(await n.$("[data-sure]")), "beim Nachtragen nicht"); await n.waitForTimeout(2800); eq(c.log.posts.filter((q) => q[0] === "trips").length, 0); await c.ctx.close();
 });
 
 // Langsames Netz: Adressen, die auf [Muster, ms] passen, antworten um so viel später
@@ -3763,7 +3765,10 @@ await test("Ausfallender Zug: Warnung und Rückfrage beim Einchecken", async () 
   const { ctx, page, log } = await setup(browser, { geo: false }); await page.goto(BASE + "#/checkin/Rapperswil"); await page.waitForSelector("[data-j]");
   const board = await page.evaluate(async () => (await import(location.origin + "/js/api.js")).stationboard("8503110", "", "all")); board.forEach((j) => { j.cancelled = true; j.stop.cancelled = true; }); log.ojp = { stationboard: board };
   await page.reload(); await page.waitForSelector(".bd-row.gone"); await page.locator(".bd-row.gone").last().click(); await page.waitForSelector(".banner.bad"); await page.locator("[data-x]").last().click(); await page.waitForSelector("[data-send]"); ok(await page.isVisible(".banner.bad"), "Warnung fehlt beim Bestätigen");
-  await page.click("[data-send]"); await page.waitForSelector(".sheet [data-n]"); await page.click(".sheet [data-n]"); await tick(300); eq(log.posts.filter((p) => p[0] === "trips").length, 0); await ctx.close();
+  await page.click("[data-send]"); await page.waitForSelector(".sheet [data-n]"); await page.click(".sheet [data-n]"); await tick(300); eq(log.posts.filter((p) => p[0] === "trips").length, 0);
+  // Schnell einchecken: nur einmal fragen, mit dem Ausfall im Titel
+  await page.evaluate(() => localStorage.setItem("komp-quick", "1")); await page.reload(); await page.waitForSelector(".bd-row.gone"); await page.locator(".bd-row.gone").last().click(); await page.waitForSelector("[data-x]"); await page.locator("[data-x]").last().click();
+  await page.waitForSelector("[data-sure=go]"); ok((await page.textContent(".sheet h3")).includes("Zug fällt aus")); await page.click("[data-sure=go]"); await page.waitForFunction(() => /^#\/(live|fahrt)\//.test(location.hash)); eq(log.posts.filter((p) => p[0] === "trips").length, 1); await ctx.close();
 });
 
 await test("Leerer Feed und «Folge ich» erklären den nächsten Schritt", async () => {

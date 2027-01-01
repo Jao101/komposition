@@ -10,7 +10,7 @@ import { doubt } from "./lib/tripedit.js";
 import { S, mine, insertTrip, load, emit, newId, pending, realId, tripById } from "./store.js";
 import { buildDetails } from "./lib/tags.js";
 import { sleep, count, uniq } from "./lib/util.js";
-import { hm, zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
+import { hm, duration, zurichDate, localDate, localInput, shiftInput, arrTz } from "./lib/format.js";
 import { pathKm } from "./lib/geo.js";
 import { typeFor, unitsOnRide, evuOf, evuTry, realNo, normNr } from "./lib/types.js";
 import { shortOp } from "./lib/viaduct.js";
@@ -239,7 +239,7 @@ export function quickTrips() {
 export async function quick(j, to) {
   chooseJourney(j);
   const i = ck.P.findIndex((p, k) => k > 0 && p.n === to);
-  if (i > 0) await fastExit(i);
+  if (i > 0) await fastExit(i); // «Einchecken» steht hier schon auf dem Knopf, mit Zug, Zeit und Gleis daneben
 }
 // Gleich einchecken: Der Halt zeigt, dass gesendet wird (goAt), «Bestätigen» kommt gar nicht erst. Die Fahrzeugnummer sucht danach die Live-Seite (nummer.js);
 // nur beim Flügelzug kennt sie bloss der Check-in, dort kurz warten.
@@ -256,18 +256,29 @@ function quickForm() {
   const v = (k) => ck.f?.["d-" + k], s = S.passesOk && !v("ticket") ? suggested(rideNow())[0] : null, p = s?.auto ? s.p : null;
   return { note: v("note"), wagon: v("wagon"), class: v("class") || p?.class || "", ticket: v("ticket") || p?.name || "", price: v("price"), checked: !!v("checked"), priv: !!v("priv"), trwl: trwlLinked() && (v("trwl") ?? mirrorOn()), nr: [...ck.picked].join(", ") };
 }
-// «Schnell einchecken» (Einstellungen, ohne Wahl an): Der Ausstieg checkt gleich ein, ohne «Bestätigen».
-// Nicht beim Nachtragen, nicht für eine gespeicherte Reise und nicht, wenn man die Angaben zuerst ausfüllen will (ck.full)
+// «Schnell einchecken» (Einstellungen, ohne Wahl an): Nach dem Ausstieg kommt nur eine kurze Rückfrage statt der Seite «Bestätigen».
+// Nicht beim Nachtragen und nicht für eine gespeicherte Reise
 const QUICK = "komp-quick";
 export const quickOn = () => { try { return localStorage.getItem(QUICK) !== "0"; } catch { return true; } };
 export const setQuick = (on) => { try { localStorage.setItem(QUICK, on ? "1" : "0"); } catch { /* privat */ } };
 export const quickCan = () => quickOn() && !ck.when && !ck.plan && !ck.manual;
-export const quickNow = () => quickCan() && !ck.full;
-/** Schalter «Zuerst Angaben ausfüllen» */
-export const fillFirst = () => { ck.full = !ck.full; ui.draw(); };
+// Kurze Rückfrage nach dem Ausstieg: ui.sure() antwortet "go" (einchecken), "fill" (zuerst Angaben ausfüllen) oder "" (anderer Halt)
+async function askExit(i, w) {
+  const my = ck, j = my.j; if (my.going || my.sending || my.asking) return;
+  const was = { wing: my.wing, P: my.P, exit: my.exit, exitI: my.exitI }; my.asking = true; setExit(i, w);
+  let a = ""; try { a = await ui.sure(sureData()); } finally { my.asking = false; }
+  if (ck !== my || my.j !== j || my.step !== "exit" || !ui.on()) return; // inzwischen zurück oder weg
+  if (a === "go") return fastExit(i, w);
+  if (a === "fill") return chooseExit(i, false, w);
+  Object.assign(my, was); rideUnits();
+}
+function sureData() {
+  const { j, x, dep, arr, min } = confirmData(), r = boardRow(j);
+  return { j, title: isOut() ? "Zug fällt aus. Trotzdem einchecken?" : "Hier einchecken?", towards: ck.wing?.to || j.to || "", min: arr ? duration(min) : "", from: ck.st.name, dep: hm(dep, ck.st.tz), to: x.n, arr: arr ? hm(arr, x.z) : "", track: r.plat ? `Gleis ${r.plat}` : "", late: r.delay > 0 ? `+${r.delay} Min.` : "" };
+}
 export const toggleFz = () => { ck.fzOpen = !ck.fzOpen; ui.draw(); };
 /** Halt auf der Seite «Ausstieg» angetippt */
-export const tapExit = (i, w = -1) => (quickNow() ? fastExit(i, w) : chooseExit(i, false, w));
+export const tapExit = (i, w = -1) => (quickCan() ? askExit(i, w) : chooseExit(i, false, w));
 /** Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl. null = keine */
 export function sxHere() {
   if (!ck.st || ck.when) return null;
@@ -439,7 +450,7 @@ export async function send(fast = false) { // fast: mit einem Tipp ab der Tafel,
   if (my.sending) return;
   const again = !my.manual && !my.cid && [...mine(), ...pending().map((q) => q.row || {})].some((t) => t.dep && Date.parse(t.dep) === Date.parse(my.j.stop.departure) && t.train === trainNo(my.j) && t.from_station === my.st.name);
   if (again && !(await confirmSheet("Schon eingecheckt", "Diese Fahrt hast du schon erfasst.", "Nochmals einchecken"))) return;
-  if (isOut() && !(await confirmSheet("Zug fällt aus", "Laut Fahrplan fährt dieser Zug heute nicht. Trotzdem einchecken?", "Trotzdem einchecken"))) return;
+  if (isOut() && !fast && !(await confirmSheet("Zug fällt aus", "Laut Fahrplan fährt dieser Zug heute nicht. Trotzdem einchecken?", "Trotzdem einchecken"))) return;
   my.sending = true; my.cid ||= !again && my.plan?.j && my.plan.j === my.j ? legCid(my.plan.id, my.plan.i) : newId(); // Zug der Reise: gleiche Kennung wie beim automatischen Check-in
   ui.sending(true, true);
   const f0 = form(), g = (k) => String(f0[k] ?? "").trim(), here = () => ck === my && ui.on(); // noch auf der Check-in-Seite?
