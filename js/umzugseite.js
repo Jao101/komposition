@@ -72,16 +72,30 @@ export async function readViaduct(text) {
   setMove({ phase: "preview", n: T.length, skipped: R.length - T.length, ...split(T) });
 }
 
+// Schon vorhandene Fahrten, die etwas Sichtbares dazubekommen (nicht nur die Verknüpfung zur Quelle)
+const gains = () => mv.add.filter(([, f]) => f.vehicle_numbers || f.vehicle_type || f.operator);
+const numbers = () => mv.add.filter(([, f]) => f.vehicle_numbers).length, rides = (n) => `${num(n)} ${n === 1 ? "Fahrt" : "Fahrten"}`;
+/** Nichts Neues, aber Angaben für schon vorhandene Fahrten */
+function fillInfo() {
+  const G = gains(), n = numbers(), at = new Map(mine().map((t) => [t.id, t])), L = G.map(([id, f]) => [at.get(id), f]).filter(([t]) => t).sort(([, a], [, b]) => !!b.vehicle_numbers - !!a.vehicle_numbers);
+  return {
+    title: n ? `Fahrzeugnummern für ${rides(n)}` : `Angaben für ${rides(G.length)}`, kpis: [[num(G.length), G.length === 1 ? "Fahrt" : "Fahrten"], [num(n), "mit Nummer"], [num(mv.n), "in der Datei"]].slice(0, mv.src === "trwl" ? 2 : 3),
+    sub: "Diese Fahrten hast du schon. Dazu kommen nur Angaben, die bei dir fehlen.",
+    list: L.slice(0, 5).map(([t, f]) => [f.vehicle_numbers?.join(", ") || f.vehicle_type || f.operator, ` · ${t.from_station} → ${t.to_station} · ${dateDe(t.traveled_on)}`]), more: L.length > 5 ? `und ${L.length - 5} weitere` : "",
+    check: "", on: false, note: "Was du schon eingetragen hast, bleibt.", go: `Bei ${rides(G.length)} ergänzen`,
+  };
+}
 /** Alles, was die Vorschau zeigt. none: nichts Neues dabei */
 export function previewInfo() {
   const R = mv.fresh, trwl = mv.src === "trwl", who = trwl ? `@${mv.user}` : "der Datei";
+  if (!R.length && gains().length) return fillInfo();
   if (!R.length) return { none: mv.n ? `Alle ${mv.n} Fahrten von ${who} sind schon in Komposition.` : trwl ? `@${mv.user} hat keine öffentlichen Fahrten.` : "In der Datei stehen keine Fahrten." };
   const D = R.map((t) => t.traveled_on).sort(), km = R.reduce((n, t) => n + (+t.km || 0), 0), pub = R.filter((t) => !t.is_private).length, there = mv.n - R.length;
   const kind = (t) => (t.category === "T" ? "Tram" : t.category === "M" ? "Metro" : t.category === "B" ? "Bus" : t.category === "BAT" ? "Schiff" : "Zug");
   const modes = mv.src === "via" ? Object.entries(R.reduce((m, t) => { const k = kind(t); m[k] = (m[k] || 0) + 1; return m; }, {})).map(([k, v]) => `${v} ${k}`).join(" · ") : "";
   return {
     title: `${num(R.length)} Fahrten gefunden`, kpis: [[num(R.length), "Fahrten"], [num(km), "km"], trwl ? [num(R.filter((t) => t.route).length), "mit Strecke"] : [num(R.filter((t) => t.stops[0].c && t.stops.at(-1).c).length), "auf der Karte"]],
-    sub: `${dateDe(D[0])} bis ${dateDe(D.at(-1))}${modes ? ` · ${modes}` : ""}${there ? ` · ${there} schon vorhanden` : ""}${mv.skipped ? ` · ${mv.skipped} ${trwl ? "Flüge oder unvollständige" : "abgesagte, verpasste oder unvollständige"} übersprungen` : ""}`,
+    sub: `${dateDe(D[0])} bis ${dateDe(D.at(-1))}${modes ? ` · ${modes}` : ""}${there ? ` · ${there} schon vorhanden${numbers() ? ` (bei ${num(numbers())} kommt die Fahrzeugnummer dazu)` : ""}` : ""}${mv.skipped ? ` · ${mv.skipped} ${trwl ? "Flüge oder unvollständige" : "abgesagte, verpasste oder unvollständige"} übersprungen` : ""}`,
     list: R.slice(0, 5).map((t) => [`${t.from_station} → ${t.to_station}`, ` · ${dateDe(t.traveled_on)}${t.category || t.details.line ? ` · ${[t.category, t.details.line].filter(Boolean).join(" ")}` : ""}`]), more: R.length > 5 ? `und ${R.length - 5} weitere` : "",
     check: trwl ? `Sichtbar wie bei Träwelling (${pub} öffentlich)` : "Für alle sichtbar", on: trwl ? mv.keepVis : mv.pub,
     note: trwl ? `Ohne Haken sind alle Fahrten zuerst nur für dich sichtbar.${there ? " Schon vorhandene Fahrten behalten ihre Sichtbarkeit." : ""} Für nachgetragene Fahrten gibt es weniger Punkte.` : "Ohne Haken sind die Fahrten zuerst nur für dich sichtbar. Für nachgetragene Fahrten gibt es weniger Punkte.",
@@ -99,10 +113,18 @@ export async function saveMove() {
     setMove({ done: mv.done + Math.min(50, R.length - i) });
   }
   // Fehlt etwas davon, ist das nicht schlimm: Beim nächsten Import wird es nachgeholt
-  for (let i = 0; i < mv.add.length; i += 10) await Promise.allSettled(mv.add.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)));
-  await load(); await allTrips(); setMove({ phase: "done" }); fillRoutes().catch(() => {});
+  const G = new Set(gains().map(([id]) => id)); let filled = 0, bad = "";
+  for (let i = 0; i < mv.add.length; i += 10) for (const [k, x] of (await Promise.allSettled(mv.add.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)))).entries()) {
+    if (x.value && !x.value.error) filled += G.has(mv.add[i + k][0]); else bad ||= x.value?.error?.message || "Kein Netz?";
+  }
+  if (!R.length && !filled && bad) { setMove({ phase: "preview" }); return bad; }
+  await load(); await allTrips(); setMove({ phase: "done", filled }); fillRoutes().catch(() => {});
   return "";
 }
+/** Text am Schluss. fresh: es kamen neue Fahrten dazu */
+export const doneInfo = () => ({ fresh: mv.done > 0, text: mv.done ? `${num(mv.done)} Fahrten von ${SOURCES[mv.src]} übernommen.${mv.filled ? ` Bei ${rides(mv.filled)} Angaben ergänzt.` : ""}` : `Bei ${rides(mv.filled || 0)} Angaben von ${SOURCES[mv.src]} ergänzt.` });
+/** Text während des Speicherns */
+export const saveText = () => (mv.fresh.length ? `Speichere … ${mv.done} / ${mv.fresh.length}` : "Speichere …");
 // Nach dem Import: Paare, die sich zeitlich überschneiden. Berichtigte Fahrten verschwinden beim Zurückkommen aus der Liste.
 const srcId = (t) => t.details?.trwl ?? t.details?.viaduct;
 const found = () => { const ids = new Set(mv.fresh.map(srcId).filter(Boolean).map(String)); return ids.size ? clashes(mine(), (t) => ids.has(String(srcId(t)))) : []; };

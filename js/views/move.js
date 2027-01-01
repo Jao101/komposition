@@ -4,7 +4,7 @@ import { html } from "../lib/util.js";
 import { num } from "../lib/format.js";
 import { toast } from "../ui.js";
 import { trwlAccount, connect } from "../traewelling.js";
-import { mv, SOURCES, onMove, setMove, openMove, readTrwl, readViaduct, previewInfo, saveMove, clashInfo } from "../umzugseite.js";
+import { mv, SOURCES, onMove, setMove, openMove, readTrwl, readViaduct, previewInfo, saveMove, saveText, doneInfo, clashInfo } from "../umzugseite.js";
 import { csvCard, bindCsv } from "./csvimport.js";
 
 const tabs = () => html`<div class="seg" role="tablist">${Object.entries(SOURCES).map(([k, l]) => html`<button class="${mv.src === k ? "on" : ""}" data-mvsrc="${k}" role="tab" aria-selected="${String(mv.src === k)}">${l}</button>`)}</div>`;
@@ -21,7 +21,7 @@ function introTrwl() {
 
 const introVia = () => html`<div class="card"><h3 aria-level="2">Deine Fahrten mitnehmen</h3>
   <ol class="mu set-lead" style="padding-left:18px;margin:0 0 12px"><li>Öffne Viaduct im Browser und geh zu deinen Fahrten.</li><li>Über der Tabelle: als CSV herunterladen.</li><li>Die Datei hier wählen.</li></ol>
-  <p class="mu set-lead">Züge, Tram, Metro, Bus und Schiff kommen mit Zeit, Linie, Betreiber, Verspätung und Klasse. Die Strecke auf der Karte rechnet die App danach selbst.</p>
+  <p class="mu set-lead">Züge, Tram, Metro, Bus und Schiff kommen mit Zeit, Linie, Betreiber, Verspätung, Klasse und Fahrzeugnummer. Die Strecke auf der Karte rechnet die App danach selbst. Hast du eine Fahrt schon, ergänzt die App nur, was fehlt.</p>
   <input type="file" id="mv-file" class="set-file" accept=".csv,text/csv" aria-label="Viaduct-Datei wählen" tabindex="-1"><label for="mv-file" class="btn" id="mv-filebtn" tabindex="0" role="button">Viaduct-Datei wählen</label>
   ${errLine()}</div>`;
 
@@ -32,7 +32,7 @@ function preview() {
     <div class="kpis">${p.kpis.map(([n, l]) => html`<div class="kpi"><b>${n}</b><span>${l}</span></div>`)}</div>
     <p class="mu">${p.sub}</p>
     <ul class="mv-list">${p.list.map(([t, m]) => html`<li><b>${t}</b><span class="mu">${m}</span></li>`)}${p.more ? html`<li class="mu">${p.more}</li>` : ""}</ul>
-    <label class="chk set-chk"><input type="checkbox" id="${mv.src === "trwl" ? "mv-vis" : "mv-pub"}" ${p.on ? "checked" : ""}>${p.check}</label>
+    ${p.check ? html`<label class="chk set-chk"><input type="checkbox" id="${mv.src === "trwl" ? "mv-vis" : "mv-pub"}" ${p.on ? "checked" : ""}>${p.check}</label>` : ""}
     <p class="mu set-lead">${p.note}</p>
     <button class="btn" data-mvgo>${p.go}</button> <button class="btn s" data-mvagain style="margin-top:8px">Abbrechen</button></div>`;
 }
@@ -53,8 +53,8 @@ const page = () => html`<div class="stack set">
   ${mv.phase === "start" ? html`${tabs()}${mv.src === "trwl" ? introTrwl() : mv.src === "via" ? introVia() : csvCard()}` :
     mv.phase === "load" ? loading() :
     mv.phase === "preview" ? preview() :
-    mv.phase === "save" ? html`<div class="card"><p><span class="spin"></span> Speichere … ${mv.done} / ${mv.fresh.length}</p></div>` :
-    html`<div class="card"><h3>✓ Willkommen in Komposition</h3><p>${num(mv.done)} Fahrten von ${SOURCES[mv.src]} übernommen.</p>${mv.src === "via" ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>${clashCard()}`}
+    mv.phase === "save" ? html`<div class="card"><p><span class="spin"></span> ${saveText()}</p></div>` :
+    html`<div class="card"><h3>${doneInfo().fresh ? "✓ Willkommen in Komposition" : "✓ Ergänzt"}</h3><p>${doneInfo().text}</p>${mv.src === "via" && doneInfo().fresh ? html`<p class="mu">Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.</p>` : ""}<div class="set-btns"><a class="btn" href="#/ich">Zu meinem Profil</a><a class="btn s" href="#/rueckblick/${new Date().getFullYear()}">Jahresrückblick</a></div></div>${clashCard()}`}
   ${mv.src === "trwl" ? html`<p class="mu" style="font-size:var(--fs-xs)">Daten von <a href="https://traewelling.de" target="_blank" rel="noopener" style="text-decoration:underline">Träwelling</a>, abgefragt über deren öffentliche Schnittstelle.</p>` : ""}</div>`;
 
 export function moveView(src = "") {

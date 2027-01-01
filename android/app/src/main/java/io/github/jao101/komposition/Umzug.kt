@@ -65,7 +65,7 @@ private fun VonTraewelling(v: JSONObject) = Karte { val kern = LocalKern.current
 @Composable
 private fun VonViaduct(v: JSONObject) = Karte { val kern = LocalKern.current; val wahl = datei { _, t -> kern.send("mvFile", JSONObject().put("text", t)) }
   Titel("Deine Fahrten mitnehmen"); listOf("Öffne Viaduct im Browser und geh zu deinen Fahrten.", "Über der Tabelle: als CSV herunterladen.", "Die Datei hier wählen.").forEachIndexed { i, t -> Punkt(t, 13, F.mu, "${i + 1}.") }; Luft(12)
-  Mu("Züge, Tram, Metro, Bus und Schiff kommen mit Zeit, Linie, Betreiber, Verspätung und Klasse. Die Strecke auf der Karte rechnet die App danach selbst."); Luft(10); Knopf("Viaduct-Datei wählen", onClick = wahl); Fehler(v.getString("err")) }
+  Mu("Züge, Tram, Metro, Bus und Schiff kommen mit Zeit, Linie, Betreiber, Verspätung, Klasse und Fahrzeugnummer. Die Strecke auf der Karte rechnet die App danach selbst. Hast du eine Fahrt schon, ergänzt die App nur, was fehlt."); Luft(10); Knopf("Viaduct-Datei wählen", onClick = wahl); Fehler(v.getString("err")) }
 
 @Composable
 private fun EigeneListe(c: JSONObject) = Karte { val kern = LocalKern.current; val busy = c.getString("busy"); val wahl = datei { n, t -> kern.send("csvFile", JSONObject().put("name", n).put("text", t)) }
@@ -81,11 +81,11 @@ private fun Vorschau(p: JSONObject) = Karte { val kern = LocalKern.current; val 
   p.optString("none").let { if (it.isNotEmpty()) { Titel("Nichts Neues"); Mu(it, Modifier.padding(bottom = 13.dp)); Knopf("Zurück", "s", onClick = zurueck); return@Karte } }
   Titel(p.getString("title")); Zahlen(p.liste("kpis"), bg = F.soft); Mu(p.getString("sub"), Modifier.padding(vertical = 13.dp))
   val mu = F.mu; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { p.liste("list").forEach { x -> T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(x.getString("t")) }; withStyle(SpanStyle(color = mu, fontSize = 13.sp)) { append(x.getString("m")) } }, lines = 1) }; p.getString("more").let { if (it.isNotEmpty()) Mu(it) } }; Luft(14)
-  HakenMit(p.getString("check"), "", p.getBoolean("on"), 600) { kern.send("mvCheck", JSONObject().put("on", it)) }; Mu(p.getString("note")); Luft(10); Knopf(p.getString("go")) { kern.send("mvGo") }; Luft(8); Knopf("Abbrechen", "s", onClick = zurueck) }
+  if (p.getString("check").isNotEmpty()) HakenMit(p.getString("check"), "", p.getBoolean("on"), 600) { kern.send("mvCheck", JSONObject().put("on", it)) }; Mu(p.getString("note")); Luft(10); Knopf(p.getString("go")) { kern.send("mvGo") }; Luft(8); Knopf("Abbrechen", "s", onClick = zurueck) }
 
 @Composable
 private fun Fertig(v: JSONObject) { val kern = LocalKern.current; val weg = LocalWeg.current; val weiter = { h: String -> kern.send("mvLeave"); weg.go(h) }
-  Karte { Titel("✓ Willkommen in Komposition"); T(v.getString("done")); if (v.getString("src") == "via") Mu("Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.", Modifier.padding(top = 13.dp)); Luft(13); Knopf("Zu meinem Profil") { weiter("#/ich") }; Luft(8); Knopf("Jahresrückblick", "s") { weiter("#/rueckblick/${v.getInt("year")}") } }
+  Karte { Titel(if (v.getBoolean("neu")) "✓ Willkommen in Komposition" else "✓ Ergänzt"); T(v.getString("done")); if (v.getString("src") == "via" && v.getBoolean("neu")) Mu("Die Strecken rechnet die App jetzt im Hintergrund, solange sie offen ist.", Modifier.padding(top = 13.dp)); Luft(13); Knopf("Zu meinem Profil") { weiter("#/ich") }; Luft(8); Knopf("Jahresrückblick", "s") { weiter("#/rueckblick/${v.getInt("year")}") } }
   v.optJSONObject("clash")?.let { c -> var alle by rememberSaveable { mutableStateOf(false) }; val l = c.liste("list"); val mu = F.mu
     Karte { Titel(c.getString("title")); Mu("Hier stimmt vielleicht eine Zeit oder ein Zug nicht. Tippe auf eine Fahrt, um sie zu ändern.", Modifier.padding(bottom = 10.dp))
       (if (alle) l else l.take(5)).forEach { x -> Strich(); Column(Modifier.padding(vertical = 10.dp)) { Mu(x.getString("day")); x.liste("rides").forEach { r -> T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(r.getString("line")) }; append(" ${r.getString("route")} "); withStyle(SpanStyle(color = mu, fontSize = 13.sp)) { append(r.getString("time")) } }, Modifier.fillMaxWidth().tap { weg.go("#/fahrt/${r.getInt("id")}") }.padding(vertical = 6.dp), color = F.link) } } }

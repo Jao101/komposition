@@ -1,10 +1,9 @@
 // «Fahrten übernehmen» und «Zu Träwelling senden»: Ablauf und Texte aus js/umzugseite.js, hier als Daten zum Zeichnen.
 import { emit } from "../../../js/store.js";
-import { num } from "../../../js/lib/format.js";
 import { FIELDS } from "../../../js/lib/csv.js";
 import { toast } from "../../../js/ui.js";
 import { trwlAccount } from "../../../js/traewelling.js";
-import { mv, SOURCES, onMove, setMove, openMove, readTrwl, readViaduct, previewInfo, saveMove, clashInfo, readCsv, importCsv, ps, onPush, openPush, resetPush, stopPush, checkPush, sendPush, pushPreview, pushResult } from "../../../js/umzugseite.js";
+import { mv, SOURCES, onMove, setMove, openMove, readTrwl, readViaduct, previewInfo, saveMove, saveText, doneInfo, clashInfo, readCsv, importCsv, ps, onPush, openPush, resetPush, stopPush, checkPush, sendPush, pushPreview, pushResult } from "../../../js/umzugseite.js";
 
 onMove(() => emit()); onPush(() => emit());
 const kpi = (L) => L.map(([v, l]) => ({ v, u: "", l })), none = { name: "", text: "", busy: "", via: false, ok: false, rows: [], M: {} };
@@ -12,7 +11,7 @@ let csv = none;
 export function movePage() {
   const p = mv.phase === "preview" ? previewInfo() : null;
   return { src: mv.src, sources: Object.entries(SOURCES).map(([k, t]) => ({ k, t })), phase: mv.phase, err: mv.err, me: trwlAccount()?.user || "", user: mv.user, year: new Date().getFullYear(),
-    load: mv.src === "trwl" ? `Hole Fahrten von @${mv.user} … ${mv.n}` : `Suche Bahnhöfe … ${mv.n} / ${mv.of}`, save: `Speichere … ${mv.done} / ${mv.fresh.length}`, done: `${num(mv.done)} Fahrten von ${SOURCES[mv.src]} übernommen.`,
+    load: mv.src === "trwl" ? `Hole Fahrten von @${mv.user} … ${mv.n}` : `Suche Bahnhöfe … ${mv.n} / ${mv.of}`, save: saveText(), done: doneInfo().text, neu: doneInfo().fresh,
     preview: p && (p.none ? p : { ...p, kpis: kpi(p.kpis), list: p.list.map(([t, m]) => ({ t, m })) }), clash: mv.phase === "done" ? clashInfo() : null,
     csv: { name: csv.name, text: csv.text, busy: csv.busy, via: csv.via, n: csv.ok ? `${csv.rows.length - 1} Zeilen gefunden. Prüfe die Spalten.` : "", cols: csv.ok ? csv.rows[0] : [], fields: csv.ok ? FIELDS.map(([k, t]) => ({ k, t, v: csv.M[k] })) : [] } };
 }
