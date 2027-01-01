@@ -864,3 +864,4 @@ nav.tabs,.steps,.lband{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lv-to.ell{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}
 /* Seite im Browser stark vergrössert: Menü-Wörter nebeneinander, Zusatz in der Abfahrtstafel ganz lesbar */
 @media(max-width:300px){nav.tabs a:not(.fab){font-size:8.5px}.bd-row .mu.ell{white-space:normal}}
+.ck-fast{gap:8px;margin:-4px 0 8px}

@@ -54,7 +54,7 @@ const zeige = async (loc) => { for (let i = 0; ; i++) try { return await loc.scr
 let last = null; // zuletzt geöffnete Seite, für die Ausgabe bei einem Fehler
 /** Wartet, bis das Fenster nach dem Speichern ganz zu ist: Es geht über den Verlauf zu (history.go), und ein Seitenwechsel mittendrin bricht mit ERR_ABORTED ab */
 const zu = (page) => page.waitForFunction(() => !document.querySelector(".sheet") && !history.state?.komp);
-async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false } = {}) {
+async function setup(browser, { share = true, dark = false, offline = false, noMember = false, viewport = { width: 390, height: 844 }, touch = false, sw = false, geo = true, motion = false, quick = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? "dark" : "light", reducedMotion: motion || process.env.MOTION ? "no-preference" : "reduce", geolocation: { latitude: 47.2249, longitude: 8.8167 }, permissions: geo ? ["geolocation"] : [], serviceWorkers: sw ? "allow" : "block" });
   if (VERSATZ) await ctx.addInitScript(`(${uhrStellen})(${VERSATZ})`);
   await ctx.addInitScript((s) => { if (!localStorage.getItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token") && !location.search.includes("nologin")) localStorage.setItem("sb-yxqvgmqafgfdzpvdlvhe-auth-token", JSON.stringify(s)); }, SESSION);
@@ -62,6 +62,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
   await ctx.addInitScript(() => { const Z = (window.__spur = []), add = (x) => { Z.push(Math.round(performance.now()) + " " + x); if (Z.length > 60) Z.shift(); }, name = (e) => e?.tagName ? e.tagName + (e.id ? "#" + e.id : "") + "." + Object.keys(e.dataset || {}).join(".") : "";
     for (const t of ["pointerdown", "pointerup", "click", "popstate", "hashchange"]) addEventListener(t, (e) => add(t + " " + name(e.target)), true);
     new MutationObserver((M) => M.forEach((m) => { for (const n of m.addedNodes) if (n.className === "sheet-bg") add("Fenster auf"); for (const n of m.removedNodes) if (n.className === "sheet-bg") add("Fenster zu"); })).observe(document, { childList: true, subtree: true }); });
+  if (!quick) await ctx.addInitScript(() => { if (localStorage.getItem("komp-quick") == null) localStorage.setItem("komp-quick", "0"); }); // «Schnell einchecken» ist ohne Wahl an; die Tests der Seite «Bestätigen» schalten es aus
   if (share) await ctx.addInitScript(() => { if (localStorage.getItem("komp-loc") == null && !sessionStorage.getItem("t-out")) localStorage.setItem("komp-loc", "1"); }); // Frage nach dem Standort ist beantwortet
   const log = { posts: [], errors: [], trips: [...TRIPS], comments: [], likes: [] };
   const page = await ctx.newPage();
@@ -2642,6 +2643,27 @@ await test("Check-in: GPS-Start direkt auf der Tafel, 4 Taps bis eingecheckt", a
   await page.waitForFunction(() => location.hash.startsWith("#/live/"));
   const [, r] = log.posts.find((q) => q[0] === "trips"); eq(r.from_station, "Rapperswil SG"); eq(r.to_station, "Chur"); eq(r.category, "IR"); eq(r.is_private, false);
   eq(log.errors, []); await ctx.close();
+});
+
+await test("Schnell einchecken: Ausstieg antippen genügt, Rückgängig; zuerst Angaben ausfüllen; in den Einstellungen ausschalten; Nachtragen fragt", async () => {
+  const { ctx, page, log } = await setup(browser, { touch: true, quick: true }); liveBoard(log);
+  const exit = async () => { await page.goto(BASE + "#/checkin"); await page.waitForSelector(".bd-row"); await page.tap("[data-j='1']"); await page.waitForSelector("[data-x]"); };
+  await exit(); ok((await page.textContent("main")).includes("Antippen checkt dich gleich ein."), "Hinweis fehlt"); eq(await page.locator(".steps li").count(), 2, "ohne «Bestätigen»"); await shot(page, "62-schnell");
+  await page.tap("[data-x]:last-of-type"); await page.waitForFunction(() => location.hash.startsWith("#/live/"));
+  const P = () => log.posts.filter((q) => q[0] === "trips"); eq(P().length, 1, "genau einmal gespeichert"); eq(P()[0][1].to_station, "Chur"); eq(P()[0][1].is_private, false);
+  await page.waitForSelector("#toast .toast-b"); ok((await page.textContent("#toast")).includes("Rückgängig")); await page.waitForTimeout(200); await shot(page, "62-schnell-live");
+  const del = page.waitForRequest((r) => r.method() === "DELETE" && r.url().includes("/trips"), { timeout: 5000 }); await page.tap("#toast .toast-b"); await del; await page.waitForFunction(() => location.hash === "#/");
+  eq(log.errors, []); await ctx.close();
+  // Zuerst Angaben ausfüllen: nur für diesen Check-in
+  const b = await setup(browser, { touch: true, quick: true }); liveBoard(b.log); const p = b.page;
+  await p.goto(BASE + "#/checkin"); await p.waitForSelector(".bd-row"); await p.tap("[data-j='1']"); await p.tap("[data-fillfirst]"); await p.waitForFunction(() => document.querySelectorAll(".steps li").length === 3);
+  await p.tap("[data-x]:last-of-type"); await p.waitForSelector("#d-priv", { state: "attached" }); await p.waitForTimeout(2800); eq(b.log.posts.filter((q) => q[0] === "trips").length, 0, "nicht von selbst gesendet");
+  await p.goto(BASE + "#/einstellungen"); await p.waitForSelector("#quickck"); ok(await p.isChecked("#quickck"), "ohne Wahl an"); await p.locator("#quickck").scrollIntoViewIfNeeded(); await shot(p, "62-schnell-einstellung"); await p.tap("#quickck");
+  eq(await p.evaluate(() => localStorage.getItem("komp-quick")), "0"); eq(b.log.errors, []); await b.ctx.close();
+  // Nachtragen (Zeit gewählt): Angaben kommen weiterhin
+  const c = await setup(browser, { touch: true, quick: true }), n = c.page;
+  await n.goto(BASE + "#/checkin"); await n.waitForSelector("[data-j]"); await n.tap("[data-whent]"); await n.tap("[data-shift='-30']"); await n.waitForSelector("[data-j]"); await n.tap("[data-j='4']"); await n.waitForSelector("[data-x]");
+  ok(!(await n.textContent("main")).includes("Antippen checkt"), "beim Nachtragen nicht"); await n.tap("[data-x]:last-of-type"); await n.waitForSelector("[data-send]"); await n.waitForTimeout(2800); eq(c.log.posts.filter((q) => q[0] === "trips").length, 0); await c.ctx.close();
 });
 
 // Langsames Netz: Adressen, die auf [Muster, ms] passen, antworten um so viel später

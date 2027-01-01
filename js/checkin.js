@@ -226,9 +226,23 @@ export async function quick(j, to) {
   chooseJourney(j);
   const i = ck.P.findIndex((p, k) => k > 0 && p.n === to), my = ck;
   if (i < 1) return;
-  await chooseExit(i, true);
+  await chooseExit(i, true); await sendSoon(my);
+}
+async function sendSoon(my) {
   for (let k = 0; k < 25 && my.lookup === "busy"; k++) await sleep(100); // kurz auf die Fahrzeugnummer warten
-  if (ck === my && ck.step === "confirm" && ui.on()) send(true);
+  if (ck === my && ck.step === "confirm" && ui.on()) await send(true);
+}
+// «Schnell einchecken» (Einstellungen, ohne Wahl an): Der Ausstieg checkt gleich ein, ohne «Bestätigen».
+// Nicht beim Nachtragen, nicht für eine gespeicherte Reise und nicht, wenn man die Angaben zuerst ausfüllen will (ck.full)
+const QUICK = "komp-quick";
+export const quickOn = () => { try { return localStorage.getItem(QUICK) !== "0"; } catch { return true; } };
+export const setQuick = (on) => { try { localStorage.setItem(QUICK, on ? "1" : "0"); } catch { /* privat */ } };
+export const quickNow = () => quickOn() && !ck.when && !ck.plan && !ck.manual && !ck.full;
+export const fillFirst = () => { ck.full = true; ui.draw(); };
+/** Halt auf der Seite «Ausstieg» angetippt */
+export async function tapExit(i, w = -1) {
+  const my = ck, fast = quickNow();
+  await chooseExit(i, false, w); if (fast && ck === my && ck.exitI === i) await sendSoon(my);
 }
 /** Störungen an diesem Bahnhof (ungeplant, opentransportdata.swiss); Lifte nur als Zahl. null = keine */
 export function sxHere() {

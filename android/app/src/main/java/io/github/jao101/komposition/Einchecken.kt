@@ -119,7 +119,7 @@ fun EincheckenSeite(st: String, tafel: Boolean, sh: JSONObject, band: Boolean) {
 @Composable private fun Umsteigen(t: JSONObject) { val kern = LocalKern.current; val w = t.optJSONObject("walk")
   @Composable fun karte(a: String, b: String, name: String?) = Rahmenkarte({ kern.ck("goOn", t.getInt("id"), name) }) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Mu(a); T(b, weight = 700) }; Weiter() } }
   karte("Umsteigen", "Weiter ab ${t.getString("to")}", null); if (w != null) { Luft(12); karte("${w.getInt("min")} Min. zu Fuss", "Weiter mit dem Zug ab ${w.getString("name")}", w.getString("name")) } }
-@Composable private fun Schritte(at: Int) = Schrift(1.1f) { val kern = LocalKern.current; Row(Modifier.padding(bottom = 10.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp)) { listOf("board" to "Abfahrt", "exit" to "Ausstieg", "confirm" to "Bestätigen").forEachIndexed { i, (k, l) -> val done = i < at
+@Composable private fun Schritte(at: Int, kurz: Boolean = false) = Schrift(1.1f) { val kern = LocalKern.current; Row(Modifier.padding(bottom = 10.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp)) { listOf("board" to "Abfahrt", "exit" to "Ausstieg", "confirm" to "Bestätigen").take(if (kurz && at < 2) 2 else 3).forEachIndexed { i, (k, l) -> val done = i < at
   Column(Modifier.weight(1f).then(if (done) Modifier.heightIn(min = 44.dp).tap { kern.ck("go", k) } else Modifier)) { Box(Modifier.fillMaxWidth().height(4.dp).clip(Pill).background(if (i <= at) F.ac else F.ln)); T("${i + 1}. $l", Modifier.padding(top = 5.dp), 13, 600, if (i == at) F.tx else F.mu, lh = if (done) 1.3 else 1.45, lines = 1) } } } }
 @Composable private fun Ausfall() = Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFA92638)).padding(14.dp, 10.dp)) { T("Dieser Zug fällt aus.", size = 14, weight = 700, color = Color.White) }
 @Composable private fun Leer(t: String) = T(t, Modifier.fillMaxWidth().padding(14.dp, 28.dp), color = F.mu, align = TextAlign.Center)
@@ -155,7 +155,7 @@ private fun Start(v: JSONObject, find: Boolean, found: () -> Unit) {
 @Composable
 private fun Tafel(v: JSONObject, search: () -> Unit) {
   val kern = LocalKern.current; val weg = LocalWeg.current; val has = v.getBoolean("has"); val change = { search(); kern.ck("search") }
-  ReiseWahl("ck"); Schritte(v.getInt("at"))
+  ReiseWahl("ck"); Schritte(v.getInt("at"), v.getBoolean("fast"))
   v.optJSONObject("ride")?.let { r -> Rahmenkarte { val b = r.optJSONObject("badge")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { if (r.optBoolean("spin")) Kreisel(); if (b != null) Linie(b); Column(Modifier.weight(1f)) { T(r.getString("t"), weight = 700); r.optString("sub").let { if (it.isNotEmpty()) Mu(it) } }; Leise("x", "Schliessen") { kern.ck("noRide") } }
     r.optJSONArray("cands").list().forEachIndexed { i, c -> if (i > 0) Strich() else Luft(6); Row(Modifier.fillMaxWidth().tap { kern.ck("ride", i) }.padding(vertical = 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Linie(c.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(c.getString("t"), weight = 700, lines = 1); Mu(c.getString("sub")) }; Weiter() } }
@@ -194,10 +194,11 @@ private fun Abfahrt(r: JSONObject, onClick: () -> Unit) { val f = F; val gone = 
 @Composable
 private fun Ausstieg(v: JSONObject) {
   val kern = LocalKern.current; var q by remember { mutableStateOf(v.getString("q")) }; val b = v.getJSONObject("badge"); val track = v.getBoolean("track"); val fill = v.optJSONObject("fill")
-  Schritte(v.getInt("at")); if (v.getBoolean("out")) Ausfall()
+  Schritte(v.getInt("at"), v.getBoolean("fast")); if (v.getBoolean("out")) Ausfall()
   Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Linie(b); Column(Modifier.weight(1f)) { T(v.getString("to"), weight = 700, lines = 1); Mu(v.getString("sub"), lines = 1) }; Leise("Zurück") { kern.ck("back") } }
   val fz = v.getJSONObject("fz"); if (fz.getBoolean("load")) Laden("Wagenreihung wird geladen …", Modifier.padding(top = 20.dp, bottom = 8.dp)) else if (fz.has("strip")) { Luft(12); Karte { Row { Titel2("Wagenreihung", Modifier.weight(1f)); Mu(fz.getString("track")) }; fz.optJSONObject("occ")?.let { Auslastung(it) }; Sektoren(fz.getJSONArray("sum").strs()); val p = fz.getJSONArray("parts").list(); if (p.isNotEmpty()) Kasten { p.forEach { T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(it.getString("s")) }; append(" → " + it.getString("to")) }) } }; Wagenreihung(fz.getJSONObject("strip"), acc = fz.optJSONObject("acc")); T("laut Plan, kann abweichen", Modifier.padding(top = 4.dp), 12, color = F.mu) } }
   T("Wo steigst du aus?", Modifier.padding(top = 14.dp, bottom = 8.dp).semantics { heading() }, 22, 700, lh = 1.2)
+  if (v.getBoolean("fast")) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Mu("Antippen checkt dich gleich ein.", Modifier.weight(1f)); Leise("Zuerst Angaben ausfüllen") { kern.ck("fillFirst") } }
   Suche(q, "Halt suchen") { q = it; kern.ck("exitQ", it) }
   val fav = v.getJSONArray("fav").list(); val stops = v.getJSONArray("stops").list(); val parts = v.getJSONArray("parts").list()
   if (fav.isNotEmpty()) { Abschnittstitel("Häufig"); Haltliste(fav, null, null) }
@@ -270,7 +271,7 @@ private fun Wagen(c: JSONObject, dir: String, onCar: ((Int) -> Unit)?) { val f =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bestaetigen(v: JSONObject, f: Angaben) { val kern = LocalKern.current; val all = LocalBlaetter.current; val co = rememberCoroutineScope()
-  Schritte(v.getInt("at")); if (v.getBoolean("out")) Ausfall()
+  Schritte(v.getInt("at"), v.getBoolean("fast")); if (v.getBoolean("out")) Ausfall()
   Karte { val b = v.getJSONObject("badge"); val c = F.line(b.getString("k")); val card = F.card
     Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) { Linie(b); Mu(v.getString("meta"), Modifier.weight(1f), align = TextAlign.End) }
     Column(Modifier.fillMaxWidth().drawBehind { val u = 1.dp.toPx(); val x = 7 * u; val a = size.height * .25f; val z = size.height * .75f; drawLine(c, Offset(x, a), Offset(x, z), 4 * u); drawCircle(card, 7 * u, Offset(x, a)); drawCircle(c, 5 * u, Offset(x, a), style = Stroke(4 * u)); drawCircle(c, 7 * u, Offset(x, z)) }.padding(start = 26.dp), Arrangement.spacedBy(2.dp)) {

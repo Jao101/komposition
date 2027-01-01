@@ -42,7 +42,8 @@ class AppTest {
 
   /** Position für den Kern: Rapperswil, oder code = Fehler */
   private var code = 0; private var fahrend = false; private val ort = object : Ort { override fun start(id: Int, watch: Boolean, timeout: Long, maxAge: Long, answer: (JSONObject) -> Unit) { if (code > 0) answer(JSONObject().put("code", code)) else if (!watch || fahrend) answer(JSONObject("""{"coords":{"latitude":47.2249,"longitude":8.8167,"accuracy":10,"speed":${if (fahrend) "12" else "null"}}}""").put("timestamp", System.currentTimeMillis())) }; override fun stop(id: Int) {} }
-  private fun start(login: Boolean = true, dark: Boolean = false, at: String = "#/") {
+  private fun start(login: Boolean = true, dark: Boolean = false, at: String = "#/", schnell: Boolean = false) {
+    if (!schnell) ctx.getSharedPreferences("speicher", 0).edit().putString("komp-quick", "0").commit() // ohne Wahl ist «Schnell einchecken» an
     if (login) ctx.getSharedPreferences("speicher", 0).edit().putString("sb-yxqvgmqafgfdzpvdlvhe-auth-token", s.session.toString()).commit()
     kern = Kern(ctx, s.client(), ort); k = kern; c.setContent { Rahmen(dark) { App(kern, Bilder(s.client()), Kacheln(s.client()), at) } }
   }
@@ -138,6 +139,9 @@ class AppTest {
   @Test fun wagenreihungErsatz() { s.formation = echteFormation().apply { remove("formations"); put("ersatz", "stop_based") }; tafel(); tap("Winterthur"); see("Wagenreihung"); see("Modul: Wagen 18–20, Sektor A"); shot("ck-ersatz") }
   @Test fun wagenreihungModul() { s.formation = org.json.JSONObject(java.io.File(System.getProperty("user.dir")!!).let { d -> generateSequence(d) { it.parentFile }.first { java.io.File(it, "tests/fixtures/fz-ic8-829.json").exists() } }.let { java.io.File(it, "tests/fixtures/fz-ic8-829.json").readText() }.replace("\"Brig\"", "\"Rapperswil SG\"").replace("8501609", "8503110"))
     tafel(); tap("Winterthur"); see("Wagenreihung"); see("Modul"); see("Modul: Wagen 18–20, Sektor A"); see("Deklassiert: Wagen 18, Sektor A"); shot("ck-modul") }
+  @Test fun schnellEinchecken() { s.fill(false); start(at = "#/checkin", schnell = true); see("Winterthur"); tap("Winterthur"); see("Antippen checkt dich gleich ein."); gone("3. Bestätigen"); shot("ck-schnell"); tap("Meilen"); logged("POST /rest/v1/trips", "\"to_station\":\"Meilen\""); see("Rückgängig"); assertEquals(1, s.log.count { it.startsWith("POST /rest/v1/trips ") }) }
+  @Test fun schnellZuerstAngaben() { s.fill(false); start(at = "#/checkin", schnell = true); see("Winterthur"); tap("Winterthur"); tap("Zuerst Angaben ausfüllen"); see("3. Bestätigen"); tap("Meilen"); see("Nur für mich sichtbar"); Thread.sleep(2800); assertTrue(s.log.none { it.startsWith("POST /rest/v1/trips ") }) }
+  @Test fun schnellAus() { s.fill(false); start(at = "#/einstellungen", schnell = true); see("Schnell einchecken"); shot("schnell-aus"); tap("Schnell einchecken"); see("Vor dem Einchecken kommen die Angaben") }
   @Test fun einchecken() { tafel(); see("In deiner Nähe"); see("fällt aus"); see("1 eben abgefahren"); see("Einsiedeln"); shot("ck-tafel"); tap("Winterthur"); see("Wo steigst du aus?"); see("Wagenreihung"); see("Velo: Sektor C–D"); shot("ck-ausstieg")
     tap("Meilen"); see("Nur für mich sichtbar"); see("In welchem Wagen sitzt du?"); shot("ck-bestaetigen"); c.onNodeWithContentDescription("Sektor C,D", substring = true).performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); see("2. Fahrzeug · 2. Klasse · Sektor C–D")
     c.onNodeWithText("Mehr Angaben (optional)").performScrollTo(); shot("ck-unten"); tap("Mehr Angaben (optional)"); see("Preis CHF"); type("Notiz", "Oberdeck"); tap("Nur für mich sichtbar"); c.waitUntil(8_000) { JSONObject(view("checkin")).getBoolean("priv") }; tap("Einchecken"); logged("POST /rest/v1/trips", "Oberdeck"); see("Abfahrt ab"); see("Fahrt-Details")
