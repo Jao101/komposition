@@ -20,6 +20,7 @@ import { liveEvents, connWatch, tickerOf, lineName, appView } from './watch.js';
 import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf } from './planwatch.js';
 import { trwlPush } from './trwl.js';
 import { nummernPush, askWith } from './nummern.js';
+import { tafel, tafelXML } from './umlauf.js';
 import { fotoPush } from './fotos.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
@@ -166,6 +167,20 @@ Deno.serve(async (req) => {
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')), ojp }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
+  // PROBE (einmalig, nur Protokoll)
+  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
+  EdgeRuntime.waitUntil((async () => {
+    if ((await db.from('push_sent').insert({ key: 'probe:fz6' })).error) return;
+    const hol = async (no: string, tag: string, kind: string) => { try { const r = await fetch(`https://api.opentransportdata.swiss/formation/v2/formations_${kind}?` + new URLSearchParams({ evu: 'SBBP', operationDate: tag, trainNumber: no }), { headers: { Authorization: 'Bearer ' + Deno.env.get('OTD_API_KEY'), Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }); const t = await r.text(); let d: any = null; try { d = JSON.parse(t); } catch { /* */ } return { d, t, s: r.status }; } catch (e) { return { d: null, t: String(e), s: 0 }; } };
+    const kurz = (d: any) => { const m: any = {}; for (const f of d?.formations ?? []) for (const v of f.formationVehicles ?? []) { const R = v.vehicleProperties?.vehicleRelation ?? {}, g = (k: string) => R[k]?.trainMetaInformation?.trainNumber ?? '-', e = String(v.vehicleIdentifier?.evn ?? '?'); (m[g('previousVehicleJourney') + '>' + g('nextVehicleJourney')] ||= new Set()).add(e.slice(-9, -2).trim()); } return Object.fromEntries(Object.entries(m).map(([k, x]: any) => [k, [...x]])); };
+    for (const no of ['18590', '18588', '18592', '18591', '18593', '18595']) for (const kind of ['full', 'vehicle_based', 'stop_based']) { const r = await hol(no, '2026-12-31', kind); console.log('PROBE31', no, kind, r.s, r.d?.formations?.length ? JSON.stringify(kurz(r.d)) : r.t.slice(0, 160)); if (r.d?.formations?.length) break; }
+    for (const no of ['14756', '14753', '18519']) { const r = await hol(no, '2027-01-01', 'stop_based'); console.log('PROBESB', no, JSON.stringify((r.d?.formationsAtScheduledStops ?? []).map((h: any) => [h.scheduledStop?.stopPoint?.name, h.formationShort?.formationShortString, h.formationShort?.vehicleGoals])).slice(0, 2600)); }
+    const z = await hol('14756', '2027-01-01', 'full'); console.log('PROBEFEHLER', z.t.slice(0, 1500));
+    const L = new Map<string, string>();
+    for (const [uic, um, dauer] of [[8502204, '03:10', 5], [8503209, '01:25', 5], [8503110, '01:25', 5]] as any) for (const h of [0, 1.5]) { const ab = Date.parse('2027-01-01T' + um + ':00Z') + h * 36e5; for (const e of tafel((await ojp(tafelXML(uic, ab, 'departure'))) || '', 'departure')) if (/^(S|SN|RE|IR|R)\d*$/.test(e.l)) L.set(e.no, e.l + '@' + uic + ' ' + new Date(e.t).toISOString().slice(11, 16)); }
+    console.log('PROBELISTE', L.size, JSON.stringify([...L]).slice(0, 2500));
+    for (const [no, w] of [...L].slice(0, 45)) { const r = await hol(no, '2027-01-01', 'full'), k = kurz(r.d); if (Object.keys(k).length) console.log('PROBEZUG', no, w, JSON.stringify(k).slice(0, 400), /14753|14756/.test(JSON.stringify(k)) ? 'TREFFER' : ''); else console.log('PROBEZUG', no, w, r.s, r.t.slice(0, 90)); await new Promise((f) => setTimeout(f, 150)); }
+  })().catch((e) => console.log('PROBE', String(e).slice(0, 200))));
   // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(fotoPush(db, async (s: Sub, p: unknown) => {
