@@ -1,5 +1,5 @@
 // Einchecken: Ablauf aus js/checkin.js (wie die Website), hier als Daten zum Zeichnen und Knöpfe. Texte wie js/views/checkin.js.
-import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, boardGroups, rowTime, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, tapExit, quickCan, fillFirst, toggleFz, fzData,
+import { ck, attach, go, transfer, walkOf, startData, errInfo, pick, setStation, whenText, boardNote, boardData, boardGroups, rowTime, quickTrips, quick, sxHere, rowData, old7, hintName, hintMatch, chooseJourney, partMap, partInfo, layoutHere, isOut, exitData, tapExit, toggleFz, fzData,
   confirmData, pickCar, rideNow, send, locate, ridePick, rideFrom, rideClose, rideFind, toSearch, back, retry, near, nearAll, goOn, manual, setMode, setWhen, shift, open, watch, jLine, joinWhen } from "../../../js/checkin.js";
 import { S, mine } from "../../../js/store.js";
 import { halteLoad, halteNow, searchStations, source } from "../../../js/api.js";
@@ -43,8 +43,10 @@ attach({
   go() { if (ck.step === "confirm") { ck.nrText = undefined; ck.tk = {}; if (!ck.manual && S.passesOk && !val("ticket")) { const L = suggested(rideNow()); if (L[0]?.auto) ck.tk = { ticket: L[0].p.name, class: L[0].p.class || "" }; } } again(); },
   veh() { ck.nrText = undefined; again(); }, form,
   async fill(i, w) { ck.fillAt = [i, w]; redraw(); await sleep(300); ck.fillAt = null; },
+  // Kurze Rückfrage vor dem Einchecken: Die Oberfläche zeigt V.sure als Fenster und antwortet mit ckDo("sure")
+  sure: ({ j, ...q }) => new Promise((res) => { const my = ck; my.sure = { ...q, badge: badge(jLine(j)), res: (a) => { my.sure = null; redraw(); res(a); } }; redraw(); }),
   sending: redraw,
-  async done() { ck.done = true; redraw(); await sleep(ck.goAt ? 350 : 560); },
+  async done() { ck.done = true; redraw(); await sleep(ck.goAt ? 1000 : 560); },
   leave: goTo,
   home: () => goTo("#/"),
   async after({ live, row }) { // einmal fragen, ob der Standort während der Fahrt geteilt werden darf
@@ -105,7 +107,7 @@ const stopRow = (p) => ({ i: p.i, w: p.w ?? -1, n: p.n, an: p.t ? hm(p.t, p.z) :
 function exitPage() {
   const { j, W, q, stops, parts, fav, many } = exitData(), X = fzData(), pl = boardRow(j).plat, go = ck.goAt || null;
   return {
-    out: isOut(), badge: badge(jLine(j)), to: W.length ? W.map((x) => x.to).join(" / ") : j.to, sub: `ab ${ck.st.name}, ${hm(j.stop.departure, ck.st.tz)}${pl ? `, Gleis ${pl}` : ""}`, q: ck.exitQ || "", many, track: !q, can: quickCan(), full: !!ck.full, go: go ? { i: go.i, w: go.w, done: !!ck.done } : null, fill: go ? { i: go.i, w: go.w } : ck.fillAt ? { i: ck.fillAt[0], w: ck.fillAt[1] } : null,
+    out: isOut(), badge: badge(jLine(j)), to: W.length ? W.map((x) => x.to).join(" / ") : j.to, sub: `ab ${ck.st.name}, ${hm(j.stop.departure, ck.st.tz)}${pl ? `, Gleis ${pl}` : ""}`, q: ck.exitQ || "", many, track: !q, sure: ck.sure ? { ...ck.sure, res: undefined } : null, go: go ? { i: go.i, w: go.w, done: !!ck.done } : null, fill: go ? { i: go.i, w: go.w } : ck.fillAt ? { i: ck.fillAt[0], w: ck.fillAt[1] } : null,
     fz: !ck.raw ? { load: ck.lookup === "busy" } : !X ? { load: false } : { load: false, open: !!ck.fzOpen, short: X.sum[0] || (X.track ? `Gleis ${X.track}` : "Wagen und Sektoren"), track: X.track ? `Gleis ${X.track}` : "", sum: X.sum, parts: X.parts.map((g) => ({ s: `Sektor ${g.span || "?"}`, to: g.to })), acc: accView(X.acc), occ: occView(X.occ, ck.st.name), strip: stripData(X.L, { acc: X.acc?.g, part: (c) => X.W[X.M.get(c.pos)]?.to }) },
     fav: q ? [] : fav.map(stopRow), head: W.length > 1 ? `Bis ${j.split.n} zusammen` : "", stops: stops.map(stopRow), loading: !!ck.trLoading, more: !!(stops.length && ck.wingP && ck.trLoading), none: !stops.length && !parts.some((x) => x.stops.length) && !ck.trLoading,
     parts: parts.filter((x) => x.stops.length).map((x) => ({ t: `${W.length > 1 ? "Zugteil nach" : "Weiter nach"} ${x.to}`, at: x.at || "", stops: x.stops.map(stopRow) })), short: j.short ? `Angeschrieben ist der Zug bis ${j.to}. Die Halte nach ${j.short} fehlen im Fahrplan.` : "", tr: !!(j.tr || j.extended),
@@ -159,7 +161,7 @@ export const checkinActions = {
     ({
       gps: () => locate(false), search: toSearch, retry, manual, back, near: () => (v < 0 ? nearAll() : near(v)), go: () => go(v), goOn: () => goOn(v, a || undefined), mode: () => setMode(v), filter: () => { ck.filter = v; redraw(); },
       late: () => { ck.late = true; toSearch(); }, when: () => { ck.whenOpen = !ck.whenOpen; redraw(); }, now: () => setWhen(""), shift: () => shift(v), at: () => setWhen(joinWhen(a, b, ck.st?.tz)), gone: () => { ck.showGone = !ck.showGone; redraw(); },
-      find: rideFind, noRide: rideClose, ride: () => ridePick(v), rideAt: () => rideFrom(v), quick: () => quick(ck.board[v], a), train: () => ck.board?.[v] && chooseJourney(ck.board[v]), exit: () => tapExit(v, a), fillFirst, fz: toggleFz, exitQ: () => { ck.exitQ = v; redraw(); },
+      find: rideFind, noRide: rideClose, ride: () => ridePick(v), rideAt: () => rideFrom(v), quick: () => quick(ck.board[v], a), train: () => ck.board?.[v] && chooseJourney(ck.board[v]), exit: () => tapExit(v, a), sure: () => ck.sure?.res(v), fz: toggleFz, exitQ: () => { ck.exitQ = v; redraw(); },
       lateAt: () => { ck.when = joinWhen(a, b); ck.late = ck.whenOpen = true; redraw(); }, lateTo: () => { ck.to = String(v).trim(); ck.late = true; },
       car: () => { const c = pickCar(v); if (!c) return; ck.f = { ...ck.f, "d-wagon": c.wagon, ...(c.class ? { "d-class": c.class } : {}) }; ck.nrText = undefined; again(); }, noCar: () => { ck.wpos = 0; again(); },
       unit: () => { if (!v) return setPicked([]); const P = new Set(ck.picked); if (!P.delete(v)) P.add(v); setPicked(P); }, open: () => { ck.nrOpen = v; }, send: () => send(),

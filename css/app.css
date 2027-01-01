@@ -867,3 +867,4 @@ nav.tabs,.lband{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* Live: Zugteil wählen */
 .lv-teil .chips{margin:10px 0 2px}.lv-teil .chips .btn{flex:1;min-width:0;display:block;margin:0;padding:10px 12px;border-radius:var(--r-md)}.lv-teil .btn b,.lv-teil .btn span{display:block}.lv-teil .chips .btn span{font-size:14px;font-weight:400}
 .lv-teil>.btn.q{display:flex;width:100%;justify-content:center}
+.sheet .ck-sure{background:var(--soft);margin:14px 0}.ck-sure .row{gap:10px;margin-bottom:12px}.ck-sure .tags{margin-top:10px}.ck-sure .tag{background:var(--card)}.sheet [data-sure=go]{min-height:56px}.sheet [data-sure=fill]{display:flex;width:100%;justify-content:center;margin:6px 0 0}
