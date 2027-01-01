@@ -3,6 +3,7 @@ import { sb, searchStations } from "./api.js";
 import { rideOn } from "./weiter.js";
 import { S, mine, load, dropPending, patchPending, realId, emit, tripById } from "./store.js";
 import { toast } from "./ui.js";
+import { notify } from "./push.js";
 import { retryRoute } from "./maps.js";
 import { depTz, arrTz } from "./lib/format.js";
 import { plausibleVia } from "./lib/via.js";
@@ -52,8 +53,12 @@ export async function usePass(x, id) {
   try { await saveTickets([x.id], p.name, x.details?.class || p.class || null); toast(p.name); await load(); return true; } catch (er) { toast("Nicht gespeichert: " + er.message); return false; }
 }
 
+/** Läuft die Fahrt gerade (30 Min. Spielraum)? Dann meldet die App einen Kommentar sofort, sonst sammelt ihn der Server (live-push/sozial.js). */
+export const unterwegs = (t, now = Date.now()) => !!t?.dep && !!t.arr && now >= Date.parse(t.dep) - 18e5 && now <= Date.parse(t.arr) + 18e5 + (t.delay_min || 0) * 6e4;
+
 export async function addComment(id, body) {
-  const { error } = await sb.from("comments").insert({ trip_id: id, author: S.name, body }); if (error) { toast(error.message); return false; }
+  const { data, error } = await sb.from("comments").insert({ trip_id: id, author: S.name, body }).select("id"); if (error) { toast(error.message); return false; }
+  if (data?.[0] && unterwegs(tripById(id))) notify("comment", data[0].id);
   await load(); return true;
 }
 

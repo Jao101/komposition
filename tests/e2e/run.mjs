@@ -143,7 +143,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     }
     if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
     if (p === "/rest/v1/likes") { if (m === "GET") return json(route, log.likes); log.posts.push(["like-" + m, req.postData() || u.search]); return route.fulfill({ status: 201, headers: CORS }); }
-    if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return json(route, [{ id: 1 }], 201); }
     if (p === "/rest/v1/profiles") {
       if (!log.profiles) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
       if (m === "GET") return json(route, log.profiles);
@@ -2379,6 +2379,9 @@ await test("Mitteilungen: Einstellungen; ein Like meldet der Server gesammelt, n
   await page.click("[data-like]");
   await page.waitForSelector("[data-like].on"); await page.waitForTimeout(500);
   eq((log.push || []).filter((x) => /^(like|comment):/.test(x)), [], "Likes sammelt der Server, keine Sofortmeldung");
+  // Kommentar: nach der Fahrt gesammelt, während der Fahrt sofort
+  const kom = async () => { const n = log.posts.filter((p) => p[0] === "comment").length; await page.waitForSelector("[data-com] input"); await page.fill("[data-com] input", "Hoi"); await page.click("[data-com] button"); for (let i = 0; i < 40 && log.posts.filter((p) => p[0] === "comment").length === n; i++) await page.waitForTimeout(100); await page.waitForTimeout(500); return (log.push || []).filter((x) => x.startsWith("comment:")); };
+  eq(await kom(), [], "nach der Fahrt gesammelt"); const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(); Object.assign(log.trips.find((t) => t.id === 3), { dep: iso(-10), arr: iso(40), traveled_on: today }); await page.reload(); eq(await kom(), ["comment:1"], "während der Fahrt sofort");
   eq(log.errors, []); await ctx.close();
 });
 
