@@ -21,6 +21,7 @@ import { AHEAD, ms, findLeg, planStep, legRow, legCid, autoMsg, failMsg, rideOf 
 import { trwlPush } from './trwl.js';
 import { nummernPush, askWith } from './nummern.js';
 import { fotoPush } from './fotos.js';
+import { sozialPush } from './sozial.js';
 import { nextTrip } from './connections.js';
 import { joinLive } from './joinlive.js';
 import { abroadOf, callsFromTr, trDue } from './abroad.js';
@@ -166,12 +167,17 @@ Deno.serve(async (req) => {
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')), ojp }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
-  // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
-  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
-  EdgeRuntime.waitUntil(fotoPush(db, async (s: Sub, p: unknown) => {
+  // Einen Tag lang zustellbar, falls das Gerät gerade aus ist
+  const lange = async (s: Sub, p: unknown) => {
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(p), { TTL: 86400, urgency: 'normal' }); }
     catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id); else console.log('PUSH_FAIL', code ?? String(e).slice(0, 120)); }
-  }).catch((e: unknown) => console.log('FOTO_FAIL', String(e).slice(0, 120))));
+  };
+  // Neue Fotos im Sammelalbum den Prüfenden melden
+  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
+  EdgeRuntime.waitUntil(fotoPush(db, lange).catch((e: unknown) => console.log('FOTO_FAIL', String(e).slice(0, 120))));
+  // Likes und Kommentare dreimal am Tag gesammelt melden
+  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
+  EdgeRuntime.waitUntil(sozialPush(db, lange, now).catch((e: unknown) => console.log('SOZIAL_FAIL', String(e).slice(0, 120))));
   const plansDone = watchPlans().catch((e) => console.log('PLAN_FAIL', String(e).slice(0, 160)));
 
   // Laufende Fahrten (30 Min. vor Abfahrt bis 60 Min. nach geplanter Ankunft) mit OJP-Fahrt; dazu Folgefahrten (Abfahrt bis 150 Min.)

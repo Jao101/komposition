@@ -17,16 +17,16 @@ const bar = (f) => `width:${(f * 100).toFixed(1)}%`;
 export function fleetView() {
   // Sammelalbum: eine Karte pro Baureihe, noch fehlende sind grau
   const card = (x) => html`<a class="al-c ${x.on ? "on" : ""} ${x.full ? "full" : ""}" href="#/album/${x.key}" style="--c:${colorOf(x.op)}">${bild(x)}<b class="ell">${x.name}</b><span class="mu ell">${x.sub}</span>
-      <span class="pbar" aria-hidden="true"><i style="${bar(x.f)}"></i></span>
+      ${x.bar ? html`<span class="pbar" aria-hidden="true"><i style="${bar(x.f)}"></i></span>` : ""}
       <span class="al-n">${x.t}</span></a>`;
   const lastRow = (l) => html`<a class="li tap" href="#/album/${l.key}"><span class="grow"><b class="ell">${l.t}</b><span class="mu">${l.when}<br>${l.where}</span></span><span class="al-s ${l.on ? "on" : ""}">${l.on ? "✓ gesammelt" : "fehlt noch"}</span></a>`;
   const last = (L) => html`<section class="card al-last"><h3>Letzte Chance</h3><p class="mu">Diese Züge werden bald ersetzt.</p><div class="list">${L.top.map(lastRow)}</div>
       ${L.more.length || L.far.length ? html`<details ${lastOpen ? "open" : ""}><summary>${L.more.length + L.far.length} weitere</summary><div class="list">${L.more.map(lastRow)}</div>${L.far.length ? html`<h4>${L.after}</h4><div class="list">${L.far.map(lastRow)}</div>` : ""}</details>` : ""}</section>`;
   const album = () => {
     const A = albumInfo(show);
-    return html`<div class="card al-top"><div class="nz-pct"><b>${A.n}</b><span class="mu">von ${A.all} Baureihen gesammelt</span></div>
-        <div class="pbar" role="img" aria-label="${A.n} von ${A.all} Baureihen"><i style="${bar(A.n / A.all)}"></i></div>
-        <div class="mu">${A.sum}</div></div>
+    return html`<div class="card al-top"><div class="nz-pct"><b>${A.n}</b><span class="mu">${A.unit}</span></div>
+        <div class="mu">${A.n ? A.sum : "Checke ein, dann landet dein erster Zug hier."}</div>
+        ${A.neu.length ? html`<div class="al-neu">${A.neu.map((x) => html`<a class="on" href="#/album/${x.key}" style="--c:${colorOf(x.op)}">${bild(x)}<b class="ell">${x.name}</b></a>`)}</div>` : ""}</div>
       ${A.check ? html`<a class="card row tap" href="#/album/${A.check.key}" style="margin-top:12px"><b class="grow">${A.check.t}</b><span class="chev">›</span></a>` : ""}
       ${A.last ? last(A.last) : ""}
       <div class="chips" style="margin:12px 0">${A.tabs.map(([k, l]) => html`<button class="chip ${show === k ? "on" : ""}" data-show="${k}" aria-pressed="${String(show === k)}">${l}</button>`)}</div>
@@ -69,7 +69,7 @@ export function albumView(key) {
     if (!x) return html`<div class="card">${emptyBox("Diese Baureihe gibt es im Album nicht.")}</div>`;
     return html`<div class="stack">
       <div class="card al-d ${x.on ? "on" : ""}" style="--c:${colorOf(x.op)}">${bild(x)}${quelle(x.foto)}<h2>${x.name}</h2><div class="mu">${x.sub}</div>
-        <div class="pbar" role="img" aria-label="${x.have}"><i style="${bar(x.f)}"></i></div>
+        ${x.bar ? html`<div class="pbar" role="img" aria-label="${x.have}"><i style="${bar(x.f)}"></i></div>` : ""}
         <b>${x.have}</b>${x.left ? html` <span class="mu">${x.left}</span>` : ""}
         ${x.notes.map((t) => html`<p class="mu">${t}</p>`)}
         ${x.first ? html`${kpiRow(x.kpis)}

@@ -42,6 +42,9 @@ export const kpis = (s, isMe, year) => [
 /** Abzeichen, das man am ehesten als nächstes erreicht (grösster Anteil geschafft). */
 export const nextGoal = (b) => b.filter((x) => !x.ok && x.need).sort((p, q) => q.have / q.need - p.have / p.need)[0] || null;
 
+/** Abzeichen kurz: erst was man hat; «alle» zeigt eine Ebene tiefer auch die offenen */
+export const badgeInfo = (b) => { const got = b.filter((x) => x.ok); return { title: got.length ? `${got.length} Abzeichen` : "Abzeichen", got, open: b.filter((x) => !x.ok), next: nextGoal(b) }; };
+
 /** Jahresrückblick: gewähltes Jahr, sonst im Dezember/Januar das passende Jahr */
 export function reviewInfo(isMe, T, year) { const y = year || reviewYear(); return !y || !T.some((t) => t.traveled_on.startsWith(y)) ? null : { y, t: `${isMe ? "Dein" : "Das"} Jahr ${y}`, sub: "Jahresrückblick ansehen" }; }
 /** «Schweiz freifahren» der anderen; die eigene Karte steht bei «Karte» */

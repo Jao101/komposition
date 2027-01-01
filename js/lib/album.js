@@ -59,6 +59,11 @@ export function albumOf(trips) {
   return { cards, owned: cards.filter((x) => x.owned).length, full: cards.filter((x) => x.full).length, nrs: cards.reduce((n, x) => n + x.got.size, 0) };
 }
 
+/** Bald komplett? Zahl der fehlenden Fahrzeuge, wenn das Ziel nahe ist (höchstens 3, bei grossen Baureihen höchstens 10), sonst 0. Weit weg zeigt die App nur, was man hat. */
+export const nahe = (have, total) => { const miss = total - have; return have > 0 && miss > 0 && (miss <= 3 || (miss <= 10 && have / total >= 0.8)) ? miss : 0; };
+/** «5 gesammelt», nahe am Ziel «Noch 2 bis komplett» */
+export const standText = (have, total) => { const n = nahe(have, total); return n ? `Noch ${n} bis komplett` : total && have >= total ? "✓ komplett" : `${have} gesammelt`; };
+
 /** Was kam mit dieser Fahrt neu ins Album? trips: alle eigenen Fahrten, neuste zuerst.
  *  @returns [{ card, isNew: Baureihe zum ersten Mal, nrs: [neue Nummern], have: Nummern danach }] */
 export function newInAlbum(trips, id) {
@@ -75,7 +80,7 @@ export function newInAlbum(trips, id) {
 /** Das Gleiche als Zeilen zum Anzeigen: [{ key, t, sub }] */
 export const albumNeu = (trips, id) => newInAlbum(trips, id).map((n) => ({ key: n.card.key,
   t: n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`,
-  sub: n.have ? `${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt` : "" }));
+  sub: n.have ? standText(n.have, n.card.open ? 0 : n.card.total) : "" }));
 
 // Eigene, einfache Zeichnungen (kein Nachbau der echten Lackierungen). Farbe je Bahn.
 const COLOR = { SBB: "#d9485f", BLS: "#5a9e3d", SOB: "#c98a1b", SZU: "#3f7fc1", RhB: "#b23a48", AB: "#c2563a", RBS: "#d9742b", Thurbo: "#2f9aa8", zb: "#7a5cc0", TPF: "#4a6fb5", VZO: "#3d8f7a", PostAuto: "#c79a12", Winterthur: "#c0455a", VBZ: "#2f6fb0" };

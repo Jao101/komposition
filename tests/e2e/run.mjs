@@ -143,7 +143,7 @@ async function setup(browser, { share = true, dark = false, offline = false, noM
     }
     if (p === "/rest/v1/trip_prices") { if (m === "GET") return json(route, PRICES); log.posts.push(["price", JSON.parse(req.postData() || "{}")]); return route.fulfill({ status: 201, headers: CORS }); }
     if (p === "/rest/v1/likes") { if (m === "GET") return json(route, log.likes); log.posts.push(["like-" + m, req.postData() || u.search]); return route.fulfill({ status: 201, headers: CORS }); }
-    if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return route.fulfill({ status: 201, headers: CORS }); }
+    if (p === "/rest/v1/comments") { if (m === "GET") return json(route, log.comments); const b = JSON.parse(req.postData()); log.posts.push(["comment", b]); log.comments.push({ id: 1, user_id: ME, created_at: new Date().toISOString(), ...b }); return json(route, [{ id: 1 }], 201); }
     if (p === "/rest/v1/profiles") {
       if (!log.profiles) return json(route, { code: "42P01", message: "relation does not exist" }, 404);
       if (m === "GET") return json(route, log.profiles);
@@ -1039,7 +1039,7 @@ await test("Fahrzeugnummer fehlt: Feld auf der Live-Seite, von Mitfahrenden, und
     await page.click("#lvnr .row .btn"); await page.waitForSelector("#lvnr", { state: "detached" });
     eq(pats(log), [{ vehicle_numbers: ["Winterthur Lion's City GL 351"], vehicle_type: "MAN Lion's City GL" }]);
     await page.evaluate(() => (location.hash = "#/fahrzeuge")); await page.click("[data-tab='album']"); await page.waitForSelector(".fleet-op"); await shot(page, "48f-album-busse");
-    const T = await page.locator(".al-c.on", { hasText: "Lion's City GL" }).textContent(); ok(T.includes("1 von 27"), "Album: " + T); eq(log.errors, []); await ctx.close();
+    const T = await page.locator(".al-c.on", { hasText: "Lion's City GL" }).textContent(); ok(T.includes("1 gesammelt") && !T.includes("27"), "Album: " + T); eq(log.errors, []); await ctx.close();
   }
   { // Zwei Zugteile: fragen, in welchem man sitzt; ein Tipp, und nur dieses Fahrzeug zählt
     const { ctx, page, log } = await setup(browser);
@@ -1972,16 +1972,16 @@ await test("Fahrzeugseite und Flottenalbum", async () => {
   await page.goto(BASE + "#/fahrzeuge"); await page.waitForSelector(".list a.li"); await shot(page, "09-fleet");
   await page.click("[data-tab='album']"); const al = await page.textContent("main");
   for (const w of ["Giruno", "Traverso", "Astoro", "Walzer", "Tango", "Worbla", "NExT", "Seconda", "Felsenegg", "SZU"]) ok(al.includes(w), "Album ohne " + w);
-  ok(/2\s*von \d+ Baureihen gesammelt/.test(await page.textContent(".al-top")), await page.textContent(".al-top")); await shot(page, "09b-album");
+  ok(/^\s*2\s*Baureihen gesammelt/.test(await page.textContent(".al-top")), await page.textContent(".al-top")); eq(await page.locator(".al-neu a").count(), 2, "zuletzt gesammelt"); ok(await page.locator(".al-c").first().evaluate((x) => x.classList.contains("on")), "Gesammeltes zuerst"); eq(await page.locator(".al-c:not(.on) .pbar").count(), 0, "Balken nur nahe am Ziel"); await shot(page, "09b-album");
   // Suche: nur die passende Bahn bleibt
   await page.fill("#al-q", "matterhorn"); eq(await page.locator("[data-al-op]:visible").count(), 1); ok((await page.textContent("[data-al-op]:visible")).includes("Orion"), "Orion fehlt"); await shot(page, "09b-album-suche");
   await page.fill("#al-q", "xyz"); ok(await page.isVisible("[data-al-none]"), "Hinweis fehlt"); await page.fill("#al-q", "");
   // Filter «Fehlt noch», dann eine Karte öffnen: alle Nummern, keine gefahren
   await page.click("[data-show='fehlt']"); eq(await page.locator(".al-c.on").count(), 0); await page.click("[data-show='hab']"); eq(await page.locator(".al-c").count(), 2);
-  await page.locator(".al-c", { hasText: "FV-Dosto" }).click(); await page.waitForSelector(".al-t"); eq((await page.locator(".al-t .on").allTextContents()).sort(), ["004", "015"]); ok((await page.textContent(".al-d")).includes("2 von 62"), "FV-Dosto 2 von 62"); await shot(page, "09c-album-karte");
-  await page.click("header.top a[data-back]"); await page.click("[data-show='alle']"); await page.locator(".al-c", { hasText: "Walzer" }).click(); await page.waitForSelector(".al-t"); ok((await page.textContent(".al-t")).includes("1003"), "Kachel 1003"); ok((await page.textContent(".al-d")).includes("Noch nicht gesammelt"), "Walzer fehlt noch");
+  await page.locator(".al-c", { hasText: "FV-Dosto" }).click(); await page.waitForSelector(".al-t"); eq((await page.locator(".al-t .on").allTextContents()).sort(), ["004", "015"]); ok(/2 gesammelt\s*· es gibt 62/.test(await page.textContent(".al-d")), "FV-Dosto 2 gesammelt"); await shot(page, "09c-album-karte");
+  await page.click("header.top a[data-back]"); await page.click("[data-show='alle']"); await page.locator(".al-c", { hasText: "Walzer" }).click(); await page.waitForSelector(".al-t"); ok((await page.textContent(".al-t")).includes("1003"), "Kachel 1003"); ok((await page.textContent(".al-d")).includes("Fehlt noch"), "Walzer fehlt noch");
   // Fahrt: neu im Album, nur bei der eigenen
-  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector(".al-new"); ok(/Neu im Album: FV-Dosto\s*2 von 62/.test(await page.textContent(".al-new")), await page.textContent(".al-new")); await shot(page, "09d-neu");
+  await page.goto(BASE + "#/fahrt/2"); await page.waitForSelector(".al-new"); ok(/Neu im Album: FV-Dosto\s*2 gesammelt/.test(await page.textContent(".al-new")), await page.textContent(".al-new")); await shot(page, "09d-neu");
   await page.goto(BASE + "#/fahrt/3"); await page.waitForFunction(() => document.querySelector("main")?.textContent.includes("Oberdeck")); eq(await page.locator(".al-new").count(), 0); await ctx.close();
 });
 
@@ -2028,8 +2028,8 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   const nx = (await page.textContent(".p-next")).replace(/\s+/g, " ");
   ok(nx.includes("Nächstes Ziel") && /\d+\/\d+/.test(nx), "Nächstes Ziel: " + nx);
   eq(await page.locator(".badges .badge.off:visible").count(), 0, "Nicht erreichte Abzeichen sollten eingeklappt sein");
-  ok((await page.textContent(".p-hl")).includes("400 km"), "Längste Fahrt: km fehlen");
-  await page.click("[data-ptab='stat']"); await page.waitForSelector("details[data-sec='rang']");
+  eq(await page.locator(".p-main .badge:visible, .p-hl, [data-invitef]").count(), 0, "Übersicht: nur das Wichtigste"); await page.click("details[data-sec='badges'] > summary"); await page.waitForSelector(".badges .badge.off", { state: "visible" }); ok(await page.locator(".badges .badge:not(.off):visible").count() > 0, "erreichte Abzeichen");
+  await page.click("[data-ptab='stat']"); await page.waitForSelector("details[data-sec='rang']"); ok((await page.textContent(".p-hl")).includes("400 km"), "Längste Fahrt: km fehlen");
   ok(!(await page.isVisible("[data-rank='bhf']")), "Ranglisten sollten zu sein");
   await page.click("details[data-sec='rang'] > summary"); await page.waitForSelector("[data-rank='bhf']", { state: "visible" });
   const rows = () => page.locator("[data-rank='bhf'] .p-rk").count();
@@ -2369,7 +2369,7 @@ await test("Mitteilungen: iPhone-App fragt von selbst, höchstens zweimal; im Br
   eq(log.errors, []); await ctx.close();
 });
 
-await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-Funktion", async () => {
+await test("Mitteilungen: Einstellungen; ein Like meldet der Server gesammelt, nicht sofort", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("#pushcard");
   await page.waitForFunction(() => /noch nicht eingerichtet/.test(document.querySelector("#pushbody").textContent)); // Server ohne Schlüssel
@@ -2377,8 +2377,11 @@ await test("Mitteilungen: Einstellungen, Like und Kommentar melden an die Edge-F
   await page.goto(BASE + "#/"); await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-pushon]");
   await page.goto(BASE + "#/fahrt/3"); await page.waitForSelector("[data-like]");
   await page.click("[data-like]");
-  for (let i = 0; i < 30 && !(log.push || []).some((x) => x.startsWith("like:")); i++) await page.waitForTimeout(100);
-  ok((log.push || []).includes("like:3"), "Like nicht gemeldet: " + JSON.stringify(log.push));
+  await page.waitForSelector("[data-like].on"); await page.waitForTimeout(500);
+  eq((log.push || []).filter((x) => /^(like|comment):/.test(x)), [], "Likes sammelt der Server, keine Sofortmeldung");
+  // Kommentar: nach der Fahrt gesammelt, während der Fahrt sofort
+  const kom = async () => { const n = log.posts.filter((p) => p[0] === "comment").length; await page.waitForSelector("[data-com] input"); await page.fill("[data-com] input", "Hoi"); await page.click("[data-com] button"); for (let i = 0; i < 40 && log.posts.filter((p) => p[0] === "comment").length === n; i++) await page.waitForTimeout(100); await page.waitForTimeout(500); return (log.push || []).filter((x) => x.startsWith("comment:")); };
+  eq(await kom(), [], "nach der Fahrt gesammelt"); const iso = (m) => new Date(Date.now() + m * 6e4).toISOString(); Object.assign(log.trips.find((t) => t.id === 3), { dep: iso(-10), arr: iso(40), traveled_on: today }); await page.reload(); eq(await kom(), ["comment:1"], "während der Fahrt sofort");
   eq(log.errors, []); await ctx.close();
 });
 
@@ -2569,7 +2572,7 @@ await test("VZO-Bus: Modell wählen, Wagennummer eintippen, im Flottenalbum", as
   const [, row] = log.posts.find((p) => p[0] === "trips");
   eq(row.vehicle_numbers, ["VZO Citaro G 114"]); eq(row.vehicle_type, "Mercedes Citaro G"); eq(row.operator, "VZO");
   await page.evaluate(() => (location.hash = "#/fahrzeuge")); await page.click("[data-tab='album']"); await page.waitForSelector(".fleet-op"); // ohne Neuladen: die neue Fahrt ist da
-  const sum = await page.locator(".al-c.on", { hasText: "Gelenkbus" }).textContent(); ok(sum.includes("1 von 55"), "Album: " + sum);
+  const sum = await page.locator(".al-c.on", { hasText: "Gelenkbus" }).textContent(); ok(sum.includes("1 gesammelt"), "Album: " + sum);
   await page.locator(".al-c.on", { hasText: "Gelenkbus" }).click(); await page.waitForSelector(".al-t .on"); eq((await page.textContent(".al-t .on")).trim(), "114");
   eq(log.errors, []); await ctx.close();
 });
