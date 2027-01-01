@@ -1969,7 +1969,7 @@ await test("Profil, Statistik, Karte, Einstellungen", async () => {
 await test("Einstellungen: Gruppen in fester Reihenfolge; Fahrten übernehmen: CSV-Datei mit Knopf auf Deutsch", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector(".set");
-  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Privatsphäre", "Konto", "Träwelling", "Meine Daten", "Kollegen einladen", "Über"]);
+  eq(await page.$$eval(".set>h2.sec", (l) => l.map((x) => x.textContent.trim())), ["Mitteilungen", "Einchecken", "Privatsphäre", "Konto", "Träwelling", "Meine Daten", "Kollegen einladen", "Über"]);
   eq(await page.locator("#dev, [data-gpx], [data-ics], #file").count(), 0, "Entfernte Teile"); eq(await page.locator(".mv-cta").count(), 1, "ein Eintrag zum Übernehmen");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-export]")]); eq(dl.suggestedFilename(), "komposition-fahrten.csv");
   ok(await page.evaluate(() => document.querySelector(".set-acc").lastElementChild.matches("[data-out]")), "Abmelden nicht unten in Konto");
