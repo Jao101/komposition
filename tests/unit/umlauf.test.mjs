@@ -37,3 +37,20 @@ test("Umlauf: Server trägt ab dem dritten Versuch ein, vorher nicht", async () 
   };
   eq(await lauf("12:13"), [[], ""]); eq(await lauf("14:01"), [["460 045"], "Re 460"]);
 });
+
+// ---- Angabe der Bahn: jeder Wagen nennt seinen vorherigen und nächsten Zug ----
+const KURZ = { ...EIGEN, formationsAtScheduledStops: EIGEN.formationsAtScheduledStops.map((h) => ({ ...h, formationShort: { formationShortString: "@A,[(LK,2,12)],F" } })) };
+const mit = (z, feld, no, date = Q.date, ab = 0) => { z.formations[0].formationVehicles.slice(ab).forEach((v) => (v.vehicleProperties = { vehicleRelation: { [feld]: { journeyMetaInformation: { operationDate: date }, trainMetaInformation: { trainNumber: no } } } })); return z; };
+const spur = (Z, hm = "12:03", T = {}) => umlauf(KURZ, Q, "IC8", { ...welt(T, { 817: null, 833: null, ...Z }), now: ms(hm), fest: false });
+test("Umlauf: Der Zug davor nennt unseren als nächsten, schon kurz nach der Abfahrt", async () => {
+  eq(await spur({ 817: mit(zug(LOK, W1, W2), "nextVehicleJourney", 824) }), { laut: "817", nr: ["460 045"] });
+  eq(await spur({ 77: mit(zug(LOK, W1, W2), "nextVehicleJourney", 824) }), { laut: "77", nr: ["460 045"] }, "auch von einer anderen Linie");
+});
+test("Umlauf: Der Zug danach nennt unseren als vorherigen, aber erst nach seiner Abfahrt", async () => {
+  const Z = () => ({ 833: mit(zug(LOK, W1, W2), "previousVehicleJourney", 824) });
+  assert.equal((await spur(Z(), "13:20")).nr, undefined); eq(await spur(Z(), "13:31"), { laut: "833", nr: ["460 045"] });
+});
+test("Umlauf: Angabe der Bahn nur, wenn sie ganz passt", async () => {
+  for (const z of [mit(zug(LOK, W1, W2), "nextVehicleJourney", 826), mit(zug(LOK, W1, W2), "nextVehicleJourney", 824, "2026-12-31"), mit(zug(LOK, W1, W2), "nextVehicleJourney", 824, Q.date, 1), mit(zug(LOK, W1), "nextVehicleJourney", 824)]) eq(await spur({ 817: z }), { warum: "keine Angabe der Bahn" });
+  eq((await spur({ 817: mit(zug(LOK, W1, W2), "nextVehicleJourney", 824), 833: mit(zug("918544600466", W1, W2), "previousVehicleJourney", 824) }, "13:31")).nr, undefined, "davor und danach widersprechen sich");
+});

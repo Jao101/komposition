@@ -1,5 +1,5 @@
 // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch wenn die App zu ist oder erst später eingecheckt wird. Der Dienst kennt nur den aktuellen Tag.
-// Nur Züge, nur leere Nummern, höchstens fünf Versuche pro Fahrt. Kennt der Dienst den Zug nur pro Halt, hilft ab dem dritten Versuch der Umlauf (umlauf.js). Gleiche Regeln wie in der App (js/nummer.js).
+// Nur Züge, nur leere Nummern, höchstens fünf Versuche pro Fahrt. Kennt der Dienst den Zug nur pro Halt, hilft der Umlauf (umlauf.js). Gleiche Regeln wie in der App (js/nummer.js).
 import { suchNr } from "../../../js/lib/nummer.js";
 import { modeOf } from "../../../js/lib/modes.js";
 import { evuTry, typeFor, unitsOnRide } from "../../../js/lib/types.js";
@@ -29,8 +29,8 @@ export async function nummernPush(db, { now = Date.now(), ask, ojp } = {}) {
     for (const evu of q.evus) {
       const { data: raw } = await ask({ evu, date: q.date, train: q.no }); if (!raw) continue;
       nr = unitsOnRide(raw, { n: t.from_station }, { n: t.to_station }, evu)?.units || [];
-      if (!nr.length && raw.ersatz === "stop_based" && ojp && q.k > 2) {
-        const u = await umlauf(raw, { evu, date: q.date, train: q.no }, `${t.category}${t.train}`, { ojp, ask, now }).catch((e) => ({ warum: String(e).slice(0, 80) }));
+      if (!nr.length && raw.ersatz === "stop_based" && ojp) {
+        const u = await umlauf(raw, { evu, date: q.date, train: q.no }, `${t.category}${t.train}`, { ojp, ask, now, fest: q.k > 2 }).catch((e) => ({ warum: String(e).slice(0, 80) }));
         console.log("UMLAUF", JSON.stringify({ fahrt: t.id, zug: q.no, ...u })); nr = u.nr || [];
       }
       if (!nr.length) continue;
