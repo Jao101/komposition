@@ -1,7 +1,7 @@
 // Reisen ohne Oberfläche: Suche Von → Nach, Preise dazu, Speichern. Gebraucht von js/views/plan.js und von der nativen App.
-import { mine, load, tripById } from "./store.js";
+import { S, mine, load, tripById } from "./store.js";
 import { count } from "./lib/util.js";
-import { hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
+import { num, hm, dateShort, localInput, localDate, zurichDate, duration, lineLabel } from "./lib/format.js";
 import { searchStations, planOrt, connections, nearbyStations, halteLoad, stationboard } from "./api.js";
 import { nearHalte } from "./lib/halte.js";
 import { connInfo, planFrom, ms, connLate, mergeConns, matchLeg, prevTrip, stayText, changeText } from "./lib/plans.js";
@@ -10,6 +10,9 @@ import { chf } from "./lib/fares.js";
 import { myAbos, priceFor } from "./fares.js";
 import { savePlan, deletePlan, loadPlans, myPlans, legUndo } from "./plans.js";
 import { confirmSheet } from "./ui.js";
+import { standOf } from "./netz.js";
+import { newKm } from "./lib/netz.js";
+import { modeOf } from "./lib/modes.js";
 
 export const dayText = (t, now = Date.now()) => (zurichDate(t) === zurichDate(now) ? "heute" : zurichDate(t) === zurichDate(now + 864e5) ? "morgen" : dateShort(new Date(t).toISOString()));
 export const PRICE_NOTE = "Preise für eine erwachsene Person, ohne Gewähr. Ohne Sparbillette. Quelle: opentransportdata.swiss über transport.opendata.ch.";
@@ -170,8 +173,20 @@ export async function nearFrom(auto = false) {
 }
 // Preise der Trefferliste holen: höchstens zwei Anfragen gleichzeitig, gleiche Züge nur einmal
 let run = 0;
+/** Von «Schweiz freifahren»: Suche mit Start und Ziel ausfüllen. Gesucht wird, sobald die Seite offen ist (auto). */
+export const planRoute = (from, to) => { Object.assign(q, { from, to, date: "", time: "", arr: false, res: null, err: "", open: -1, more: "", end: {}, ids: null, via: "", stay: 0, vid: "", swap: null, shared: null, auto: true, fill: q.fill + 1 }); };
+const neu = new WeakMap(); // Verbindung -> neue km
+/** «5 km neu»: so viel bringt Treffer k für «Schweiz freifahren». Leer, wenn nichts neu ist oder die genaue Strecke nicht klar ist. */
+export const newText = (k) => { const v = neu.get(q.res?.[k]); return v >= 0.1 ? `${num(v, v < 10 ? 1 : 0)} km neu` : ""; };
+async function newKms(onPrice) {
+  const R = q.res; if (!R?.length) return;
+  try {
+    const st = await standOf(S.me.id); if (q.res !== R || !st.km) return; // wer noch nichts gefahren ist, für den ist alles neu
+    R.forEach((c, k) => { if (neu.has(c)) return; neu.set(c, newKm(st.net, st.done, c.sections.filter((s) => s.journey && modeOf(s.journey.category) === "rail").map((s) => (s.journey.passList || []).filter((p) => p.station?.coordinate?.x).map((p) => ({ n: p.station.name, c: [p.station.coordinate.x, p.station.coordinate.y] })))) ?? 0); onPrice(k); });
+  } catch { /* ohne Bahnnetz steht einfach nichts */ }
+}
 export function prices(onPrice, old = null) { // old: schon bekannte Preise (beim Nachladen)
-  const R = q.res, me = ++run, abos = myAbos(); q.price = []; if (!R) return;
+  const R = q.res, me = ++run, abos = myAbos(); q.price = []; if (!R) return; newKms(onPrice);
   let i = 0;
   const next = async () => { while (i < R.length) { const k = i++; if (old?.get(R[k]) !== undefined) { q.price[k] = old.get(R[k]); onPrice(k); continue; } const p = await priceFor(R[k], abos).catch(() => null); if (me !== run || q.res !== R) return; q.price[k] = p; onPrice(k); } };
   next(); next();

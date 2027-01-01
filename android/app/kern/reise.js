@@ -5,7 +5,7 @@ import { upcoming, ms, stayText } from "../../../js/lib/plans.js";
 import { toast, confirmSheet } from "../../../js/ui.js";
 import { myPlans, deletePlan, planAuto } from "../../../js/plans.js";
 import { planGroups, plansLoad, planDetail, planLoad, carsLoad, planGone, AUTO } from "../../../js/reiselive.js";
-import { planBack, planEdit, planShareText, planEvent, planLink, q, prices, recent, searchPlan, priceText, connRow, saveHit, moreHits, checkHit, nearFrom, PRICE_NOTE } from "../../../js/reiseseite.js";
+import { planBack, planEdit, planShareText, planEvent, planLink, q, prices, recent, searchPlan, newText, planRoute, priceText, connRow, saveHit, moreHits, checkHit, nearFrom, PRICE_NOTE } from "../../../js/reiseseite.js";
 import { badge, stripData } from "./teile.js";
 import { aboData } from "./kosten.js";
 
@@ -16,7 +16,7 @@ export function planPage({ edit = false } = {}) {
   if (!q.swap) plansLoad(emit);
   return {
   weg: false, day: !!q.swap?.day, ok: !!S.plansOk, from: q.from, to: q.to, via: q.via, stay: q.stay, date: q.date, time: q.time, arr: q.arr, recent: recent(), busy: q.busy, err: q.err, more: q.more, end1: !!q.end[-1], end2: !!q.end[1], note: PRICE_NOTE, fill: q.fill, shared: q.shared, swap: q.swap ? { t: q.swap.text, sub: (!edit ? `Die gewählte Verbindung ersetzt deine Reise ab ${q.swap.from}.` : q.swap.day ? "Wähle einen anderen Tag oder eine andere Verbindung. Sie ersetzt deine Reise." : "Wähle eine andere Verbindung. Eingecheckte Züge bleiben.") + q.swap.stay } : null, abo: aboData(),
-  res: q.res ? q.res.map((c, k) => { const x = connRow(c); return x && { k, t: x.t, dep: x.dep, arr: x.arr, d1: x.late.dep, d2: x.late.arr, warn: x.warn, bad: x.bad, sub: x.sub, badges: x.legs.map(badge), price: priceText(k), open: q.open === k, legs: q.open === k ? x.legs.map((l, i) => ({ ...leg(l, x.mid[i], x.live[i]), stay: stayText(x.legs, i) })) : [] }; }).filter(Boolean) : null,
+  res: q.res ? q.res.map((c, k) => { const x = connRow(c); return x && { k, t: x.t, dep: x.dep, arr: x.arr, d1: x.late.dep, d2: x.late.arr, warn: x.warn, bad: x.bad, sub: x.sub, badges: x.legs.map(badge), price: priceText(k), neu: newText(k), open: q.open === k, legs: q.open === k ? x.legs.map((l, i) => ({ ...leg(l, x.mid[i], x.live[i]), stay: stayText(x.legs, i) })) : [] }; }).filter(Boolean) : null,
   saved: q.swap ? [] : planGroups().map((g) => ({ t: g.t, L: g.L.map((x) => ({ id: x.id, t: x.t, sub: x.sub, sum: x.sum, go: x.go, badges: x.legs.map(badge) })) })),
   };
 }
@@ -37,6 +37,8 @@ export function startWidget() {
 export const clearWidget = () => tellPlans([]);
 export const planActions = {
   async plSearch({ from, to, via, stay = 0, date, time, arr }) { Object.assign(q, { from: from.trim(), to: to.trim(), via: (via || "").trim(), stay, date, time, arr }); q.arr = !!arr; const msg = await searchPlan(emit, emit); return { msg, from: q.from, to: q.to, via: q.via }; },
+  /** «Verbindung suchen» bei einer offenen Strecke (Schweiz freifahren): ausfüllen und gleich suchen */
+  async plRoute({ from, to }) { planRoute(from, to); q.auto = false; searchPlan(emit, emit); return {}; },
   async plOpen({ k }) { q.open = q.open === k ? -1 : k; emit(); if (q.open >= 0) checkHit(k, emit); return {}; },
   async plMore({ dir }) { const msg = await moreHits(dir, emit, emit); if (msg) toast(msg); return {}; },
   /** Link aus einer Mitteilung («einchecken/7/0», «ersatz/7/1/29806123») oder geteilte Reise («geteilt/8503110/8507000/29806123/19550-722»): go = Seite danach */

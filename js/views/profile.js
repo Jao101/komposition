@@ -8,7 +8,7 @@ import { following, toggleFollow } from "../follows.js";
 import { tripCard, bindCards } from "./cards.js";
 import { installCard, promptInstall, hideApk } from "../install.js";
 import { albumOf } from "../lib/album.js";
-import { lastStand, standOf } from "../netz.js";
+import { lastRidden, lastStand, standOf } from "../netz.js";
 import { settled } from "../motion.js";
 import { PTABS, plural, UNIT, calInfo, setCalMetric, punctInfo, nameOf, headInfo, shareText, kpis, badgeInfo, reviewInfo, netzText, costText, records } from "../ichseite.js";
 
@@ -88,7 +88,7 @@ export function profileView(uid, isMe) {
     const T = visibleTo(uid);
     const name = nameOf(uid, isMe, T);
     if (year && !T.some((t) => t.traveled_on.startsWith(year))) year = "";
-    const s = summarize(T, ptab === "ueb" ? "" : year), Y = years(T), b = badges(T, lastStand(uid), albumOf(T), ptab === "ueb" || !year ? s : undefined);
+    const s = summarize(T, ptab === "ueb" ? "" : year), Y = years(T), b = badges(T, lastRidden(uid), albumOf(T), ptab === "ueb" || !year ? s : undefined);
     const yearChips = Y.length > 1 && ptab !== "ueb" ? html`<div class="chips scroll"><button class="chip ${year === "" ? "on" : ""}" data-y="">Gesamt</button>${Y.map((y) => html`<button class="chip ${year === y ? "on" : ""}" data-y="${y}">${y}</button>`)}</div>` : "";
     if (!T.length) return html`<div class="stack">${isMe ? installCard() : ""}${head(uid, isMe, name, T, s)}${isMe ? emptyMe() : html`<div class="card">${emptyBox("Noch keine öffentlichen Fahrten.")}</div>`}</div>`;
     const body = ptab === "stat" ? statistics(s, isMe) : ptab === "fahrten" ? html`${s.trips.slice(0, shownT).map((t) => tripCard(t, { showUser: false }))}${s.trips.length > shownT ? html`<button class="btn s" data-moret>Mehr laden (${s.trips.length - shownT})</button>` : ""}` : overview(s, b, html`<div class="card list">${reviewCard(uid, isMe, T)}${isMe ? costRow() : netzCard(uid)}</div>`);

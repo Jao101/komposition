@@ -11,7 +11,7 @@ import { toast } from "../../../js/ui.js";
 import { sxLoad } from "../../../js/sx.js";
 import { liveTrips, tripsOf, lineStyle, overview, rideInfo, livePins, liveSource, myPlace } from "../../../js/kartenseite.js";
 import { KINDS, shows, trainName, trainInfo, trainText, trainSource } from "../../../js/zugseite.js";
-import { netName, netTitle, netInfo, segInfo, netImage, cantonInfo } from "../../../js/netzseite.js";
+import { netName, netTitle, newNav, navBack, netGo, netScreen, netMark, netStyle, segInfo, netImage } from "../../../js/netzseite.js";
 import { sxPage, sxInfo, SX_NOTE } from "../../../js/stoerseite.js";
 
 const redraw = () => __host.emit("change", "");
@@ -66,19 +66,26 @@ export function mapTrains({ z, box: [s, w, n, e], sel }) {
 function trains(run) { if (run && !zug) { zugErr = ""; zug = trainSource(redraw, (t) => { zugErr = t; redraw(); }); } else if (!run && zug) { zug.stop(); zug = null; } }
 
 // ---- Schweiz freifahren ----
-let N = null; // { uid, st, err, run }
+let N = null; // { uid, st, scr, nav, err, run }
 const isMe = () => N.uid === S.me.id;
+async function netDraw() { const m = N, n = ++m.run, x = await netScreen(m.nav, m.st, isMe(), m.uid); if (N !== m || n !== m.run) return; m.scr = x; redraw(); }
 async function netLoad() {
-  const m = N; if (!m) return; const n = ++m.run;
-  try { const st = await standOf(m.uid); if (N !== m || n !== m.run || (st === m.st && !m.err)) return; m.st = st; m.err = false; } catch { if (N !== m || m.st) return; m.err = true; }
-  redraw();
+  const m = N; if (!m) return; const n = (m.load = (m.load || 0) + 1);
+  try { const st = await standOf(m.uid); if (N !== m || n !== m.load || (st === m.st && !m.err)) return; m.st = st; m.err = false; } catch { if (N !== m || m.st) return; m.err = true; return redraw(); }
+  await netDraw();
 }
 on(() => { if (N?.st) netLoad(); });
+/** scr: was die Seite zeigt (netScreen), w: Aussehen je Linie als [Farbe, Breite, Deckkraft, Reihenfolge, Nummern] */
 export function netPage({ uid }) {
-  const id = uid || S.me.id, o = { title: netTitle(id), me: id === S.me.id }; if (N?.uid !== id) return o;
-  return { ...o, err: N.err && !N.st, st: N.st && { ...netInfo(N.st, isMe()), done: [...N.st.done].join() } };
+  const id = uid || S.me.id, o = { title: netTitle(id), me: id === S.me.id }; if (N?.uid !== id) return o; if (!N.scr) return { ...o, err: N.err };
+  if (N.view?.of !== N.scr) { // nur neu rechnen, wenn sich die Seite geändert hat
+    const { map, ...x } = N.scr, m = { hi: map.hi && new Set(map.hi), sel: map.sel }, W = new Map();
+    N.st.net.segs.forEach((_, i) => { const q = netStyle(N.st, i, m), k = `${q.z} ${q.w} ${q.o} ${q.c}`; (W.get(k) || W.set(k, []).get(k)).push(i); });
+    N.view = { of: N.scr, scr: { ...x, back: N.nav.stack.length, key: map.key, fit: map.fit ? map.fit.join() : "", hi: !!map.hi, dots: map.dots, w: [...W].map(([k, I]) => { const [z, w, a, c] = k.split(" "); return { c, w: +w, o: +a, z: +z, i: I.join() }; }).sort((p, q) => p.z - q.z) } };
+  }
+  return { ...o, title: N.scr.title, scr: N.view.scr };
 }
-export const netLines = () => (N?.st ? { segs: N.st.net.segs.map((s) => ({ k: s.k, p: pack(s.line) })) } : null);
+export const netLines = () => (N?.st ? { segs: N.st.net.segs.map((s) => ({ p: pack(s.line) })) } : null);
 export const netPart = ({ i }) => (N?.st ? segInfo(N.st, i) : null);
 
 // ---- Störungen ----
@@ -92,8 +99,11 @@ export const mapActions = {
   async kaSet(o) { if (o.s) scope = o.s; if (o.y !== undefined) year = o.y; if (o.k !== undefined) kind = o.k; if (scope === "zuege") keepAwake(false); trains(scope === "zuege" && !!src); src?.pull(); redraw(); return {}; },
   /** Auf mich: { p: Ort, dot: Standort des Handys } */
   kaMe: () => new Promise((ok) => { const p = myPlace(); if (p) return ok({ p }); navigator.geolocation.getCurrentPosition((g) => ok({ p: [g.coords.latitude, g.coords.longitude], dot: true }), () => { toast("Standort nicht gefunden. Ist er für Komposition erlaubt?"); ok({}); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }); }),
-  async netOpen({ uid }) { N = { uid: uid || S.me.id, st: null, err: false, run: 0 }; if (isMe()) ensureRoutes(mine().filter((t) => modeOf(t.category) === "rail" && needsRoute(t)), netLoad); await netLoad(); return {}; },
-  async netGaps({ k }) { return (N?.st && (await cantonInfo(N.st, k))) || {}; },
+  async netOpen({ uid }) { N = { uid: uid || S.me.id, st: null, scr: null, nav: newNav(), err: false, run: 0 }; if (isMe()) ensureRoutes(mine().filter((t) => modeOf(t.category) === "rail" && needsRoute(t)), netLoad); await netLoad(); return {}; },
+  /** Eine Ebene weiter (netGo), zurück oder andere Auswahl. ok: Die Ansicht hat sich geändert, tiefer: eine Ebene mehr */
+  async netGo(o) { const t = N?.nav.stack.length; if (!N?.st || !(await netGo(N.nav, N.st, o))) return { ok: false }; const tiefer = N.nav.stack.length > t; await netDraw(); return { ok: true, tiefer }; },
+  async netBack() { if (N?.st && navBack(N.nav)) await netDraw(); return {}; },
+  async netMark({ on }) { try { await netMark(N.nav, N.st, on); await netLoad(); } catch { toast("Nicht gespeichert, kein Netz?"); } return {}; },
   async netAgain() { await netLoad(); return {}; },
   async netClose({ uid }) { if (N?.uid === (uid || S.me.id)) N = null; return {}; },
   async netShare() { const uid = N.uid; try { await loadNet(); const p = await standOf(uid, true); if (p.km > 0) return netImage(p, S.name || netName(uid), uid); toast("Im Bild zählen nur öffentliche Fahrten. Du hast noch keine."); } catch { toast("Das Bild konnte nicht erstellt werden."); } return {}; },

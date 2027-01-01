@@ -33,6 +33,7 @@ export const icon = {
   cal: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   warn: svg('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>'),
+  share: svg('<path d="M12 15V4M8 8l4-4 4 4M5 12v7h14v-7"/>'),
   back: svg('<path d="m15 18-6-6 6-6"/>'),
   heart: svg('<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>'),
   chat: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
@@ -87,6 +88,7 @@ export function dropLayer(e) {
   return new Promise((r) => { skip++; waiters.push(r); history.go(-n); setTimeout(r, 500); });
 }
 /** Bei einem Seitenwechsel: alte Einträge vergessen. */
+export const layerOpen = () => layers.length > 0;
 export const resetLayers = () => { layers.length = 0; };
 window.addEventListener("popstate", (ev) => {
   if (skip) { skip--; waiters.splice(0).forEach((r) => r()); return; }

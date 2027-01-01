@@ -1,7 +1,7 @@
 import { sb, storedUser } from "./api.js";
 import { S, load, cached, on, flushQueue, emit, mine, pending, clearDevice } from "./store.js";
 import { html, str, raw, deErr } from "./lib/util.js";
-import { icon, toast, sheet, resetLayers, lineBadge, tieLabels } from "./ui.js";
+import { icon, toast, sheet, resetLayers, layerOpen, lineBadge, tieLabels } from "./ui.js";
 import { hydrateAvatars } from "./profiles.js";
 import { startLocShare, sync as syncLoc, ownPos } from "./locshare.js";
 import { startExitWatch } from "./checkout.js";
@@ -206,6 +206,7 @@ function frame(v) {
 // Zurück in der Kopfzeile: echte vorige Seite, wenn sie aus der App stammt (nicht aus dem Check-in), sonst das feste Ziel
 root.addEventListener("click", (e) => {
   const b = e.target.closest("a[data-back]"); if (!b || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (layerOpen()) { e.preventDefault(); return history.back(); } // offene Ebene der Seite zuerst schliessen
   const prev = history.state?.kh === curHash ? history.state.kprev : null;
   if (prev && !prev.startsWith("#/checkin")) { e.preventDefault(); history.back(); }
 });

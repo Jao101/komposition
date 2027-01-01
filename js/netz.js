@@ -3,6 +3,7 @@ import { S, visibleTo } from "./store.js";
 import { buildNet, coverCalm, counts, progress, discovered } from "./lib/netz.js";
 import { modeOf } from "./lib/modes.js";
 import { lineMark } from "./lib/sync.js";
+import { marked, marksRev } from "./marken.js";
 
 let netP = null;
 /** Das Bahnnetz, einmal pro Start geladen (etwa 120 KB). */
@@ -13,26 +14,35 @@ const memo = new Map(); // Person -> { sig, st }: nur neu rechnen, wenn sich Fah
 const ridesOf = (uid, pub) => visibleTo(uid).filter((t) => !pub || !t.is_private);
 const sigOf = (T) => T.reduce((n, t) => n + lineMark(t), 0) + ":" + T.map((t) => t.id).join();
 
-/** Stand einer Person. Eigene: alle Fahrten (auch private), andere oder pub: nur öffentliche. open: Zugfahrten, deren Strecke noch fehlt. */
+/** Eigene Markierungen («früher gefahren») als Nummern der Stücke. Nur auf der eigenen Seite, nie in Rangliste und Bild. */
+function marksOf(net, uid, pub) {
+  const M = uid === S.me?.id && !pub ? marked() : []; if (!M.length) return null;
+  net.byKey ||= new Map(net.segs.map((s, i) => [s.key, i])); return new Set(M.map((k) => net.byKey.get(k)).filter((i) => i !== undefined));
+}
+/** Stand einer Person. Eigene: alle Fahrten (auch private) und Markierungen, andere oder pub: nur öffentliche Fahrten. open: Zugfahrten, deren Strecke noch fehlt. */
 export async function standOf(uid, pub = false) {
-  const net = await loadNet(), T = ridesOf(uid, pub), sig = sigOf(T), k = uid + (pub ? ":pub" : ""), m = memo.get(k);
+  const net = await loadNet(), T = ridesOf(uid, pub), rides = sigOf(T), sig = rides + (uid === S.me?.id && !pub ? "#" + marksRev() : ""), k = uid + (pub ? ":pub" : ""), m = memo.get(k);
   if (m?.sig === sig) return m.st;
   if (runs.get(k)?.sig === sig) return runs.get(k).p; // wird gerade gerechnet
-  const p = calc(net, T, sig, k, uid, pub).finally(() => { if (runs.get(k)?.p === p) runs.delete(k); }); runs.set(k, { sig, p }); return p;
+  const p = calc(net, T, sig, rides, k, uid, pub).finally(() => { if (runs.get(k)?.p === p) runs.delete(k); }); runs.set(k, { sig, p }); return p;
 }
 const runs = new Map();
-async function calc(net, T, sig, k, uid, pub) {
-  const p = progress(net, await coverCalm(net, T)), st = { net, ...p, full: p.cantons.filter((c) => c.full).length, open: T.filter((t) => modeOf(t.category) === "rail" && !counts(t)).length };
-  memo.set(k, { sig, st });
-  if (uid === S.me?.id && !pub) try { localStorage.setItem(KEY(uid), JSON.stringify({ part: st.part, full: st.full })); } catch { /* privat */ }
+const fullOf = (p) => p.cantons.filter((c) => c.full).length;
+async function calc(net, T, sig, rides, k, uid, pub) {
+  const m = memo.get(k), seen = m?.rides === rides ? m.seen : await coverCalm(net, T), M = marksOf(net, uid, pub); // nur markiert: die Fahrten nicht nochmals rechnen
+  const p = progress(net, seen, M), r = M ? progress(net, seen) : p, st = { net, ...p, full: fullOf(p), rec: { part: r.part, full: fullOf(r) }, open: T.filter((t) => modeOf(t.category) === "rail" && !counts(t)).length };
+  memo.set(k, { sig, rides, seen, st });
+  if (uid === S.me?.id && !pub) try { localStorage.setItem(KEY(uid), JSON.stringify({ part: st.part, full: st.full, rec: st.rec })); } catch { /* privat */ }
   return st;
 }
-/** Zuletzt gerechneter Stand { part, full }, ohne etwas zu laden (eigener auch vom letzten Besuch), sonst null. */
+/** Zuletzt gerechneter Stand { part, full, rec }, ohne etwas zu laden (eigener auch vom letzten Besuch), sonst null. rec: nur erfasste Fahrten, ohne Markierungen. */
 export function lastStand(uid) {
-  const m = memo.get(uid)?.st; if (m) return { part: m.part, full: m.full };
+  const m = memo.get(uid)?.st; if (m) return { part: m.part, full: m.full, rec: m.rec };
   if (uid !== S.me?.id) return null;
   try { const v = JSON.parse(localStorage.getItem(KEY(uid))); return typeof v === "number" ? { part: v, full: 0 } : Number.isFinite(v?.part) ? v : null; } catch { return null; }
 }
+/** Stand für die Abzeichen: nur erfasste Fahrten */
+export const lastRidden = (uid) => { const s = lastStand(uid); return s?.rec || s; };
 
 /** Rangliste: Anteil aller Personen, nur öffentliche Fahrten. */
 export async function netRanking() {
@@ -46,5 +56,5 @@ export async function netRanking() {
 export async function newOn(t) {
   if (!t || !counts(t)) return null;
   const net = await loadNet(), T = visibleTo(t.user_id), i = T.findIndex((x) => x.id === t.id);
-  return i < 0 ? null : discovered(net, T, t.id, await coverCalm(net, T.slice(i + 1)));
+  return i < 0 ? null : discovered(net, T, t.id, await coverCalm(net, T.slice(i + 1)), marksOf(net, t.user_id, false));
 }

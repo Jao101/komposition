@@ -3,7 +3,7 @@ import { S, visibleTo, emit } from "../../../js/store.js";
 import { summarize, years, badges, CAL_METRICS } from "../../../js/lib/stats.js";
 import { albumOf, colorOf } from "../../../js/lib/album.js";
 import { toast } from "../../../js/ui.js";
-import { lastStand, standOf } from "../../../js/netz.js";
+import { lastRidden, lastStand, standOf } from "../../../js/netz.js";
 import { following, toggleFollow } from "../../../js/follows.js";
 import { profileOf, saveProfile } from "../../../js/profiles.js";
 import { PTABS, plural, calInfo, setCalMetric, punctInfo, nameOf, headInfo, shareText, kpis, badgeInfo, reviewInfo, netzText, costText, records } from "../../../js/ichseite.js";
@@ -34,7 +34,7 @@ export function mePage({ uid: u = "", year = "", tab = "ueb", shown = 30 }) {
       cal: { title: c.title, text: c.text, m: c.m, metrics: pairs(CAL_METRICS), weeks: c.c.weeks.map((w) => w.map((d) => (d ? d.level : "-")).join("")), months: c.c.months }, ranks: [rank("str", "Strecken", s.routes), rank("bhf", "Bahnhöfe", s.stations)].filter((r) => r.rows.length) };
   }
   if (tab === "fahrten") return { ...o, cards: cards(s.trips.slice(0, shown)), more: Math.max(0, s.trips.length - shown) };
-  const b = badges(T, lastStand(uid), albumOf(T), all), r = reviewInfo(isMe, T, year);
+  const b = badges(T, lastRidden(uid), albumOf(T), all), r = reviewInfo(isMe, T, year);
   return { ...o,
     links: [r && { to: `#/rueckblick/${r.y}${isMe ? "" : "/" + uid}`, t: r.t, sub: r.sub }, isMe ? { to: "#/kosten", t: "Abos und Kosten", sub: costText() } : { to: "#/netz/" + uid, t: "Schweiz freifahren", sub: netzText(uid) }].filter(Boolean),
     badges: badgeInfo(b), cards: cards(s.trips.slice(0, 3)), total: s.trips.length };
