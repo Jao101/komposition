@@ -36,7 +36,7 @@ export function livePage(a) {
   const V = M.data(); if (!V) return { gone: true, loaded: S.loaded };
   const { x, next: N, F, c, I, bigM } = V, m = infoOf(x), ruhe = V.ruhe ? ruheInfo(x, vtype) : null, ex = V.own ? exitInfo(x) : null; key = V.D.key;
   return {
-    id: x.id, badge: badge(x), who: V.own ? "Deine Fahrt" : x.rider || "", to: x.to_station, arrived: V.arrived, next: N, src: V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan", arr: V.arrText, late: V.late > 0 ? `+${V.late}'` : "", sched: V.plan, mates: V.mates.length ? `mit ${V.mates.join(", ")}` : "",
+    id: x.id, badge: badge(x), who: V.own ? "Deine Fahrt" : x.rider || "", to: x.to_station, arrived: V.arrived, next: N, src: V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan", arr: V.arrText, late: V.late > 0 ? `+${V.late}'` : "", sched: V.plan, mates: V.mates.length && !V.fertig ? `mit ${V.mates.join(", ")}` : "",
     banners: V.banners, tabs: V.T.map(([k, t]) => ({ k, t })), tab: V.cur,
     hints: [c && c.s !== "ok" && { k: c.s, tab: "conn", icon: true, go: true, t: [tx(`Anschluss nach ${c.n.to_station}: `), tx(c.cancelled ? "fällt aus" : CONN_TEXT[c.s], "b"), ...(c.buf >= 0 && !c.cancelled ? [tx(` (${c.buf} Min.)`)] : [])] },
       V.dAcc && { k: "acc", tab: F ? "fz" : "stops", icon: false, go: !!F, t: [tx(`Am Ziel, Gleis ${V.dTrack}: `), tx(accShort(V.dAcc), "b")] },
@@ -47,6 +47,7 @@ export function livePage(a) {
     conn: V.cur === "conn" ? { my: myData(c), title: c ? "Alternativen" : "Anschlüsse", alt: I && (I.busy ? { busy: true } : { busy: false, text: I.text, favs: I.favs.map(connRow(I.z)), rows: I.shown.map(connRow(I.z)), more: I.more > 0 ? `${I.more} weitere anzeigen` : "" }) } : null,
     msg: V.cur === "msg" ? { L: V.M.map((q) => ({ t: q.t, d: q.d || "", lift: !!q.lift })), sx: V.sx } : null,
     map: V.cur === "map" ? { live: true, line: lineOf(x), dots: (x.stops || []).filter((s) => s.c).map((s) => ({ c: s.c, n: s.n || "" })), color: m.color, dash: !!m.dash, icon: m.icon } : null,
+    fertig: V.fertig && { big: V.fertig.big.map(([z, l]) => ({ z, l })), album: V.fertig.album, mates: V.fertig.mates }, herz: V.herz,
     nummer: V.nummer, teil: V.teil, ruhe, ruheGo: V.ruhe && V.running && ruheBereit(), exit: ex, plan: V.planHere ? planData(V.now) : null, own: V.own, walk: V.walk,
   };
 }

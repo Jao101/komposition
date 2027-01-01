@@ -4,11 +4,11 @@ import { S, mine, refreshAll } from "../store.js";
 import { html, uniq } from "../lib/util.js";
 import { avatar, emptyBox, lineBadge, icon, ic, toast } from "../ui.js";
 import { hm, num, arrTz, lineNo } from "../lib/format.js";
-import { tripCard, bindCards } from "./cards.js";
+import { tripCard, bindCards, likeBtn, herz } from "./cards.js";
 import { followingIds } from "../follows.js";
 import { inviteFriend } from "../profiles.js";
 import { nummerSuchen } from "../nummer.js";
-import { isActive, progressOf, refreshDelay, saveRealDelay, liveState } from "../live.js";
+import { isActive, ebenDa, progressOf, refreshDelay, saveRealDelay, liveState } from "../live.js";
 import { livePositions, ownPos, onOwnPos } from "../locshare.js";
 import { vehicleWord, groupRides, groupMain } from "../lib/together.js";
 import { sxList, sxNow, sxLoad, sxReady } from "../sx.js";
@@ -34,7 +34,7 @@ function stateText(t, p, now, short = false) {
   if (p.status === "arrived") return html`Angekommen in <b>${t.to_station}</b>`;
   const ns = S0[p.next], eta = p.eta[p.next];
   if (!ns) return "Unterwegs";
-  return html`${short ? "" : "Nächster Halt "}<b>${ns.n}</b> ${Number.isFinite(eta) ? html`${hm(eta, z(p.next))} <span class="mu">(${inMin(eta, now)})</span>` : ""}${!short && p.platforms[p.next] ? html` · Gleis ${p.platforms[p.next]}` : ""}`;
+  return html`${short ? "" : "Nächster Halt "}<b>${ns.n}</b> ${Number.isFinite(eta) ? html`${hm(eta, z(p.next))}${short ? "" : html` <span class="mu">(${inMin(eta, now)})</span>`}` : ""}${!short && p.platforms[p.next] ? html` · Gleis ${p.platforms[p.next]}` : ""}`;
 }
 // Wichtige Live-Hinweise: Ausfall, Gleisänderung am nächsten Halt, Störungsmeldungen
 function alertLine(p, sx = []) {
@@ -61,18 +61,19 @@ const sxOnTrip = (t) => (sxReady() ? sxForTrip(sxNow(), t, lineNo(t)).filter((x)
 function liveBlock() {
   const now = Date.now(), act = S.trips.filter((t) => isActive(t, now) && (t.user_id === S.me.id || !t.is_private));
   const plan = planCard(now), ex = exitCard(); // gespeicherte Reise: nächster Zug mit «Einchecken»; Auto-Checkout: «Ausgestiegen in …?»
-  if (!act.length) return html`<div class="liveblock ${plan || ex ? "stack" : ""}">${ex}${plan}</div>`;
+  const da = ebenDa(S.trips, now), daRow = da ? html`<a class="card f-da" href="#/live/${da.id}"><span class="grow"><b>Angekommen in ${da.to_station}</b><span class="mu">Deine Fahrt auf einen Blick</span></span><span class="chev">›</span></a>` : "";
+  if (!act.length) return html`<div class="liveblock ${plan || ex || da ? "stack" : ""}">${ex}${daRow}${plan}</div>`;
   const G = groupRides(act, S.me.id), myG = G.find((g) => g.some((t) => t.user_id === S.me.id)), others = G.filter((g) => g !== myG);
-  return html`<div class="liveblock stack">${ex}${myG ? liveCard(groupMain(myG, S.me.id), now, myG) : ""}${plan}
+  return html`<div class="liveblock stack">${ex}${myG ? liveCard(groupMain(myG, S.me.id), now, myG) : ""}${daRow}${plan}
     ${others.length ? html`<div class="card"><h3>Gerade unterwegs · ${others.reduce((n, g) => n + g.length, 0)}</h3><div class="list">${others.map((g) => otherRow(g, now))}</div></div>` : ""}</div>`;
 }
 function otherRow(g, now) {
   const t = g[0], p = progressOf(t, now, gpsOf(t)), d = Math.round((p.eta.at(-1) - +new Date(t.arr)) / 6e4) || 0;
-  return html`<a class="li tap uw" href="#/fahrt/${t.id}">${g.length > 1 ? html`<span class="av-stack">${g.slice(0, 3).map((o) => avatar(o.rider, "", o.user_id))}</span>` : avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
+  return html`<div class="li uw"><a class="uw-a" href="#/fahrt/${t.id}">${g.length > 1 ? html`<span class="av-stack">${g.slice(0, 3).map((o) => avatar(o.rider, "", o.user_id))}</span>` : avatar(t.rider, "", t.user_id)}<div class="grow" style="min-width:0">
     <div class="row" style="gap:6px"><b class="ell grow">${g.map((o) => o.rider).join(" · ")}</b>${p.src === "gps" ? html`<span title="GPS-Standort">${ic("pin")}</span>` : ""}${d > 0 ? html`<b class="bad">+${d}'</b>` : ""}</div>
     <div class="mu ell">${lineBadge(t)} ${t.from_station} → ${t.to_station}</div>
     <div class="prog sm"><i style="width:${Math.round(p.f * 100)}%"></i></div>
-    <div class="mu ell" style="font-size:13px">${stateText(t, p, now, true)} · an ${hm(p.eta.at(-1), arrTz(t))}</div></div></a>`;
+    <div class="mu ell" style="font-size:13px">${stateText(t, p, now, true)} · an ${hm(p.eta.at(-1), arrTz(t))}</div></div></a>${g.length === 1 && !t.wait ? html`<div class="acts">${likeBtn(herz(t))}</div>` : ""}</div>`;
 }
 function liveCard(t, now, g = [t]) {
   const p = progressOf(t, now, gpsOf(t)), arr = p.eta.at(-1), d = Math.round((arr - +new Date(t.arr)) / 6e4) || 0;

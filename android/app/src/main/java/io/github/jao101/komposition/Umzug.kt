@@ -50,7 +50,7 @@ fun UmzugSeite(src: String, sh: JSONObject, band: Boolean) { val kern = LocalKer
         "save" -> Karte { Laeuft(v.getString("save")) }
         else -> Fertig(v)
       }
-      if (v.getString("src") == "trwl") Mu("Daten von Träwelling, abgefragt über deren öffentliche Schnittstelle.", Modifier.tap("traewelling.de öffnen") { go("https://traewelling.de") }, size = 12)
+      if (v.getString("src") == "trwl") Mu("Daten von Träwelling, abgefragt über deren öffentliche Schnittstelle.", Modifier.tap("traewelling.de öffnen") { go("https://traewelling.de") }, size = 13)
     } }
 }
 

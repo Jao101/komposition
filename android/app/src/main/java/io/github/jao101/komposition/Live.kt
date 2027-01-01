@@ -73,6 +73,7 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
       v.getJSONArray("banners").each { b -> Banner(b.getString("t"), b.getString("k") == "bad") }
       v.getJSONArray("hints").each { h -> Tipp(h) { kern.lv("tab", h.getString("tab")) } }
+      v.optJSONObject("fertig")?.let { Fertig(it) }; v.optJSONObject("herz")?.let { h -> Karte { Mitfahrt("Fahrt von ", h, "") } }
       v.optJSONObject("teil")?.let { Zugteil(it) }
       val nummer = v.optJSONObject("nummer"); if (nummer?.getBoolean("oben") == true) Fahrzeugnummer(nummer)
       Reiterleiste(v.getJSONArray("tabs").list().map { it.getString("k") to it.getString("t") }, v.getString("tab")) { kern.lv("tab", it) }
@@ -84,6 +85,19 @@ fun LiveSeite(id: Int, tab: String, sh: JSONObject) {
     }
   }
 }
+
+/** Angekommen: die Fahrt auf einen Blick, was neu im Album ist, und ein «Gefällt mir» für alle, die mitgefahren sind (wie fertigCard in js/views/live.js) */
+@Composable
+private fun Fertig(e: JSONObject) { val weg = LocalWeg.current; val big = e.getJSONArray("big").list(); val album = e.getJSONArray("album").list(); val mates = e.getJSONArray("mates").list(); if (big.isEmpty() && album.isEmpty() && mates.isEmpty()) return
+  Karte {
+    if (big.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { big.forEach { Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { T(it.getString("z"), size = 26, weight = 700, ls = -.035, lh = 1.2, lines = 1); Mu(it.getString("l"), lines = 1) } } }
+    album.forEachIndexed { i, a -> if (i > 0 || big.isNotEmpty()) { Spacer(Modifier.height(if (i == 0) 14.dp else 0.dp)); Strich() }
+      Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap { weg.go("#/album/" + a.getString("key")) }.padding(vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(a.getString("t"), weight = 700); a.getString("sub").let { if (it.isNotEmpty()) Mu(it) } }; T("›", color = F.mu) } }
+    mates.forEachIndexed { i, h -> if (i > 0 || big.isNotEmpty() || album.isNotEmpty()) { Spacer(Modifier.height(if (i == 0 && album.isEmpty()) 14.dp else 0.dp)); Strich() }; Mitfahrt("Mit ", h, " gefahren") }
+  }
+}
+@Composable
+private fun Mitfahrt(vor: String, h: JSONObject, nach: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T(buildAnnotatedString { append(vor); withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(h.getString("name")) }; append(nach) }, Modifier.weight(1f)); Box(Modifier.offset(x = 10.dp)) { Herz(h) } }
 
 /** Zwei Zugteile: in welchem sitzt du? Nur dieses Fahrzeug zählt (wie teilCard in js/views/live.js) */
 @Composable
@@ -114,17 +128,17 @@ private fun Fahrzeugnummer(n: JSONObject) = Karte {
 private fun Kopf(v: JSONObject, d: JSONObject?, onDetails: () -> Unit) = Nacht { val n = v.getJSONObject("next"); val leise = Color.White.copy(.75f); val dez = { k: String -> d?.optString(k) ?: "" }; val big = (LocalConfiguration.current.screenWidthDp * .12f).coerceIn(38f, 54f); val move = bewegt()
   Column(Modifier.ueber(16, 16, 0, 4).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).background(Board).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Linie(v.getJSONObject("badge")); Column(Modifier.weight(1f)) { T(v.getString("who"), size = 13, color = leise, lines = 1); T("nach " + v.getString("to"), weight = 700, lines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f) 2 else 1) }
-      Column(horizontalAlignment = Alignment.End) { T(dez("clock"), size = 24, weight = 700, ls = -.02, lh = 1.0); Box(Modifier.ueber(0, 0, 13).tap(onClick = onDetails).padding(vertical = 13.dp)) { T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append("Fahrt-Details ›") } }, size = 12, color = Color.White.copy(.8f)) } } }
+      Column(horizontalAlignment = Alignment.End) { T(dez("clock"), size = 24, weight = 700, ls = -.02, lh = 1.0); Box(Modifier.ueber(0, 0, 13).tap(onClick = onDetails).padding(vertical = 13.dp)) { T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append("Fahrt-Details ›") } }, size = 13, color = Color.White.copy(.8f)) } } }
     Column(Modifier.padding(top = 22.dp, bottom = 14.dp)) { val gone = n.getBoolean("gone")
       T(n.getString("small"), size = 13, color = leise)
       AnimatedContent(n.getString("name"), Modifier.padding(top = 6.dp, bottom = 10.dp).semantics { heading() }, transitionSpec = { if (move) (fadeIn(tween(560)) + slideInVertically(tween(560)) { it / 3 }) togetherWith ExitTransition.None else EnterTransition.None togetherWith ExitTransition.None }, label = "halt") { t ->
         T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = if (gone) TextDecoration.LineThrough else null)) { append(t) } }, size = big, weight = 700, color = Color.White.copy(if (gone) .8f else 1f), ls = -.045, lh = 1.0) }
       n.getString("alert").let { if (it.isNotEmpty()) Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(ALARM).padding(10.dp, 4.dp)) { T(it, weight = 700) } }
-      if (v.getBoolean("arrived")) T(n.getString("time")) else FlowRow(Modifier.padding(top = if (n.getString("alert").isEmpty()) 0.dp else 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+      if (!v.getBoolean("arrived")) FlowRow(Modifier.padding(top = if (n.getString("alert").isEmpty()) 0.dp else 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         n.getString("then").let { if (it.isNotEmpty()) T(buildAnnotatedString { append("Danach "); withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(it) } }, size = 17) }; n.getString("time").let { if (it.isNotEmpty()) T(it, size = 17) }; T(dez("in"), size = 22, weight = 700, ls = -.02)
         val pl = n.getString("pl"); val old = n.getString("plOld"); if (pl.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(9.dp)).background(if (old.isEmpty()) Color.White else GELB).padding(10.dp, 3.dp)) { T(buildAnnotatedString { append("Gleis $pl"); if (old.isNotEmpty()) withStyle(SpanStyle(Board.copy(.6f), fontWeight = FontWeight(400), textDecoration = TextDecoration.LineThrough)) { append(" $old") } }, size = 17, weight = 700, color = Board) } } }
     val f by animateFloatAsState((d?.optDouble("f") ?: 0.0).toFloat(), tween(if (move) 1000 else 0, easing = LinearEasing), label = "weg"); Balken(f.toDouble(), 8.dp, Color.White.copy(.2f), Color.White)
-    Row(Modifier.padding(top = 4.dp)) { T(dez("km"), Modifier.weight(1f), 13, color = leise); T(v.getString("src"), size = 13, color = leise) }
+    if (!v.getBoolean("arrived")) Row(Modifier.padding(top = 4.dp)) { T(dez("km"), Modifier.weight(1f), 13, color = leise); T(v.getString("src"), size = 13, color = leise) }
     val late = v.getString("late"); T(buildAnnotatedString { val b = SpanStyle(fontWeight = FontWeight(700)); val puenktlich = { if (v.optBoolean("sched")) withStyle(SpanStyle(leise)) { append("laut Fahrplan") } else withStyle(SpanStyle(if (late.isEmpty()) GRUEN else ROT, fontWeight = FontWeight(700))) { append(late.ifEmpty { "pünktlich" }) } }
       if (v.getBoolean("arrived")) { append("Angekommen ${v.getString("arr")} "); puenktlich() } else { append("Ziel "); withStyle(b) { append(v.getString("to")) }; append(" ${v.getString("arr")} "); puenktlich(); append(" · noch "); withStyle(b) { append(dez("left")) } } }, Modifier.padding(top = 8.dp), 15)
     v.getString("mates").let { if (it.isNotEmpty()) T(it, Modifier.padding(top = 6.dp), 13, color = leise) }
@@ -158,7 +172,7 @@ private fun Halte(s: JSONObject) = Karte { val kern = LocalKern.current; val ln 
       Spacer(Modifier.width(14.dp)); val bad = F.bad
       val pl = r.getString("pl"); val old = r.getString("plOld")
       val gross = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f // grosse Schrift: Gleis unter den Namen, sonst bricht der Name mitten im Wort
-      val name = @Composable { m: Modifier -> Row(m.alpha(dim), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = if (gone) TextDecoration.LineThrough else null)) { append(r.getString("n")) } }, Modifier.weight(1f, false), weight = 700, color = if (here) F.info else F.tx); if (gone) Box(Modifier.clip(RoundedCornerShape(6.dp)).background(ALARM).padding(horizontal = 6.dp)) { T("fällt aus", size = 12, weight = 700, color = Color.White, lines = 1) } } }
+      val name = @Composable { m: Modifier -> Row(m.alpha(dim), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { T(buildAnnotatedString { withStyle(SpanStyle(textDecoration = if (gone) TextDecoration.LineThrough else null)) { append(r.getString("n")) } }, Modifier.weight(1f, false), weight = 700, color = if (here) F.info else F.tx); if (gone) Box(Modifier.clip(RoundedCornerShape(6.dp)).background(ALARM).padding(horizontal = 6.dp)) { T("fällt aus", size = 13, weight = 700, color = Color.White, lines = 1) } } }
       val gleis = @Composable { if (pl.isNotEmpty()) Box(Modifier.alpha(dim)) { if (old.isEmpty()) Mu("Gl. $pl", lines = 1) else { val mu = F.mu; T(buildAnnotatedString { append("Gl. $pl "); withStyle(SpanStyle(mu, 13.sp, textDecoration = TextDecoration.LineThrough)) { append(old) } }, color = bad, lines = 1) } } }
       if (gross) Column(Modifier.weight(1f)) { name(Modifier); gleis() } else { name(Modifier.weight(1f)); gleis() } } }
 }
@@ -183,13 +197,13 @@ private fun Wagen(z: JSONObject) = Karte { val kern = LocalKern.current; val go 
   z.optJSONObject("car")?.let { c -> Spacer(Modifier.height(4.dp)); Kasten { val bad = F.bad; T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(c.getString("name")) }; append(c.getString("text")); if (c.getBoolean("closed")) { append(" · "); withStyle(SpanStyle(bad)) { append("geschlossen") } } })
     val l = c.getJSONArray("facts"); if (l.length() == 0) Mu("Keine weiteren Angaben."); for (i in 0 until l.length()) Row(Modifier.padding(start = 4.dp), Arrangement.spacedBy(8.dp)) { T("•"); T(l.getString(i)) }
     c.getString("btn").let { if (it.isNotEmpty()) { Luft(8); Knopf(it, if (it == "Hier sitze ich") "" else "s", true) { kern.lv("sit") } } } } }
-  Mu(z.getString("hint"), Modifier.padding(top = 4.dp), size = 12)
+  Mu(z.getString("hint"), Modifier.padding(top = 4.dp), size = 13)
 }
 
 @Composable private fun farbe(s: String) = when (s) { "ok" -> F.ok; "knapp" -> F.warn; else -> F.bad }
 @Composable private fun Zeit(c: JSONObject) = Column(horizontalAlignment = Alignment.End) { val bad = F.bad; val k = farbe(c.getString("s"))
   T(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(c.getString("t")) }; c.getString("late").let { if (it.isNotEmpty()) withStyle(SpanStyle(bad)) { append(" $it") } } }, lines = 1)
-  Box(Modifier.padding(top = 2.dp).clip(Pill).background(k.copy(.13f)).padding(8.dp, 1.dp)) { T(c.getString("tag"), size = 12, weight = 700, color = k, lines = 1) } }
+  Box(Modifier.padding(top = 2.dp).clip(Pill).background(k.copy(.13f)).padding(8.dp, 1.dp)) { T(c.getString("tag"), size = 13, weight = 700, color = k, lines = 1) } }
 @Composable
 private fun Anschluesse(c: JSONObject) { val kern = LocalKern.current; val weg = LocalWeg.current
   c.optJSONObject("my")?.let { m -> val rand = farbe(m.getString("s")); Karte(Modifier.clip(RoundedCornerShape(24.dp)).drawWithContent { drawContent(); val w = 4.dp.toPx(); val r = 24.dp.toPx() // wie border-left mit runden Ecken

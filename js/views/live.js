@@ -19,6 +19,7 @@ import { accShort } from "../lib/access.js";
 import { liveSeite, countdown } from "../liveseite.js";
 import { planCard } from "./plancard.js";
 import { exitCard } from "./exitcard.js";
+import { bindCards, likeBtn } from "./cards.js";
 import { nummerSpeichern, teilSpeichern } from "../nummer.js";
 export { countdown };
 
@@ -56,6 +57,10 @@ const nrCard = (N) => html`<form class="card lv-nr ${N.oben ? "bus" : ""}" id="l
       ${N.mate ? html`<button type="button" class="btn s sm" data-nrmate="${N.mate.nr}">Übernehmen von ${N.mate.t}</button>` : ""}
       ${N.models.length && !N.oben ? modelle(N) : ""}
       <div class="row"><input id="lvnr-in" class="grow" maxlength="60" inputmode="${N.oben ? "numeric" : "text"}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${N.hint}"><button class="btn sm">Speichern</button></div>${N.models.length && N.oben ? modelle(N) : ""}</form>`;
+// Angekommen: die Fahrt auf einen Blick, was neu im Album ist, und ein «Gefällt mir» für alle, die mitgefahren sind
+const fertigCard = (E) => html`<div class="card lv-fertig">${E.big.length ? html`<div class="lv-zahlen">${E.big.map(([z, l]) => html`<div><b>${z}</b><span>${l}</span></div>`)}</div>` : ""}
+      ${E.album.map((n) => html`<a class="lv-z" href="#/album/${n.key}"><span class="grow"><b>${n.t}</b>${n.sub ? html`<span class="mu">${n.sub}</span>` : ""}</span><span class="chev">›</span></a>`)}
+      ${E.mates.map((h) => html`<div class="lv-z"><span class="grow">Mit <b>${h.name}</b> gefahren</span><div class="acts">${likeBtn(h)}</div></div>`)}</div>`;
 // Zwei Zugteile: in welchem sitzt du? Nur dieses Fahrzeug zählt für die Sammlung
 const teilCard = (Q) => html`<div class="card lv-teil"><b>In welchem Zugteil sitzt du?</b><div class="chips">${Q.L.map((u) => html`<button class="btn s" data-teil="${u.nr}">${u.t ? html`<b>${u.t}</b>` : ""}<span>${u.nr}</span></button>`)}</div><button class="btn q sm" data-teil="">Weiss nicht</button></div>`;
 const stopsBody = (V) => html`<div class="mu lv-psum">${V.stopsSum}</div>${V.nPast > 0 ? html`<button class="lv-past" data-past aria-expanded="${String(!V.hidePast)}">${V.hidePast ? (V.nPast === 1 ? "1 früheren Halt anzeigen" : `${V.nPast} frühere Halte anzeigen`) : "Frühere Halte ausblenden"}</button>` : ""}<div class="lv-stops">${V.rows.map((s, i) => html`${s.here ? html`<div class="lv-here">▶ ${V.gps ? "Du bist hier" : "Zug ungefähr hier"}</div>` : ""}<div class="lv-s ${s.passed ? "done" : ""} ${s.here ? "cur" : ""}"${V.hidePast && i < V.nPast ? " hidden" : ""}>
@@ -75,16 +80,16 @@ export function liveView(id, want) {
     const head = html`<div class="lv-top"><div class="row">${lineBadge(x)}<div class="grow ell"><div class="lv-sm">${V.own ? "Deine Fahrt" : x.rider}</div><b class="ell lv-to">nach ${x.to_station}</b></div>
       <div class="lv-hr"><div class="lv-clock" id="lvclock">${V.clock}</div><a class="lv-det" href="#/fahrt/${x.id}">Fahrt-Details ›</a></div></div>`;
     const big = V.arrived
-      ? html`<div class="lv-next"><div class="lv-sm">${N.small}</div><div class="lv-name">${N.name}</div><div>${N.time}</div></div>`
+      ? html`<div class="lv-next"><div class="lv-sm">${N.small}</div><div class="lv-name">${N.name}</div></div>`
       : html`<div class="lv-next"><div class="lv-sm">${N.small}</div>
           <div class="lv-name ${N.gone ? "gone" : ""}">${N.name}</div>
           ${N.alert ? html`<div class="lv-alert">${N.alert}</div>` : ""}
           <div class="row lv-when">${N.then ? html`<span>Danach <b>${N.then}</b></span>` : ""}${N.time ? html`<span>${N.time}</span>` : ""}<b class="lv-in" data-dyn="in">${D.in}</b>${N.pl ? html`<span class="lv-pl ${N.plOld ? "chg" : ""}">Gleis ${N.pl}${N.plOld ? html` <s>${N.plOld}</s>` : ""}</span>` : ""}</div></div>`;
     const top = html`${head}${big}
       <div class="lv-prog"><i id="lvbar" style="width:${D.bar}"></i></div>
-      <div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan"}</span></div>
+      ${V.arrived ? "" : html`<div class="row lv-sm" style="margin-top:4px"><span class="grow" data-dyn="km">${D.km}</span><span>${V.gps ? "Position aus GPS" : "geschätzt aus Fahrplan"}</span></div>`}
       <div class="lv-dest">${V.arrived ? html`Angekommen ${V.arrText} ${late}` : html`Ziel <b>${x.to_station}</b> ${V.arrText} ${late} · noch <b data-dyn="left">${D.left}</b>`}</div>
-      ${V.mates.length ? html`<div class="lv-sm lv-mates">mit ${V.mates.join(", ")}</div>` : ""}
+      ${V.mates.length && !V.fertig ? html`<div class="lv-sm lv-mates">mit ${V.mates.join(", ")}</div>` : ""}
       <div class="lv-sm lv-fresh"><span data-dyn="fresh">${D.fresh}</span><span class="lv-stale" data-dyn="stale">${D.stale}</span></div></div>`;
 
     // Darunter nur, was jetzt wichtig ist; alles andere in Reitern
@@ -93,7 +98,7 @@ export function liveView(id, want) {
       V.dAcc ? html`<button class="lv-hint acc" data-tab="${F ? "fz" : "stops"}"><span class="grow">Am Ziel, Gleis ${V.dTrack}: <b>${accShort(V.dAcc)}</b></span>${F ? html`<span class="mu">›</span>` : ""}</button>` : "",
       bigM.length ? html`<button class="lv-hint" data-tab="msg">${ic("warn")}<span class="grow"><b>${bigM[0].t}</b>${bigM.length > 1 ? html` <span class="mu">und ${bigM.length - 1} weitere</span>` : ""}</span><span class="mu">›</span></button>` : "",
     ].filter(Boolean);
-    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}${V.teil ? teilCard(V.teil) : ""}${V.nummer?.oben ? nrCard(V.nummer) : ""}`;
+    const mid = html`${V.banners.map((b) => html`<div class="banner ${b.k}">${b.t}</div>`)}${hints}${V.fertig ? fertigCard(V.fertig) : ""}${V.herz ? html`<div class="card lv-herz"><span class="grow">Fahrt von <b>${V.herz.name}</b></span><div class="acts">${likeBtn(V.herz)}</div></div>` : ""}${V.teil ? teilCard(V.teil) : ""}${V.nummer?.oben ? nrCard(V.nummer) : ""}`;
 
     shownTab = cur;
     const tabs = html`<div class="seg lv-tabs" role="tablist">${V.T.map(([k, l]) => html`<button role="tab" class="${k === cur ? "on" : ""}" aria-selected="${String(k === cur)}" data-tab="${k}">${l}</button>`)}</div>`;
@@ -190,6 +195,7 @@ export function liveView(id, want) {
         if (window.L) drawMap(m); // legt die Karte auch an, falls die Fahrt beim Öffnen noch nicht geladen war
       };
       if (window.L) drawMap(main); else leaflet().then(() => !stop && drawMap(main), () => {});
+      bindCards(main);
       const nrSave = async (nr, model, btn) => {
         btn.disabled = true; const r = await nummerSpeichern(id, nr, model); if (btn.isConnected) btn.disabled = false;
         toast(r.t); if (r.ok && !stop) paint0();

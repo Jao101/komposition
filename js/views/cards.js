@@ -7,6 +7,11 @@ import { avatar, lineBadge, lineClass, vehicleLinks, vtype, toast, icon } from "
 import { ridesWith, vehicleWord } from "../lib/together.js";
 import { notify } from "../push.js";
 
+/** «Gefällt mir» einer Fahrt: { id, name, n, liked } */
+export const herz = (t) => { const L = S.likes.filter((l) => l.trip_id === t.id); return { id: t.id, name: t.rider || "", n: L.length, liked: L.some((l) => l.user_id === S.me.id) }; };
+/** Knopf dazu */
+export const likeBtn = (h) => html`<button data-like="${h.id}" class="${h.liked ? "on" : ""}" aria-pressed="${String(h.liked)}" aria-label="Gefällt mir${h.name ? `, Fahrt von ${h.name}` : ""}, ${h.n}">${icon.heart}${h.n}</button>`;
+
 /** Eine Fahrt als Karte. group: weitere Fahrten im selben Fahrzeug (stehen im Kopf mit, keine eigene Karte). */
 export function tripCard(t, { showUser = true, group = null } = {}) {
   const L = S.likes.filter((l) => l.trip_id === t.id), C = S.comments.filter((c) => c.trip_id === t.id);

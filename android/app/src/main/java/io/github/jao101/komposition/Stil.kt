@@ -104,7 +104,7 @@ fun T(text: AnnotatedString, modifier: Modifier = Modifier, size: Number = 16, w
 private fun Modifier.knapp(size: Float, lh: Double) = if (lh >= 1.275) this else layout { m, c -> val p = m.measure(c); val d = ((1.275 - lh) * size / 2).sp.roundToPx(); layout(p.width, p.height - 2 * d) { p.place(0, -d) } }
 fun style(size: Number, weight: Int, color: Color, ls: Double = 0.0, lh: Double = 1.45, align: TextAlign = TextAlign.Start) = TextStyle(color = color, fontSize = size.toDouble().sp, fontWeight = FontWeight(weight), fontFamily = Onest, letterSpacing = ls.em, lineHeight = lh.em, textAlign = align,
   fontFeatureSettings = "tnum", platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)) 
-@Composable fun Mu(text: String, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, size: Number = 13, align: TextAlign = TextAlign.Start) = T(text, modifier, size, color = F.mu, lines = lines, align = align)
+@Composable fun Mu(text: String, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, size: Number = 14, align: TextAlign = TextAlign.Start) = T(text, modifier, size, color = F.mu, lines = lines, align = align)
 
 /** Textstücke aus dem Kern: b = fett, m = grau, bad, ok */
 @Composable
@@ -167,9 +167,9 @@ fun Linie(b: JSONObject, size: Number = 14, minWidth: Dp = 46.dp, pad: Dp = 8.dp
 fun Marke(text: String, color: Color = F.tx, onClick: (() -> Unit)? = null) = if (onClick != null) Box(Modifier.heightIn(min = 44.dp).clip(Pill).background(F.soft).tap(onClick = onClick).padding(12.dp, 4.dp), Alignment.Center) { T(text, size = 13, weight = 600, color = F.link, lines = 1) }
   else Box(Modifier.clip(Pill).background(F.soft).padding(9.dp, 3.dp)) { T(text, size = 13, color = color, lines = 1) }
 @Composable
-fun Frueh(min: Int) = Box(Modifier.clip(Pill).background(F.warn.copy(.12f)).padding(8.dp, 1.dp).semantics { contentDescription = "$min Min. zu früh abgefahren" }) { T("−$min'", size = 12, weight = 700, color = F.warn, lines = 1) }
+fun Frueh(min: Int) = Box(Modifier.clip(Pill).background(F.warn.copy(.12f)).padding(8.dp, 1.dp).semantics { contentDescription = "$min Min. zu früh abgefahren" }) { T("−$min'", size = 13, weight = 700, color = F.warn, lines = 1) }
 @Composable
-fun Spaet(min: Int) = Box(Modifier.clip(Pill).background(F.bad.copy(.12f)).padding(8.dp, 1.dp)) { T("+$min'", size = 12, weight = 700, color = F.bad, lines = 1) }
+fun Spaet(min: Int) = Box(Modifier.clip(Pill).background(F.bad.copy(.12f)).padding(8.dp, 1.dp)) { T("+$min'", size = 13, weight = 700, color = F.bad, lines = 1) }
 /** Breite, die mit der Schrift wächst (für feste Spalten wie «an», «ab») */
 @Composable fun mitSchrift(dp: Int) = (dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
 /** Schrift wächst mit der Einstellung des Handys mit, aber höchstens so weit, wie Platz ist */

@@ -1,8 +1,10 @@
 // Live-Seite einer laufenden Fahrt ohne Oberfläche: Zustand, Laden im Hintergrund und alles, was man zum Zeichnen braucht.
 // Gemeinsam für die Website (js/views/live.js) und die native App (android/app/kern/live.js).
-import { S, tripById } from "./store.js";
+import { S, tripById, mine } from "./store.js";
+import { albumNeu } from "./lib/album.js";
+import { herz } from "./views/cards.js";
 import { count } from "./lib/util.js";
-import { hm, arrTz, localInput, lineNo } from "./lib/format.js";
+import { hm, arrTz, localInput, lineNo, num, duration, minutes } from "./lib/format.js";
 import { searchStations, stationboard, formation } from "./api.js";
 import { coachLayout, coachOf, sectorOrder, vonVorne, sectorSpan, trainParts, fzStops } from "./lib/coaches.js";
 import { stripSummary, clsText } from "./views/formation.js";
@@ -24,6 +26,10 @@ import { occData, occLoad } from "./occ.js";
 import { accData, accLoad } from "./access.js";
 import { activePlan } from "./lib/plans.js";
 import { myPlans } from "./plans.js";
+
+/** Abschluss nach der Ankunft: Zahlen der Fahrt, was neu im Album ist und wer mitgefahren ist */
+export const abschluss = (x) => ({ big: [x.km > 0 && [num(x.km, x.km < 10 ? 1 : 0), "km"], x.dep && x.arr && [duration(minutes(x)), "unterwegs"], x.points > 0 && [String(x.points), x.points === 1 ? "Punkt" : "Punkte"]].filter(Boolean),
+  album: albumNeu(mine(), x.id), mates: ridesWith(x, S.trips).filter((o) => !o.is_private && !o.wait).map(herz) });
 
 /** Zugnummer und Betriebstag für die Prognose: aus der Wagenreihung oder der Fahrt-Nummer des Fahrplans («ch:1:sjyid:100001:1727-001») */
 export const occKey = (d) => { const no = d?.fz?.no || /:(\d+)-\d+$/.exec(d?.ojp?.j || "")?.[1]; return no ? [d?.ojp?.d || d?.fz?.date, no] : null; };
@@ -196,6 +202,7 @@ export function liveSeite(id, want) {
       stopsSum: arrived || before ? `${S0.length} Halte` : p.next < last ? `noch ${last - p.next} bis zum Ziel` : "Ziel ist der nächste Halt",
       nPast, hidePast: nPast > 0 && !pastOpen, rows: cur === "stops" ? stopRows(x, p, z) : [],
       planHere: !!nx && sameStop({ name: nx.leg.from.n }, { n: x.to_station }), // Gespeicherte Reise: nächster Zug ab diesem Ziel gleich hier einchecken
+      fertig: own && arrived ? abschluss(x) : null, herz: !own && !x.wait ? herz(x) : null,
       nummer: own ? nummerFeld(x) : null, teil: own && fz.state === "ok" && S0.length ? teilFeld(x, sectorOrder(coachLayout(fz.raw, { n: S0[0].n })), now) : null, ruhe: own && infoOf(x).route === "rail", walk: w ? w.name : "" }; // ruhe: Versuch Laufruhe messen (nur für ein Konto, siehe laufruhe.js)
   }
 

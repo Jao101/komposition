@@ -614,6 +614,19 @@ await test("Live: verschwindet bei der Ankunft, Anschluss wird erst nach der Ank
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Angekommen: Feed führt zum Abschluss mit Zahlen, neuem Fahrzeug und «Gefällt mir» für Mitfahrende", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString(), L = [st("Uster", 47.3471, 8.7180, iso(-45)), st("Rapperswil", 47.2266, 8.8184, iso(-8))];
+  const t = { traveled_on: today, dep: iso(-45), arr: iso(-8), stops: L, route: L.map((s) => s.c), from_station: "Uster", to_station: "Rapperswil", km: 27, points: 7, details: { rt: { d: 0 } }, vehicle_numbers: ["511 020"] };
+  log.trips.unshift(mk({ id: 71, ...t }), mk({ id: 72, ...t, user_id: FRIEND, rider: "Mia" }), mk({ id: 73, traveled_on: today, user_id: "33333333-3333-3333-3333-333333333333", rider: "Tom", train: "S 9", dep: iso(-7), arr: iso(23) }));
+  await page.goto(BASE); await page.waitForSelector(".f-da"); ok((await page.textContent(".f-da")).includes("Angekommen in Rapperswil"), "Zeile im Feed"); await shot(page, "46-angekommen-feed");
+  await page.click(".li.uw [data-like='73']"); await page.waitForSelector(".li.uw [data-like='73'].on"); eq(await page.evaluate(() => location.hash.replace("#/", "")), "", "Herz öffnet die Fahrt nicht");
+  await page.click(".f-da"); await page.waitForSelector(".lv-fertig"); const x = (await page.textContent(".lv-fertig")).replace(/\s+/g, " ");
+  ok(x.includes("27km") && x.includes("37 Min.unterwegs") && x.includes("7Punkte"), "Zahlen: " + x); ok(/Neues Fahrzeug|Neu im Album/.test(x), "neues Fahrzeug: " + x); ok(x.includes("Mit Mia gefahren"), "Mitfahrende: " + x);
+  await page.click(".lv-fertig [data-like='72']"); await page.waitForSelector(".lv-fertig [data-like='72'].on"); await shot(page, "46-angekommen");
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Auto-Checkout: in Uster geblieben, Fahrt mit einem Tipp angepasst; «Nein» fragt nicht mehr", async () => {
   const { ctx, page, log } = await setup(browser);
   const now = Date.now(), iso = (m) => new Date(now + m * 6e4).toISOString();

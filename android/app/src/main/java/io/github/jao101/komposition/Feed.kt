@@ -52,10 +52,10 @@ fun FeedSeite(sh: JSONObject, band: Boolean) {
   Seite("Feed", sh, band, action = { Aktualisieren() }) {
     Oben("feed")
     if (o?.optBoolean("trwl") == true) { Karte { T("Träwelling im Konto speichern", weight = 700); Mu("Deine Verbindung gilt nur auf diesem Gerät und geht beim Abmelden verloren. Im Konto gespeichert, bleibt sie auf allen deinen Geräten."); Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Knopf("Speichern", small = true) { kern.send("trwlSave") }; Knopf("Später", "s", true) { kern.send("trwlLater") } } }; Spacer(Modifier.height(12.dp)) }
-    val mine = l?.optJSONObject("mine"); val others = l?.optJSONArray("others").list()
+    val mine = l?.optJSONObject("mine"); val da = l?.optJSONObject("da"); val others = l?.optJSONArray("others").list()
     val ex = o?.optJSONObject("exit"); val plan = o?.optJSONObject("plan")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ex?.let { AusstiegKarte(it) }; mine?.let { LiveKarte(it) }; plan?.let { p -> ReiseKarte(p) { kern.send("planGo", JSONObject().put("id", p.getInt("id")).put("i", p.getInt("i"))) } }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
-    if (mine != null || others.isNotEmpty() || ex != null || plan != null) Spacer(Modifier.height(12.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { ex?.let { AusstiegKarte(it) }; mine?.let { LiveKarte(it) }; da?.let { a -> Karte(onClick = { weg.go("#/live/" + a.getInt("id")) }) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(a.getString("t"), weight = 700); Mu("Deine Fahrt auf einen Blick") }; T("›", color = F.mu) } } }; plan?.let { p -> ReiseKarte(p) { kern.send("planGo", JSONObject().put("id", p.getInt("id")).put("i", p.getInt("i"))) } }; if (others.isNotEmpty()) Unterwegs(others, l!!.getInt("n")) }
+    if (mine != null || da != null || others.isNotEmpty() || ex != null || plan != null) Spacer(Modifier.height(12.dp))
     @Composable fun zeile(icon: String, t: String, side: String, color: Color, weight: Int, hin: String) = Row(Modifier.fillMaxWidth().tap { weg.go(hin) }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Symbol(icon, 17.dp, color); T(t, Modifier.weight(1f), size = 14, weight = weight, lines = 1); Mu(side, lines = 1) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(F.card)) { zeile("cal", "Reise planen", "›", F.mu, 400, "#/reise")
       l?.optJSONObject("sx")?.let { x -> val me = x.getBoolean("mine"); Strich(); zeile("warn", x.getString("text"), x.getString("side"), if (me) F.warn else F.mu, if (me) 700 else 400, "#/stoerungen") } }; Spacer(Modifier.height(8.dp))
@@ -92,10 +92,14 @@ private fun LiveKarte(m: JSONObject) { val weg = LocalWeg.current; Nacht { Karte
 @Composable
 private fun Unterwegs(l: List<JSONObject>, n: Int) { val weg = LocalWeg.current; Karte { T("Gerade unterwegs · $n", Modifier.padding(bottom = 10.dp), size = 17, weight = 650, ls = -.015, lh = 1.2)
   l.forEachIndexed { i, o -> if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(F.ln))
-    Row(Modifier.fillMaxWidth().tap { weg.go("#/fahrt/" + o.getInt("id")) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) { Avatare(o.getJSONArray("av").list()); Column(Modifier.weight(1f)) {
+    Row(verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).tap { weg.go("#/fahrt/" + o.getInt("id")) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) { Avatare(o.getJSONArray("av").list()); Column(Modifier.weight(1f)) {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { T(o.getString("names"), Modifier.weight(1f), weight = 700, lines = 1); if (o.getBoolean("gps")) Symbol("pin", 16.dp, modifier = Modifier.semantics { contentDescription = "GPS-Standort" }); o.getInt("late").let { if (it > 0) T("+$it'", weight = 700, color = F.bad) } }
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Linie(o.getJSONObject("badge")); Mu(o.getString("route"), Modifier.weight(1f), lines = 1) }
-      Balken(o.getDouble("f"), 4.dp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)); T(rich(o.getJSONArray("state")), size = 13, color = F.mu, lines = 1) } } } } }
+      Balken(o.getDouble("f"), 4.dp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)); T(rich(o.getJSONArray("state")), size = 14, color = F.mu, lines = 1) } }; o.optJSONObject("herz")?.let { Box(Modifier.offset(x = 10.dp)) { Herz(it) } } } } } }
+
+/** «Gefällt mir» einer Fahrt: { id, name, n, liked } (herz in js/views/cards.js) */
+@Composable
+fun Herz(h: JSONObject) { val kern = LocalKern.current; val n = h.getInt("n"); val on = h.getBoolean("liked"); Zahl("heart", n, if (on) F.ac else F.mu, "Gefällt mir, Fahrt von ${h.getString("name")}, $n", on) { kern.send("like", JSONObject().put("id", h.getInt("id"))) } }
 
 /** Strecke: Punkt, Linie, Punkt in der Farbe der Linie */
 @Composable

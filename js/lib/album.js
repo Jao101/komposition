@@ -72,6 +72,11 @@ export function newInAlbum(trips, id) {
   return out;
 }
 
+/** Das Gleiche als Zeilen zum Anzeigen: [{ key, t, sub }] */
+export const albumNeu = (trips, id) => newInAlbum(trips, id).map((n) => ({ key: n.card.key,
+  t: n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`,
+  sub: n.have ? `${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt` : "" }));
+
 // Eigene, einfache Zeichnungen (kein Nachbau der echten Lackierungen). Farbe je Bahn.
 const COLOR = { SBB: "#d9485f", BLS: "#5a9e3d", SOB: "#c98a1b", SZU: "#3f7fc1", RhB: "#b23a48", AB: "#c2563a", RBS: "#d9742b", Thurbo: "#2f9aa8", zb: "#7a5cc0", TPF: "#4a6fb5", VZO: "#3d8f7a", PostAuto: "#c79a12", Winterthur: "#c0455a", VBZ: "#2f6fb0" };
 const MORE = ["#b5533c", "#3f7fc1", "#4b8f4e", "#a8792a", "#7a5cc0", "#2f8f9a", "#b04a7a", "#5b6fb8"];

@@ -34,7 +34,7 @@ export const linkUp = () => pullLink().then((neu) => neu && emit()).catch(() => 
 
 export const setActions = {
   async setShare({ on }) { setShare(on); toast(on ? "Standort wird während der Fahrt geteilt" : "Standort wird nicht mehr geteilt"); emit(); return {}; },
-  async setQuick({ on }) { setQuick(on); toast(on ? "Der Ausstieg checkt dich gleich ein" : "Vor dem Einchecken kommen die Angaben"); emit(); return {}; },
+  async setQuick({ on }) { setQuick(on); toast(on ? "Schnell einchecken ist an" : "Vor dem Einchecken kommen die Angaben"); emit(); return {}; },
   async setPassword({ pw }) { if (String(pw).length < 8) return { msg: "Mindestens 8 Zeichen." }; const { error } = await sb.auth.updateUser({ password: pw }); if (error) return { msg: error.message }; toast("Passwort gespeichert"); return { ok: true }; },
   async setRetry() { retryFailed(); emit(); const n = await flushQueue(); toast(n ? `${n} Check-in(s) gesendet` : "Wieder vorgemerkt"); if (n) await load().catch(() => {}); emit(); return {}; },
   async setDrop() { clearFailed(); toast("Verworfen"); emit(); return {}; },

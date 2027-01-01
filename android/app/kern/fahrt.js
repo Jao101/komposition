@@ -11,7 +11,7 @@ import { operatorChoices, typeFor, FLEET, fleetNumbers, fleetGroupOf, busNr } fr
 import { fleetDefault, nrsOf, toggleNr } from "../../../js/views/fleetpick.js";
 import { ridesWith, sharedPart, vehicleWord } from "../../../js/lib/together.js";
 import { isActive } from "../../../js/live.js";
-import { newInAlbum } from "../../../js/lib/album.js";
+import { albumNeu } from "../../../js/lib/album.js";
 import { newOn } from "../../../js/netz.js";
 import { unitPrice } from "../../../js/worth.js";
 import { suggested, fareInfo, usePass, addComment, alsoTrwl, freshTrip, deleteTrip, saveTrip, saveTicket, viaNamesOf } from "../../../js/tripsave.js";
@@ -43,7 +43,7 @@ export function tripPage({ id }) {
     id: x.id, own, wait: x.wait ? "Wird gesendet, sobald du wieder Netz hast." : "", uid: x.user_id, av: av(x.rider, x.user_id), rider: x.rider || "", sub: `${dateDe(x.traveled_on)} · ${ago(x.created_at)}${x.is_private ? " · privat" : ""}`, points: x.points ? `${x.points} P.` : "",
     badge: badge(x), route: route(x), dep: times ? hm(x.dep, depTz(x)) : "", arr: times ? hm(x.arr, arrTz(x)) : "", real: times && late ? hm(late, arrTz(x)) : "", dur: times ? duration(minutes(x)) : "",
     km: x.km ? `${num(x.km)} km` : "", late: x.delay_min ? `+${x.delay_min}' Verspätung` : "", ontime: !x.delay_min && times && +new Date(x.arr) < Date.now(),
-    album: own ? newInAlbum(mine(), x.id).map((n) => ({ key: n.card.key, t: n.isNew ? `Neu im Album: ${n.card.name}` : n.nrs.length === 1 ? `Neues Fahrzeug: ${n.card.name} ${n.nrs[0].split(" ").pop()}` : `${n.nrs.length} neue Fahrzeuge: ${n.card.name}`, sub: n.have ? `${n.card.open ? n.have : `${n.have} von ${n.card.total}`} gesammelt` : "" })) : [],
+    album: own ? albumNeu(mine(), x.id) : [],
     net: f && f.km >= 0.05 ? { t: `+${num(f.km, f.km < 10 ? 1 : 0)} km neu entdeckt`, sub: f.cantons.length ? `${f.cantons.join(", ")} komplett` : "", to: own ? "#/netz" : "#/netz/" + x.user_id } : null,
     live: isActive(x), likes: L.length, liked: L.some((l) => l.user_id === S.me.id),
     mates: mates.map((o) => { const sp = sharedPart(x, o); return { id: o.id, av: av(o.rider, o.user_id), name: o.rider, sub: `im selben ${vehicleWord(x)} · ${sp ? `gemeinsam ${sp.from} → ${sp.to}` : route(o)}` }; }),
