@@ -166,18 +166,6 @@ Deno.serve(async (req) => {
   // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch im Hintergrund
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(nummernPush(db, { ask: askWith(Deno.env.get('OTD_API_KEY')), ojp }).catch((e: unknown) => console.log('NUMMER_FAIL', String(e).slice(0, 120))));
-  // PROBE (einmalig, wird wieder entfernt): Was liefert der Dienst für die Nachbarzüge?
-  // @ts-ignore EdgeRuntime gibt es nur bei Supabase
-  EdgeRuntime.waitUntil((async () => {
-    if ((await db.from('push_sent').insert({ key: 'probe:fz4' })).error) return;
-    for (const [no, tag, kind] of [['14756', '2027-01-01', 'vehicle_based'], ['14756', '2027-01-01', 'stop_based'], ['18594', '2026-12-31', 'full'], ['18594', '2026-12-31', 'vehicle_based'], ['14753', '2027-01-01', 'stop_based'], ['18519', '2027-01-01', 'vehicle_based'], ['13750', '2027-01-01', 'vehicle_based']]) try {
-      const r = await fetch(`https://api.opentransportdata.swiss/formation/v2/formations_${kind}?` + new URLSearchParams({ evu: 'SBBP', operationDate: tag, trainNumber: no }), { headers: { Authorization: 'Bearer ' + Deno.env.get('OTD_API_KEY'), Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-      const t = await r.text(); let d: any = null; try { d = JSON.parse(t); } catch { /* */ }
-      const V = d?.formations?.flatMap((f: any) => (f.formationVehicles ?? []).map((v: any) => { const h = v.formationVehicleAtScheduledStops ?? []; return [v.position, v.vehicleIdentifier?.evn, v.vehicleIdentifier?.parentEvn, h[0]?.stopPoint?.name, h.at(-1)?.stopPoint?.name].join('/'); }));
-      const H = d?.formationsAtScheduledStops?.map((h: any) => [h.scheduledStop?.stopPoint?.name, h.scheduledStop?.stopTime?.arrivalTime, h.scheduledStop?.stopTime?.departureTime].join('/'));
-      console.log('PROBE', no, kind, r.status, V?.length ? JSON.stringify(V).slice(0, 1500) : '', H?.length ? JSON.stringify([H[0], H[1], H[2], H.at(-2), H.at(-1)]) + JSON.stringify(d.trainMetaInformation ?? d.journeyMetaInformation ?? '').slice(0, 300) : '', V || H ? '' : t.slice(0, 300));
-    } catch (e) { console.log('PROBE', no, kind, String(e).slice(0, 100)); }
-  })());
   // Neue Fotos im Sammelalbum den Prüfenden melden; einen Tag lang zustellbar, falls das Gerät gerade aus ist
   // @ts-ignore EdgeRuntime gibt es nur bei Supabase
   EdgeRuntime.waitUntil(fotoPush(db, async (s: Sub, p: unknown) => {

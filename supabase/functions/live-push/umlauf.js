@@ -1,7 +1,9 @@
 // Fahrzeugnummer über den Umlauf: Der Dienst kennt vom Zug selbst nur die Halte (Ersatzweg «stop_based», ohne Nummern).
-// Dann zählt, was am Startbahnhof direkt vorher ankam und am Endbahnhof direkt nachher weiterfuhr, beides auf derselben Linie.
+// Am sichersten ist die Angabe der Bahn selbst: Jeder Wagen nennt seinen vorherigen und nächsten Zug («vehicleRelation», siehe spur()).
+// Fehlt sie, zählt, was am Startbahnhof direkt vorher ankam und am Endbahnhof direkt nachher weiterfuhr, beides auf derselben Linie.
 // Nur wenn beide Züge aus genau denselben Fahrzeugen bestehen (Lok und Wagen), war es auch dieser. Sonst null, geraten wird nie.
 import { requestXML } from "./ojp.js";
+import { parseShort } from "../../../js/lib/coaches.js";
 import { findFormations, unitsOnRide } from "../../../js/lib/types.js";
 
 const MIN = 6e4, WEIT = 75; // so lange (Min.) darf ein Zug höchstens am Endbahnhof stehen
@@ -26,15 +28,35 @@ export function enden(raw) {
 /** Alle Fahrzeuge an einem Halt, als vergleichbarer Text; "" = unbekannt */
 const bestand = (raw, uic) => (findFormations(raw) || []).flatMap((f) => f?.formationVehicles || []).filter((v) => (v.formationVehicleAtScheduledStops || []).some((s) => +s.stopPoint?.uic === +uic)).map((v) => v.vehicleIdentifier?.evn || "?").sort().join("|");
 
+/** Fahrzeuge eines Nachbarzugs, die laut Bahn nachher (feld «nextVehicleJourney») oder vorher («previousVehicleJourney») als unser Zug fahren */
+const verwandt = (raw, feld, q) => (findFormations(raw) || []).flatMap((f) => f?.formationVehicles || []).filter((v) => {
+  const r = v.vehicleProperties?.vehicleRelation?.[feld]; return v.vehicleIdentifier?.evn && String(r?.trainMetaInformation?.trainNumber) === String(q.train) && r.journeyMetaInformation?.operationDate === q.date;
+});
+/** Anzahl Fahrzeuge (mit Lok) laut Kurztext, wenn sie unterwegs gleich bleibt; sonst 0 */
+const laenge = (raw) => { const n = new Set((raw?.formationsAtScheduledStops || []).map((x) => parseShort(x.formationShort?.formationShortString)?.length).filter(Boolean)); return n.size === 1 ? [...n][0] : 0; };
+const BAHN = /^(SN?|RE|RB|R|PE|IR|IC|ICE|ICN|EC|RJX?|TER)\d*$/, tagnacht = (l) => l.replace(/^SN/, "S"); // «SN 5» in der Nacht ist die «S 5»
+/** Nachbarzüge fragen, ob ihre Wagen als unser Zug weiterfahren oder vorher unser Zug waren. Nur wenn alle Fahrzeuge belegt sind → { zug, nr } */
+async function spur(raw, E, l, q, { an, ab }, { ask, now }) {
+  const n = laenge(raw), no = String(q.train); if (!n) return null;
+  const wahl = (L) => { const B = L.filter((e) => e.no !== no && BAHN.test(e.l)), eigen = (e) => tagnacht(e.l) === tagnacht(l); return [...B.filter(eigen).slice(0, 3), ...B.filter((e) => !eigen(e)).slice(0, 2)]; };
+  const suche = async (L, feld, uic) => { for (const e of wahl(L)) { const V = verwandt((await ask({ ...q, train: e.no }))?.data, feld, q); if (V.length === n) { const h = { id: uic }; return { zug: e.no, nr: unitsOnRide({ formations: [{ formationVehicles: V }] }, h, h, q.evu)?.units || [] }; } } return null; };
+  // Davor: die neusten Ankünfte zuerst. Danach: nur Züge, die schon gefahren sind (vorher ist es nur ein Plan).
+  const [a, b] = await Promise.all([suche(an.filter((e) => e.t < E.ab).reverse(), "nextVehicleJourney", E.von), suche(ab.filter((e) => e.t > E.an && e.t <= now), "previousVehicleJourney", E.nach)]);
+  const text = (x) => [...x.nr].sort().join(); if (a && b && text(a) !== text(b)) return null;
+  return a?.nr.length ? a : b?.nr.length ? b : null;
+}
+
 /**
  * raw: Antwort «pro Halt» des eigenen Zugs. q: { evu, date, train }, name: Linie wie «IC8».
- * ojp(xml) → XML oder null, ask(q) → { data }. → { nr, vor, nach } oder { warum }
+ * fest: auch ohne Angabe der Bahn vergleichen (erst, wenn der Zug danach gefahren ist). ojp(xml) → XML oder null, ask(q) → { data }. → { nr, laut } (Zug mit der Angabe der Bahn), { nr, vor, nach } oder { warum }
  */
-export async function umlauf(raw, q, name, { ojp, ask, now = Date.now() }) {
+export async function umlauf(raw, q, name, { ojp, ask, now = Date.now(), fest = true }) {
   const E = enden(raw), l = linie(name), no = String(q.train); if (!E || !l) return { warum: "Halte" };
-  if (now < E.an + 3 * MIN) return { warum: "noch unterwegs" };
   const hole = async (stop, ab, art) => tafel((await ojp(tafelXML(stop, ab, art))) || "", art), nah = E.ab - WEIT * MIN;
   const [an1, ab1, an2, ab2] = await Promise.all([hole(E.von, nah, "arrival"), hole(E.von, nah, "departure"), hole(E.nach, E.an, "arrival"), hole(E.nach, E.an, "departure")]);
+  const s = await spur(raw, E, l, q, { an: an1, ab: ab2 }, { ask, now }); if (s) return { laut: s.zug, nr: s.nr };
+  if (!fest) return { warum: "keine Angabe der Bahn" };
+  if (now < E.an + 3 * MIN) return { warum: "noch unterwegs" };
   // Die Tafel ist begrenzt: reicht sie nicht bis zur eigenen Abfahrt, fehlt vielleicht der richtige Zug
   if (!(an1.at(-1)?.t >= E.ab - 3 * MIN) || !ab1.some((e) => e.no === no)) return { warum: "Tafel Start" };
   const vor = an1.filter((e) => e.l === l && e.no !== no && e.t <= E.ab - 3 * MIN).at(-1), nach = ab2.find((e) => e.l === l && e.no !== no && e.t >= E.an + 3 * MIN);
