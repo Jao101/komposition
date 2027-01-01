@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { faellig, nummernPush } from "../../supabase/functions/live-push/nummern.js";
+import { coachLayout } from "../../js/lib/coaches.js";
 import { formationAsk } from "../../supabase/functions/formation/fragen.js";
 const eq = assert.deepEqual, NOW = Date.parse("2026-12-30T12:00:00Z"), iso = (m) => new Date(NOW + m * 6e4).toISOString();
 const fahrt = (o) => ({ id: 5, from_station: "Zürich HB", to_station: "Winterthur", dep: iso(-3), arr: iso(20), created_at: iso(-10), category: "S", operator: "SBB", vehicle_numbers: [], vehicle_type: "", updated_at: "a", details: { ojp: { j: "ch:1:sjyid:100001:20474-002", d: "2026-12-30" } }, ...o });
@@ -31,8 +32,18 @@ test("Nummern vom Server: von Hand Eingetragenes und neuere Angaben bleiben", as
   const hand = datenbank([fahrt()]); await nummernPush(hand, { now: NOW, ask: async () => { hand.trips[0].vehicle_numbers = ["511 001"]; return { data: FORM }; } }); eq(hand.trips[0].vehicle_numbers, ["511 001"]);
   const neuer = datenbank([fahrt()], (T) => { T[0].updated_at = "b"; }); eq(await nummernPush(neuer, { now: NOW, ask: async () => ({ data: FORM }) }), [{ fahrt: 5, nr: [] }]); eq([neuer.trips[0].vehicle_numbers, neuer.trips[0].details.fz], [[], undefined]);
 });
-test("Formation: Ersatzweg nur bei verschieden vielen Fahrzeugen, Schlüssel nur in der Anfrage", async () => {
+test("Formation: Ersatzweg nur, wenn Planung und Echtzeit nicht zusammenpassen, Schlüssel nur in der Anfrage", async () => {
   const urls = [], f = (R) => async (u, o) => { urls.push(/formations_(\w+)\?/.exec(u)[1]); assert.equal(o.headers.Authorization, "Bearer k"); const [s, b] = R.shift(); return new Response(JSON.stringify(b), { status: s }); }, q = { evu: "SBBP", date: "2026-12-30", train: "829" };
   eq((await formationAsk(q, "k", f([[400, { error: "different numbers of vehicles" }], [400, {}], [200, FORM]]))).data, { ...FORM, ersatz: "vehicle_based" }); eq(urls.splice(0), ["full", "stop_based", "vehicle_based"]);
   const e = await formationAsk(q, "k", f([[404, { error: "nichts" }]])); eq([e.error, e.status, urls], ["upstream", 404, ["full"]]);
+});
+test("Formation: anderer Start oder lückenhafte Angaben (SN 5 in der Silvesternacht): Wagenreihung vom Ersatzweg", async () => {
+  const halt = (name, text) => ({ scheduledStop: { stopPoint: { name }, track: "43" }, formationShort: { formationShortString: text } }), q = { evu: "SBBP", date: "2027-01-01", train: "14753" };
+  const STOP = { formationsAtScheduledStops: [halt("Zug", null), halt("Zürich HB", "@A,F,[(2#NF,12#NF@B,2#BHP;NF,2#VH;KW;NF@C,12#NF,2)#NF@D,(2,12@E,2#VH,2#BHP@F,12,2)]"), halt("Rapperswil SG", "@C,[(2#NF,12#NF,2#BHP;NF,2#VH;KW;NF,12#NF,2)#NF@B,-(2,-12,-2,-2@A,-12,-2)],F")] };
+  for (const error of ["Was not able to find CUS Formation with appropriate From/To to match against FOS", "getFormationsV2.toCode: must not be null"]) {
+    const R = [[400, { error }], [200, STOP]], r = await formationAsk(q, "k", async () => { const [s, b] = R.shift(); return new Response(JSON.stringify(b), { status: s }); });
+    eq(r.data, { ...STOP, ersatz: "stop_based" });
+    const L = coachLayout(r.data, { n: "Zürich HB" }); eq([L.length, L[0].sector, L[11].sector, L.some((c) => c.closed)], [12, "A", "F", false]); // ohne Angaben am Starthalt
+    eq(coachLayout(r.data, { n: "Rapperswil SG" }).filter((c) => c.closed).length, 6);
+  }
 });
