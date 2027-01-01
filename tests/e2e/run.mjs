@@ -2014,6 +2014,20 @@ await test("Profil, Statistik, Karte, Einstellungen", async () => {
   eq(log.errors, []); await ctx.close();
 });
 
+await test("CSV-Import: gleichnamiger Ort in einer anderen Stadt gibt keinen Strich durchs Land und keine doppelte Fahrt", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false });
+  const t0 = mk({ id: 1, category: "T", train: "4", from_station: "Freiburg, Johanneskirche", to_station: "Freiburg, H.-von-Stephan-Straße", traveled_on: "2026-11-01", dep: "2026-11-01T13:13:00Z", arr: "2026-11-01T13:16:00Z", stops: [{ n: "Freiburg, Johanneskirche", c: [47.9892, 7.8479] }, { n: "Freiburg, H.-von-Stephan-Straße", c: [47.9863, 7.8368] }] }); log.trips.splice(0, log.trips.length, t0);
+  await page.route("https://transport.opendata.ch/v1/locations**", (r) => { const q = new URL(r.request().url()).searchParams.get("query") || "", o = (id, name, x, y) => ({ id, name, icon: "tram", coordinate: { x, y } });
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { stations: /johannes/i.test(q) ? [o("8000001", "Johanneskirche", 48.8315, 9.1756)] : /stephan/i.test(q) ? [o("8000002", "Heinrich-von-Stephan-Straße", 52.0421, 10.3858)] : /bern/i.test(q) ? [o("8507000", "Bern", 46.9488, 7.4391)] : [o("8507100", "Thun", 46.7548, 7.6296)] } }); });
+  await page.goto(BASE + "#/umzug/csv"); await page.waitForSelector("#file", { state: "attached" });
+  await page.setInputFiles("#file", { name: "f.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Von;Nach;Abfahrt;Ankunft;Zug\n01.11.2026;Johanneskirche;Heinrich-von-Stephan-Straße;14:13;14:16;Tram 4\n02.11.2026;Johanneskirche;Heinrich-von-Stephan-Straße;14:13;14:16;Tram 4\n03.11.2026;Bern;Thun;10:00;10:18;IC 6\n") });
+  await page.click("[data-doimport]"); await page.waitForFunction(() => /importiert/.test(document.querySelector("#mapping").textContent));
+  const text = await page.textContent("#mapping"); ok(text.includes("2 Fahrten importiert, 1 waren schon da") && text.includes("Bei 1 Fahrt war der Ort nicht eindeutig"), text);
+  const L = log.posts.filter((p) => /^trips/.test(p[0])).flatMap((p) => p[1]), x = L.find((t) => t.traveled_on === "2026-11-02"), b = L.find((t) => t.traveled_on === "2026-11-03");
+  eq([L.length, x.from_station, x.stops.map((s) => s.c), x.km], [2, "Johanneskirche", [null, null], 0]); ok(b.km > 20 && b.km < 35 && b.stops[0].c, "Bern–Thun bleibt: " + b.km);
+  eq(log.errors, []); await ctx.close();
+});
+
 await test("Einstellungen: Gruppen in fester Reihenfolge; Fahrten übernehmen: CSV-Datei mit Knopf auf Deutsch", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector(".set");

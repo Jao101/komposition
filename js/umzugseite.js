@@ -7,7 +7,7 @@ import { num, dateDe, hm, depTz, arrTz } from "./lib/format.js";
 import { clashes } from "./lib/tripedit.js";
 import { parseCSV, parseDate, parseTime, guessColumns, unCell } from "./lib/csv.js";
 import { usernameOf, fetchStatuses, toTrip, fillCategories, pairUp, fill, sameStation, lineNameOf, planPush } from "./lib/trwl.js";
-import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp, service, zonedIso } from "./lib/viaduct.js";
+import { isViaduct, records, stationsOf, toTrip as viaTrip, inCountry, lineBook, shortOp, service, zonedIso, tooFast } from "./lib/viaduct.js";
 import { CODE, modeOf } from "./lib/modes.js";
 import { normNr } from "./lib/types.js";
 import { pathKm } from "./lib/geo.js";
@@ -158,7 +158,7 @@ const withTimes = (stops, w) => stops.map((s, i) => (i === 0 ? { ...s, t: w.dep 
 export async function importCsv(rows, M, onStep = () => {}) {
   if (M.date < 0 || M.from < 0 || M.to < 0) return { need: "Datum, Von und Nach müssen zugeordnet sein." };
   await allTrips();
-  const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = [], U = []; let skip = 0, dup = 0;
+  const g = (r, k) => (M[k] < 0 ? "" : unCell(r[M[k]])), C = {}, T = [], U = []; let skip = 0, dup = 0, away = 0;
   const key = (t) => [t.traveled_on, t.from_station, t.to_station, service(t.train, "").train].join("|").toLowerCase(), have = new Map(), keep = (t) => have.set(key(t), [...(have.get(key(t)) || []), t]); mine().forEach(keep);
   // Gleicher Tag, gleiche Strecke, gleicher Zug: dieselbe Fahrt, ausser beide Abfahrten sind bekannt und verschieden
   const same = (t) => (have.get(key(t)) || []).find((h) => !h.dep || !t.dep || Math.abs(Date.parse(h.dep) - Date.parse(t.dep)) <= 6e5);
@@ -174,16 +174,18 @@ export async function importCsv(rows, M, onStep = () => {}) {
     }
     const w = csvTimes(d, g(r, "dep"), g(r, "arr"));
     const v = service(g(r, "train"), ""), m = modeOf(v.category); // «IC 5», «Bus 880»: Gattung und Nummer trennen
+    // In der Zeit nicht zu schaffen: gleichnamiger Ort in einer anderen Stadt. Dann Namen aus der Datei, ohne Karte und ohne km
+    const far = !!w && tooFast(s[0].c, s[1].c, w.dep, w.arr, m); if (far) { s[0] = { n: a, c: null }; s[1] = { n: bb, c: null }; }
     const t = { traveled_on: d, from_station: s[0].n, to_station: s[1].n, stops: w ? withTimes(s, w) : s, ...(w || {}), km: pathKm(s), rider: S.name, train: v.train, category: m === "rail" ? v.category : CODE[m], details: v.line ? { line: v.line } : {}, vehicle_type: g(r, "typ"), vehicle_numbers: g(r, "nrs").split(/[,\/]/).map((x) => normNr(x)).filter(Boolean), note: g(r, "note").slice(0, 300), is_private: true };
-    const h = same(t);
+    const h = same(t) || (far && pairUp([t], mine()).pairs[0]?.[1]); // ohne Ort im Namen: Zeit und ein passender Halt genügen
     if (h) { if (h.id && !h.dep && t.dep) { U.push([h.id, { ...w, stops: withTimes(h.stops, w) }]); Object.assign(h, w); } else dup++; continue; }
-    keep(t); T.push(t);
+    keep(t); T.push(t); if (far) away++;
   }
   // gleiche Felder in jeder Zeile: sonst füllt der Server fehlende mit leer statt mit der Vorgabe
   if (T.length) { const { error } = await sb.from("trips").insert(T.map((t) => ({ dep: null, arr: null, ...t }))); if (error) return { err: error.message }; }
   let add = 0; for (let i = 0; i < U.length; i += 10) add += (await Promise.all(U.slice(i, i + 10).map(([id, f]) => sb.from("trips").update(f).eq("id", id)))).filter((x) => !x.error).length;
   await load();
-  return { n: T.length, text: `${T.length} Fahrten importiert${add ? `, bei ${add} die Uhrzeiten ergänzt` : ""}${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.` };
+  return { n: T.length, text: `${T.length} Fahrten importiert${add ? `, bei ${add} die Uhrzeiten ergänzt` : ""}${dup ? `, ${dup} waren schon da` : ""}${skip ? `, ${skip} Zeilen übersprungen (Datum oder Bahnhof fehlt)` : ""}.${away ? ` Bei ${away} ${away === 1 ? "Fahrt" : "Fahrten"} war der Ort nicht eindeutig: ohne Karte und Kilometer.` : ""}` };
 }
 
 // ---------- Alle Fahrten zu Träwelling senden ----------
