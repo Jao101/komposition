@@ -6,7 +6,7 @@ import { trwlAccount, mirrorOn, setMirror, connect, finishConnect, disconnect, f
 import { resend } from "../../../js/trwlsend.js";
 import { shareOn, setShare } from "../../../js/locshare.js";
 import { quickOn, setQuick } from "../../../js/checkin.js";
-import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT, PRIVACY, PRIVACY_END } from "../../../js/setzseite.js";
+import { exportCsv, CSV_NAME, DELETE_TEXT, nameFits, deleteMyAccount, unsentText, SHARE_MORE, QUICK_TEXT, ABOUT, TEILE, PRIVACY, PRIVACY_END } from "../../../js/setzseite.js";
 import { viaNow, viaOpen, viaFile } from "../../../js/viaductseite.js";
 import { STEPS, todo, tourDue, markSeen } from "../../../js/tour.js";
 import { BOX, OPEN, DRIVEN } from "../../../js/tourmap.js";
@@ -17,7 +17,7 @@ export function settingsPage() {
   const a = trwlAccount(), bad = failedCheckins();
   return { bad: bad.length ? { t: `${bad.length} Check-in${bad.length > 1 ? "s" : ""} abgelehnt`, sub: bad.map((x) => `${x.row.from_station} → ${x.row.to_station}: ${x.error}`).join(" · ") } : null,
     wait: pending().length ? `${pending().length} Check-in${pending().length > 1 ? "s" : ""} warten auf Netz` : "", share: shareOn(), shareMore: SHARE_MORE, quick: quickOn(), quickText: QUICK_TEXT, name: S.name || "Unbekannt",
-    trwl: a ? { user: a.user || "", saved: !!a.saved, mirror: mirrorOn() } : null, unsent: unsentText(), del: DELETE_TEXT, about: ABOUT.map(linked), via: viaNow() };
+    trwl: a ? { user: a.user || "", saved: !!a.saved, mirror: mirrorOn() } : null, unsent: unsentText(), del: DELETE_TEXT, about: ABOUT.map(linked), teile: TEILE.map(([k, t, sub]) => ({ k, t, sub: k === "traewelling" && a ? `Verbunden${a.user ? ` als @${a.user}` : ""}` : sub })), via: viaNow() };
 }
 export const privacyPage = () => ({ parts: PRIVACY.map(([t, list]) => ({ t, list })), end: linked(PRIVACY_END) });
 
@@ -27,7 +27,7 @@ export const tourOpen = () => !!due && due === S.me?.id;
 export const offerTour = (id) => tourDue().catch(() => false).then((d) => { if (S.me?.id !== id) return; if (d) due = id; known = id; emit(); });
 /** Einführung vorbei (oder nicht nötig): erst dann fragt die App von selbst etwas */
 export const tourDone = () => known === S.me?.id && !tourOpen();
-export const tourPage = () => ({ steps: STEPS.map(({ pic, t, d = "", more = "" }) => ({ pic, t, d, more })), todo: todo().map(([t, d, href, part]) => ({ t, d, href: part ? `${href}/${part.slice(1)}` : href })), year: String(new Date().getFullYear()), box: BOX, open: OPEN, driven: DRIVEN });
+export const tourPage = () => ({ steps: STEPS.map(({ pic, t, d = "", more = "" }) => ({ pic, t, d, more })), todo: todo().map(([t, d, href]) => ({ t, d, href })), year: String(new Date().getFullYear()), box: BOX, open: OPEN, driven: DRIVEN });
 
 /** Verbindung aus dem Konto holen, dann nicht gesendete Check-ins nachholen (wie linkUp und catchUp in js/main.js) */
 export const linkUp = () => pullLink().then((neu) => neu && emit()).catch(() => {}).then(resend).then((n) => { if (n) { toast(n === 1 ? "Check-in bei Träwelling nachgeholt" : `${n} Check-ins bei Träwelling nachgeholt`); emit(); } }).catch(() => {});

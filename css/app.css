@@ -48,7 +48,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 .banner.pend{display:block;text-decoration:none}
 
 main{padding:4px 16px}
-.stack>*+*{margin-top:12px}
+.stack>*+*{margin-top:12px}.stack>[hidden]:first-child+*{margin-top:0}
 .card{background:var(--card);border-radius:var(--r);padding:16px}
 .card>h3,.t-stops h3,.set-part>h3,.sec{font-size:17px;font-weight:650;color:var(--tx);letter-spacing:-.015em;margin:0 0 10px}
 .sec{margin:26px 4px 10px}
@@ -637,7 +637,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 
 /* Umzug von Träwelling */
 .mv-cta{display:flex;align-items:center;gap:12px}
-.set-tour{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:12px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.set-tour{border:0;display:flex;align-items:center;gap:12px;width:100%;margin-bottom:12px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .mv-list{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:6px}
 .mv-list li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv-clash ul{list-style:none;padding:0;margin:0}

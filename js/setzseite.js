@@ -34,6 +34,16 @@ export function unsentText() {
 export const QUICK_TEXT = "Ausstieg antippen, bestätigen, fertig. Wagen und Billett kannst du danach ergänzen.";
 export const SHARE_MORE = "Sichtbar für alle Mitglieder, solange die App offen ist. Nur der letzte Standort wird gespeichert, kein Verlauf. Nie bei privaten Fahrten. Nach der Ankunft wird er gelöscht, spätestens 20 Minuten nach dem letzten Punkt.";
 
+/** Seiten unter den Einstellungen (#/einstellungen/<k>): [k, Titel, Text] */
+export const TEILE = [
+  ["mitteilungen", "Mitteilungen", ""], // Text: an oder aus
+  ["konto", "Konto", "Passwort, Datenschutz, Abmelden"],
+  ["traewelling", "Träwelling", "Check-ins auch dort zeigen"], // verbunden: mit wem
+  ["daten", "Meine Daten", "Fahrten übernehmen und exportieren"],
+  ["einladen", "Kollegen einladen", "Mit einem persönlichen Link"],
+  ["ueber", "Über Komposition", "Einführung, Kontakt, Lizenz, Quellen"],
+];
+
 /** Kontakt, für alle sichtbar */
 const CONTACT = ["zug474@gmail.com", "mailto:zug474@gmail.com"];
 /** Lizenz und Quellen: Absätze aus Text und Links [Text, Adresse] */

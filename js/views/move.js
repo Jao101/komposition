@@ -60,7 +60,7 @@ const page = () => html`<div class="stack set">
 export function moveView(src = "") {
   openMove(src);
   return {
-    back: "#/einstellungen", title: "Fahrten übernehmen", html: page,
+    back: "#/einstellungen/daten", title: "Fahrten übernehmen", html: page,
     busy: () => mv.phase === "load" || mv.phase === "save" || mv.src === "csv",
     refresh: (main) => { if (mv.phase === "done" && main?.querySelector(".mv-clash")) main.innerHTML = String(page()); }, // berichtigte Fahrt kommt erst nach dem Zurückgehen an
     mount(main) {

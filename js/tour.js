@@ -59,11 +59,11 @@ export const STEPS = [
   { pic: "more", t: "Und noch mehr", d: "Verbindungen suchen und speichern, Störungen sehen, ausrechnen, ob sich dein Abo lohnt, und am Ende dein Jahr als Rückblick teilen." },
   { pic: "go", t: "Jetzt bist du dran" },
 ];
-/** Was sich noch einrichten lässt; Erledigtes fällt weg. [Titel, Text, Seite, Abschnitt] */
+/** Was sich noch einrichten lässt; Erledigtes fällt weg. [Titel, Text, Seite] */
 export const todo = () => [
   !mine().some((t) => t.details?.trwl || t.details?.viaduct) && ["Fahrten übernehmen", "Von Träwelling, Viaduct oder aus einer CSV-Datei", "#/umzug"],
-  pushSupported() && pushPermission() !== "granted" && navigator.standalone !== true && ["Mitteilungen einschalten", "Verspätung, Gleisänderung und gleich da", "#/einstellungen", "#pushcard"],
-  !trwlAccount() && ["Träwelling verbinden", "Neue Check-ins erscheinen auch dort", "#/einstellungen", "#trwlcard"],
+  pushSupported() && pushPermission() !== "granted" && navigator.standalone !== true && ["Mitteilungen einschalten", "Verspätung, Gleisänderung und gleich da", "#/einstellungen/mitteilungen"],
+  !trwlAccount() && ["Träwelling verbinden", "Neue Check-ins erscheinen auch dort", "#/einstellungen/traewelling"],
 ].filter(Boolean);
 
 let open = false;
@@ -98,9 +98,8 @@ export function openTour() {
     if (e.target.closest("[data-toback]")) return go(i - 1);
     if (e.target.closest("[data-tonext]")) return i === N - 1 ? close() : go(i + 1);
     const b = e.target.closest("[data-todo]"); if (!b) return;
-    const [, , href, part] = T[+b.dataset.todo]; await close();
+    const [, , href] = T[+b.dataset.todo]; await close();
     location.hash = href;
-    if (part) { for (let k = 0; k < 40 && !document.querySelector(part); k++) await new Promise((r) => setTimeout(r, 50)); document.querySelector(part)?.scrollIntoView({ block: "center" }); }
   });
   bg.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return close(); }

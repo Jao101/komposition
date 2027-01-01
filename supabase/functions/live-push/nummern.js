@@ -1,5 +1,5 @@
 // Fehlende Fahrzeugnummern am Tag der Fahrt nachtragen, auch wenn die App zu ist oder erst später eingecheckt wird. Der Dienst kennt nur den aktuellen Tag.
-// Nur Züge, nur leere Nummern, höchstens fünf Versuche pro Fahrt. Kennt der Dienst den Zug nur pro Halt, hilft der Umlauf (umlauf.js). Gleiche Regeln wie in der App (js/nummer.js).
+// Nur Züge, nur leere Nummern, höchstens sechs Versuche pro Fahrt. Kennt der Dienst den Zug nur pro Halt, hilft der Umlauf (umlauf.js). Gleiche Regeln wie in der App (js/nummer.js).
 import { suchNr } from "../../../js/lib/nummer.js";
 import { modeOf } from "../../../js/lib/modes.js";
 import { evuTry, typeFor, unitsOnRide } from "../../../js/lib/types.js";
@@ -7,13 +7,15 @@ import { formationAsk } from "../formation/fragen.js";
 import { umlauf } from "./umlauf.js";
 
 const MIN = 6e4, NACH = [2, 12, 40, 120, 240]; // Minuten nach Abfahrt oder Check-in
+const SCHLUSS = 23 * 60 + 58, LETZTER = 9; // Nach Mitternacht kennt der Dienst die Züge des Vortags nicht mehr (auch nicht, wenn sie noch fahren): um 23.58 Uhr ein letzter Versuch
+const uhr = (ms) => { const [h, m] = new Date(ms).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Zurich" }).split(":"); return (+h % 24) * 60 + +m; };
 const tag = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
 
 /** Fällige Anfrage: { k: der wievielte Versuch, evus, no, date } oder null */
 export function faellig(t, now = Date.now()) {
   const q = suchNr(t); if (!q || t.vehicle_numbers?.length || t.details?.nr0 || q.date !== tag(now) || modeOf(t.category) !== "rail") return null;
   const evus = (t.details.fz?.evu ? [t.details.fz.evu] : evuTry(t.operator || "")).slice(0, 2);
-  const min = (now - Math.max(Date.parse(t.dep), Date.parse(t.created_at) || 0)) / MIN, k = NACH.filter((x) => x <= min).length;
+  const min = (now - Math.max(Date.parse(t.dep), Date.parse(t.created_at) || 0)) / MIN, k = min >= 0 && uhr(now) >= SCHLUSS ? LETZTER : NACH.filter((x) => x <= min).length;
   return k && evus.length ? { ...q, evus, k } : null;
 }
 

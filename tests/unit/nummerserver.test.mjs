@@ -23,6 +23,11 @@ test("Nummern vom Server: wann gefragt wird", () => {
   assert.equal(faellig(fahrt({ dep: iso(-240), arr: iso(-200), created_at: iso(-15) }), NOW).k, 2, "später eingecheckt: ab dem Check-in gezählt");
   for (const o of [{ vehicle_numbers: ["511 001"] }, { category: "B" }, { operator: "RegionAlps" }, { details: { ...fahrt().details, nr0: 1 } }, { details: { ojp: { ...fahrt().details.ojp, d: "2026-12-29" } } }, { details: {} }]) assert.equal(faellig(fahrt(o), NOW), null, JSON.stringify(o));
 });
+test("Nummern vom Server: um 23.58 Uhr ein letzter Versuch, danach keiner mehr", () => {
+  const um = (x) => Date.parse(x), t = fahrt({ dep: "2026-12-30T22:39:00Z", arr: "2026-12-30T23:20:00Z", created_at: "2026-12-30T22:30:00Z" });
+  eq(["22:41", "22:57", "22:58", "22:59"].map((h) => faellig(t, um(`2026-12-30T${h}:00Z`)).k), [1, 2, 9, 9]); assert.equal(faellig(t, um("2026-12-30T23:01:00Z")), null);
+  assert.equal(faellig(fahrt({ dep: "2026-12-30T22:58:00Z", created_at: "2026-12-30T22:30:00Z" }), um("2026-12-30T22:59:00Z")).k, 9, "gerade erst abgefahren"); assert.equal(faellig(fahrt({ dep: "2026-12-30T22:59:30Z", created_at: "2026-12-30T22:30:00Z" }), um("2026-12-30T22:59:00Z")), null);
+});
 test("Nummern vom Server: eintragen, pro Versuch nur einmal fragen", async () => {
   const db = datenbank([fahrt()]); let n = 0; const ask = async (q) => { n++; eq(q, { evu: "SBBP", date: "2026-12-30", train: "20474" }); return { data: FORM }; };
   eq(await nummernPush(db, { now: NOW, ask }), [{ fahrt: 5, nr: ["511 054"] }]); const t = db.trips[0]; eq([t.vehicle_numbers, t.details.fz, t.details.ojp.d], [["511 054"], { evu: "SBBP", no: "20474", date: "2026-12-30" }, "2026-12-30"]); assert.equal(t.vehicle_type, "KISS");

@@ -58,7 +58,7 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
 /** Zu Träwelling weiterleiten. Nach dem Login kommt man auf `back` (Hash) zurück. */
-export async function connect(back = "#/einstellungen") {
+export async function connect(back = "#/einstellungen/traewelling") {
   const verifier = rand(48), state = rand(16);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   jset(PKCE, { verifier, state, back, at: Date.now() });

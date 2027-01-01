@@ -37,7 +37,7 @@ const ROUTES = [
   [/^#\/karte(?:\/(live|zuege))?$/, "karte", (m, v) => v.mapView(m[1]), "map"],
   [/^#\/netz(?:\/([\w-]+))?$/, "karte", (m, v) => v.netzView(m[1]), "netz"],
   [/^#\/stoerungen$/, "sx", (m, v) => v.sxView(), "sx"],
-  [/^#\/reise(?:\/(einchecken|ersatz|geteilt|zurueck)\/([^/]+)\/([^/]+)(?:\/(\d+))?(?:\/([\w-]+))?(?:\/([^/]+))?)?$/, "reise", (m, v) => v.planView(m[1] ? m.slice(1) : null), "plan"],
+  [/^#\/reise(?:\/(einchecken|ersatz|geteilt|zurueck|verpasst)\/([^/]+)\/([^/]+)(?:\/(\d+))?(?:\/([\w-]+))?(?:\/([^/]+))?)?$/, "reise", (m, v) => v.planView(m[1] ? m.slice(1) : null), "plan"],
   [/^#\/reise\/suchen$/, "reise", (m, v) => v.planView("suchen"), "plan"],
   [/^#\/reise\/(\d+)$/, "reise", (m, v) => v.planTripView(m[1]), "reise"],
   [/^#\/fahrzeuge$/, "fahrzeuge", (m, v) => v.fleetView(), "vehicles"],
@@ -49,7 +49,7 @@ const ROUTES = [
   [/^#\/profil\/([\w-]+)$/, "*ich", (m, v) => v.profileView(m[1], m[1] === S.me.id), "profile"],
   [/^#\/umzug(?:\/(viaduct|traewelling|csv))?$/, "einst", (m, v) => v.moveView({ viaduct: "via", traewelling: "trwl", csv: "csv" }[m[1]] || ""), "move"],
   [/^#\/zu-traewelling$/, "einst", (m, v) => v.pushView(), "push"],
-  [/^#\/einstellungen$/, "einst", (m, v) => v.settingsView({ invite, forgetInvite }), "settings"],
+  [/^#\/einstellungen(?:\/(\w+))?$/, "einst", (m, v) => v.settingsView(m[1]), "settings"],
   [/^#\/datenschutz$/, "einst", (m, v) => v.privacyView(), "privacy"],
 ];
 // Seiten erst laden, wenn man sie braucht (letzte Angabe: Datei in js/views/). Kurz nach dem Start holt die App die übrigen im Hintergrund.
@@ -395,7 +395,7 @@ const offerApp = () => { if (pushReady) setTimeout(() => { if (S.name && /^#?\/?
 const offerPush = () => { if (pushReady && navigator.standalone === true) setTimeout(() => { if (S.name && /^#?\/?$/.test(location.hash)) import("./pushfrage.js").then((m) => m.askPush()).catch(() => {}); }, 900); };
 document.addEventListener("tourzu", () => { pushReady = true; offerPush(); offerAbos(); offerApp(); });
 // Träwelling-Verbindung aus dem Konto holen bzw. dort speichern
-const linkUp = () => pullLink().then((neu) => { if (neu) { if (location.hash === "#/einstellungen") route(); else emit(); } }).catch(() => {});
+const linkUp = () => pullLink().then((neu) => { if (neu) { if (location.hash.startsWith("#/einstellungen")) route(); else emit(); } }).catch(() => {});
 // Bei Träwelling noch nicht angekommene Check-ins nachholen
 const catchUp = () => resend().then((n) => { if (n) { toast(n === 1 ? "Check-in bei Träwelling nachgeholt" : `${n} Check-ins bei Träwelling nachgeholt`); emit(); } }).catch(() => {});
 // Vorgemerkte Check-ins senden. Gibt die Anzahl zurück.
