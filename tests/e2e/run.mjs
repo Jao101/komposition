@@ -745,6 +745,22 @@ await test("Umzug von Viaduct: CSV wählen, Bahnhöfe suchen, Vorschau, überneh
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Umzug von Viaduct: Fahrzeugnummern kommen mit, auch bei schon vorhandenen Fahrten", async () => {
+  const { ctx, page, log } = await setup(browser, { geo: false }), Z = fs.readFileSync(path.join(ROOT, "tests/fixtures/viaduct-trips.csv"), "utf8").split(/\r?\n/), at = Z[0].replace(/^\ufeff/, "").split(",").indexOf("vehicle_numbers") - Z[0].split(",").length;
+  const row = (z, nr) => { const c = z.split(","); c[c.length + at] = nr; return c.join(","); }, file = (...L) => ({ name: "v.csv", mimeType: "text/csv", buffer: Buffer.from([Z[0], ...L].join("\n")) });
+  const own = (id, x = {}) => mk({ id, category: "S", train: "18766", operator: "SBB", from_station: "Rapperswil SG", to_station: "Zürich HB", traveled_on: "2026-07-04", dep: "2026-07-04T05:10:00Z", arr: "2026-07-04T05:41:00Z", vehicle_type: "DTZ", vehicle_numbers: [], details: {}, ...x });
+  log.trips = [own(601)];
+  const go = async (f, s) => { await page.goto(BASE + "#/umzug/viaduct"); await page.waitForSelector("#mv-file", { state: "attached" }); await page.setInputFiles("#mv-file", f); await page.waitForSelector(s, { timeout: 20000 }); return (await page.textContent(".set")).replace(/\s+/g, " "); };
+  const t = await go(file(row(Z[1], "RABe 514 012")), "[data-mvgo]"); ok(t.includes("Fahrzeugnummern für 1 Fahrt") && t.includes("514 012") && !t.includes("sichtbar"), t); await shot(page, "viaduct-nummern");
+  await page.click("[data-mvgo]"); await page.waitForSelector("text=Ergänzt"); ok((await page.textContent(".set")).includes("Bei 1 Fahrt Angaben von Viaduct ergänzt."));
+  const P = log.posts.filter((p) => p[0] === "trips-patch").map((p) => p[1]).filter((p) => p.vehicle_numbers); eq(P, [{ vehicle_numbers: ["514 012"], details: { viaduct: "900001", class: "2. Klasse" } }]); ok(!log.posts.some((p) => p[0] === "trips-many"), "keine doppelte Fahrt");
+  eq(log.errors, []); await ctx.close();
+  // Eingetragene Nummer bleibt, neue Fahrt bringt ihre mit
+  const b = await setup(browser, { geo: false }); b.log.trips = [own(602, { vehicle_numbers: ["514 099"], details: { viaduct: "900001" } })];
+  await b.page.goto(BASE + "#/umzug/viaduct"); await b.page.waitForSelector("#mv-file", { state: "attached" }); await b.page.setInputFiles("#mv-file", file(row(Z[1], "514 012"), row(Z[4], "801 101"))); await b.page.waitForSelector("[data-mvgo]", { timeout: 20000 });
+  await b.page.click("[data-mvgo]"); await b.page.waitForSelector("text=Willkommen in Komposition"); const M = b.log.posts.filter((p) => p[0] === "trips-many").flatMap((p) => p[1]); eq(M.length, 1); eq(M[0].vehicle_numbers, ["801 101"]);
+  ok(!b.log.posts.some((p) => p[0] === "trips-patch" && p[1].vehicle_numbers), "eingetragene Nummer bleibt"); eq(b.log.errors, []); await b.ctx.close();
+});
 await test("Neue Fahrten für Viaduct: nur nach einem Umzug sichtbar, Datei, danach nichts mehr offen", async () => {
   const { ctx, page, log } = await setup(browser);
   await page.goto(BASE + "#/einstellungen"); await page.waitForSelector("[data-export]"); await page.waitForTimeout(500); ok(!(await page.isVisible("#viacard")), "ohne Viaduct keine Karte");

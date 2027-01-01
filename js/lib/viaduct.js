@@ -4,6 +4,7 @@ import { splitLine, kmBetween } from "./trwl.js";
 import { CODE, modeOf as modeOfCat } from "./modes.js";
 import { cardOfType } from "./album.js";
 import { SERIES } from "./fleetdata.js";
+import { normNr, typeFor } from "./types.js";
 
 /** Erkennt den Viaduct-Export an seinen Spalten. */
 export const isViaduct = (header) => ["trip_id", "departure_date", "departure_time", "from_station_name", "to_station_name", "mode"].every((k) => (header || []).map((h) => String(h).trim().replace(/^\ufeff/, "")).includes(k));
@@ -134,6 +135,9 @@ export function vehicleType(v, op = "") {
   return [...new Set(String(v || "").split(/[|,;]/).map(one).filter(Boolean))].join(" + ").slice(0, 60);
 }
 
+/** Fahrzeugnummern der Datei in der Schreibweise der App («RABe 511 040», «511040», «94 85 7 511 040-1» → «511 040»), sonst fehlen sie im Sammelalbum */
+export const vehicleNumbers = (v, op = "") => [...new Set(String(v || "").split(/[,;|+&\n]|(?<=\d{3})\s*\/\s*(?=\d{3})/).map((x) => x.trim() && normNr(x, op)).filter(Boolean))].slice(0, 8);
+
 /** Ankunft vor der Abfahrt: über Mitternacht ohne Datum → nächster Tag, sonst ist die Zeit falsch → ohne Ankunft. */
 function fixArr(dep, arr) {
   if (!arr || Date.parse(arr) >= Date.parse(dep)) return arr;
@@ -168,15 +172,15 @@ export function toTrip(r, coords = new Map(), book = null) {
   const tags = [/commute/i.test(r.reason) && "pendeln", /business/i.test(r.reason) && "geschäftlich", ...String(r.tags || "").split(/[,;|]/)].map((x) => String(x || "").trim().toLowerCase().replace(/^#/, "").slice(0, 20)).filter(Boolean);
   if (tags.length) details.tags = [...new Set(tags)].slice(0, 8);
   const c = (n) => coords.get(n) || null;
-  const late = Math.max(0, parseInt(r.delay) || 0);
+  const late = Math.max(0, parseInt(r.delay) || 0), op = shortOp(r.operator), nrs = vehicleNumbers(r.vehicle_numbers, op);
   return {
     traveled_on: r.departure_date, dep, arr,
     from_station: r.from_station_name, to_station: r.to_station_name,
     stops: [{ n: r.from_station_name, c: c(r.from_station_name), t: dep }, ...viaStops(r, c), { n: r.to_station_name, c: c(r.to_station_name), ...(arr ? { t: arr } : {}) }],
     km: Math.max(0, Math.round((parseFloat(r.distance_km) || 0) * 10) / 10),
-    category, train, operator: shortOp(r.operator),
-    vehicle_type: vehicleType(r.vehicles, shortOp(r.operator)),
-    vehicle_numbers: String(r.vehicle_numbers || "").split(/[,;|]/).map((x) => x.trim()).filter(Boolean).slice(0, 8),
+    category, train, operator: op,
+    vehicle_type: vehicleType(r.vehicles, op) || typeFor(nrs, op).slice(0, 60),
+    vehicle_numbers: nrs,
     delay_min: late,
     note: [r.notes, r.journey && `Reise: ${r.journey}`].filter(Boolean).join(" · ").slice(0, 300),
     route: null, details, is_private: true,

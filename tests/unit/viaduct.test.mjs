@@ -70,3 +70,13 @@ test("Viaduct: Gattung, Zugnummer und Linie auseinanderhalten", async () => {
   assert.deepEqual([book.get("IC529"), book.get("IC700")], ["5", ""]);
   assert.equal(vehicleType("SBB RABDe 502", "SBB").includes("Dosto"), true);
 });
+
+test("Viaduct: Fahrzeugnummern in der Schreibweise der App, Typ aus der Nummer", async () => {
+  const { vehicleNumbers } = await import("../../js/lib/viaduct.js"), { pairUp, fill } = await import("../../js/lib/trwl.js");
+  for (const [x, want] of [["RABe 511 040", ["511 040"]], ["511040", ["511 040"]], ["511 040-1 | 511 041", ["511 040", "511 041"]], ["514 012/514 013", ["514 012", "514 013"]], ["514 012 + 514 012", ["514 012"]], ["", []], [undefined, []]]) assert.deepEqual(vehicleNumbers(x, "SBB"), want, String(x));
+  const t = toTrip({ ...R[0], vehicles: "", vehicle_numbers: "RABe 514 012" }); assert.deepEqual([t.vehicle_numbers, t.vehicle_type], [["514 012"], "DTZ"]);
+  // Die Fahrt gibt es schon: nur die Nummer kommt dazu; eine eingetragene bleibt
+  const h = { id: 5, ...t, vehicle_numbers: [], vehicle_type: "DTZ", details: { class: "2. Klasse" } }, { fresh, pairs } = pairUp([t], [h]);
+  assert.equal(fresh.length, 0); assert.deepEqual(fill(pairs[0][1], pairs[0][0]), { vehicle_numbers: ["514 012"], details: { class: "2. Klasse", viaduct: "900001" } });
+  assert.equal(fill({ ...h, vehicle_numbers: ["514 099"] }, t).vehicle_numbers, undefined);
+});
