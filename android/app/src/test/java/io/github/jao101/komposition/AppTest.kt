@@ -171,6 +171,19 @@ class AppTest {
     val m = c.onNodeWithContentDescription("Karte"); val q = m.fetchSemanticsNode().size; val a = Ausschnitt().apply { size = q; d = c.density.density; fit(doubleArrayOf(weltX(5.95), weltY(45.8), weltX(10.5), weltY(47.82)), 0) }
     m.performTouchInput { val t = JSONObject(view("zuege", """{"z":7,"box":[45.8,5.9,47.9,10.6],"sel":0}""")).getJSONArray("t"); click(androidx.compose.ui.geometry.Offset(a.sx(weltX(t.getInt(2) / 1e5)), a.sy(weltY(t.getInt(1) / 1e5)))) }; see("Mitte → Chur"); see("Zug 1"); see("Ziel: Chur an"); Thread.sleep(500); shot("ka-zug")
     tap("Verspätet"); see("1 von 2 Züge"); tap("Regional"); see("1 von 2"); gone("Mitte → Chur") }
+  /** Karte von Hand ins Ruhrgebiet stellen: gleiche Rechnung wie die Karte beim Verschieben */
+  private fun ruhr(z: Int, box: String, sel: Int = 0) = JSONObject(view("zuege", """{"z":$z,"box":$box,"sel":$sel}"""))
+  @Test fun karteAusland() { s.imRuhrgebiet(); karteAuf("#/karte/zuege"); see("2 Züge unterwegs"); val nah = "[51.2,6.7,51.7,7.4]"
+    assertEquals("", ruhr(7, "[45.8,5.9,47.9,10.6]").getString("hint")); assertEquals("Ausland: näher heranzoomen", ruhr(6, "[48.0,3.0,54.0,11.0]").getString("hint")); assertFalse(s.log.any { "/map/trips" in it })
+    c.waitUntil(8_000) { ruhr(10, nah).getString("text") == "2 Züge in diesem Ausschnitt" }; val v = ruhr(10, nah); val t = v.getJSONArray("t"); assertEquals("", v.getString("hint")); val namen = List(t.length() / 6) { t.getString(it * 6 + 5) }; assertTrue(namen.toString(), "ICE 1541" in namen && "RE19" in namen && "U35" !in namen)
+    val ice = ruhr(10, nah, t.getInt(namen.indexOf("ICE 1541") * 6)).getJSONObject("sel"); assertEquals("+23 Min.", ice.getString("late")); assertEquals("Nächster Halt Dortmund Hbf", ice.getString("way")); assertEquals("nur nach Fahrplan", ruhr(10, nah, t.getInt(namen.indexOf("RE19") * 6)).getJSONObject("sel").getString("late"))
+    s.ausland = "voll"; c.waitUntil(8_000) { ruhr(10, "[48.6,2.1,49.1,2.7]").getString("hint") == "Ausland: noch näher heranzoomen" } }
+  @Test fun karteAuslandBild() { s.ausland = "hier"; karteAuf("#/karte/zuege"); see("2 Züge unterwegs"); val m = c.onNodeWithContentDescription("Karte")
+    // Von der Schweiz nach Norden schieben: erst der Hinweis, dann mit zwei Fingern heran
+    repeat(3) { m.performTouchInput { swipe(androidx.compose.ui.geometry.Offset(centerX, top + 20), androidx.compose.ui.geometry.Offset(centerX, bottom - 20), 400) }; c.waitForIdle(); Thread.sleep(300) }; see("Ausland: näher heranzoomen"); Thread.sleep(500); shot("ka-ausland")
+    for (i in 1..4) { if (s.log.any { "/map/trips" in it }) break; c.onNodeWithContentDescription("Näher").performClick(); val bis = System.currentTimeMillis() + 1500; c.waitUntil(8_000) { System.currentTimeMillis() > bis || s.log.any { "/map/trips" in it } } }
+    see("2 Züge in diesem Ausschnitt"); gone("heranzoomen"); Thread.sleep(600); c.waitForIdle(); shot("ka-ausland-nah")
+    m.performTouchInput { click(center) }; see("Nächster Halt Dortmund Hbf"); see("+23 Min."); see("Quelle: Transitous"); Thread.sleep(400); shot("ka-ausland-zug") }
   private fun netzScr() = JSONObject(view("netz")).getJSONObject("scr")
   private fun netzTeil(x: Double) { val d = System.currentTimeMillis() + 8000; while (netzScr().getDouble("part") != x && System.currentTimeMillis() < d) Thread.sleep(50); assertEquals(x, netzScr().getDouble("part"), 1e-9) }
   @Test fun netzKarte() { karteAuf("#/netz", live = false); see("km gefahren"); see("früher gefahren"); see("Weitere Strecken"); val da = System.currentTimeMillis() + 2500; c.waitUntil(8_000) { System.currentTimeMillis() > da }; shot("nz-oben"); val vor = netzScr().getDouble("part"); assertTrue(vor > 0)

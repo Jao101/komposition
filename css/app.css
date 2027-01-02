@@ -211,6 +211,7 @@ body.has-band .app:has(.map.full){padding-bottom:calc(var(--nav) + env(safe-area
 .zdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#6b7280;vertical-align:middle}.zdot.ok{background:#15803d}.zdot.mid{background:#d97706}.zdot.bad{background:#b91c1c}
 .zt{font-weight:700}.zt.ok{color:var(--ok)}.zt.mid{color:var(--warn)}.zt.bad{color:var(--bad)}
 .leaflet-tooltip.ztip{padding:1px 5px;border:0;border-radius:6px;background:var(--card);color:var(--tx);font:700 11px/1.4 var(--font);box-shadow:0 1px 3px rgba(0,0,0,.3)}.ztip::before{display:none}
+.mhint{position:absolute;z-index:5;left:10px;bottom:30px;max-width:calc(100% - 80px);padding:10px 16px;border-radius:99px;background:var(--up);color:var(--tx);font-size:14px;font-weight:600;line-height:1.3;box-shadow:0 2px 12px rgba(0,0,0,.2);pointer-events:none}.mhint[hidden]{display:none}
 .mi-who{font-size:15px}.mi-mu{color:var(--mu);font-size:13px;margin:2px 0 8px}.mi .late{color:var(--bad);font-weight:700}
 .leaflet-container .mi a.btn{color:var(--ac-tx);padding:8px 14px}
 @media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}}
