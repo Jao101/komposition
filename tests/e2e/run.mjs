@@ -2083,6 +2083,28 @@ await test("Profil: Topliste zeigt 5 Einträge, «Alle zeigen» klappt den Rest 
   eq(log.errors, []); await ctx.close();
 });
 
+await test("Karte «Züge» im Ausland: Hinweis, laden erst nahe, Infokarte, U-Bahn fehlt, zu voll, Fehler", async () => {
+  const { ctx, page, log } = await setup(browser); await page.clock.install(); const now = await page.evaluate(() => Date.now()), iso = (m) => new Date(now + m * 6e4).toISOString(), { encodePolyline } = await import(path.join(ROOT, "js/lib/transitous.js")).then((m) => m.encodePolyline ? m : { encodePolyline: (P) => { let o = "", a = 0, b = 0; const e = (v) => { v = v < 0 ? ~(v << 1) : v << 1; let s = ""; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); }; for (const [x, y] of P) { const i = Math.round(x * 1e5), j = Math.round(y * 1e5); o += e(i - a) + e(j - b); a = i; b = j; } return o; } });
+  const zug = (id, name, mode, lat, late) => ({ trips: [{ tripId: id, routeShortName: name }], mode, from: { name: "Bochum Hbf" }, to: { name: "Dortmund Hbf", tz: "Europe/Berlin" }, departure: iso(-10), arrival: iso(10), scheduledDeparture: iso(-10 - (late || 0)), scheduledArrival: iso(10 - (late || 0)), realTime: late !== null, polyline: encodePolyline([[lat, 6.95], [lat, 7.15]]) });
+  const list = [zug("a", "ICE 1541", "HIGHSPEED_RAIL", 51.45, 23), zug("b", "RE19 (20000)", "REGIONAL_RAIL", 51.5, null), zug("c", "U35", "SUBWAY", 51.4, 0)]; let code = 200; const asked = [];
+  await page.route("https://api.transitous.org/api/v1/map/trips**", (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ status: code, headers: { "access-control-allow-origin": "*" }, json: code === 200 ? list : { error: "too many trips" } }); });
+  log.trains = { v: "1", days: ["2020-01-01"], ops: ["SBB"], cats: ["IC"], stops: [["Mitte", 46.81, 8.225]], geo: {}, trips: [] }; log.trainRt = { at: 1, v: "1", t: [] };
+  await page.goto(BASE + "#/karte"); await page.waitForFunction(() => window.L); await page.evaluate(() => L.Map.addInitHook(function () { window.__m = this; })); await page.goto(BASE + "#/feed"); await page.goto(BASE + "#/karte/zuege");
+  const hint = () => page.evaluate(() => { const h = document.querySelector("#mhint"); return h.hidden ? "" : h.textContent; }), to = (c, z) => page.evaluate(([c, z]) => __m.setView(c, z, { animate: false }), [c, z]), sees = (sel, t) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent === t, [sel, t]);
+  await sees("#msum", "0 Züge unterwegs"); eq(await hint(), "", "über der Schweiz kein Hinweis");
+  await to([50.5, 8], 6); await sees("#mhint", "Ausland: näher heranzoomen"); await page.clock.runFor(1500); eq(asked.length, 0, "weit draussen wird nichts geladen"); await shot(page, "11d-ausland-weit");
+  await to([51.45, 7.05], 10); await page.clock.runFor(1000); await sees("#msum", "2 Züge in diesem Ausschnitt"); eq(await hint(), ""); eq(asked.length, 1); eq(asked[0].get("zoom"), "10");
+  eq((await page.locator(".ztip").allTextContents()).sort(), ["ICE 1541", "RE19"], "Züge mit Namen, ohne U-Bahn"); await shot(page, "11e-ausland-nah");
+  await page.clock.runFor(20000); eq(asked.length, 1, "gleicher Ausschnitt: nicht nochmals laden"); await page.clock.runFor(95000); for (let i = 0; i < 20 && asked.length < 2; i++) await page.waitForTimeout(50); eq(asked.length, 2, "veraltet: einmal neu");
+  const at = async (i) => { const b = await page.locator("#map").boundingBox(), p = await page.evaluate((i) => { let q = null; __m.eachLayer((l) => { if (l.getTooltip?.()?.getContent() === i) q = __m.latLngToContainerPoint(l.getLatLng()); }); return [q.x, q.y]; }, i); await page.mouse.click(b.x + p[0], b.y + p[1]); await page.waitForFunction((t) => [...document.querySelectorAll(".mapinfo")].at(-1)?.textContent.includes(t), i); return (await page.locator(".mapinfo").last().textContent()).replace(/\s+/g, " "); };
+  const A = await at("ICE 1541"); ok(/ICE 1541/.test(A) && /Nächster Halt Dortmund Hbf/.test(A) && /\+23 Min\./.test(A) && /An: \d\d:\d\d \+23′/.test(A) && /Transitous/.test(A), "Infokarte: " + A); await shot(page, "11f-ausland-zug");
+  await page.evaluate(() => __m.closePopup()); await page.waitForSelector(".mapinfo", { state: "detached" }); await to([51.47, 7.05], 10); await page.waitForTimeout(300); const B = await at("RE19"); ok(/RE19 · Zug 20000/.test(B) && /nur nach Fahrplan/.test(B), "ohne Echtzeit: " + B); await page.evaluate(() => __m.closePopup());
+  await page.click('[data-k="fern"]'); await sees("#msum", "1 von 2 Zügen in diesem Ausschnitt"); await page.click('[data-k=""]');
+  code = 422; await to([48.85, 2.35], 10); await page.clock.runFor(1000); await sees("#mhint", "Ausland: noch näher heranzoomen"); const n = asked.length; await page.clock.runFor(30000); eq(asked.length, n, "zu voll: nicht weiter fragen");
+  code = 500; await to([45.46, 9.19], 11); await page.clock.runFor(1000); await sees("#mhint", "Züge im Ausland gerade nicht erreichbar"); const k = asked.length; await page.clock.runFor(30000); eq(asked.length, k, "nach Fehler eine Minute Pause");
+  await ctx.close();
+});
+
 await test("Karte «Züge»: alle Züge mit Verspätung, Filter, Infokarte, ohne Echtzeit und ohne Daten", async () => {
   const { ctx, page, log } = await setup(browser);
   const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" }).format(Date.now()), day = fmt.slice(0, 10), min = +fmt.slice(11, 13) * 60 + +fmt.slice(14, 16);

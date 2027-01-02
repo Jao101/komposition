@@ -89,7 +89,7 @@ export function mapView(pre) {
       round++; layer.clearLayers(); drawnSig = "";
       drawLive(); keepAwake(false);
       if (fit) map.fitBounds([[45.8, 5.95], [47.82, 10.5]], { animate: false });
-      fit = false; zug ||= trainLayer(map, (t) => { const el = main.querySelector("#msum"); if (el && el.textContent !== t) el.textContent = t; }, kind);
+      fit = false; zug ||= trainLayer(map, (t) => { const el = main.querySelector("#msum"); if (el && el.textContent !== t) el.textContent = t; }, kind, main.querySelector("#mhint"));
       return;
     }
     zug?.stop(); zug = null;
@@ -109,9 +109,9 @@ export function mapView(pre) {
     <li>Zug unterwegs: Ort geschätzt aus Fahrplan und Verspätung</li><li>Person mit geteiltem GPS-Standort</li>
     <li><i class="lg-dot"></i> Bahnhof, je grösser, desto öfter</li><li><i class="lg-line"></i> eigene Strecke (Farbe je Verkehrsmittel), <i class="lg-line o"></i> andere</li>
     <li>Zahl am Punkt: mehrere im gleichen Zug oder am gleichen Ort</li>
-    <li>Züge: <i class="zdot ok"></i> unter 3 Min., <i class="zdot mid"></i> 3 bis 5, <i class="zdot bad"></i> ab 6 Min. zu spät, <i class="zdot"></i> keine Echtzeit. Ort berechnet, kein GPS. Daten: opentransportdata.swiss, BAV</li></ul></details>`;
+    <li>Züge: <i class="zdot ok"></i> unter 3 Min., <i class="zdot mid"></i> 3 bis 5, <i class="zdot bad"></i> ab 6 Min. zu spät, <i class="zdot"></i> keine Echtzeit. Ort berechnet, kein GPS. Daten: opentransportdata.swiss, BAV, im Ausland <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a></li></ul></details>`;
   const shell = () => html`<div id="mctl">${controls()}</div><div class="row msumrow"><div class="mu grow" id="msum"></div>${legend()}</div>
-    <div class="mapwrap"><div id="map" class="map full"></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">Alles zeigen</button></div></div>`;
+    <div class="mapwrap"><div id="map" class="map full"></div><div id="mhint" class="mhint" role="status" hidden></div><div class="mfab"><button class="mbtn" data-me aria-label="Auf mich zentrieren">Auf mich</button><button class="mbtn" data-all aria-label="Alles zeigen">Alles zeigen</button></div></div>`;
   // Handy: Karte bis knapp über die untere Leiste, ohne leere Fläche darunter. PC: bis zum Fensterrand.
   function fitHeight(main, last = false) {
     const el = main.querySelector("#map"); if (!el) return;

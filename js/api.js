@@ -153,6 +153,8 @@ export function ridesNear(lat, lon, now = Date.now()) {
   const f = (a, b) => `${a.toFixed(4)},${b.toFixed(4)}`; // etwa 450 m × 450 m um den Punkt
   return trGet("v1/map/trips", new URLSearchParams({ min: f(lat - 0.004, lon - 0.006), max: f(lat + 0.004, lon + 0.006), startTime: new Date(now - 30 * 6e4).toISOString(), endTime: new Date(now + 6e4).toISOString(), zoom: "16" }));
 }
+/** Fahrten im Kartenausschnitt [Süd, West, Nord, Ost] von a bis b in ms (Transitous map/trips), für die Züge im Ausland. */
+export const tripsIn = ([s, w, n, e], z, a, b) => trGet("v1/map/trips", new URLSearchParams({ min: `${s.toFixed(3)},${w.toFixed(3)}`, max: `${n.toFixed(3)},${e.toFixed(3)}`, startTime: new Date(a).toISOString(), endTime: new Date(b).toISOString(), zoom: String(Math.floor(z)) }));
 /** Ganze Transitous-Fahrt (für Live-Angaben pro Halt). */
 export const trTrip = (tripId) => trGet("v5/trip", new URLSearchParams({ tripId }));
 

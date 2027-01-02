@@ -2,7 +2,7 @@
 import { S, mine, on } from "../../../js/store.js";
 import { years } from "../../../js/lib/stats.js";
 import { pct } from "../../../js/lib/netz.js";
-import { onTheWay, lateLevel } from "../../../js/lib/trains.js";
+import { lateLevel } from "../../../js/lib/trains.js";
 import { modeOf } from "../../../js/lib/modes.js";
 import { lastStand, loadNet, standOf } from "../../../js/netz.js";
 import { lineOf, ensureRoutes, needsRoute } from "../../../js/maps.js";
@@ -10,7 +10,8 @@ import { keepAwake } from "../../../js/wakelock.js";
 import { toast } from "../../../js/ui.js";
 import { sxLoad } from "../../../js/sx.js";
 import { liveTrips, tripsOf, lineStyle, overview, rideInfo, livePins, liveSource, myPlace } from "../../../js/kartenseite.js";
-import { KINDS, shows, trainName, trainInfo, trainText, trainSource } from "../../../js/zugseite.js";
+import { KINDS, trainName, trainInfo, trainsNow, trainSource } from "../../../js/zugseite.js";
+import { grow } from "../../../js/lib/ausland.js";
 import { netName, netTitle, newNav, navBack, netGo, netScreen, netMark, netStyle, segInfo, netImage } from "../../../js/netzseite.js";
 import { sxPage, sxInfo, SX_NOTE } from "../../../js/stoerseite.js";
 
@@ -52,16 +53,16 @@ export function mapPins({ z }) {
 
 // ---- Karte «Züge» ----
 let nr = 0; const no = new WeakMap(), noOf = (r) => { let n = no.get(r); if (!n) no.set(r, n = ++nr); return n; };
-/** Züge im Ausschnitt box [Süd, West, Nord, Ost]: t = [Nr, Breite, Länge (Hunderttausendstel), Stufe, Fernverkehr, Name …]; sel: Zug mit offener Infokarte */
+/** Züge im Ausschnitt box [Süd, West, Nord, Ost], rundum um 40 % grösser als die Karte: t = [Nr, Breite, Länge (Hunderttausendstel), Stufe, Fernverkehr, Name …]; sel: Zug mit offener Infokarte */
 export function mapTrains({ z, box: [s, w, n, e], sel }) {
-  const net = zug?.net(); if (!net) return { text: zugErr || "Züge werden geladen …", t: [], sel: null };
-  const all = onTheWay(net, Date.now()), t = [], names = z >= 11; let shown = 0, info = null;
-  for (const x of all) {
-    if (!shows(kind, x)) continue; shown++; const id = noOf(x.r), p = x.p;
+  const net = zug?.net(); if (!net) return { text: zugErr || "Züge werden geladen …", hint: "", t: [], sel: null };
+  const { list, text, hint, names } = trainsNow(zug, { z, box: grow([s, w, n, e], 1 / 1.4 - 1) }, kind), t = []; let info = null;
+  for (const x of list) {
+    const id = noOf(x.r), p = x.p;
     if (id === sel) info = { ...trainInfo(net, x), a: p[0], b: p[1] };
     if (p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e) t.push(id, Math.round(p[0] * 1e5), Math.round(p[1] * 1e5), ["", "ok", "mid", "bad"].indexOf(lateLevel(x.late)), x.r.T.far ? 1 : 0, names ? trainName(x) : "");
   }
-  return { text: trainText(all, shown, kind, zug.live()), t, sel: info };
+  return { text, hint, t, sel: info };
 }
 function trains(run) { if (run && !zug) { zugErr = ""; zug = trainSource(redraw, (t) => { zugErr = t; redraw(); }); } else if (!run && zug) { zug.stop(); zug = null; } }
 

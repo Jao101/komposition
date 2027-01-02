@@ -1,11 +1,10 @@
-// Karte «Züge»: alle Züge der Schweiz als Punkte, auf einer Leinwand gezeichnet (schnell genug für viele hundert Züge).
+// Karte «Züge»: alle Züge der Schweiz und, nahe herangezoomt, jene im Ausland als Punkte, auf einer Leinwand gezeichnet (schnell genug für viele hundert Züge).
 import { esc } from "./lib/util.js";
-import { onTheWay } from "./lib/trains.js";
-import { KINDS, shows, trainName as label, dotStyle, trainInfo, trainText, trainSource } from "./zugseite.js";
+import { KINDS, trainName as label, dotStyle, trainInfo, trainsNow, trainSource } from "./zugseite.js";
 export { KINDS };
 
-/** onText(text) bekommt die Zeile über der Karte. → { stop(), kind(k) } */
-export function trainLayer(map, onText, kind = "") {
+/** onText(text) bekommt die Zeile über der Karte, hint ist das Feld für den Hinweis auf der Karte. → { stop(), kind(k) } */
+export function trainLayer(map, onText, kind = "", hint = null) {
   const canvas = L.canvas({ padding: .3, tolerance: 10 }), group = L.layerGroup().addTo(map), dots = new Map();
   let src = null, net = null, dead = false, pop = null, sel = null;
   const card = (x) => {
@@ -15,8 +14,8 @@ export function trainLayer(map, onText, kind = "") {
   };
   function draw() {
     if (dead || !net) return;
-    const all = onTheWay(net, Date.now()), L0 = all.filter((x) => shows(kind, x)), z = map.getZoom(), names = z >= 11, box = map.getBounds().pad(.2), seen = new Set();
-    for (const x of L0) {
+    const z = map.getZoom(), B = map.getBounds(), { list, text, hint: tip, names } = trainsNow(src, { z, box: [B.getSouth(), B.getWest(), B.getNorth(), B.getEast()] }, kind), box = B.pad(.2), seen = new Set();
+    for (const x of list) {
       const key = x.r, inside = box.contains(x.p); if (!inside && sel !== key) continue;
       seen.add(key);
       const style = dotStyle(x, z);
@@ -33,7 +32,7 @@ export function trainLayer(map, onText, kind = "") {
       if (!m || !map.hasLayer(pop)) { if (!m && pop) map.closePopup(pop); sel = null; }
       else { pop.setLatLng(m.x.p); const c = card(m.x); if (pop.getContent() !== c) pop.setContent(c); }
     }
-    onText(trainText(all, L0.length, kind, src.live()));
+    onText(text); if (hint && hint.textContent !== tip) { hint.textContent = tip; hint.hidden = !tip; }
   }
   function open(x) {
     sel = x.r; pop = L.popup({ maxWidth: 280, minWidth: 200, className: "mapinfo", autoPanPadding: [16, 16] }).setLatLng(x.p).setContent(card(x)).openOn(map);
@@ -44,6 +43,6 @@ export function trainLayer(map, onText, kind = "") {
   map.on("moveend zoomend", draw);
   return {
     kind(k) { kind = k; draw(); },
-    stop() { dead = true; clearInterval(iv); src.stop(); map.off("moveend zoomend", draw); if (pop) map.closePopup(pop); group.remove(); canvas.remove(); },
+    stop() { dead = true; clearInterval(iv); src.stop(); map.off("moveend zoomend", draw); if (pop) map.closePopup(pop); group.remove(); canvas.remove(); if (hint) hint.hidden = true; },
   };
 }

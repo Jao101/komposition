@@ -98,6 +98,10 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
   private fun unterwegs() = if (leer) JSONArray() else JSONArray().put(JSONObject().put("trips", JSONArray().put(JSONObject().put("tripId", "t15").put("routeShortName", "S15"))).put("mode", "METRO").put("from", halt("Rapperswil SG", 3110, -6)).put("to", halt("Rüti ZH", 3111, 6)).put("departure", iso(-6)).put("arrival", iso(6)).put("scheduledDeparture", iso(-6)).put("scheduledArrival", iso(6)).put("realTime", true).put("polyline", poly(47.2249, 8.8067, 47.2249, 8.8267)))
   private fun ganzeFahrt() = JSONObject().put("legs", JSONArray().put(JSONObject().put("from", halt("Schmerikon", 3112, -20)).put("intermediateStops", JSONArray().put(halt("Rapperswil SG", 3110, -6))).put("to", halt("Rüti ZH", 3111, 6))))
   // ---- Karte: Züge (erfundener Fahrplan), Verspätungen, Störungen, geteilter Standort ----
+  /** Züge im Ausland (Karte «Züge»): Antwort von map/trips, «voll» = zu viele Fahrten */
+  @Volatile var ausland: String? = null
+  fun imRuhrgebiet(b: Double = 51.45, l: Double = 7.05) { fun zug(id: String, name: String, mode: String, lat: Double, lon: Double, spaet: Int?) = JSONObject().put("trips", JSONArray().put(JSONObject().put("tripId", id).put("routeShortName", name))).put("mode", mode).put("from", JSONObject().put("name", "Bochum Hbf")).put("to", JSONObject().put("name", "Dortmund Hbf").put("tz", "Europe/Berlin")).put("departure", iso(-10)).put("arrival", iso(10)).put("scheduledDeparture", iso(-10 - (spaet ?: 0))).put("scheduledArrival", iso(10 - (spaet ?: 0))).put("realTime", spaet != null).put("polyline", poly(lat, lon - .1, lat, lon + .1))
+    ausland = JSONArray().put(zug("a", "ICE 1541", "HIGHSPEED_RAIL", b, l, 23)).put(zug("b", "RE19 (20000)", "REGIONAL_RAIL", b + .05, l, null)).put(zug("c", "U35", "SUBWAY", b - .05, l, 0)).toString() }
   @Volatile var zuege: String? = null; @Volatile var spaet: String? = null; @Volatile var standorte = JSONArray()
   private val heute = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Europe/Zurich"))
   /** Seelinie Stäfa – Küsnacht aus dem Bahnnetz (data/netz.json) */
@@ -184,6 +188,7 @@ class Server(val now: Long = System.currentTimeMillis()) : Interceptor {
     if (p == "/functions/v1/timetable" && r.url.queryParameter("live") == "1") return echt.optJSONObject(r.url.queryParameter("journey") ?: "")?.let { json(it) } ?: json("""{"error":"no_calls"}""", 502)
     if (p == "/functions/v1/live-push") return json(JSONObject().put("k", JSONObject(r.url.queryParameter("open")!!.split(",").associateWith { "k$it" })))
     if (p == "/functions/v1/timetable" && r.url.queryParameter("stop") != null) return json(if (r.url.queryParameter("stop") == "8503110") fahrplan else if (r.url.queryParameter("stop") == "8503000") hb else """{"stationboard":[]}""")
+    if (r.url.host == "api.transitous.org" && p.endsWith("/map/trips") && ausland != null) return if (ausland == "voll") json("""{"error":"too many trips"}""", 422) else if (ausland == "hier") { val q = (r.url.queryParameter("min") + "," + r.url.queryParameter("max")).split(",").map { it.toDouble() }; imRuhrgebiet((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); json(ausland!!).also { ausland = "hier" } } else json(ausland!!)
     if (r.url.host == "api.transitous.org" && p.endsWith("/map/trips")) return json(unterwegs())
     if (r.url.host == "api.transitous.org" && p.endsWith("/v5/trip")) return json(ganzeFahrt())
     if (p == "/functions/v1/push") return json("""{"key":"$VAPID"}""")
